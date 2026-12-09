@@ -275,11 +275,15 @@
       flex: 1;
     }
     body.is-home .cat-name {
-      font-size: 14.5px;
+      font-size: clamp(16.5px, 4.5vw, 19px);
+      font-weight: 900;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       min-width: 0;
+    }
+    body.is-home .row-with-edit:has(.edit-controls) .cat-name {
+      font-size: clamp(14.5px, 3.8vw, 16.5px);
     }
     body.is-home .cat-meta {
       padding: 2px 6px;
