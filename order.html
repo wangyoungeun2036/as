@@ -508,29 +508,8 @@
       const prods = getMergedProducts().filter(p => !searchQ.trim() || p.title.toLowerCase().includes(searchQ.trim().toLowerCase()));
 
       let html = `
-        <div class="addr-strip">
-          <div class="addr-strip-head">
-            <span>📍 받을 배송지 선택 (최대 15개 저장)</span>
-            <button type="button" class="mini-btn" id="goAddrBtn">+ 배송지 추가/관리</button>
-          </div>
-      `;
-      if (!addrs.length) {
-        html += `<div style="font-size:12.5px;color:#64748b;">저장된 배송지가 없어요. 위 <b>+ 배송지 추가/관리</b>에서 닉네임(예: 1호점)과 주소를 먼저 등록해 주세요.</div>`;
-      } else {
-        html += `<div class="chip-row">`;
-        addrs.forEach(a => {
-          html += `<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-sel-addr="${escapeHtml(a.id)}">${escapeHtml(a.nick)}</button>`;
-        });
-        html += `</div>`;
-        if (selAddr) {
-          html += `<div class="selected-addr-detail"><b>${escapeHtml(selAddr.nick)}</b> · ${escapeHtml(selAddr.name)} (${escapeHtml(selAddr.phone)})<br/>${escapeHtml(selAddr.addr)}</div>`;
-        }
-      }
-      html += `</div>`;
-
-      html += `
         <div class="search-box">
-          <input type="search" id="prodSearchInput" value="${escapeHtml(searchQ)}" placeholder="부품 이름 검색 (예: 전원부, 퓨즈, 헤드, 코인...)" />
+          <input type="search" id="prodSearchInput" value="${escapeHtml(searchQ)}" placeholder="상품 이름 또는 코드 검색 (예: 927414, 키티...)" />
         </div>
         <div class="prod-list">
       `;
@@ -949,33 +928,49 @@
       btn.onclick = () => switchTab(btn.getAttribute("data-tab"));
     });
 
-    document.getElementById("openOrderModalBtn").onclick = () => {
+    function renderOrderModalBody() {
       const prods = getMergedProducts();
       const picked = prods.filter(p => (cart[p.id] || 0) > 0);
-      if (!picked.length) {
-        showToast("먼저 주문할 부품을 담아 주세요.");
-        return;
-      }
       const addrs = loadAddrs();
-      const selAddr = addrs.find(a => a.id === getSelectedAddrId()) || addrs[0];
-      if (!selAddr) {
-        showToast("먼저 배송지를 1개 이상 등록해 주세요.");
-        switchTab("address");
-        return;
+      let selId = getSelectedAddrId();
+      if (!addrs.some(a => a.id === selId) && addrs.length) {
+        selId = addrs[0].id;
+        setSelectedAddrId(selId);
       }
+      const selAddr = addrs.find(a => a.id === selId) || null;
+
+      let addrHtml = `
+        <div class="addr-strip" style="margin-bottom:10px;">
+          <div class="addr-strip-head">
+            <span>📍 받을 배송지 선택 (${addrs.length}/15)</span>
+            <button type="button" class="mini-btn" id="modalGoAddrBtn">+ 배송지 등록/관리</button>
+          </div>
+      `;
+      if (!addrs.length) {
+        addrHtml += `<div style="font-size:12.5px;color:#dc2626;">등록된 배송지가 없어요. <b>+ 배송지 등록/관리</b>를 눌러 먼저 등록해 주세요.</div>`;
+      } else {
+        addrHtml += `<div class="chip-row">`;
+        addrs.forEach(a => {
+          addrHtml += `<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-modal-addr="${escapeHtml(a.id)}">${escapeHtml(a.nick)}</button>`;
+        });
+        addrHtml += `</div>`;
+        if (selAddr) {
+          addrHtml += `<div class="selected-addr-detail"><b>${escapeHtml(selAddr.nick)}</b> · ${escapeHtml(selAddr.name)} (${escapeHtml(selAddr.phone)})<br/>${escapeHtml(selAddr.addr)}</div>`;
+        }
+      }
+      addrHtml += `</div>`;
+
       let total = 0;
       let rowsHtml = "";
       picked.forEach(p => {
         const q = cart[p.id];
         const sub = p.price * q;
         total += sub;
-        rowsHtml += `<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;border-bottom:1px solid #f1f5f9;"><span>${escapeHtml(p.title)} (${escapeHtml(p.unit)} × ${q})</span><b>${p.price > 0 ? sub.toLocaleString("ko-KR") + "원" : "문의"}</b></div>`;
+        rowsHtml += `<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;border-bottom:1px solid #f1f5f9;"><span>[${escapeHtml(p.code)}] ${escapeHtml(p.title)} (${q}개)</span><b>${p.price > 0 ? sub.toLocaleString("ko-KR") + "원" : "문의"}</b></div>`;
       });
+
       document.getElementById("orderModalBody").innerHTML = `
-        <div style="background:#f8fafc;padding:10px;border-radius:10px;margin-bottom:10px;font-size:13px;">
-          <b>📍 ${escapeHtml(selAddr.nick)}</b> · ${escapeHtml(selAddr.name)} (${escapeHtml(selAddr.phone)})<br/>
-          ${escapeHtml(selAddr.addr)}
-        </div>
+        ${addrHtml}
         <div>${rowsHtml}</div>
         <div style="text-align:right;margin-top:8px;font-size:15px;font-weight:800;">합계: ${total.toLocaleString("ko-KR")}원</div>
         <div class="field" style="margin-top:10px;">
@@ -983,6 +978,28 @@
           <input id="orderMemoInput" placeholder="예: 문 앞 보관, 2호점 먼저 발송..." />
         </div>
       `;
+
+      const goAddr = document.getElementById("modalGoAddrBtn");
+      if (goAddr) goAddr.onclick = () => {
+        document.getElementById("orderModal").classList.remove("open");
+        switchTab("address");
+      };
+      document.querySelectorAll("[data-modal-addr]").forEach(btn => {
+        btn.onclick = () => {
+          setSelectedAddrId(btn.getAttribute("data-modal-addr"));
+          renderOrderModalBody();
+        };
+      });
+    }
+
+    document.getElementById("openOrderModalBtn").onclick = () => {
+      const prods = getMergedProducts();
+      const picked = prods.filter(p => (cart[p.id] || 0) > 0);
+      if (!picked.length) {
+        showToast("먼저 주문할 상품을 담아 주세요.");
+        return;
+      }
+      renderOrderModalBody();
       document.getElementById("orderModal").classList.add("open");
     };
 
@@ -995,6 +1012,10 @@
       const picked = prods.filter(p => (cart[p.id] || 0) > 0);
       const addrs = loadAddrs();
       const selAddr = addrs.find(a => a.id === getSelectedAddrId()) || addrs[0];
+      if (!selAddr) {
+        showToast("먼저 받을 배송지를 등록해 주세요.");
+        return;
+      }
       const memo = (document.getElementById("orderMemoInput")?.value || "").trim();
       const now = new Date();
       const dateStr = now.toISOString().slice(0, 16).replace("T", " ");
@@ -1011,7 +1032,7 @@
       saveOrders(orders);
 
       const textLines = [
-        `[부품 주문서] ${dateStr}`,
+        `[상품 주문서] ${dateStr}`,
         `배송지: ${selAddr.nick} / ${selAddr.name} (${selAddr.phone})`,
         `주소: ${selAddr.addr}`,
         ...orderObj.items.map(it => `- ${it.title} [${it.unit}] × ${it.qty} = ${it.price > 0 ? (it.qty * it.price).toLocaleString("ko-KR") + "원" : "가격문의"}`),
