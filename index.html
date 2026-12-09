@@ -218,6 +218,15 @@
       cursor: pointer;
     }
 
+    .item-thumb {
+      width: 64px;
+      height: 64px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 1px solid #e2e8f0;
+      flex-shrink: 0;
+      background: #f8fafc;
+    }
     .item-card {
       display: flex;
       align-items: center;
@@ -1481,7 +1490,8 @@
             items.forEach((item, idx) => {
               html += `
                 <div class="row-with-edit">
-                  <button type="button" class="item-card" data-id="${escapeHtml(item.id)}">
+                  <button type="button" class="item-card" data-id="${escapeHtml(item.id)}" style="${currentCat === "기타" && item.mediaType === "image" && item.mediaSrc ? "gap:12px;" : ""}">
+                    ${currentCat === "기타" && item.mediaType === "image" && item.mediaSrc ? `<img class="item-thumb" src="${item.mediaSrc}" alt="${escapeHtml(item.title)}" loading="lazy" />` : ""}
                     <div class="item-info">
                       <div class="item-title">${escapeHtml(item.title)}</div>
                       ${item.short ? `<div class="item-short">${escapeHtml(item.short)}</div>` : ""}
