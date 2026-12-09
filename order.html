@@ -452,8 +452,23 @@
       }));
     }
 
+    function loadCustomProducts() {
+      const list = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("ord_cprod_")) {
+          try {
+            const p = JSON.parse(localStorage.getItem(k) || "null");
+            if (p && p.id) list.push(p);
+          } catch {}
+        }
+      }
+      return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }
+
     function getMergedProducts() {
-      return PRODUCTS.map(p => {
+      const combined = [...loadCustomProducts(), ...PRODUCTS].filter(p => !localStorage.getItem("ord_del_" + p.id));
+      return combined.map(p => {
         const cfg = getProdConfig(p.id);
         return {
           ...p,
@@ -827,6 +842,24 @@
       }
       html += `</div>
         <div class="card-box">
+          <h2>➕ 새 상품 올리기</h2>
+          <div class="field">
+            <label>상품 사진 (자동 압축 저장)</label>
+            <input type="file" id="newProdImgFile" accept="image/*" />
+            <img id="newProdImgPreview" src="" style="display:none;width:88px;height:88px;object-fit:cover;border-radius:10px;margin-top:6px;border:1px solid #cbd5e1;" />
+          </div>
+          <div class="grid-2">
+            <div class="field"><label>상품코드</label><input id="newProdCode" placeholder="예: 927414" /></div>
+            <div class="field"><label>상품명</label><input id="newProdTitle" placeholder="예: 키티 투명 브러시 케이스" /></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+            <div class="field"><label>묶음단위(개)</label><input type="number" id="newProdStep" value="1" /></div>
+            <div class="field"><label>한박스(개)</label><input type="number" id="newProdBox" value="0" /></div>
+            <div class="field"><label>개당가격(원)</label><input type="number" id="newProdPrice" value="0" /></div>
+          </div>
+          <button type="button" class="btn btn-primary" style="width:100%;" id="addProdBtn">상품 올리기</button>
+        </div>
+        <div class="card-box">
           <h2>💰 상품별 묶음단위 · 개당가격 설정</h2>
           <div style="font-size:12px;color:#64748b;margin-bottom:8px;">입력 후 '저장'을 누르면 손님 주문 화면에 바로 적용됩니다.</div>
           <div id="priceList">
@@ -839,7 +872,7 @@
               <input type="number" data-step-id="${escapeHtml(p.id)}" value="${p.stepQty}" placeholder="묶음(15)" style="width:74px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" title="묶음단위(개)" />
               <input type="number" data-box-id="${escapeHtml(p.id)}" value="${p.boxQty}" placeholder="박스(30)" style="width:74px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" title="한박스(개)" />
               <input type="number" data-price-id="${escapeHtml(p.id)}" value="${p.price}" placeholder="개당가격(원)" style="flex:1;min-width:90px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" />
-              <button type="button" class="mini-btn" data-save-cfg="${escapeHtml(p.id)}">저장</button>
+              <button type="button" class="mini-btn" data-save-cfg="${escapeHtml(p.id)}">저장</button><button type="button" class="mini-btn" data-del-prod="${escapeHtml(p.id)}" style="color:#dc2626;">삭제</button>
             </div>
           </div>
         `;
@@ -903,6 +936,78 @@
       });
       const clr = document.getElementById("clearOrdersBtn");
       if (clr) clr.onclick = () => { saveOrders([]); render(); showToast("주문 내역을 비웠습니다."); };
+
+      
+      let newProdImgData = "";
+      const fileIn = document.getElementById("newProdImgFile");
+      if (fileIn) {
+        fileIn.onchange = (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+              const max = 560;
+              let w = img.width, h = img.height;
+              if (w > max || h > max) {
+                if (w >= h) { h = Math.round(h * max / w); w = max; }
+                else { w = Math.round(w * max / h); h = max; }
+              }
+              const canvas = document.createElement("canvas");
+              canvas.width = w; canvas.height = h;
+              canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+              newProdImgData = canvas.toDataURL("image/jpeg", 0.78);
+              const prev = document.getElementById("newProdImgPreview");
+              prev.src = newProdImgData;
+              prev.style.display = "block";
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        };
+      }
+
+      const addProdBtn = document.getElementById("addProdBtn");
+      if (addProdBtn) {
+        addProdBtn.onclick = () => {
+          const code = document.getElementById("newProdCode").value.trim();
+          const title = document.getElementById("newProdTitle").value.trim();
+          const stepQty = Math.max(1, Number(document.getElementById("newProdStep").value) || 1);
+          const boxQty = Math.max(0, Number(document.getElementById("newProdBox").value) || 0);
+          const price = Math.max(0, Number(document.getElementById("newProdPrice").value) || 0);
+          if (!title) {
+            showToast("상품명을 입력해 주세요.");
+            return;
+          }
+          const id = "cp_" + Date.now();
+          const item = {
+            id,
+            code: code || id.slice(-6),
+            title,
+            unit: stepQty + "개 단위",
+            stepQty,
+            boxQty,
+            price,
+            img: newProdImgData,
+            createdAt: Date.now()
+          };
+          localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
+          showToast("새 상품을 올렸어요!");
+          render();
+        };
+      }
+
+      document.querySelectorAll("[data-del-prod]").forEach(btn => {
+        btn.onclick = () => {
+          const pid = btn.getAttribute("data-del-prod");
+          localStorage.removeItem("ord_cprod_" + pid);
+          localStorage.setItem("ord_del_" + pid, "1");
+          delete cart[pid];
+          showToast("상품을 삭제했어요.");
+          render();
+        };
+      });
 
       document.querySelectorAll("[data-save-cfg]").forEach(btn => {
         btn.onclick = () => {
