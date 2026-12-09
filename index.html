@@ -1529,18 +1529,6 @@
             ${isAdmin ? `<div style="display:flex;gap:6px;"><button type="button" class="add-btn" id="editCatHereBtn">이름 수정</button><button type="button" class="add-btn" id="openAddHereBtn">+ 추가</button></div>` : ""}
           </div>
           ${currentCat === "카드기관련" ? `
-            <div style="margin-bottom:14px;padding:16px;border-radius:16px;border:1.5px solid #c7d2fe;background:linear-gradient(135deg,#eef2ff 0%,#f0f9ff 100%);box-shadow:0 4px 14px rgba(79,70,229,0.08);user-select:text;-webkit-user-select:text;">
-              <div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#4f46e5;color:#ffffff;font-size:12px;font-weight:800;letter-spacing:-0.2px;margin-bottom:10px;">📦 단말기 수리센터</div>
-              <div style="font-size:13.5px;font-weight:800;color:#dc2626;margin-bottom:8px;">※ 박스에 증상과 전화번호를 꼭 동봉해서 보내주세요</div>
-              <div style="background:rgba(255,255,255,0.88);border:1px solid #e0e7ff;border-radius:12px;padding:11px 12px;font-size:14px;line-height:1.6;color:#1e293b;font-weight:700;user-select:text;-webkit-user-select:text;">
-                서울 구로구 구로3동 197-7<br/>
-                에이스테크노타워 2차 5층 501호<br/>
-                <span style="color:#4338ca;">(주)팜체크 · 02-6970-9939</span>
-              </div>
-              <button type="button" id="copyRepairCenterBtn" class="btn btn-primary" style="margin-top:10px;width:100%;padding:11px 14px;font-size:14px;font-weight:800;border-radius:12px;background:linear-gradient(135deg,#4f46e5 0%,#6366f1 100%);border:none;box-shadow:0 2px 8px rgba(79,70,229,0.25);">📋 수리센터 주소 복사하기</button>
-            </div>
-          ` : ""}
-          ${currentCat === "카드기관련" ? `
             <div class="subtab-bar">
               <button type="button" class="subtab-btn ${cardSubTab === "전체" ? "active" : ""}" data-subtab="전체">전체</button>
               <button type="button" class="subtab-btn ${cardSubTab === "셋팅" ? "active" : ""}" data-subtab="셋팅">⚙️ 셋팅</button>
@@ -1551,6 +1539,18 @@
           <div class="search-wrap" style="margin-top:14px;margin-bottom:0;">
             <input type="search" class="search-input" id="listSearchInput" placeholder="${escapeHtml(catLabel)} 내 키워드 검색" value="${escapeHtml(listSearchQuery)}" />
           </div>
+          ${currentCat === "카드기관련" ? `
+            <div style="margin-top:14px;margin-bottom:0;padding:16px;border-radius:16px;border:1.5px solid #c7d2fe;background:linear-gradient(135deg,#eef2ff 0%,#f0f9ff 100%);box-shadow:0 4px 14px rgba(79,70,229,0.08);user-select:text;-webkit-user-select:text;">
+              <div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#4f46e5;color:#ffffff;font-size:12px;font-weight:800;letter-spacing:-0.2px;margin-bottom:10px;">📦 단말기 수리센터</div>
+              <div style="font-size:13.5px;font-weight:800;color:#dc2626;margin-bottom:8px;">※ 박스에 증상과 전화번호를 꼭 동봉해서 보내주세요</div>
+              <div style="background:rgba(255,255,255,0.88);border:1px solid #e0e7ff;border-radius:12px;padding:11px 12px;font-size:14px;line-height:1.6;color:#1e293b;font-weight:700;user-select:text;-webkit-user-select:text;">
+                서울 구로구 구로3동 197-7<br/>
+                에이스테크노타워 2차 5층 501호<br/>
+                <span style="color:#4338ca;">(주)팜체크 · 02-6970-9939</span>
+              </div>
+              <button type="button" id="copyRepairCenterBtn" class="btn btn-primary" style="margin-top:10px;width:100%;padding:11px 14px;font-size:14px;font-weight:800;border-radius:12px;background:linear-gradient(135deg,#4f46e5 0%,#6366f1 100%);border:none;box-shadow:0 2px 8px rgba(79,70,229,0.25);">📋 수리센터 주소 복사하기</button>
+            </div>
+          ` : ""}
           <button type="button" class="back-btn" id="backHomeBtnBottom" style="margin-top:14px;margin-bottom:0;">← 대분류로</button>
         `;
 
