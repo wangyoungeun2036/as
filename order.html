@@ -408,6 +408,7 @@
 
     let activeTab = "order";
     let searchQ = "";
+    let focusItemCode = (new URLSearchParams(location.search).get("item") || "").trim();
     let cart = {}; // id -> qty
     let adminUnlocked = false;
     let orderFilter = "all"; // all | pending | done
@@ -585,14 +586,22 @@
         setSelectedAddrId(selId);
       }
       const selAddr = addrs.find(a => a.id === selId) || null;
-      const prods = getMergedProducts().filter(p => !searchQ.trim() || p.title.toLowerCase().includes(searchQ.trim().toLowerCase()));
+      const allProds = getMergedProducts();
+      const focusedProd = focusItemCode ? allProds.find(p => String(p.code) === focusItemCode || String(p.id) === focusItemCode) : null;
+      const prods = focusedProd
+        ? [focusedProd]
+        : allProds.filter(p => !searchQ.trim() || p.title.toLowerCase().includes(searchQ.trim().toLowerCase()) || String(p.code || "").toLowerCase().includes(searchQ.trim().toLowerCase()));
 
-      let html = `
-        <div class="search-box">
-          <input type="search" id="prodSearchInput" value="${escapeHtml(searchQ)}" placeholder="상품 이름 또는 코드 검색 (예: 927414, 키티...)" />
-        </div>
-        <div class="prod-list">
-      `;
+      let html = focusedProd
+        ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:10px 12px;background:#eff6ff;border:1.5px solid #93c5fd;border-radius:12px;">
+             <span style="font-size:13px;font-weight:800;color:#1e40af;">📌 선택한 상품 바로 보기</span>
+             <button type="button" class="btn btn-primary" data-show-all-prods="1" style="padding:7px 12px;font-size:12.5px;border-radius:9px;">🛍️ 다른 상품 보기</button>
+           </div>
+           <div class="prod-list">`
+        : `<div class="search-box">
+             <input type="search" id="prodSearchInput" value="${escapeHtml(searchQ)}" placeholder="상품 이름 또는 코드 검색 (예: 927414, 키티...)" />
+           </div>
+           <div class="prod-list">`;
       prods.forEach(p => {
         const q = cart[p.id] || 0;
         const step = p.stepQty || 1;
@@ -632,7 +641,18 @@
           </div>`;
       });
       html += `</div>`;
+      if (focusedProd) {
+        html += `<button type="button" class="btn" data-show-all-prods="1" style="width:100%;margin-top:12px;padding:12px;background:#f1f5f9;border:1.5px solid #cbd5e1;color:#0f172a;font-size:14px;">🛍️ 다른 상품 보기 (전체 목록)</button>`;
+      }
       document.getElementById("mainRoot").innerHTML = html;
+
+      document.querySelectorAll("[data-show-all-prods]").forEach(btn => {
+        btn.onclick = () => {
+          focusItemCode = "";
+          try { history.replaceState(null, "", location.pathname); } catch (_) {}
+          render();
+        };
+      });
 
       const goBtn = document.getElementById("goAddrBtn");
       if (goBtn) goBtn.onclick = () => switchTab("address");
@@ -645,14 +665,18 @@
       });
 
       const sIn = document.getElementById("prodSearchInput");
-      sIn.oninput = (e) => {
-        searchQ = e.target.value;
-        const pos = sIn.selectionStart;
-        renderOrderTab();
-        const again = document.getElementById("prodSearchInput");
-        again.focus();
-        again.setSelectionRange(pos, pos);
-      };
+      if (sIn) {
+        sIn.oninput = (e) => {
+          searchQ = e.target.value;
+          const pos = sIn.selectionStart;
+          renderOrderTab();
+          const again = document.getElementById("prodSearchInput");
+          if (again) {
+            again.focus();
+            again.setSelectionRange(pos, pos);
+          }
+        };
+      }
 
       document.querySelectorAll("[data-zoom-src]").forEach(img => {
         let imgHoldTimer = null;
@@ -672,7 +696,7 @@
             "🔢 주문단위: " + unitParts.join(" · ") + "\n" +
             "💰 개당가격: " + priceStr + "\n\n" +
             "👉 상품 사진 확인 및 바로 주문하기\n" +
-            "https://wangyoungeun2036.github.io/as/order.html";
+            "https://wangyoungeun2036.github.io/as/order.html?item=" + encodeURIComponent(p.code || p.id);
           let copied = false;
           try {
             if (navigator.clipboard && navigator.clipboard.writeText) {
