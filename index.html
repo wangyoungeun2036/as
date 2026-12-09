@@ -543,6 +543,32 @@
       cursor: default;
     }
     .mini-move-btn:active:not(:disabled) { background: var(--soft); }
+
+    .footer-shop-wrap {
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+    .footer-shop-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .footer-shop-link:active { background: var(--soft); }
+    .footer-shop-sub {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
@@ -556,6 +582,12 @@
     </header>
 
     <main id="appRoot"></main>
+    <footer class="footer-shop-wrap">
+      <a class="footer-shop-link" href="https://leadmall.kr">
+        <span>부품쇼핑몰 바로가기</span>
+        <span class="footer-shop-sub">leadmall.kr ›</span>
+      </a>
+    </footer>
   </div>
 
   <div class="modal-backdrop" id="adminModal">
