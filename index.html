@@ -1364,7 +1364,7 @@
             const matched = all.filter(it =>
               it.title.toLowerCase().includes(q) ||
               it.short.toLowerCase().includes(q) ||
-              it.category.toLowerCase().includes(q) ||
+              (it.category.toLowerCase().includes(q) || getCatName(it.category).toLowerCase().includes(q)) ||
               it.steps.some(s => s.toLowerCase().includes(q)) ||
               (it.sms && it.sms.toLowerCase().includes(q))
             );
@@ -1374,7 +1374,8 @@
               matched.forEach((item, idx) => {
                 html += `
                   <div class="row-with-edit">
-                    <button type="button" class="item-card" data-id="${escapeHtml(item.id)}" data-cat="${escapeHtml(item.category)}">
+                    <button type="button" class="item-card" data-id="${escapeHtml(item.id)}" data-cat="${escapeHtml(item.category)}" style="${item.mediaType === "image" && item.mediaSrc ? "gap:12px;" : ""}">
+                      ${item.mediaType === "image" && item.mediaSrc ? `<img class="item-thumb" src="${item.mediaSrc}" alt="${escapeHtml(item.title)}" loading="lazy" />` : ""}
                       <div class="item-info">
                         <div class="item-title">${escapeHtml(item.title)}</div>
                         <div class="item-short">${escapeHtml(getCatName(item.category))} · ${escapeHtml(item.short)}</div>
@@ -1434,6 +1435,17 @@
           });
           box.querySelectorAll(".edit-cat-btn").forEach(btn => {
             btn.onclick = () => openCatModal(btn.getAttribute("data-cat"));
+          });
+          box.querySelectorAll(".rel-jump-btn").forEach(btn => {
+            btn.onclick = () => {
+              const target = all.find(it => it.id === btn.getAttribute("data-rel-id"));
+              if (!target) { showToast("연결된 항목을 찾을 수 없습니다."); return; }
+              currentCat = target.category;
+              currentId = target.id;
+              currentView = "detail";
+              saveNav(true);
+              render();
+            };
           });
           box.querySelectorAll(".edit-item-btn").forEach(btn => {
             btn.onclick = () => openEditModal(btn.getAttribute("data-id"));
