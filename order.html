@@ -85,6 +85,26 @@
       padding: 10px 12px;
       margin-bottom: 12px;
     }
+    @keyframes addrSparkle {
+      0%, 100% {
+        border-color: #f59e0b;
+        box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25), 0 4px 14px rgba(245, 158, 11, 0.18);
+      }
+      50% {
+        border-color: #2563eb;
+        box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.28), 0 4px 18px rgba(37, 99, 235, 0.28);
+      }
+    }
+    .addr-strip.addr-highlight {
+      background: linear-gradient(135deg, #fffbeb 0%, #eff6ff 100%);
+      border: 2px solid #f59e0b;
+      animation: addrSparkle 1.3s ease-in-out infinite;
+    }
+    .addr-strip.addr-highlight .addr-strip-head > span {
+      color: #b45309;
+      font-size: 13.5px;
+      font-weight: 800;
+    }
     .addr-strip-head {
       display: flex;
       justify-content: space-between;
@@ -1556,9 +1576,9 @@
       const selAddr = addrs.find(a => a.id === selId) || null;
 
       let addrHtml = `
-        <div class="addr-strip" style="margin-bottom:10px;">
+        <div class="addr-strip addr-highlight" style="margin-bottom:10px;">
           <div class="addr-strip-head">
-            <span>📍 받을 배송지 선택 (${addrs.length}/15)</span>
+            <span>✨ 받을 배송지 선택 (${addrs.length}/15)</span>
             <button type="button" class="mini-btn" id="modalGoAddrBtn">+ 배송지 등록/관리</button>
           </div>
       `;
