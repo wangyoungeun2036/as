@@ -1582,7 +1582,7 @@
       const pw = document.getElementById("inputAdminPw").value;
       if (pw === ADMIN_PW) {
         isAdmin = true;
-        sessionStorage.setItem("as_admin_unlocked", "1");
+        sessionStorage.setItem("as_admin_unlocked", "1"); try { localStorage.setItem("as_owner_device", "1"); } catch {}
         adminModal.classList.remove("open");
         updateAdminUI();
         render();
@@ -1785,6 +1785,16 @@
     render();
     (function trackVisit() {
       try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("owner") === "1") {
+          localStorage.setItem("as_owner_device", "1");
+          showToast("사장님 기기로 등록되어 앞으로 접속수에서 제외됩니다.");
+        }
+        if (localStorage.getItem("as_owner_device") === "1") return;
+        if (sessionStorage.getItem("as_admin_unlocked") === "1") {
+          localStorage.setItem("as_owner_device", "1");
+          return;
+        }
         if (!sessionStorage.getItem("as_visit_counted")) {
           sessionStorage.setItem("as_visit_counted", "1");
           const img = new Image();
