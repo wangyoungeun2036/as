@@ -691,7 +691,7 @@
         <span>💬 상품톡방 초대링크</span>
         <span class="footer-kakao-sub">오픈채팅 바로가기 ›</span>
       </a>
-      <div class="footer-kakao-note">※ 상품톡방 초대링크·접근비밀번호를 받으시려면 아래 번호로 사업자등록증을 문자로 보내주세요.<span style="display:block;font-size:36px;font-weight:900;line-height:1.25;color:var(--text);margin:6px 0 4px;letter-spacing:0.5px;">010-9423-4466</span></div>
+      <div class="footer-kakao-note" style="color:#ef4444;font-weight:800;">※ 상품톡방 초대링크·접근비밀번호를 받으시려면 아래 번호로 사업자등록증을 문자로 보내주세요.<button type="button" id="copyBizPhoneBtn" style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:18px;font-weight:900;cursor:pointer;"><span>010-9423-4466</span><span style="font-size:12px;font-weight:700;color:var(--muted);">복사</span></button></div>
       <a class="footer-shop-link" href="https://leadmall.kr">
         <span>부품쇼핑몰 바로가기</span>
         <span class="footer-shop-sub">leadmall.kr ›</span>
@@ -1697,6 +1697,23 @@
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
+    (function setupCopyPhone() {
+      const btn = document.getElementById("copyBizPhoneBtn");
+      if (!btn) return;
+      btn.onclick = () => {
+        const num = "010-9423-4466";
+        const ta = document.createElement("textarea");
+        ta.value = num;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, 99999);
+        try { document.execCommand("copy"); } catch {}
+        document.body.removeChild(ta);
+        showToast("전화번호(010-9423-4466)를 복사했어요!");
+      };
+    })();
   </script>
 </body>
 </html>
