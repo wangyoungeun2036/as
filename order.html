@@ -446,7 +446,7 @@
         s = s.replace(mBox[0], " ").trim();
       }
       const title = s.replace(/\s+/g, " ").trim();
-      return { code, title, stepQty, boxQty };
+      return { code, title: title || "📷 사진 등록 (정리 대기)", stepQty, boxQty };
     }
 
     function escapeHtml(s) {
@@ -1019,8 +1019,8 @@
           const stepQty = Math.max(1, Number(document.getElementById("newProdStep").value) || 1);
           const boxQty = Math.max(0, Number(document.getElementById("newProdBox").value) || 0);
           const price = Math.max(0, Number(document.getElementById("newProdPrice").value) || 0);
-          if (!title) {
-            showToast("상품명을 입력해 주세요.");
+          if (!title && !newProdImgData) {
+            showToast("사진을 올리거나 상품명을 입력해 주세요.");
             return;
           }
           const id = "cp_" + Date.now();
