@@ -766,18 +766,7 @@
           _lastReceiptBlobUrl = URL.createObjectURL(blob);
           dl.href = _lastReceiptBlobUrl;
           dl.download = fname;
-          dl.onclick = async (ev) => {
-            if (navigator.share && navigator.canShare) {
-              try {
-                const file = new File([blob], fname, { type: "image/jpeg" });
-                if (navigator.canShare({ files: [file] })) {
-                  ev.preventDefault();
-                  await navigator.share({ files: [file], title: "거래명세서 (결제 전)" });
-                  return;
-                }
-              } catch (_) {}
-            }
-          };
+          dl.onclick = null;
         } catch (_) {
           dl.href = jpgUrl;
           dl.download = fname;
