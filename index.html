@@ -1991,6 +1991,7 @@
 
       const catLabel = getCatName(item.category);
       const relTarget = item.relId ? all.find(it => it.id === item.relId) : null;
+      const reverseTargets = all.filter(it => it.relId === item.id && (!relTarget || it.id !== relTarget.id));
       let relPreviewHtml = "";
       if (relTarget) {
         let relMedia = "";
@@ -2028,6 +2029,40 @@
       } else if (item.relId) {
         relPreviewHtml = `<button type="button" id="detailRelJumpBtn" class="btn" style="margin-bottom:12px;border-color:#fed7aa;background:#fff7ed;color:#c2410c;font-weight:800;">${escapeHtml(item.relLabel || "🔗 관련 부품/영상 보기")} →</button>`;
       }
+      reverseTargets.forEach((rev, rIdx) => {
+        let revMedia = "";
+        if (rev.mediaType === "image" && rev.mediaSrc) {
+          revMedia = `
+            <div class="media-box" style="margin:8px 0 6px;">
+              <img src="${rev.mediaSrc}" alt="${escapeHtml(rev.title)}" />
+              <a class="btn save-photo-btn" href="${rev.mediaSrc}" download="${escapeHtml(rev.title)}.jpg" style="margin-top:8px;background:#f8fafc;border-color:#cbd5e1;font-weight:700;">📥 사진 저장</a>
+            </div>
+          `;
+        } else if (rev.mediaType === "video" && rev.mediaSrc) {
+          revMedia = `
+            <div class="media-box" style="margin:8px 0 6px;">
+              <div class="custom-video-wrap" oncontextmenu="return false;">
+                <video class="rev-video" data-ridx="${rIdx}" playsinline preload="metadata" disablePictureInPicture controlsList="nodownload noplaybackrate" oncontextmenu="return false;" src="${rev.mediaSrc}"></video>
+                <div class="cv-bar">
+                  <button type="button" class="cv-play-btn rev-play-btn" data-ridx="${rIdx}">▶ 재생</button>
+                  <input type="range" class="cv-seek rev-seek" data-ridx="${rIdx}" min="0" max="100" value="0" />
+                  <span class="cv-time rev-time" data-ridx="${rIdx}">0:00 / 0:00</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+        relPreviewHtml += `
+          <div style="margin:12px 0;padding:12px;border-radius:14px;border:1.5px solid #c7d2fe;background:#eef2ff;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+              <div style="font-size:13.5px;font-weight:800;color:#3730a3;">🔗 관련 AS · [${escapeHtml(getCatName(rev.category))}] ${escapeHtml(rev.title)}</div>
+              <button type="button" class="mini-btn rev-jump-btn" data-id="${escapeHtml(rev.id)}" style="background:#ffffff;border-color:#a5b4fc;color:#4338ca;flex-shrink:0;">이동 →</button>
+            </div>
+            ${rev.short ? `<div style="font-size:12.5px;color:#312e81;margin-bottom:4px;">${escapeHtml(rev.short)}</div>` : ""}
+            ${revMedia}
+          </div>
+        `;
+      });
       root.innerHTML = `
         <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backListBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="detailHomeBtn" style="position:static;margin:0;background:#4f46e5;">🏠 대분류</button></div>
         <div class="detail-box">
@@ -2077,6 +2112,34 @@
         };
         relSeek.oninput = () => { if (relVid.duration) relVid.currentTime = (Number(relSeek.value) / 100) * relVid.duration; };
       }
+      document.querySelectorAll(".rev-jump-btn").forEach(btn => {
+        btn.onclick = () => {
+          const t = all.find(it => it.id === btn.dataset.id);
+          if (!t) return;
+          currentCat = t.category;
+          currentId = t.id;
+          currentView = "detail";
+          saveNav(true);
+          render();
+          window.scrollTo({ top: 0 });
+        };
+      });
+      document.querySelectorAll(".rev-video").forEach(v => {
+        const rIdx = v.dataset.ridx;
+        const pBtn = document.querySelector(`.rev-play-btn[data-ridx="${rIdx}"]`);
+        const seek = document.querySelector(`.rev-seek[data-ridx="${rIdx}"]`);
+        const tEl = document.querySelector(`.rev-time[data-ridx="${rIdx}"]`);
+        const fmt = (t) => { const m = Math.floor((t || 0) / 60); const sec = Math.floor((t || 0) % 60); return m + ":" + (sec < 10 ? "0" : "") + sec; };
+        if (pBtn) pBtn.onclick = () => { if (v.paused) v.play(); else v.pause(); };
+        v.onplay = () => { if (pBtn) pBtn.textContent = "⏸ 일시정지"; };
+        v.onpause = () => { if (pBtn) pBtn.textContent = "▶ 재생"; };
+        v.onloadedmetadata = () => { if (tEl) tEl.textContent = fmt(0) + " / " + fmt(v.duration); };
+        v.ontimeupdate = () => {
+          if (v.duration && seek) seek.value = String((v.currentTime / v.duration) * 100);
+          if (tEl) tEl.textContent = fmt(v.currentTime) + " / " + fmt(v.duration);
+        };
+        if (seek) seek.oninput = () => { if (v.duration) v.currentTime = (Number(seek.value) / 100) * v.duration; };
+      });
       const detailRelBtn = document.getElementById("detailRelJumpBtn");
       if (detailRelBtn && item.relId) {
         detailRelBtn.onclick = () => {
