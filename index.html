@@ -1973,6 +1973,44 @@
       const warnHtml = item.warning ? `<div class="warn-box">${escapeHtml(item.warning)}</div>` : "";
 
       const catLabel = getCatName(item.category);
+      const relTarget = item.relId ? all.find(it => it.id === item.relId) : null;
+      let relPreviewHtml = "";
+      if (relTarget) {
+        let relMedia = "";
+        if (relTarget.mediaType === "image" && relTarget.mediaSrc) {
+          relMedia = `
+            <div class="media-box" style="margin:8px 0 6px;">
+              <img src="${relTarget.mediaSrc}" alt="${escapeHtml(relTarget.title)}" />
+              <a class="btn save-photo-btn" href="${relTarget.mediaSrc}" download="${escapeHtml(relTarget.title)}.jpg" style="margin-top:8px;background:#f8fafc;border-color:#cbd5e1;font-weight:700;">📥 사진 저장</a>
+            </div>
+          `;
+        } else if (relTarget.mediaType === "video" && relTarget.mediaSrc) {
+          relMedia = `
+            <div class="media-box" style="margin:8px 0 6px;">
+              <div class="custom-video-wrap" oncontextmenu="return false;">
+                <video id="relItemVideo" playsinline preload="metadata" disablePictureInPicture controlsList="nodownload noplaybackrate" oncontextmenu="return false;" src="${relTarget.mediaSrc}"></video>
+                <div class="cv-bar">
+                  <button type="button" class="cv-play-btn" id="relCvPlayBtn">▶ 재생</button>
+                  <input type="range" class="cv-seek" id="relCvSeek" min="0" max="100" value="0" />
+                  <span class="cv-time" id="relCvTime">0:00 / 0:00</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+        relPreviewHtml = `
+          <div style="margin:12px 0;padding:12px;border-radius:14px;border:1.5px solid #fed7aa;background:#fff7ed;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+              <div style="font-size:13.5px;font-weight:800;color:#9a3412;">${escapeHtml(item.relLabel || "🔗 관련 부품/영상")} · ${escapeHtml(relTarget.title)}</div>
+              <button type="button" id="detailRelJumpBtn" class="mini-btn" style="background:#ffffff;border-color:#fdba74;color:#c2410c;flex-shrink:0;">이동 →</button>
+            </div>
+            ${relTarget.short ? `<div style="font-size:12.5px;color:#7c2d12;margin-bottom:4px;">${escapeHtml(relTarget.short)}</div>` : ""}
+            ${relMedia}
+          </div>
+        `;
+      } else if (item.relId) {
+        relPreviewHtml = `<button type="button" id="detailRelJumpBtn" class="btn" style="margin-bottom:12px;border-color:#fed7aa;background:#fff7ed;color:#c2410c;font-weight:800;">${escapeHtml(item.relLabel || "🔗 관련 부품/영상 보기")} →</button>`;
+      }
       root.innerHTML = `
         <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backListBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="detailHomeBtn" style="position:static;margin:0;background:#4f46e5;">🏠 대분류</button></div>
         <div class="detail-box">
@@ -1985,7 +2023,7 @@
 
           ${mediaHtml}
           ${warnHtml}
-          ${item.relId ? `<button type="button" id="detailRelJumpBtn" class="btn" style="margin-bottom:12px;border-color:#fed7aa;background:#fff7ed;color:#c2410c;font-weight:800;">${escapeHtml(item.relLabel || "🔗 관련 부품/영상 보기")} →</button>` : ""}
+          ${relPreviewHtml}
 
           ${item.category === "필증" ? `
             <div class="section-label">비고</div>
@@ -2002,6 +2040,26 @@
         </div>
       `;
 
+      const relVid = document.getElementById("relItemVideo");
+      const relPlay = document.getElementById("relCvPlayBtn");
+      const relSeek = document.getElementById("relCvSeek");
+      const relTime = document.getElementById("relCvTime");
+      if (relVid && relPlay && relSeek && relTime) {
+        const fmt = (t) => {
+          const m = Math.floor((t || 0) / 60);
+          const sec = Math.floor((t || 0) % 60);
+          return m + ":" + (sec < 10 ? "0" : "") + sec;
+        };
+        relPlay.onclick = () => { if (relVid.paused) relVid.play(); else relVid.pause(); };
+        relVid.onplay = () => { relPlay.textContent = "⏸ 일시정지"; };
+        relVid.onpause = () => { relPlay.textContent = "▶ 재생"; };
+        relVid.onloadedmetadata = () => { relTime.textContent = fmt(0) + " / " + fmt(relVid.duration); };
+        relVid.ontimeupdate = () => {
+          if (relVid.duration) relSeek.value = String((relVid.currentTime / relVid.duration) * 100);
+          relTime.textContent = fmt(relVid.currentTime) + " / " + fmt(relVid.duration);
+        };
+        relSeek.oninput = () => { if (relVid.duration) relVid.currentTime = (Number(relSeek.value) / 100) * relVid.duration; };
+      }
       const detailRelBtn = document.getElementById("detailRelJumpBtn");
       if (detailRelBtn && item.relId) {
         detailRelBtn.onclick = () => {
