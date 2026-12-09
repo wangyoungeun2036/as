@@ -241,6 +241,49 @@
       cursor: pointer;
     }
 
+    .unified-item-box {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .unified-item-box .item-card {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      padding: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .item-doc-thumb {
+      width: 64px;
+      min-width: 64px;
+      height: 64px;
+      flex: 0 0 64px;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      background: #f1f5f9;
+      color: #64748b;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+    .item-doc-thumb .doc-ico {
+      font-size: 20px;
+      line-height: 1;
+    }
     .item-thumb {
       width: 64px;
       height: 64px;
@@ -1435,14 +1478,19 @@
               matched.forEach((item, idx) => {
                 html += `
                   <div class="row-with-edit">
-                    ${item.mediaType === "video" && item.mediaSrc ? `<a class="item-vid-thumb" href="?id=${escapeHtml(item.id)}"><span class="play-ico">▶</span><span>영상</span></a>` : ""}
-                    <button type="button" class="item-card" data-id="${escapeHtml(item.id)}" data-cat="${escapeHtml(item.category)}" style="${item.mediaType === "image" && item.mediaSrc ? "gap:12px;" : ""}">
-                      ${item.mediaType === "image" && item.mediaSrc ? `<img class="item-thumb" src="${item.mediaSrc}" alt="${escapeHtml(item.title)}" loading="lazy" />` : ""}
-                      <div class="item-info">
-                        <div class="item-title">${escapeHtml(item.title)}</div>
-                        <div class="item-short">${escapeHtml(getCatName(item.category))} · ${escapeHtml(item.short)}</div>
-                      </div>
-                    </button>
+                    <div class="unified-item-box">
+                      ${item.mediaType === "image" && item.mediaSrc
+                        ? `<img class="item-thumb" src="${item.mediaSrc}" alt="${escapeHtml(item.title)}" loading="lazy" />`
+                        : (item.mediaType === "video" && item.mediaSrc
+                          ? `<a class="item-vid-thumb" href="?id=${escapeHtml(item.id)}"><span class="play-ico">▶</span><span>영상</span></a>`
+                          : `<span class="item-doc-thumb"><span class="doc-ico">📄</span><span>안내</span></span>`)}
+                      <button type="button" class="item-card" data-id="${escapeHtml(item.id)}" data-cat="${escapeHtml(item.category)}">
+                        <div class="item-info">
+                          <div class="item-title">${escapeHtml(item.title)}</div>
+                          <div class="item-short">${escapeHtml(getCatName(item.category))} · ${escapeHtml(item.short)}</div>
+                        </div>
+                      </button>
+                    </div>
                     ${item.relId ? `<button type="button" class="mini-rel-btn rel-jump-btn" data-rel-id="${escapeHtml(item.relId)}">${escapeHtml(item.relLabel || "🔗 관련안내")}</button>` : (item.relUrl ? `<a class="mini-rel-btn" href="${escapeHtml(item.relUrl)}" target="_blank" rel="noopener">${escapeHtml(item.relLabel || "🔗 관련링크")}</a>` : "")}
                   ${isAdmin ? `<button type="button" class="mini-edit-btn edit-item-btn" data-id="${escapeHtml(item.id)}">수정</button>` : ""}
                   </div>
@@ -1619,14 +1667,19 @@
             items.forEach((item, idx) => {
               html += `
                 <div class="row-with-edit">
-                  ${item.mediaType === "video" && item.mediaSrc ? `<a class="item-vid-thumb" href="?id=${escapeHtml(item.id)}"><span class="play-ico">▶</span><span>영상</span></a>` : ""}
-                  <button type="button" class="item-card" data-id="${escapeHtml(item.id)}" style="${item.mediaType === "image" && item.mediaSrc ? "gap:12px;" : ""}">
-                    ${item.mediaType === "image" && item.mediaSrc ? `<img class="item-thumb" src="${item.mediaSrc}" alt="${escapeHtml(item.title)}" loading="lazy" />` : ""}
-                    <div class="item-info">
-                      <div class="item-title">${escapeHtml(item.title)}</div>
-                      ${item.short ? `<div class="item-short">${escapeHtml(item.short)}</div>` : ""}
-                    </div>
-                  </button>
+                  <div class="unified-item-box">
+                    ${item.mediaType === "image" && item.mediaSrc
+                      ? `<img class="item-thumb" src="${item.mediaSrc}" alt="${escapeHtml(item.title)}" loading="lazy" />`
+                      : (item.mediaType === "video" && item.mediaSrc
+                        ? `<a class="item-vid-thumb" href="?id=${escapeHtml(item.id)}"><span class="play-ico">▶</span><span>영상</span></a>`
+                        : `<span class="item-doc-thumb"><span class="doc-ico">📄</span><span>안내</span></span>`)}
+                    <button type="button" class="item-card" data-id="${escapeHtml(item.id)}">
+                      <div class="item-info">
+                        <div class="item-title">${escapeHtml(item.title)}</div>
+                        ${item.short ? `<div class="item-short">${escapeHtml(item.short)}</div>` : ""}
+                      </div>
+                    </button>
+                  </div>
                   ${isAdmin ? `
                     ${!q ? `<button type="button" class="mini-move-btn move-item-btn" data-id="${escapeHtml(item.id)}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>▲</button><button type="button" class="mini-move-btn move-item-btn" data-id="${escapeHtml(item.id)}" data-dir="1" ${idx === items.length - 1 ? "disabled" : ""}>▼</button>` : ""}
                     <button type="button" class="mini-edit-btn edit-item-btn" data-id="${escapeHtml(item.id)}">수정</button>
