@@ -1384,8 +1384,18 @@
         `;
       } else if (item.mediaType === "video" && item.mediaSrc) {
         mediaHtml = `
-          <div class="media-box" oncontextmenu="return false;">
-            <video controls playsinline preload="metadata" controlsList="nodownload noplaybackrate" disablePictureInPicture oncontextmenu="return false;" src="${escapeHtml(item.mediaSrc)}"></video>
+          <div class="media-box" oncontextmenu="return false;" style="user-select:none;-webkit-user-select:none;">
+            <div id="customVidWrap" style="position:relative;background:#000;border-radius:10px;overflow:hidden;">
+              <video id="customVidEl" playsinline preload="metadata" disablePictureInPicture oncontextmenu="return false;" style="pointer-events:none;width:100%;max-height:460px;display:block;" src="${escapeHtml(item.mediaSrc)}"></video>
+              <button type="button" id="customVidOverlay" style="position:absolute;inset:0;background:transparent;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;" aria-label="재생/일시정지">
+                <span id="customVidBigPlay" style="width:56px;height:56px;border-radius:50%;background:rgba(0,0,0,0.65);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center;">▶</span>
+              </button>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+              <button type="button" id="customVidToggle" class="pill-btn dark" style="padding:7px 12px;">▶ 재생</button>
+              <input type="range" id="customVidSeek" min="0" max="100" value="0" style="flex:1;min-width:0;accent-color:#059669;" />
+              <span id="customVidTime" style="font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;">0:00</span>
+            </div>
           </div>
         `;
       } else if (item.mediaType === "note" && item.mediaNote) {
@@ -1432,6 +1442,47 @@
       document.getElementById("backListBtn").onclick = goList;
       document.getElementById("backListBtnBottom").onclick = goList;
 
+      const vEl = document.getElementById("customVidEl");
+      if (vEl) {
+        const bigPlay = document.getElementById("customVidBigPlay");
+        const overlay = document.getElementById("customVidOverlay");
+        const toggleBtn = document.getElementById("customVidToggle");
+        const seek = document.getElementById("customVidSeek");
+        const timeEl = document.getElementById("customVidTime");
+        const fmt = (sec) => {
+          const m = Math.floor((sec || 0) / 60);
+          const sc = Math.floor((sec || 0) % 60);
+          return m + ":" + (sc < 10 ? "0" : "") + sc;
+        };
+        const syncUI = () => {
+          const playing = !vEl.paused && !vEl.ended;
+          if (bigPlay) bigPlay.style.display = playing ? "none" : "flex";
+          if (toggleBtn) toggleBtn.textContent = playing ? "⏸ 일시정지" : "▶ 재생";
+        };
+        const togglePlay = () => {
+          if (vEl.paused || vEl.ended) vEl.play().catch(() => {});
+          else vEl.pause();
+        };
+        if (overlay) overlay.onclick = togglePlay;
+        if (toggleBtn) toggleBtn.onclick = togglePlay;
+        vEl.addEventListener("play", syncUI);
+        vEl.addEventListener("pause", syncUI);
+        vEl.addEventListener("ended", syncUI);
+        vEl.addEventListener("timeupdate", () => {
+          if (vEl.duration && seek) {
+            seek.value = Math.floor((vEl.currentTime / vEl.duration) * 100);
+          }
+          if (timeEl) timeEl.textContent = fmt(vEl.currentTime) + " / " + fmt(vEl.duration || 0);
+        });
+        vEl.addEventListener("loadedmetadata", () => {
+          if (timeEl) timeEl.textContent = "0:00 / " + fmt(vEl.duration || 0);
+        });
+        if (seek) {
+          seek.oninput = () => {
+            if (vEl.duration) vEl.currentTime = (Number(seek.value) / 100) * vEl.duration;
+          };
+        }
+      }
       const stepsWrap = document.getElementById("stepsWrap");
       if (stepsWrap) item.steps.forEach((stepText, idx) => {
         const key = `step_done_${item.id}_${idx}`;
