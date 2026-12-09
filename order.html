@@ -140,12 +140,14 @@
     }
     .selected-addr-detail {
       margin-top: 8px;
-      font-size: 12.5px;
-      color: #334155;
-      line-height: 1.45;
+      font-size: 15px;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.5;
       background: #f8fafc;
-      padding: 8px 10px;
+      padding: 10px 12px;
       border-radius: 10px;
+      border: 1px solid #cbd5e1;
     }
     .prod-list { display: flex; flex-direction: column; gap: 8px; }
     .prod-card {
@@ -1604,13 +1606,13 @@
         const q = cart[p.id];
         const sub = p.price * q;
         total += sub;
-        rowsHtml += `<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;border-bottom:1px solid #f1f5f9;"><span>[${escapeHtml(p.code)}] ${escapeHtml(p.title)} (${q}개)</span><b>${p.price > 0 ? sub.toLocaleString("ko-KR") + "원" : "문의"}</b></div>`;
+        rowsHtml += `<div style="display:flex;justify-content:space-between;font-size:15px;font-weight:800;color:#0f172a;padding:6px 0;border-bottom:1px solid #f1f5f9;"><span>[${escapeHtml(p.code)}] ${escapeHtml(p.title)} (${q}개)</span><b>${p.price > 0 ? sub.toLocaleString("ko-KR") + "원" : "문의"}</b></div>`;
       });
 
       document.getElementById("orderModalBody").innerHTML = `
         ${addrHtml}
         <div>${rowsHtml}</div>
-        <div style="text-align:right;margin-top:8px;font-size:15px;font-weight:800;">합계: ${total.toLocaleString("ko-KR")}원</div>
+        <div style="text-align:right;margin-top:10px;font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
         <div class="field" style="margin-top:10px;">
           <label>배송 메모 (선택)</label>
           <input id="orderMemoInput" placeholder="예: 문 앞 보관, 2호점 먼저 발송..." />
