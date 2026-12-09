@@ -329,8 +329,9 @@
       <div id="copyNoticeHint" style="font-size:12px;color:#2563eb;font-weight:700;margin-bottom:8px;">아래 문구를 길게 눌러 복사하세요!</div>
       <textarea id="copyNoticeArea" rows="9" readonly style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;font-size:12.5px;line-height:1.45;color:#0f172a;user-select:text;-webkit-user-select:text;"></textarea>
       <div style="display:flex;gap:8px;margin-top:10px;">
+        <a id="copyNoticeShareImg" download="product.jpg" href="#" class="btn" style="flex:1;padding:10px;background:#16a34a;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;">📤 사진 공유</a>
         <button type="button" id="copyNoticeSelectBtn" class="btn btn-primary" style="flex:1;padding:10px;">전체 선택</button>
-        <button type="button" onclick="document.getElementById('copyNoticeModal').style.display='none'" class="btn" style="flex:1;padding:10px;background:#e2e8f0;color:#0f172a;">닫기</button>
+        <button type="button" onclick="document.getElementById('copyNoticeModal').style.display='none'" class="btn" style="flex:0.8;padding:10px;background:#e2e8f0;color:#0f172a;">닫기</button>
       </div>
     </div>
   </div>
@@ -682,6 +683,28 @@
           const area = document.getElementById("copyNoticeArea");
           const hint = document.getElementById("copyNoticeHint");
           const modal = document.getElementById("copyNoticeModal");
+          const shareLink = document.getElementById("copyNoticeShareImg");
+          if (shareLink && p.img) {
+            shareLink.href = p.img;
+            shareLink.download = (p.code || "product") + ".jpg";
+            shareLink.style.display = "block";
+            shareLink.onclick = async (ev) => {
+              if (navigator.share && navigator.canShare) {
+                try {
+                  const res = await fetch(p.img);
+                  const blob = await res.blob();
+                  const file = new File([blob], (p.code || "product") + ".jpg", { type: blob.type || "image/jpeg" });
+                  if (navigator.canShare({ files: [file] })) {
+                    ev.preventDefault();
+                    await navigator.share({ files: [file], text: noticeText });
+                    return;
+                  }
+                } catch (_) {}
+              }
+            };
+          } else if (shareLink) {
+            shareLink.style.display = "none";
+          }
           if (area && modal) {
             area.value = noticeText;
             modal.style.display = "flex";
