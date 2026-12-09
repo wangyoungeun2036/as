@@ -891,20 +891,34 @@
     }
 
     const SYNCED_APP_STATE = {"cat_order": "[\"토이즈팝 미니(4인용)\",\"토이즈팝\",\"토이즈팝 2(2인용)\",\"카드기관련\",\"기타\"]", "deleted_item_6": "1", "deleted_item_7": "1", "override_item_2": "{\"id\":\"2\",\"num\":\"2\",\"category\":\"토이즈팝 미니(4인용)\",\"title\":\"전원부 교체 배선  (180w  전원부)\",\"short\":\"SMPS 교체 시 단자 문자 일치 필수\",\"mediaType\":\"image\",\"warning\":\"주의: 같은 문자(+5V, +12V, GND, +24V, 접지, N, L)에 정확히 끼우셔야 합니다. 자리 바뀌면 기판이 날아가 수리 불가입니다!\",\"steps\":[\"교체 전 원래 전원부의 선 위치와 단자 문자를 사진으로 먼저 찍어 둡니다.\",\"180 새 전원부의 단자 라벨(+5V, +12V, GND, +24V, 접지, N, L)을 하나씩 대조하며 옮겨 끼웁니다.\",\"전원을 켜기 전 모든 선이 같은 문자에 들어갔는지 한 번 더 확인하세요.\"],\"sms\":\"[토이즈팝 미니(4인용) AS - 2번 전원부 교체]\\n새 180 전원부 연결 시 원래 전원부의 단자 문자(+5V, +12V, GND, +24V, 접지, N, L)와 같은 자리에 정확히 끼워 주세요. 자리가 바뀌면 기판이 손상되어 수리가 불가능합니다.\",\"mediaNote\":\"\"}", "override_item_4": "{\"id\":\"4\",\"num\":\"4\",\"category\":\"토이즈팝 미니(4인용)\",\"title\":\"에러코드-ant 해제방법\",\"short\":\"2025-12-02 촬영 · 21초 영상\",\"videoUrl\":\"https://wangyoungeun2036.github.io/as/?id=4\",\"mediaType\":\"note\",\"mediaNote\":\"아래 '▶ 영상 열기' 버튼을 누르면 영상이 바로 열립니다.\",\"steps\":[\"작업 전 전원을 먼저 차단해 주세요.\",\"추가 확인이 필요하면 현재 상태 사진이나 기기 번호를 알려주세요.\"],\"sms\":\"[토이즈팝 미니(4인용) AS - 4번 안내]\\n작업 전 전원을 차단한 뒤 점검해 보시고, 추가 확인이 필요하면 연락 주세요.\",\"warning\":\"@@@사람쪽 흰색플라스틱 각도조절!\"}", "cat_name_토이즈팝": "토이즈팝(중형) 구형", "item_order_토이즈팝 미니(4인용)": "[\"2\",\"4\",\"1\",\"3\",\"5\"]"};
+    function getCustomCats() {
+      try {
+        const arr = JSON.parse(localStorage.getItem("custom_cats") || SYNCED_APP_STATE["custom_cats"] || "[]");
+        return Array.isArray(arr) ? arr : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function getAllBaseCategories() {
+      return [...CATEGORIES, ...getCustomCats()];
+    }
+
     function getCatName(baseCat) {
       return localStorage.getItem("cat_name_" + baseCat) || SYNCED_APP_STATE["cat_name_" + baseCat] || baseCat;
     }
 
     function getOrderedCategories() {
+      const allCats = getAllBaseCategories();
       try {
         const saved = JSON.parse(localStorage.getItem("cat_order") || SYNCED_APP_STATE["cat_order"] || "null");
         if (Array.isArray(saved)) {
-          const valid = saved.filter(c => CATEGORIES.includes(c));
-          const missing = CATEGORIES.filter(c => !valid.includes(c));
+          const valid = saved.filter(c => allCats.includes(c));
+          const missing = allCats.filter(c => !valid.includes(c));
           return [...valid, ...missing];
         }
       } catch {}
-      return [...CATEGORIES];
+      return allCats;
     }
 
     function moveCategory(cat, dir) {
@@ -1098,6 +1112,9 @@
               });
             }
           } else {
+            if (isAdmin) {
+              html += `<div style="display:flex;justify-content:flex-end;margin-bottom:4px;"><button type="button" class="pill-btn dark" id="addCatBtn">+ 대분류 추가</button></div>`;
+            }
             const orderedCats = getOrderedCategories();
             orderedCats.forEach((cat, idx) => {
               const count = all.filter(it => it.category === cat).length;
@@ -1119,6 +1136,11 @@
           }
           html += `</div>`;
           box.innerHTML = html;
+
+          const addCatBtn = document.getElementById("addCatBtn");
+          if (addCatBtn) {
+            addCatBtn.onclick = () => openCatModal("");
+          }
 
           box.querySelectorAll(".cat-box").forEach(btn => {
             btn.onclick = () => {
@@ -1414,12 +1436,22 @@
       showToast("설정을 저장했어요.");
     };
 
-    // Category Rename Modal
+    // Category Add / Rename Modal
     const catModal = document.getElementById("catModal");
     let editingBaseCat = "";
     function openCatModal(baseCat) {
-      editingBaseCat = baseCat;
-      document.getElementById("inputCatName").value = getCatName(baseCat);
+      editingBaseCat = baseCat || "";
+      const titleEl = catModal.querySelector("h2");
+      const resetBtn = document.getElementById("resetCatBtn");
+      if (!editingBaseCat) {
+        if (titleEl) titleEl.textContent = "새 대분류 추가";
+        if (resetBtn) resetBtn.style.display = "none";
+        document.getElementById("inputCatName").value = "";
+      } else {
+        if (titleEl) titleEl.textContent = "대분류 이름 수정";
+        if (resetBtn) resetBtn.style.display = CATEGORIES.includes(editingBaseCat) ? "block" : "none";
+        document.getElementById("inputCatName").value = getCatName(editingBaseCat);
+      }
       catModal.classList.add("open");
     }
     document.getElementById("closeCatBtn").onclick = () => catModal.classList.remove("open");
@@ -1434,6 +1466,23 @@
       const val = document.getElementById("inputCatName").value.trim();
       if (!val) {
         showToast("대분류 이름을 입력해 주세요.");
+        return;
+      }
+      if (!editingBaseCat) {
+        const allCats = getAllBaseCategories();
+        if (allCats.includes(val) || allCats.some(c => getCatName(c) === val)) {
+          showToast("이미 같은 이름의 대분류가 있어요.");
+          return;
+        }
+        const custom = getCustomCats();
+        custom.push(val);
+        localStorage.setItem("custom_cats", JSON.stringify(custom));
+        const order = getOrderedCategories();
+        if (!order.includes(val)) order.push(val);
+        localStorage.setItem("cat_order", JSON.stringify(order));
+        catModal.classList.remove("open");
+        render();
+        showToast("새 대분류를 추가했어요.");
         return;
       }
       if (val === editingBaseCat) localStorage.removeItem("cat_name_" + editingBaseCat);
