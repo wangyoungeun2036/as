@@ -1127,7 +1127,7 @@
             <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
             <div class="field"><label>연락처</label><input id="fPhone" placeholder="010-0000-0000" /></div>
             <div class="field"><label>배송 주소 (상세주소 포함)</label><input id="fAddr" placeholder="서울시 ..." /></div>
-            <div class="field"><label>기본 배송 메모 (선택)</label><input id="fMemo" placeholder="예: 카운터에 놔주세요" /></div>
+            <div class="field"><label>비고 (배송 메모)</label><input id="fMemo" placeholder="예: 카운터에 놔주세요" /></div>
             <button type="button" class="btn btn-primary" style="width:100%;" id="saveAddrBtn">배송지 저장하기</button>
           </div>
         </div>
@@ -1148,7 +1148,7 @@
                   <button type="button" class="mini-btn" data-del-addr="${escapeHtml(a.id)}" style="color:#dc2626;">삭제</button>
                 </div>
               </div>
-              <div style="font-size:12.5px;color:#334155;">${escapeHtml(a.name)} · ${escapeHtml(a.phone)}<br/>${escapeHtml(a.addr)}${a.memo ? `<br/><span style="color:#0369a1;font-weight:700;">📝 ${escapeHtml(a.memo)}</span>` : ""}</div>
+              <div style="font-size:12.5px;color:#334155;">${escapeHtml(a.name)} · ${escapeHtml(a.phone)}<br/>${escapeHtml(a.addr)}${a.memo ? `<br/><span style="color:#0369a1;font-weight:700;">비고: ${escapeHtml(a.memo)}</span>` : ""}</div>
             </div>
           `;
         });
@@ -1646,8 +1646,8 @@
         <div>${rowsHtml}</div>
         <div style="text-align:right;margin-top:10px;font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
         <div class="field" style="margin-top:10px;">
-          <label>배송 메모 (선택)</label>
-          <input id="orderMemoInput" value="${escapeHtml(selAddr?.memo || "")}" placeholder="예: 문 앞 보관, 2호점 먼저 발송..." />
+          <label>비고 (배송 메모)</label>
+          <input id="orderMemoInput" value="${escapeHtml(selAddr?.memo || "")}" placeholder="예: 카운터에 놔주세요, 2호점 먼저 발송..." />
         </div>
       `;
 
