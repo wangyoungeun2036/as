@@ -1648,7 +1648,7 @@
             <input type="search" class="search-input" id="listSearchInput" placeholder="${escapeHtml(catLabel)} 내 키워드 입력 후 엔터" value="${escapeHtml(listSearchQuery)}" style="flex:1;min-width:0;" />
             <button type="submit" class="btn btn-primary" style="width:auto;margin:0;padding:0 14px;border-radius:12px;flex-shrink:0;">검색</button>
           </form>
-          <button type="button" class="back-btn" id="backHomeBtn">← 대분류로</button>
+          <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backHomeBtn" style="position:static;margin:0;">← 이전</button></div>
           <div class="section-head">
             <h2 class="section-title">${escapeHtml(catLabel)}</h2>
             ${isAdmin ? `<div style="display:flex;gap:6px;"><button type="button" class="add-btn" id="editCatHereBtn">이름 수정</button><button type="button" class="add-btn" id="openAddHereBtn">+ 추가</button></div>` : ""}
@@ -1673,7 +1673,6 @@
               <button type="button" id="copyRepairCenterBtn" class="btn btn-primary" style="margin-top:10px;width:100%;padding:11px 14px;font-size:14px;font-weight:800;border-radius:12px;background:linear-gradient(135deg,#4f46e5 0%,#6366f1 100%);border:none;box-shadow:0 2px 8px rgba(79,70,229,0.25);">📋 수리센터 주소 복사하기</button>
             </div>
           ` : ""}
-          <button type="button" class="back-btn" id="backHomeBtnBottom" style="margin-top:14px;margin-bottom:0;">← 대분류로</button>
         `;
 
         const copyRepairBtn = document.getElementById("copyRepairCenterBtn");
@@ -1786,7 +1785,6 @@
           render();
         };
         document.getElementById("backHomeBtn").onclick = goHome;
-        document.getElementById("backHomeBtnBottom").onclick = goHome;
         const addHereBtn = document.getElementById("openAddHereBtn");
         if (addHereBtn) addHereBtn.onclick = () => openAddModal(currentCat);
         const editCatHereBtn = document.getElementById("editCatHereBtn");
@@ -1837,7 +1835,7 @@
 
       const catLabel = getCatName(item.category);
       root.innerHTML = `
-        <button type="button" class="back-btn" id="backListBtn">← ${escapeHtml(catLabel)} 목록</button>
+        <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backListBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="detailHomeBtn" style="position:static;margin:0;background:#4f46e5;">🏠 대분류</button></div>
         <div class="detail-box">
           <div class="detail-head">
             <div class="detail-title-wrap">
@@ -1863,7 +1861,6 @@
 
           ${isAdmin ? `<a class="btn" href="prompt:AS 자가진단·안내 미니앱의 '${escapeHtml(item.title)}' 항목을 수정해 줘">이실장에게 이 항목 수정 요청</a>` : ""}
         </div>
-        <button type="button" class="back-btn" id="backListBtnBottom" style="margin-top:14px;margin-bottom:0;">← ${escapeHtml(catLabel)} 목록</button>
       `;
 
       const detailRelBtn = document.getElementById("detailRelJumpBtn");
@@ -1884,7 +1881,7 @@
         render();
       };
       document.getElementById("backListBtn").onclick = goList;
-      document.getElementById("backListBtnBottom").onclick = goList;
+      document.getElementById("detailHomeBtn").onclick = () => { currentView = "home"; currentId = ""; saveNav(true); render(); };
 
       const vEl = document.getElementById("customVidEl");
       if (vEl) {
