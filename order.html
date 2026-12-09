@@ -423,6 +423,32 @@
       return { nick, name, phone, addr };
     }
 
+
+    function parseBulkProduct(raw) {
+      let s = String(raw || "").replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
+      let code = "";
+      let stepQty = 1;
+      let boxQty = 0;
+
+      const mCode = s.match(/(?:^|\s)(\d{4,10})(?=\s|$)/);
+      if (mCode) {
+        code = mCode[1];
+        s = (s.slice(0, mCode.index) + " " + s.slice(mCode.index + mCode[0].length)).trim();
+      }
+      const mStep = s.match(/(\d+)\s*개\s*단위/);
+      if (mStep) {
+        stepQty = Math.max(1, Number(mStep[1]) || 1);
+        s = s.replace(mStep[0], " ").trim();
+      }
+      const mBox = s.match(/(?:한\s*박스|1\s*박스|박스)\s*(\d+)\s*개?/);
+      if (mBox) {
+        boxQty = Math.max(0, Number(mBox[1]) || 0);
+        s = s.replace(mBox[0], " ").trim();
+      }
+      const title = s.replace(/\s+/g, " ").trim();
+      return { code, title, stepQty, boxQty };
+    }
+
     function escapeHtml(s) {
       return String(s || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     }
@@ -843,6 +869,11 @@
       html += `</div>
         <div class="card-box">
           <h2>➕ 새 상품 올리기</h2>
+          <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
+            <label>📋 상품 정보 붙여넣기 (자동 분리)</label>
+            <textarea id="bulkProdInput" rows="2" placeholder="예: 927414 키티 투명 브러시 케이스 15개 단위 한박스 30"></textarea>
+            <button type="button" class="mini-btn" id="parseBulkProdBtn" style="margin-top:6px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">코드·상품명·단위 자동 채우기</button>
+          </div>
           <div class="field">
             <label>상품 사진 (자동 압축 저장)</label>
             <input type="file" id="newProdImgFile" accept="image/*" />
@@ -965,6 +996,18 @@
             img.src = ev.target.result;
           };
           reader.readAsDataURL(file);
+        };
+      }
+
+      const parseBulkProdBtn = document.getElementById("parseBulkProdBtn");
+      if (parseBulkProdBtn) {
+        parseBulkProdBtn.onclick = () => {
+          const p = parseBulkProduct(document.getElementById("bulkProdInput").value);
+          if (p.code) document.getElementById("newProdCode").value = p.code;
+          if (p.title) document.getElementById("newProdTitle").value = p.title;
+          document.getElementById("newProdStep").value = p.stepQty;
+          document.getElementById("newProdBox").value = p.boxQty;
+          showToast("코드·상품명·단위를 자동으로 채웠어요! 가격만 입력하세요.");
         };
       }
 
