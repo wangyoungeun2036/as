@@ -1337,12 +1337,33 @@
             <h2 class="section-title">${escapeHtml(catLabel)}</h2>
             ${isAdmin ? `<div style="display:flex;gap:6px;"><button type="button" class="add-btn" id="editCatHereBtn">이름 수정</button><button type="button" class="add-btn" id="openAddHereBtn">+ 추가</button></div>` : ""}
           </div>
+          ${currentCat === "카드기관련" ? `
+            <div class="detail-card" style="margin-bottom:12px;border:1.5px solid #cbd5e1;background:#f8fafc;">
+              <div style="font-size:16px;font-weight:800;color:#0f172a;margin-bottom:6px;">📦 단말기 수리센터</div>
+              <div style="font-size:14px;line-height:1.6;color:#334155;font-weight:600;">
+                박스에 증상과 전화번호 동봉해서 보내세요<br/>
+                서울 구로구 구로3동 197-7 에이스테크노타워 2차 5층 501호<br/>
+                (주)팜체크   02-6970-9939
+              </div>
+              <button type="button" id="copyRepairCenterBtn" class="btn btn-primary" style="margin-top:10px;width:100%;padding:10px 12px;font-size:14px;">📋 수리센터 주소 복사하기</button>
+            </div>
+          ` : ""}
           <div id="listContent"></div>
           <div class="search-wrap" style="margin-top:14px;margin-bottom:0;">
             <input type="search" class="search-input" id="listSearchInput" placeholder="${escapeHtml(catLabel)} 내 키워드 검색" value="${escapeHtml(listSearchQuery)}" />
           </div>
           <button type="button" class="back-btn" id="backHomeBtnBottom" style="margin-top:14px;margin-bottom:0;">← 대분류로</button>
         `;
+
+        const copyRepairBtn = document.getElementById("copyRepairCenterBtn");
+        if (copyRepairBtn) {
+          copyRepairBtn.onclick = () => {
+            copyText(
+              "단말기 수리센터\n박스에 증상과 전화번호 동봉해서 보내세요\n서울 구로구 구로3동 197-7 에이스테크노타워 2차 5층 501호\n(주)팜체크 02-6970-9939",
+              "단말기 수리센터 안내가 복사되었습니다."
+            );
+          };
+        }
 
         const renderListContent = () => {
           const box = document.getElementById("listContent");
