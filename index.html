@@ -555,6 +555,22 @@
       cursor: default;
     }
     .mini-move-btn:active:not(:disabled) { background: var(--soft); }
+    .mini-video-btn {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: #059669;
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 0 12px;
+      font-size: 13px;
+      font-weight: 800;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .mini-video-btn:active { opacity: 0.88; }
 
     .footer-shop-wrap {
       margin-top: 18px;
@@ -1051,6 +1067,7 @@
                         <div class="item-short">${escapeHtml(getCatName(item.category))} · ${escapeHtml(item.short)}</div>
                       </div>
                     </button>
+                    ${item.mediaType === "video" && item.mediaSrc ? `<a class="mini-video-btn" href="${escapeHtml(item.mediaSrc)}">▶ 영상</a>` : ""}
                     ${isAdmin ? `<button type="button" class="mini-edit-btn edit-item-btn" data-id="${escapeHtml(item.id)}">수정</button>` : ""}
                   </div>
                 `;
@@ -1163,6 +1180,7 @@
                       <div class="item-short">${escapeHtml(item.short)}</div>
                     </div>
                   </button>
+                  ${item.mediaType === "video" && item.mediaSrc ? `<a class="mini-video-btn" href="${escapeHtml(item.mediaSrc)}">▶ 영상</a>` : ""}
                   ${isAdmin ? `
                     ${!q ? `<button type="button" class="mini-move-btn move-item-btn" data-id="${escapeHtml(item.id)}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>▲</button><button type="button" class="mini-move-btn move-item-btn" data-id="${escapeHtml(item.id)}" data-dir="1" ${idx === items.length - 1 ? "disabled" : ""}>▼</button>` : ""}
                     <button type="button" class="mini-edit-btn edit-item-btn" data-id="${escapeHtml(item.id)}">수정</button>
