@@ -381,6 +381,21 @@
     <button type="button" class="btn btn-primary" id="openOrderModalBtn">주문서 확인</button>
   </div>
 
+  <div class="modal-bg" id="receiptModal" style="z-index:96;">
+    <div class="modal-sheet" style="max-height:92vh;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h2 style="margin:0;font-size:16px;font-weight:900;">🧾 거래명세서 (결제 전)</h2>
+        <button type="button" class="mini-btn" onclick="document.getElementById('receiptModal').classList.remove('open')">닫기</button>
+      </div>
+      <div style="background:#f1f5f9;padding:10px;border-radius:12px;text-align:center;max-height:58vh;overflow-y:auto;border:1px solid #cbd5e1;">
+        <img id="receiptPreviewImg" src="" alt="거래명세서" style="width:100%;max-width:340px;height:auto;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,0.12);" />
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <a id="receiptDlLink" download="거래명세서.jpg" href="#" class="btn btn-primary" style="flex:1;text-align:center;text-decoration:none;box-sizing:border-box;">📥 거래명세서 JPG 저장</a>
+        <button type="button" class="btn" onclick="document.getElementById('receiptModal').classList.remove('open')" style="background:#e2e8f0;color:#0f172a;">확인</button>
+      </div>
+    </div>
+  </div>
   <div class="modal-bg" id="orderModal">
     <div class="modal-sheet">
       <h2 style="margin:0 0 10px;font-size:17px;">📦 주문서 확인 및 접수</h2>
@@ -552,6 +567,194 @@
     }
     function saveOrders(list) {
       localStorage.setItem("ord_orders", JSON.stringify(list));
+    }
+
+    function loadBank() {
+      try {
+        const raw = localStorage.getItem("ord_bank_info");
+        if (!raw) return { bank: "", account: "", holder: "" };
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? parsed : { bank: "", account: "", holder: "" };
+      } catch (_) { return { bank: "", account: "", holder: "" }; }
+    }
+    function saveBank(b) {
+      localStorage.setItem("ord_bank_info", JSON.stringify(b || {}));
+    }
+
+    function generatePosReceiptJpg(orderObj) {
+      const W = 576;
+      const pad = 28;
+      const innerW = W - pad * 2;
+      const bank = loadBank();
+      const tmp = document.createElement("canvas");
+      const tctx = tmp.getContext("2d");
+      tctx.font = "20px 'Pretendard', sans-serif";
+
+      const wrapLines = (text, maxW, font) => {
+        tctx.font = font;
+        const out = [];
+        let line = "";
+        for (const ch of String(text || "")) {
+          if (ch === "\n") { out.push(line); line = ""; continue; }
+          if (tctx.measureText(line + ch).width > maxW && line) {
+            out.push(line);
+            line = ch;
+          } else {
+            line += ch;
+          }
+        }
+        if (line) out.push(line);
+        return out.length ? out : [""];
+      };
+
+      const addrLines = wrapLines("주소: " + (orderObj.addr.addr || ""), innerW, "19px 'Pretendard', sans-serif");
+      const memoLines = orderObj.memo ? wrapLines("메모: " + orderObj.memo, innerW, "18px 'Pretendard', sans-serif") : [];
+      const itemBlocks = orderObj.items.map(it => {
+        const nameLines = wrapLines(`[${it.code || it.id}] ${it.title}`, innerW - 10, "bold 20px 'Pretendard', sans-serif");
+        return { it, nameLines };
+      });
+
+      let H = 250 + addrLines.length * 26 + 44;
+      itemBlocks.forEach(b => { H += b.nameLines.length * 26 + 34; });
+      H += 110;
+      if (bank.account) H += 110;
+      if (memoLines.length) H += memoLines.length * 24 + 24;
+      H += 80;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#111827";
+      ctx.textBaseline = "top";
+
+      let y = 30;
+      ctx.font = "bold 34px 'Pretendard', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("거 래 명 세 서", W / 2, y);
+      y += 44;
+      ctx.font = "bold 20px 'Pretendard', sans-serif";
+      ctx.fillStyle = "#dc2626";
+      ctx.fillText("(결 제 전)", W / 2, y);
+      y += 32;
+
+      const drawDash = () => {
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(pad, y);
+        ctx.lineTo(W - pad, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        y += 16;
+      };
+
+      drawDash();
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#111827";
+      ctx.font = "19px 'Pretendard', sans-serif";
+      ctx.fillText("일    시: " + orderObj.date, pad, y); y += 28;
+      ctx.fillText("주문번호: " + orderObj.id, pad, y); y += 28;
+      ctx.fillText("받는  분: " + orderObj.addr.nick + " (" + orderObj.addr.name + ")", pad, y); y += 28;
+      ctx.fillText("연 락 처: " + orderObj.addr.phone, pad, y); y += 28;
+      addrLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 26; });
+      y += 8;
+
+      drawDash();
+      ctx.font = "bold 18px 'Pretendard', sans-serif";
+      ctx.fillText("상품명", pad, y);
+      ctx.textAlign = "right";
+      ctx.fillText("단가      수량        금액", W - pad, y);
+      ctx.textAlign = "left";
+      y += 30;
+      drawDash();
+
+      let totalQty = 0;
+      let totalAmt = 0;
+      let hasUnpriced = false;
+      itemBlocks.forEach(({ it, nameLines }) => {
+        ctx.font = "bold 20px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#111827";
+        nameLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 26; });
+        const q = Number(it.qty) || 0;
+        const pr = Number(it.price) || 0;
+        totalQty += q;
+        if (pr > 0) totalAmt += q * pr;
+        else hasUnpriced = true;
+        ctx.font = "19px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#334155";
+        ctx.textAlign = "right";
+        const prTxt = pr > 0 ? pr.toLocaleString("ko-KR") : "문의";
+        const amtTxt = pr > 0 ? (q * pr).toLocaleString("ko-KR") + "원" : "가격문의";
+        ctx.fillText(`${prTxt}원   × ${q}개   ${amtTxt}`, W - pad, y);
+        ctx.textAlign = "left";
+        y += 34;
+      });
+
+      drawDash();
+      ctx.font = "bold 22px 'Pretendard', sans-serif";
+      ctx.fillStyle = "#111827";
+      ctx.fillText("총 수 량", pad, y);
+      ctx.textAlign = "right";
+      ctx.fillText(totalQty.toLocaleString("ko-KR") + "개", W - pad, y);
+      ctx.textAlign = "left";
+      y += 34;
+
+      ctx.font = "bold 28px 'Pretendard', sans-serif";
+      ctx.fillText("합계금액", pad, y);
+      ctx.textAlign = "right";
+      ctx.fillText(totalAmt.toLocaleString("ko-KR") + "원" + (hasUnpriced ? " +" : ""), W - pad, y);
+      ctx.textAlign = "left";
+      y += 44;
+
+      if (bank.account) {
+        drawDash();
+        ctx.fillStyle = "#f1f5f9";
+        ctx.fillRect(pad, y, innerW, 86);
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(pad, y, innerW, 86);
+        ctx.fillStyle = "#1e40af";
+        ctx.font = "bold 18px 'Pretendard', sans-serif";
+        ctx.fillText("입금 계좌 안내 (결제 전)", pad + 14, y + 12);
+        ctx.fillStyle = "#111827";
+        ctx.font = "bold 21px 'Pretendard', sans-serif";
+        ctx.fillText(`${bank.bank ? bank.bank + " " : ""}${bank.account}`, pad + 14, y + 36);
+        ctx.font = "18px 'Pretendard', sans-serif";
+        ctx.fillText(`예금주: ${bank.holder || "-"}`, pad + 14, y + 62);
+        y += 102;
+      }
+
+      if (memoLines.length) {
+        drawDash();
+        ctx.font = "18px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#334155";
+        memoLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 24; });
+        y += 8;
+      }
+
+      drawDash();
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#475569";
+      ctx.font = "18px 'Pretendard', sans-serif";
+      ctx.fillText("이용해 주셔서 감사합니다.", W / 2, y + 6);
+      ctx.textAlign = "left";
+      return canvas.toDataURL("image/jpeg", 0.94);
+    }
+
+    function openReceiptModal(orderObj) {
+      const jpgUrl = generatePosReceiptJpg(orderObj);
+      const img = document.getElementById("receiptPreviewImg");
+      const dl = document.getElementById("receiptDlLink");
+      if (img) img.src = jpgUrl;
+      if (dl) {
+        dl.href = jpgUrl;
+        dl.download = "거래명세서_" + (orderObj.date || "").replace(/[^\d]/g, "").slice(0, 12) + ".jpg";
+      }
+      document.getElementById("receiptModal").classList.add("open");
     }
 
     function formatWon(n) {
@@ -1076,8 +1279,9 @@
               <div style="color:#475569;">${escapeHtml(o.addr.addr)}</div>
               <div style="margin-top:4px;font-weight:700;">${escapeHtml(itemsTxt)}</div>
               ${o.doneAt ? `<div style="margin-top:4px;font-size:11.5px;color:#15803d;">처리시각: ${escapeHtml(o.doneAt)}</div>` : ''}
-              <div style="margin-top:6px;">
+              <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" class="mini-btn" data-edit-ord-addr="${escapeHtml(o.id)}">✏️ 직원용 배송지 수정</button>
+                <button type="button" class="mini-btn" data-open-receipt="${escapeHtml(o.id)}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🧾 명세서 JPG</button>
               </div>
               <div id="ordEditBox_${escapeHtml(o.id)}" style="display:none;margin-top:8px;padding:8px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;">
                 <div class="grid-2" style="margin-bottom:4px;">
@@ -1112,8 +1316,36 @@
           </div>
         `;
       });
-      html += `</div></div>`;
+      const bankInfo = loadBank();
+      html += `</div></div>
+        <div class="card-box">
+          <h2>🏦 입금 계좌번호 등록 · 수정</h2>
+          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">거래명세서(결제 전) 하단에 자동으로 표시됩니다.</div>
+          <div class="grid-2">
+            <div class="field"><label>은행명</label><input id="bankNameIn" value="${escapeHtml(bankInfo.bank || "")}" placeholder="예: 국민은행" /></div>
+            <div class="field"><label>예금주</label><input id="bankHolderIn" value="${escapeHtml(bankInfo.holder || "")}" placeholder="예: 왕영은" /></div>
+          </div>
+          <div class="field"><label>계좌번호</label><input id="bankAccIn" value="${escapeHtml(bankInfo.account || "")}" placeholder="예: 123-456-789012" /></div>
+          <button type="button" class="btn btn-primary" style="width:100%;" id="saveBankBtn">계좌번호 저장</button>
+        </div>`;
       document.getElementById("mainRoot").innerHTML = html;
+
+      document.getElementById("saveBankBtn").onclick = () => {
+        saveBank({
+          bank: document.getElementById("bankNameIn").value.trim(),
+          holder: document.getElementById("bankHolderIn").value.trim(),
+          account: document.getElementById("bankAccIn").value.trim()
+        });
+        showToast("입금 계좌번호를 저장했어요!");
+      };
+
+      document.querySelectorAll("[data-open-receipt]").forEach(btn => {
+        btn.onclick = () => {
+          const oid = btn.getAttribute("data-open-receipt");
+          const ord = loadOrders().find(x => x.id === oid);
+          if (ord) openReceiptModal(ord);
+        };
+      });
 
       document.getElementById("dlLedgerBtn").onclick = () => {
         if (!orders.length) return showToast("다운로드할 주문이 없어요.");
@@ -1410,8 +1642,9 @@
       }
       cart = {};
       document.getElementById("orderModal").classList.remove("open");
-      showToast("주문 확정! 주문서 복사 및 장부·송장 데이터가 생성되었어요.");
+      showToast("주문 확정! 거래명세서가 생성되었어요.");
       render();
+      openReceiptModal(orderObj);
     };
 
     function render() {
