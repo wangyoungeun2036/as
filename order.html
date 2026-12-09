@@ -453,6 +453,61 @@
     let adminUnlocked = false;
     let orderFilter = "all"; // all | pending | done
 
+    const DEFAULT_SHEET_API_URL = "";
+    function getSheetApiUrl() {
+      return (localStorage.getItem("ord_sheet_api_url") || DEFAULT_SHEET_API_URL || "").trim();
+    }
+    function loadCustomerAuth() {
+      try {
+        const raw = localStorage.getItem("ord_customer_auth");
+        if (!raw) return { phone: "", pin: "" };
+        const p = JSON.parse(raw);
+        return { phone: String(p.phone || ""), pin: String(p.pin || "") };
+      } catch (_) { return { phone: "", pin: "" }; }
+    }
+    function saveCustomerAuth(phone, pin) {
+      localStorage.setItem("ord_customer_auth", JSON.stringify({
+        phone: String(phone || "").replace(/\D/g, ""),
+        pin: String(pin || "").trim()
+      }));
+    }
+    async function syncAddrsToSheet(addrs) {
+      const api = getSheetApiUrl();
+      const auth = loadCustomerAuth();
+      if (!api || !auth.phone || auth.pin.length !== 4) return;
+      try {
+        await fetch(api, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "saveAddrs", phone: auth.phone, pin: auth.pin, addrs })
+        });
+      } catch (_) {}
+    }
+    async function submitOrderToSheet(orderObj) {
+      const api = getSheetApiUrl();
+      if (!api) return;
+      const auth = loadCustomerAuth();
+      const total = (orderObj.items || []).reduce((s, it) => s + (Number(it.price || 0) * Number(it.qty || 0)), 0);
+      try {
+        await fetch(api, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "submitOrder",
+            phone: auth.phone || (orderObj.addr?.phone || ""),
+            order: {
+              id: orderObj.id,
+              createdAt: orderObj.date,
+              addr: orderObj.addr,
+              memo: orderObj.memo || "",
+              items: orderObj.items || [],
+              total
+            }
+          })
+        });
+      } catch (_) {}
+    }
+
     function showToast(msg) {
       const t = document.getElementById("toast");
       t.textContent = msg;
@@ -1111,7 +1166,22 @@
     function renderAddressTab() {
       const addrs = loadAddrs();
       const selId = getSelectedAddrId();
+      const auth = loadCustomerAuth();
+      const hasSheetApi = !!getSheetApiUrl();
       let html = `
+        <div class="card-box" style="background:#f0f9ff;border-color:#bae6fd;">
+          <h2 style="font-size:14.5px;color:#0369a1;margin-bottom:6px;">🔐 다른 폰·브라우저에서도 내 배송지 불러오기</h2>
+          <div style="font-size:12px;color:#334155;margin-bottom:8px;">카톡·인터넷 앱을 바꿔 열어도 <b>전화번호 + 4자리 PIN</b>으로 내 배송지를 바로 불러옵니다.</div>
+          <div class="grid-2">
+            <div class="field" style="margin-bottom:6px;"><label>내 전화번호</label><input id="pinPhoneIn" type="tel" value="${escapeHtml(auth.phone)}" placeholder="01012345678" /></div>
+            <div class="field" style="margin-bottom:6px;"><label>4자리 PIN</label><input id="pinCodeIn" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(auth.pin)}" placeholder="숫자 4자리" /></div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-primary" style="flex:1;padding:9px;font-size:13px;" id="pinLoadBtn">내 배송지 불러오기</button>
+            <button type="button" class="btn" style="flex:1;padding:9px;font-size:13px;background:#fff;" id="pinSaveBtn">현재 배송지 시트 저장</button>
+          </div>
+          ${!hasSheetApi ? `<div style="font-size:11.5px;color:#64748b;margin-top:6px;">※ 구글 시트 웹앱 연동 후 바로 작동합니다.</div>` : ""}
+        </div>
         <div class="card-box">
           <h2>📍 새 배송지 등록 (${addrs.length}/${MAX_ADDR}개)</h2>
           <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
@@ -1158,6 +1228,72 @@
       document.getElementById("mainRoot").innerHTML = html;
 
       
+      const saveAddrsAndSync = (list) => {
+        saveAddrs(list);
+        syncAddrsToSheet(list);
+      };
+      const pinLoadBtn = document.getElementById("pinLoadBtn");
+      if (pinLoadBtn) pinLoadBtn.onclick = async () => {
+        const phone = (document.getElementById("pinPhoneIn").value || "").replace(/\D/g, "");
+        const pin = (document.getElementById("pinCodeIn").value || "").trim();
+        if (!phone || pin.length !== 4) {
+          showToast("전화번호와 4자리 PIN을 입력해 주세요.");
+          return;
+        }
+        saveCustomerAuth(phone, pin);
+        const api = getSheetApiUrl();
+        if (!api) {
+          showToast("관리자 탭에서 구글 시트 URL을 먼저 연결해 주세요.");
+          return;
+        }
+        try {
+          showToast("배송지를 불러오는 중...");
+          const res = await fetch(`${api}?action=load&phone=${encodeURIComponent(phone)}&pin=${encodeURIComponent(pin)}`);
+          const data = await res.json();
+          if (!data.ok) {
+            showToast(data.error || "불러오기에 실패했어요.");
+            return;
+          }
+          if (data.isNew || !data.addrs || !data.addrs.length) {
+            showToast("등록된 배송지가 없어요. 새로 등록하면 이 PIN으로 저장돼요!");
+            return;
+          }
+          saveAddrs(data.addrs);
+          setSelectedAddrId(data.addrs[0].id);
+          showToast(`배송지 ${data.addrs.length}개를 불러왔어요!`);
+          render();
+        } catch (_) {
+          showToast("시트 연결을 확인해 주세요.");
+        }
+      };
+      const pinSaveBtn = document.getElementById("pinSaveBtn");
+      if (pinSaveBtn) pinSaveBtn.onclick = async () => {
+        const phone = (document.getElementById("pinPhoneIn").value || "").replace(/\D/g, "");
+        const pin = (document.getElementById("pinCodeIn").value || "").trim();
+        if (!phone || pin.length !== 4) {
+          showToast("전화번호와 4자리 PIN을 입력해 주세요.");
+          return;
+        }
+        saveCustomerAuth(phone, pin);
+        const api = getSheetApiUrl();
+        if (!api) {
+          showToast("PIN을 기억해 뒀어요! (시트 연결 후 자동 동기화)");
+          return;
+        }
+        try {
+          const res = await fetch(api, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "saveAddrs", phone, pin, addrs: loadAddrs() })
+          });
+          const data = await res.json();
+          if (!data.ok) showToast(data.error || "저장에 실패했어요.");
+          else showToast(`시트에 배송지 ${data.count}개를 안전하게 저장했어요!`);
+        } catch (_) {
+          showToast("시트 연결을 확인해 주세요.");
+        }
+      };
+
       let editingAddrId = null;
       const setAddrExtraOpen = (open) => {
         const box = document.getElementById("addrExtraFields");
@@ -1225,13 +1361,13 @@
         if (editingAddrId) {
           const idx = list.findIndex(x => x.id === editingAddrId);
           if (idx >= 0) list[idx] = { id: editingAddrId, nick, name, phone, addr, memo };
-          saveAddrs(list);
+          saveAddrsAndSync(list);
           editingAddrId = null;
           showToast(`'${nick}' 배송지를 수정했어요.`);
         } else {
           const newId = "a_" + Date.now();
           list.push({ id: newId, nick, name, phone, addr, memo });
-          saveAddrs(list);
+          saveAddrsAndSync(list);
           setSelectedAddrId(newId);
           showToast(`'${nick}' 배송지가 저장되었습니다.`);
         }
@@ -1402,8 +1538,19 @@
           </div>
           <div class="field"><label>계좌번호</label><input id="bankAccIn" value="${escapeHtml(bankInfo.account || "")}" placeholder="예: 123-456-789012" /></div>
           <button type="button" class="btn btn-primary" style="width:100%;" id="saveBankBtn">계좌번호 저장</button>
+        </div>
+        <div class="card-box">
+          <h2>🔄 구글 시트 실시간 연동 (PIN · 주문 수집)</h2>
+          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">Apps Script 웹 앱 URL을 넣으면 손님 배송지(PIN)와 주문 내역이 구글 시트에 자동 저장됩니다.</div>
+          <div class="field"><label>구글 시트 웹 앱 URL</label><input id="sheetApiUrlIn" value="${escapeHtml(getSheetApiUrl())}" placeholder="https://script.google.com/macros/s/.../exec" /></div>
+          <button type="button" class="btn" style="width:100%;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;" id="saveSheetApiBtn">연동 주소 저장</button>
         </div>`;
       document.getElementById("mainRoot").innerHTML = html;
+
+      document.getElementById("saveSheetApiBtn").onclick = () => {
+        localStorage.setItem("ord_sheet_api_url", document.getElementById("sheetApiUrlIn").value.trim());
+        showToast("구글 시트 연동 주소를 저장했어요!");
+      };
 
       document.getElementById("saveBankBtn").onclick = () => {
         saveBank({
@@ -1703,6 +1850,7 @@
       const orders = loadOrders();
       orders.push(orderObj);
       saveOrders(orders);
+      submitOrderToSheet(orderObj);
 
       const textLines = [
         `[상품 주문서] ${dateStr}`,
