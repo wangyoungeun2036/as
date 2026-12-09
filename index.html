@@ -302,6 +302,14 @@
       cursor: zoom-in;
     }
 
+    .media-box video {
+      width: 100%;
+      border-radius: 10px;
+      display: block;
+      background: #000;
+      max-height: 460px;
+    }
+
     .media-hint {
       background: var(--surface-alt);
       color: var(--ink-muted);
@@ -734,8 +742,8 @@
         category: "토이즈팝 미니(4인용)",
         title: "4인용 AS 안내 영상 ①",
         short: "2025-12-02 촬영 · 21초 영상",
-        mediaType: "note",
-        mediaNote: "영상 파일(2025-12-02 · 21초)은 파일 검사 제한으로 보관 중이며, 세부 정리 시 사진 단계나 링크로 연결할 수 있어요.",
+        mediaType: "video",
+        mediaSrc: "media/mini-1.mp4",
         steps: [
           "작업 전 전원을 먼저 차단해 주세요.",
           "추가 확인이 필요하면 현재 상태 사진이나 기기 번호를 알려주세요."
@@ -748,8 +756,8 @@
         category: "토이즈팝 미니(4인용)",
         title: "4인용 AS 안내 영상 ②",
         short: "2025-07-12 촬영 · 15초 영상",
-        mediaType: "note",
-        mediaNote: "영상 파일(2025-07-12 · 15초)은 파일 검사 제한으로 보관 중이며, 세부 정리 시 사진 단계나 링크로 연결할 수 있어요.",
+        mediaType: "video",
+        mediaSrc: "media/mini-2.mp4",
         steps: [
           "부위와 점검 순서를 확인한 뒤 안전하게 작업해 주세요.",
           "전원을 끄고 진행하시는 것을 권장합니다."
@@ -775,8 +783,8 @@
         category: "카드기관련",
         title: "카드기 안내 영상 ① (설정 화면녹화)",
         short: "2025-07-12 · 36초 영상",
-        mediaType: "note",
-        mediaNote: "영상 파일(Screen_Recording_20250712 · 36초) 보관 중입니다. 유튜브·드라이브 링크를 주시면 바로 열리게 연결해 드릴게요.",
+        mediaType: "video",
+        mediaSrc: "media/card-1.mp4",
         steps: [
           "영상 제목이나 상세 안내 문구를 알려주시면 바로 채워 드립니다."
         ],
@@ -788,8 +796,8 @@
         category: "카드기관련",
         title: "카드기 안내 영상 ②",
         short: "2024-06-13 · 45초 영상",
-        mediaType: "note",
-        mediaNote: "영상 파일(2024-06-13 · 45초) 보관 중입니다. 유튜브·드라이브 링크를 주시면 바로 열리게 연결해 드릴게요.",
+        mediaType: "video",
+        mediaSrc: "media/card-2.mp4",
         steps: [
           "영상 제목이나 상세 안내 문구를 알려주시면 바로 채워 드립니다."
         ],
@@ -801,8 +809,8 @@
         category: "카드기관련",
         title: "카드기 안내 영상 ③",
         short: "2024-06-18 · 40초 영상",
-        mediaType: "note",
-        mediaNote: "영상 파일(2024-06-18 · 40초) 보관 중입니다. 유튜브·드라이브 링크를 주시면 바로 열리게 연결해 드릴게요.",
+        mediaType: "video",
+        mediaSrc: "media/card-3.mp4",
         steps: [
           "영상 제목이나 상세 안내 문구를 알려주시면 바로 채워 드립니다."
         ],
@@ -814,8 +822,8 @@
         category: "카드기관련",
         title: "카드기 안내 영상 ④",
         short: "2025-03-26 · 40초 영상",
-        mediaType: "note",
-        mediaNote: "영상 파일(2025-03-26 · 40초) 보관 중입니다. 유튜브·드라이브 링크를 주시면 바로 열리게 연결해 드릴게요.",
+        mediaType: "video",
+        mediaSrc: "media/card-4.mp4",
         steps: [
           "영상 제목이나 상세 안내 문구를 알려주시면 바로 채워 드립니다."
         ],
@@ -1223,6 +1231,12 @@
             <div class="media-hint">사진을 누르면 크게 볼 수 있어요</div>
           </div>
         `;
+      } else if (item.mediaType === "video" && item.mediaSrc) {
+        mediaHtml = `
+          <div class="media-box">
+            <video controls playsinline preload="metadata" src="${escapeHtml(item.mediaSrc)}"></video>
+          </div>
+        `;
       } else if (item.mediaType === "note" && item.mediaNote) {
         mediaHtml = `<div class="note-box">${escapeHtml(item.mediaNote)}</div>`;
       }
@@ -1455,7 +1469,7 @@
           short: short || existing.short || "AS 안내",
           warning,
           mediaNote,
-          mediaType: existing.mediaType === "image" ? "image" : (mediaNote ? "note" : ""),
+          mediaType: existing.mediaType === "image" ? "image" : (existing.mediaType === "video" ? "video" : (mediaNote ? "note" : "")),
           steps,
           sms: smsRaw || `[${catLabel} AS - ${title}]\n` + steps.map((s, i) => `${i + 1}. ${s}`).join("\n")
         };
