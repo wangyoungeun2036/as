@@ -238,6 +238,45 @@
       background: rgba(255, 255, 255, 0.72);
       color: #4b5563;
     }
+    body.is-home .wrap {
+      padding-top: 8px;
+      padding-bottom: 10px;
+    }
+    body.is-home .topbar {
+      margin-bottom: 8px;
+      padding-bottom: 8px;
+    }
+    body.is-home #homeSearchForm {
+      margin-bottom: 8px !important;
+    }
+    body.is-home .search-input {
+      padding: 8px 12px;
+      font-size: 13.5px;
+    }
+    body.is-home .stack {
+      gap: 7px;
+    }
+    body.is-home .cat-btn {
+      padding: 10px 14px;
+      min-height: 44px;
+      border-radius: 12px;
+    }
+    body.is-home .cat-name {
+      font-size: 18px;
+    }
+    body.is-home .cat-meta {
+      padding: 2px 8px;
+      font-size: 12px;
+    }
+    body.is-home .footer-shop-wrap {
+      margin-top: 10px;
+      padding-top: 8px;
+    }
+    body.is-home .footer-kakao-link {
+      padding: 9px 12px;
+      font-size: 13.5px;
+      margin-bottom: 6px !important;
+    }
     .cat-name {
       font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 21px;
@@ -1549,6 +1588,7 @@
       const root = document.getElementById("appRoot");
       const all = getAllItems();
 
+      document.body.classList.toggle("is-home", currentView === "home" || !currentCat);
       if (currentView === "home" || !currentCat) {
         currentView = "home";
         root.innerHTML = `
