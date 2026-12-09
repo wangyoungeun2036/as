@@ -885,9 +885,9 @@
               </div>
               <div class="prod-meta" style="justify-content:space-between;margin-top:4px;">
                 <span class="price-text">${formatWon(p.price)}</span>
-                <div style="display:flex;align-items:center;gap:4px;">
-                  <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="-${step}" ${isSoldOut ? 'disabled' : ''} style="padding:3px 7px;min-width:30px;font-size:11px;${isSoldOut ? 'opacity:0.45;' : ''}">-${step}</button>
-                  <span class="qty-val" style="min-width:34px;font-size:13px;">${q}개</span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="-${step}" ${isSoldOut ? 'disabled' : ''} style="padding:7px 11px;min-width:42px;font-size:14px;font-weight:900;${isSoldOut ? 'opacity:0.45;' : ''}">-${step}</button>
+                  <span class="qty-val" style="min-width:46px;font-size:19px;font-weight:900;color:${q > 0 ? '#1d4ed8' : '#0f172a'};">${q}개</span>
                 </div>
               </div>
               <div style="display:flex;gap:5px;margin-top:8px;">
