@@ -129,6 +129,9 @@
       box-shadow: 0 2px 8px rgba(79,70,229,0.22);
     }
     .back-btn {
+      position: sticky;
+      top: 10px;
+      z-index: 45;
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -142,8 +145,28 @@
       cursor: pointer;
       margin-bottom: 14px;
       min-height: 44px;
-      box-shadow: 0 2px 8px rgba(124, 58, 237, 0.28);
+      box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35);
     }
+    .scroll-top-btn {
+      position: fixed;
+      right: 16px;
+      bottom: calc(18px + env(safe-area-inset-bottom));
+      z-index: 45;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border: 1.5px solid #cbd5e1;
+      background: rgba(255, 255, 255, 0.95);
+      color: #0f172a;
+      border-radius: 999px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+    }
+    .scroll-top-btn.show { display: inline-flex; }
     .back-btn:active { opacity: 0.88; }
 
     .search-wrap {
@@ -928,6 +951,7 @@
     </div>
   </div>
 
+  <button type="button" class="scroll-top-btn" id="scrollTopBtn">⬆ 맨위로</button>
   <div class="toast" id="toast"></div>
 
   <script>
@@ -1372,6 +1396,17 @@
 
     if (window.history && history.replaceState) {
       history.replaceState({ view: currentView, cat: currentCat, id: currentId }, "");
+    }
+
+    const scrollTopBtn = document.getElementById("scrollTopBtn");
+    if (scrollTopBtn) {
+      window.addEventListener("scroll", () => {
+        if (window.scrollY > 180) scrollTopBtn.classList.add("show");
+        else scrollTopBtn.classList.remove("show");
+      }, { passive: true });
+      scrollTopBtn.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
     }
 
     function showToast(msg) {
