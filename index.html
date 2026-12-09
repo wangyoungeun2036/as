@@ -1177,6 +1177,39 @@
       setTimeout(() => t.classList.remove("show"), 1800);
     }
 
+    function copyText(text, okMsg) {
+      const fallbackCopy = () => {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.top = "0";
+          ta.style.left = "-9999px";
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          ta.setSelectionRange(0, ta.value.length);
+          const ok = document.execCommand("copy");
+          document.body.removeChild(ta);
+          return ok;
+        } catch {
+          return false;
+        }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(okMsg || "복사되었습니다.");
+        }).catch(() => {
+          if (fallbackCopy()) showToast(okMsg || "복사되었습니다.");
+          else showToast("복사에 실패했습니다. 직접 길게 눌러 복사해 주세요.");
+        });
+      } else {
+        if (fallbackCopy()) showToast(okMsg || "복사되었습니다.");
+        else showToast("복사에 실패했습니다. 직접 길게 눌러 복사해 주세요.");
+      }
+    }
+
     const ADMIN_PW = "as12345678";
     let isAdmin = sessionStorage.getItem("as_admin_unlocked") === "1";
 
