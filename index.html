@@ -58,7 +58,7 @@
       color: var(--ink);
       font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
       line-height: 1.5;
-      overflow-x: hidden;
+      overflow-x: clip;
     }
 
     body {
@@ -167,6 +167,17 @@
       box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
     }
     .scroll-top-btn.show { display: inline-flex; }
+    .floating-nav {
+      position: fixed;
+      left: 16px;
+      bottom: calc(18px + env(safe-area-inset-bottom));
+      z-index: 45;
+      display: none;
+      gap: 6px;
+      align-items: center;
+    }
+    .floating-nav.show { display: flex; }
+
     .back-btn:active { opacity: 0.88; }
 
     .search-wrap {
@@ -951,6 +962,10 @@
     </div>
   </div>
 
+  <div class="floating-nav" id="floatingNav">
+    <button type="button" class="back-btn" id="floatBackBtn" style="position:static;margin:0;padding:10px 14px;min-height:40px;font-size:13.5px;">← 이전</button>
+    <button type="button" class="back-btn" id="floatHomeBtn" style="position:static;margin:0;padding:10px 12px;min-height:40px;font-size:13.5px;background:#4f46e5;display:none;">🏠 대분류</button>
+  </div>
   <button type="button" class="scroll-top-btn" id="scrollTopBtn">⬆ 맨위로</button>
   <div class="toast" id="toast"></div>
 
@@ -1399,13 +1414,56 @@
     }
 
     const scrollTopBtn = document.getElementById("scrollTopBtn");
-    if (scrollTopBtn) {
-      window.addEventListener("scroll", () => {
-        if (window.scrollY > 180) scrollTopBtn.classList.add("show");
+    const floatingNav = document.getElementById("floatingNav");
+    const floatBackBtn = document.getElementById("floatBackBtn");
+    const floatHomeBtn = document.getElementById("floatHomeBtn");
+    const updateFloating = () => {
+      const scrolled = window.scrollY > 120;
+      if (scrollTopBtn) {
+        if (scrolled) scrollTopBtn.classList.add("show");
         else scrollTopBtn.classList.remove("show");
-      }, { passive: true });
+      }
+      if (floatingNav) {
+        if (scrolled && currentView !== "home") {
+          floatingNav.classList.add("show");
+          if (floatHomeBtn) floatHomeBtn.style.display = currentView === "detail" ? "inline-flex" : "none";
+        } else {
+          floatingNav.classList.remove("show");
+        }
+      }
+    };
+    window.addEventListener("scroll", updateFloating, { passive: true });
+    if (scrollTopBtn) {
       scrollTopBtn.addEventListener("click", () => {
         window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+    if (floatBackBtn) {
+      floatBackBtn.addEventListener("click", () => {
+        if (currentView === "detail") {
+          currentView = "list";
+          currentId = "";
+        } else if (currentView === "list") {
+          currentView = "home";
+          currentCat = "";
+          listSearchQuery = "";
+          sessionStorage.setItem("as_list_query", "");
+        }
+        saveNav(true);
+        render();
+        window.scrollTo({ top: 0 });
+      });
+    }
+    if (floatHomeBtn) {
+      floatHomeBtn.addEventListener("click", () => {
+        currentView = "home";
+        currentCat = "";
+        currentId = "";
+        listSearchQuery = "";
+        sessionStorage.setItem("as_list_query", "");
+        saveNav(true);
+        render();
+        window.scrollTo({ top: 0 });
       });
     }
 
