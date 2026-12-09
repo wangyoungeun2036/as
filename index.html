@@ -2178,8 +2178,9 @@
           localStorage.setItem("as_owner_device", "1");
           return;
         }
-        if (!sessionStorage.getItem("as_visit_counted")) {
-          sessionStorage.setItem("as_visit_counted", "1");
+        const kstToday = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+        if (localStorage.getItem("as_visit_last_day") !== kstToday) {
+          localStorage.setItem("as_visit_last_day", kstToday);
           const img = new Image();
           img.src = "https://hits.sh/wangyoungeun2036.github.io/as.svg?t=" + Date.now();
         }
