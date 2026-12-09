@@ -1109,13 +1109,14 @@
               <button type="button" class="mini-btn" id="parseAndSaveBtn" style="background:#059669;color:#fff;border-color:#059669;">자동 분리 후 바로 저장</button>
             </div>
           </div>
-          <div class="grid-2">
-            <div class="field"><label>닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 1호점 홍대" /></div>
+          <div class="field"><label>닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 1호점 홍대" /></div>
+          <button type="button" class="mini-btn" id="toggleAddrExtraBtn" style="width:100%;padding:9px;font-size:13px;background:#f8fafc;color:#334155;border-color:#cbd5e1;margin-top:4px;">🔽 확장하기 (받는 분 · 연락처 · 주소 직접 입력)</button>
+          <div id="addrExtraFields" style="display:none;margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px;">
             <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
+            <div class="field"><label>연락처</label><input id="fPhone" placeholder="010-0000-0000" /></div>
+            <div class="field"><label>배송 주소 (상세주소 포함)</label><input id="fAddr" placeholder="서울시 ..." /></div>
+            <button type="button" class="btn btn-primary" style="width:100%;" id="saveAddrBtn">배송지 저장하기</button>
           </div>
-          <div class="field"><label>연락처</label><input id="fPhone" placeholder="010-0000-0000" /></div>
-          <div class="field"><label>배송 주소 (상세주소 포함)</label><input id="fAddr" placeholder="서울시 ..." /></div>
-          <button type="button" class="btn btn-primary" style="width:100%;" id="saveAddrBtn">배송지 저장하기</button>
         </div>
         <div class="card-box">
           <h2>저장된 배송지 목록</h2>
@@ -1144,6 +1145,19 @@
 
       
       let editingAddrId = null;
+      const setAddrExtraOpen = (open) => {
+        const box = document.getElementById("addrExtraFields");
+        const tbtn = document.getElementById("toggleAddrExtraBtn");
+        if (!box || !tbtn) return;
+        box.style.display = open ? "block" : "none";
+        tbtn.textContent = open
+          ? "🔼 접기 (받는 분 · 연락처 · 주소)"
+          : "🔽 확장하기 (받는 분 · 연락처 · 주소 직접 입력)";
+      };
+      document.getElementById("toggleAddrExtraBtn").onclick = () => {
+        const box = document.getElementById("addrExtraFields");
+        setAddrExtraOpen(box.style.display === "none");
+      };
       const fillBulkToForm = () => {
         const parsed = parseBulkAddress(document.getElementById("bulkAddrInput").value);
         if (parsed.nick && !document.getElementById("fNick").value.trim()) document.getElementById("fNick").value = parsed.nick;
@@ -1154,6 +1168,7 @@
       };
       document.getElementById("parseBulkBtn").onclick = () => {
         fillBulkToForm();
+        setAddrExtraOpen(true);
         showToast("주소와 연락처를 자동으로 나눴어요!");
       };
       document.getElementById("parseAndSaveBtn").onclick = () => {
@@ -1166,6 +1181,7 @@
           const target = loadAddrs().find(x => x.id === id);
           if (!target) return;
           editingAddrId = id;
+          setAddrExtraOpen(true);
           document.getElementById("fNick").value = target.nick;
           document.getElementById("fName").value = target.name;
           document.getElementById("fPhone").value = target.phone;
