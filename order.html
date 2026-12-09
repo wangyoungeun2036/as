@@ -355,12 +355,10 @@
   </div>
 
   
-  <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:90;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:16px;">
-    <div style="width:100%;max-width:640px;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-      <button type="button" id="closeZoomBtn" class="btn" style="background:#fff;color:#0f172a;padding:8px 14px;">← 이전</button>
-      <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%;"></span>
-    </div>
-    <img id="zoomImg" src="" alt="" style="max-width:100%;max-height:78vh;border-radius:12px;object-fit:contain;background:#fff;" />
+  <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:90;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:16px;cursor:pointer;">
+    <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:10px;text-align:center;"></span>
+    <img id="zoomImg" src="" alt="" style="max-width:100%;max-height:82vh;border-radius:12px;object-fit:contain;background:#fff;" />
+    <span style="color:#94a3b8;font-size:12px;margin-top:10px;">사진을 다시 누르면 돌아갑니다</span>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -1036,13 +1034,8 @@
       updateCartBar();
     }
 
-    document.getElementById("closeZoomBtn").onclick = () => {
+    document.getElementById("imgZoomModal").onclick = () => {
       document.getElementById("imgZoomModal").style.display = "none";
-    };
-    document.getElementById("imgZoomModal").onclick = (e) => {
-      if (e.target.id === "imgZoomModal") {
-        document.getElementById("imgZoomModal").style.display = "none";
-      }
     };
     render();
   </script>
