@@ -262,7 +262,11 @@
       border-radius: 12px;
     }
     body.is-home .cat-name {
-      font-size: 18px;
+      font-size: 15px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
     }
     body.is-home .cat-meta {
       padding: 2px 8px;
@@ -279,9 +283,13 @@
     }
     .cat-name {
       font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
-      font-size: 21px;
+      font-size: 16px;
       font-weight: 900;
       letter-spacing: -0.3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
     }
 
     .cat-meta {
