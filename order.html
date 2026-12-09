@@ -323,6 +323,14 @@
   </style>
 </head>
 <body>
+  <div id="aiNotifyModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:90;align-items:center;justify-content:center;padding:18px;">
+    <div style="width:100%;max-width:360px;background:#fff;border-radius:16px;padding:18px;box-shadow:0 16px 40px rgba(0,0,0,0.28);text-align:center;">
+      <div style="font-size:16px;font-weight:900;margin-bottom:6px;">📷 사진 등록 완료!</div>
+      <div style="font-size:13px;color:#475569;line-height:1.45;margin-bottom:14px;">아래 버튼을 한 번 누르면 제가 바로 사진을 읽어서 상품코드·상품명·단위를 정리해 넣어요.</div>
+      <a id="notifyUploadPrompt" href="prompt:상품 주문서 앱에 새 상품 사진 올렸어요. 바로 인식해서 등록해 주세요." style="display:block;padding:12px;border-radius:12px;background:#2563eb;color:#fff;font-size:14px;font-weight:800;text-decoration:none;margin-bottom:8px;">⚡ 지금 바로 AI에게 정리 요청 보내기</a>
+      <button type="button" onclick="document.getElementById('aiNotifyModal').style.display='none'" style="width:100%;padding:9px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#475569;font-size:13px;font-weight:700;">닫기 (5분 내 자동 정리)</button>
+    </div>
+  </div>
   <header class="topbar">
     <div>
       <h1>🛒 상품 주문서</h1>
@@ -943,7 +951,6 @@
             <div class="field"><label style="color:#92400e;font-weight:800;">가격(원)</label><input type="number" id="newProdPrice" value="0" style="background:#fef08a;border:2px solid #eab308;font-weight:800;color:#111827;" /></div>
           </div>
           <button type="button" class="btn btn-primary" style="width:100%;" id="addProdBtn">상품 올리기</button>
-          <a id="notifyUploadPrompt" href="prompt:상품 주문서 앱에 새 상품 사진 올렸어요. 바로 인식해서 등록해 주세요." style="display:block;margin-top:8px;text-align:center;padding:10px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;color:#1d4ed8;font-size:13px;font-weight:800;text-decoration:none;">⚡ 사진 올린 뒤 바로 AI에게 정리 요청하기</a>
         </div>
         <div class="card-box">
           <h2>💰 상품별 묶음단위 · 개당가격 설정</h2>
@@ -1096,8 +1103,8 @@
           const needsAi = !title || !code;
           showToast("새 상품을 올렸어요!");
           if (needsAi) {
-            const pLink = document.getElementById("notifyUploadPrompt");
-            if (pLink) pLink.click();
+            const modal = document.getElementById("aiNotifyModal");
+            if (modal) modal.style.display = "flex";
           }
           render();
         };
