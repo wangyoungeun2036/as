@@ -693,18 +693,31 @@
       </a>
       <div class="footer-kakao-note">※ 참고: 접근비밀번호는 관리자에게 요청하세요</div>
       <div class="footer-sms-card">
-        <div class="footer-sms-title">📄 사업자등록증 문자 전송 (010-9423-4466)</div>
-        <div class="footer-sms-row">
-          <input type="tel" class="footer-sms-input" id="customerPhoneInput" placeholder="손님 전화번호 입력 (예: 010-1234-5678)" />
-          <a class="footer-sms-btn" id="smsSendLink" href="sms:01094234466">문자 보내기</a>
-        </div>
-        <div class="footer-kakao-note" style="margin:6px 2px 0;">번호 입력 후 버튼을 누르면 문자창이 열립니다. 사업자등록증 사진을 첨부해 전송해 주세요.</div>
+        <button type="button" class="btn btn-primary" id="openBizModalBtn" style="margin:0;">📄 사업자등록하기</button>
       </div>
       <a class="footer-shop-link" href="https://leadmall.kr">
         <span>부품쇼핑몰 바로가기</span>
         <span class="footer-shop-sub">leadmall.kr ›</span>
       </a>
     </footer>
+  </div>
+
+  <div class="modal-backdrop" id="bizModal">
+    <div class="modal">
+      <h2>사업자등록하기</h2>
+      <div class="field">
+        <label for="bizPhotoInput">1. 사업자등록증 사진 첨부</label>
+        <input type="file" id="bizPhotoInput" accept="image/*" />
+        <img id="bizPhotoPreview" alt="사업자등록증 미리보기" style="display:none;width:100%;max-height:200px;object-fit:contain;margin-top:8px;border-radius:10px;border:1px solid var(--line);" />
+      </div>
+      <div class="field">
+        <label for="bizPhoneInput">2. 손님 본인 전화번호 (- 없이 숫자만)</label>
+        <input type="tel" inputmode="numeric" id="bizPhoneInput" placeholder="예: 01012345678" />
+      </div>
+      <div class="footer-kakao-note" style="margin:0 0 10px;">전송 버튼을 누르면 문자창이 열립니다. 열린 문자창에서 첨부한 사진을 함께 보내주세요.</div>
+      <a class="btn btn-primary" id="bizSmsSendLink" href="sms:01094234466" style="text-decoration:none;">문자 보내기</a>
+      <button type="button" class="btn" id="closeBizModalBtn">닫기</button>
+    </div>
   </div>
 
   <div class="modal-backdrop" id="adminModal">
@@ -1702,28 +1715,51 @@
 
     renderHeader();
     render();
-    (function setupSmsLink() {
-      const inp = document.getElementById("customerPhoneInput");
-      const link = document.getElementById("smsSendLink");
-      if (!inp || !link) return;
+    (function setupBizModal() {
+      const openBtn = document.getElementById("openBizModalBtn");
+      const modal = document.getElementById("bizModal");
+      const closeBtn = document.getElementById("closeBizModalBtn");
+      const photoInp = document.getElementById("bizPhotoInput");
+      const preview = document.getElementById("bizPhotoPreview");
+      const phoneInp = document.getElementById("bizPhoneInput");
+      const sendLink = document.getElementById("bizSmsSendLink");
+      if (!openBtn || !modal) return;
+      openBtn.onclick = () => modal.classList.add("open");
+      closeBtn.onclick = () => modal.classList.remove("open");
+      if (photoInp && preview) {
+        photoInp.onchange = () => {
+          const f = photoInp.files && photoInp.files[0];
+          if (f) {
+            preview.src = URL.createObjectURL(f);
+            preview.style.display = "block";
+          } else {
+            preview.style.display = "none";
+          }
+        };
+      }
       const updateHref = () => {
-        const phone = inp.value.trim();
-        const body = phone
-          ? `[상품톡방 접근비밀번호 요청]\n손님 연락처: ${phone}\n사업자등록증 사진 첨부해 보냅니다.`
-          : `[상품톡방 접근비밀번호 요청]\n손님 연락처: \n사업자등록증 사진 첨부해 보냅니다.`;
-        link.href = "sms:01094234466?body=" + encodeURIComponent(body);
+        const clean = (phoneInp.value || "").replace(/[^0-9]/g, "");
+        if (phoneInp.value !== clean) phoneInp.value = clean;
+        const body = `[상품톡방 접근비밀번호 요청]\n손님 연락처: ${clean}\n사업자등록증 사진 첨부해 보냅니다.`;
+        sendLink.href = "sms:01094234466?body=" + encodeURIComponent(body);
       };
-      inp.addEventListener("input", updateHref);
-      link.addEventListener("click", (e) => {
-        if (!inp.value.trim()) {
+      phoneInp.addEventListener("input", updateHref);
+      sendLink.addEventListener("click", (e) => {
+        const clean = (phoneInp.value || "").replace(/[^0-9]/g, "");
+        if (!photoInp.files || !photoInp.files[0]) {
           e.preventDefault();
-          showToast("손님 전화번호를 먼저 입력해 주세요.");
-          inp.focus();
+          showToast("사업자등록증 사진을 먼저 첨부해 주세요.");
+          return;
+        }
+        if (clean.length < 9) {
+          e.preventDefault();
+          showToast("전화번호를 - 없이 숫자만 입력해 주세요.");
+          phoneInp.focus();
           return;
         }
         updateHref();
       });
-      updateHref();
+      if (window.location.hash === "#biz") modal.classList.add("open");
     })();
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
