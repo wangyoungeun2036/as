@@ -891,9 +891,9 @@
                 </div>
               </div>
               <div style="display:flex;gap:5px;margin-top:8px;">
-                <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${step}" ${isSoldOut ? 'disabled' : ''} style="flex:1;padding:10px 3px;min-height:40px;font-size:13px;background:#f8fafc;border-color:#cbd5e1;color:#0f172a;font-weight:900;white-space:nowrap;${isSoldOut ? 'opacity:0.45;' : ''}">+단위(${step})</button>
-                ${halfBox > 0 ? `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${halfBox}" ${isSoldOut ? 'disabled' : ''} style="flex:1;padding:10px 3px;min-height:40px;font-size:13px;background:#e0e7ff;border-color:#818cf8;color:#3730a3;font-weight:900;white-space:nowrap;${isSoldOut ? 'opacity:0.45;' : ''}">+${halfBox}</button>` : ''}
-                ${box > 0 ? `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${box}" ${isSoldOut ? 'disabled' : ''} style="flex:1;padding:10px 3px;min-height:40px;font-size:13px;background:#fef3c7;border-color:#f59e0b;color:#92400e;font-weight:900;white-space:nowrap;${isSoldOut ? 'opacity:0.45;' : ''}">+1박스(${box})</button>` : ''}
+                <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${step}" ${isSoldOut ? 'disabled' : ''} style="flex:1;padding:11px 2px;min-height:44px;font-size:15px;letter-spacing:-0.03em;background:#f8fafc;border-color:#cbd5e1;color:#0f172a;font-weight:900;white-space:nowrap;${isSoldOut ? 'opacity:0.45;' : ''}">+단위(${step})</button>
+                ${halfBox > 0 ? `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${halfBox}" ${isSoldOut ? 'disabled' : ''} style="flex:1;padding:11px 2px;min-height:44px;font-size:15px;letter-spacing:-0.03em;background:#e0e7ff;border-color:#818cf8;color:#3730a3;font-weight:900;white-space:nowrap;${isSoldOut ? 'opacity:0.45;' : ''}">+${halfBox}</button>` : ''}
+                ${box > 0 ? `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${box}" ${isSoldOut ? 'disabled' : ''} style="flex:1;padding:11px 2px;min-height:44px;font-size:15px;letter-spacing:-0.03em;background:#fef3c7;border-color:#f59e0b;color:#92400e;font-weight:900;white-space:nowrap;${isSoldOut ? 'opacity:0.45;' : ''}">+1박스(${box})</button>` : ''}
               </div>
             </div>
           </div>`;
