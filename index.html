@@ -1454,9 +1454,10 @@
       if (currentView === "home" || !currentCat) {
         currentView = "home";
         root.innerHTML = `
-          <div class="search-wrap" style="margin-bottom:14px;">
-            <input type="search" class="search-input" id="homeSearchInput" placeholder="키워드 검색 (예: 도착스위치, 전원부, 12V, 카드)" value="${escapeHtml(searchQuery)}" />
-          </div>
+          <form class="search-wrap" id="homeSearchForm" style="margin-bottom:14px;display:flex;gap:6px;">
+            <input type="search" class="search-input" id="homeSearchInput" placeholder="키워드 입력 후 엔터 (예: 전원부, 12V)" value="${escapeHtml(searchQuery)}" style="flex:1;min-width:0;" />
+            <button type="submit" class="btn btn-primary" style="width:auto;margin:0;padding:0 14px;border-radius:12px;flex-shrink:0;">검색</button>
+          </form>
           <div id="homeContent"></div>
         `;
 
@@ -1582,10 +1583,20 @@
         };
 
         renderHomeContent();
-        document.getElementById("homeSearchInput").addEventListener("input", (e) => {
-          searchQuery = e.target.value;
+        document.getElementById("homeSearchForm").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const inp = document.getElementById("homeSearchInput");
+          searchQuery = inp ? inp.value : "";
           sessionStorage.setItem("as_query", searchQuery);
+          if (inp) inp.blur();
           renderHomeContent();
+        });
+        document.getElementById("homeSearchInput").addEventListener("input", (e) => {
+          if (!e.target.value.trim()) {
+            searchQuery = "";
+            sessionStorage.setItem("as_query", "");
+            renderHomeContent();
+          }
         });
         return;
       }
@@ -1594,9 +1605,10 @@
         const catItems = getOrderedCatItems(currentCat, all);
         const catLabel = getCatName(currentCat);
         root.innerHTML = `
-          <div class="search-wrap" style="margin-bottom:12px;">
-            <input type="search" class="search-input" id="listSearchInput" placeholder="${escapeHtml(catLabel)} 내 키워드 검색" value="${escapeHtml(listSearchQuery)}" />
-          </div>
+          <form class="search-wrap" id="listSearchForm" style="margin-bottom:12px;display:flex;gap:6px;">
+            <input type="search" class="search-input" id="listSearchInput" placeholder="${escapeHtml(catLabel)} 내 키워드 입력 후 엔터" value="${escapeHtml(listSearchQuery)}" style="flex:1;min-width:0;" />
+            <button type="submit" class="btn btn-primary" style="width:auto;margin:0;padding:0 14px;border-radius:12px;flex-shrink:0;">검색</button>
+          </form>
           <button type="button" class="back-btn" id="backHomeBtn">← 대분류로</button>
           <div class="section-head">
             <h2 class="section-title">${escapeHtml(catLabel)}</h2>
@@ -1711,10 +1723,20 @@
         };
 
         renderListContent();
-        document.getElementById("listSearchInput").addEventListener("input", (e) => {
-          listSearchQuery = e.target.value;
+        document.getElementById("listSearchForm").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const inp = document.getElementById("listSearchInput");
+          listSearchQuery = inp ? inp.value : "";
           sessionStorage.setItem("as_list_query", listSearchQuery);
+          if (inp) inp.blur();
           renderListContent();
+        });
+        document.getElementById("listSearchInput").addEventListener("input", (e) => {
+          if (!e.target.value.trim()) {
+            listSearchQuery = "";
+            sessionStorage.setItem("as_list_query", "");
+            renderListContent();
+          }
         });
 
         const goHome = () => {
