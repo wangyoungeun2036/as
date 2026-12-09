@@ -607,14 +607,14 @@
         return out.length ? out : [""];
       };
 
-      const addrLines = wrapLines("주소: " + (orderObj.addr.addr || ""), innerW, "19px 'Pretendard', sans-serif");
+      const addrLines = wrapLines("주소: " + (orderObj.addr.addr || ""), innerW, "bold 24px 'Pretendard', sans-serif");
       const memoLines = orderObj.memo ? wrapLines("메모: " + orderObj.memo, innerW, "18px 'Pretendard', sans-serif") : [];
       const itemBlocks = orderObj.items.map(it => {
         const nameLines = wrapLines(`[${it.code || it.id}] ${it.title}`, innerW - 10, "bold 20px 'Pretendard', sans-serif");
         return { it, nameLines };
       });
 
-      let H = 250 + addrLines.length * 26 + 44;
+      let H = 290 + addrLines.length * 32 + 44;
       itemBlocks.forEach(b => { H += b.nameLines.length * 26 + 34; });
       H += 110;
       if (bank.account) H += 110;
@@ -655,13 +655,16 @@
       drawDash();
       ctx.textAlign = "left";
       ctx.fillStyle = "#111827";
-      ctx.font = "19px 'Pretendard', sans-serif";
-      ctx.fillText("일    시: " + orderObj.date, pad, y); y += 28;
-      ctx.fillText("주문번호: " + orderObj.id, pad, y); y += 28;
-      ctx.fillText("받는  분: " + orderObj.addr.nick + " (" + orderObj.addr.name + ")", pad, y); y += 28;
-      ctx.fillText("연 락 처: " + orderObj.addr.phone, pad, y); y += 28;
-      addrLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 26; });
-      y += 8;
+      ctx.font = "18px 'Pretendard', sans-serif";
+      ctx.fillText("일    시: " + orderObj.date, pad, y); y += 26;
+      ctx.fillText("주문번호: " + orderObj.id, pad, y); y += 30;
+      ctx.font = "bold 24px 'Pretendard', sans-serif";
+      ctx.fillText("받는  분: " + orderObj.addr.nick + " (" + orderObj.addr.name + ")", pad, y); y += 34;
+      ctx.font = "bold 25px 'Pretendard', sans-serif";
+      ctx.fillText("연 락 처: " + orderObj.addr.phone, pad, y); y += 34;
+      ctx.font = "bold 24px 'Pretendard', sans-serif";
+      addrLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 32; });
+      y += 10;
 
       drawDash();
       ctx.font = "bold 18px 'Pretendard', sans-serif";
@@ -745,14 +748,40 @@
       return canvas.toDataURL("image/jpeg", 0.94);
     }
 
+    let _lastReceiptBlobUrl = "";
     function openReceiptModal(orderObj) {
       const jpgUrl = generatePosReceiptJpg(orderObj);
       const img = document.getElementById("receiptPreviewImg");
       const dl = document.getElementById("receiptDlLink");
       if (img) img.src = jpgUrl;
+      const fname = "receipt_" + ((orderObj.date || "").replace(/[^\d]/g, "").slice(0, 12) || Date.now()) + ".jpg";
       if (dl) {
-        dl.href = jpgUrl;
-        dl.download = "거래명세서_" + (orderObj.date || "").replace(/[^\d]/g, "").slice(0, 12) + ".jpg";
+        try {
+          if (_lastReceiptBlobUrl) URL.revokeObjectURL(_lastReceiptBlobUrl);
+          const b64 = jpgUrl.split(",")[1];
+          const bin = atob(b64);
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          const blob = new Blob([arr], { type: "image/jpeg" });
+          _lastReceiptBlobUrl = URL.createObjectURL(blob);
+          dl.href = _lastReceiptBlobUrl;
+          dl.download = fname;
+          dl.onclick = async (ev) => {
+            if (navigator.share && navigator.canShare) {
+              try {
+                const file = new File([blob], fname, { type: "image/jpeg" });
+                if (navigator.canShare({ files: [file] })) {
+                  ev.preventDefault();
+                  await navigator.share({ files: [file], title: "거래명세서 (결제 전)" });
+                  return;
+                }
+              } catch (_) {}
+            }
+          };
+        } catch (_) {
+          dl.href = jpgUrl;
+          dl.download = fname;
+        }
       }
       document.getElementById("receiptModal").classList.add("open");
     }
