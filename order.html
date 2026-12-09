@@ -660,8 +660,15 @@
           const delta = Number(btn.getAttribute("data-delta"));
           const prod = getMergedProducts().find(x => x.id === id);
           const minStep = (prod && prod.stepQty) ? Number(prod.stepQty) : 1;
-          let next = Math.max(0, (cart[id] || 0) + delta);
-          if (next < minStep) next = 0;
+          const baseMin = (prod && prod.halfBoxQty && Number(prod.halfBoxQty) > 0) ? Number(prod.halfBoxQty) : minStep;
+          const cur = cart[id] || 0;
+          let next;
+          if (cur === 0 && delta > 0) {
+            next = Math.max(baseMin, delta);
+          } else {
+            next = Math.max(0, cur + delta);
+            if (next < baseMin) next = 0;
+          }
           if (next === 0) delete cart[id];
           else cart[id] = next;
           render();
@@ -929,10 +936,11 @@
             <div class="field"><label>상품코드</label><input id="newProdCode" placeholder="예: 927414" /></div>
             <div class="field"><label>상품명</label><input id="newProdTitle" placeholder="예: 키티 투명 브러시 케이스" /></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
-            <div class="field"><label>묶음단위(개)</label><input type="number" id="newProdStep" value="1" /></div>
-            <div class="field"><label>한박스(개)</label><input type="number" id="newProdBox" value="0" /></div>
-            <div class="field"><label style="color:#92400e;font-weight:800;">개당가격(원)</label><input type="number" id="newProdPrice" value="0" style="background:#fef08a;border:2px solid #eab308;font-weight:800;color:#111827;" /></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;">
+            <div class="field"><label>단위(개)</label><input type="number" id="newProdStep" value="1" /></div>
+            <div class="field"><label>기준수량</label><input type="number" id="newProdHalfBox" value="0" /></div>
+            <div class="field"><label>한박스</label><input type="number" id="newProdBox" value="0" /></div>
+            <div class="field"><label style="color:#92400e;font-weight:800;">가격(원)</label><input type="number" id="newProdPrice" value="0" style="background:#fef08a;border:2px solid #eab308;font-weight:800;color:#111827;" /></div>
           </div>
           <button type="button" class="btn btn-primary" style="width:100%;" id="addProdBtn">상품 올리기</button>
         </div>
@@ -1063,6 +1071,7 @@
           const code = document.getElementById("newProdCode").value.trim();
           const title = document.getElementById("newProdTitle").value.trim();
           const stepQty = Math.max(1, Number(document.getElementById("newProdStep").value) || 1);
+          const halfBoxQty = Math.max(0, Number((document.getElementById("newProdHalfBox") || {}).value) || 0);
           const boxQty = Math.max(0, Number(document.getElementById("newProdBox").value) || 0);
           const price = Math.max(0, Number(document.getElementById("newProdPrice").value) || 0);
           if (!title && !newProdImgData) {
@@ -1073,9 +1082,10 @@
           const item = {
             id,
             code: code || "인식대기",
-            title,
+            title: title || "📷 사진 등록 (정리 대기)",
             unit: stepQty + "개 단위",
             stepQty,
+            halfBoxQty,
             boxQty,
             price,
             img: newProdImgData,
