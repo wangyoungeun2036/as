@@ -1576,16 +1576,16 @@
           const box = document.getElementById("listContent");
           const q = listSearchQuery.trim().toLowerCase();
           const baseItems = (currentCat === "카드기관련" && cardSubTab !== "전체")
-            ? baseItems.filter(it => getCardSubCat(it) === cardSubTab)
-            : baseItems;
+            ? catItems.filter(it => getCardSubCat(it) === cardSubTab)
+            : catItems;
           const items = q
-            ? catItems.filter(it =>
+            ? baseItems.filter(it =>
                 it.title.toLowerCase().includes(q) ||
                 it.short.toLowerCase().includes(q) ||
                 it.steps.some(s => s.toLowerCase().includes(q)) ||
                 (it.sms && it.sms.toLowerCase().includes(q))
               )
-            : catItems;
+            : baseItems;
 
           let html = `<div class="stack">`;
           if (!items.length) {
