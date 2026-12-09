@@ -688,18 +688,28 @@
             shareLink.href = p.img;
             shareLink.download = (p.code || "product") + ".jpg";
             shareLink.style.display = "block";
-            shareLink.onclick = async (ev) => {
+            shareLink.onclick = (ev) => {
+              try {
+                if (area) { area.focus(); area.select(); document.execCommand("copy"); }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                  navigator.clipboard.writeText(noticeText).catch(() => {});
+                }
+              } catch (_) {}
               if (navigator.share && navigator.canShare) {
-                try {
-                  const res = await fetch(p.img);
-                  const blob = await res.blob();
-                  const file = new File([blob], (p.code || "product") + ".jpg", { type: blob.type || "image/jpeg" });
-                  if (navigator.canShare({ files: [file] })) {
-                    ev.preventDefault();
-                    await navigator.share({ files: [file], text: noticeText });
-                    return;
-                  }
-                } catch (_) {}
+                ev.preventDefault();
+                (async () => {
+                  try {
+                    const res = await fetch(p.img);
+                    const blob = await res.blob();
+                    const file = new File([blob], (p.code || "product") + ".jpg", { type: blob.type || "image/jpeg" });
+                    if (navigator.canShare({ files: [file] })) {
+                      await navigator.share({ files: [file], text: noticeText });
+                      return;
+                    }
+                  } catch (_) {}
+                  shareLink.onclick = null;
+                  shareLink.click();
+                })();
               }
             };
           } else if (shareLink) {
