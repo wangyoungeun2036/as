@@ -323,6 +323,17 @@
   </style>
 </head>
 <body>
+  <div id="copyNoticeModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:95;align-items:center;justify-content:center;padding:18px;">
+    <div style="width:100%;max-width:380px;background:#fff;border-radius:16px;padding:16px;box-shadow:0 16px 40px rgba(0,0,0,0.3);">
+      <div style="font-size:15px;font-weight:900;margin-bottom:6px;">📋 오픈톡방 안내 문구</div>
+      <div id="copyNoticeHint" style="font-size:12px;color:#2563eb;font-weight:700;margin-bottom:8px;">아래 문구를 길게 눌러 복사하세요!</div>
+      <textarea id="copyNoticeArea" rows="9" readonly style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;font-size:12.5px;line-height:1.45;color:#0f172a;user-select:text;-webkit-user-select:text;"></textarea>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button type="button" id="copyNoticeSelectBtn" class="btn btn-primary" style="flex:1;padding:10px;">전체 선택</button>
+        <button type="button" onclick="document.getElementById('copyNoticeModal').style.display='none'" class="btn" style="flex:1;padding:10px;background:#e2e8f0;color:#0f172a;">닫기</button>
+      </div>
+    </div>
+  </div>
   <header class="topbar">
     <div>
       <h1>🛒 상품 주문서</h1>
@@ -591,7 +602,7 @@
           html += `
           <div class="prod-card" style="align-items:stretch;${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}">
             <div style="position:relative;flex:0 0 108px;width:108px;height:108px;">
-              ${p.img ? `<img class="prod-img" src="${p.img}" alt="${escapeHtml(p.title)}" data-zoom-src="${p.img}" data-zoom-title="${escapeHtml(p.title)}" style="cursor:pointer;${isSoldOut ? 'filter:grayscale(65%) brightness(0.75);' : ''}" loading="lazy" />` : `<div class="prod-img"></div>`}
+              ${p.img ? `<img class="prod-img" src="${p.img}" alt="${escapeHtml(p.title)}" data-prod-id="${escapeHtml(p.id)}" data-zoom-src="${p.img}" data-zoom-title="${escapeHtml(p.title)}" style="cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;${isSoldOut ? 'filter:grayscale(65%) brightness(0.75);' : ''}" loading="lazy" />` : `<div class="prod-img"></div>`}
               ${isSoldOut ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;"><span style="background:rgba(220,38,38,0.92);color:#fff;font-size:18px;font-weight:900;padding:5px 14px;border-radius:10px;letter-spacing:1px;box-shadow:0 4px 12px rgba(0,0,0,0.25);">품절</span></div>` : ''}
             </div>
             <div class="prod-info" style="display:flex;flex-direction:column;justify-content:space-between;">
@@ -643,12 +654,92 @@
       };
 
       document.querySelectorAll("[data-zoom-src]").forEach(img => {
-        img.onclick = () => {
+        let imgHoldTimer = null;
+        let didLongPress = false;
+        const triggerCopyNotice = () => {
+          const pid = img.getAttribute("data-prod-id");
+          const p = getMergedProducts().find(x => x.id === pid);
+          if (!p) return;
+          const unitParts = [p.unit || ((p.stepQty || 1) + "개 단위")];
+          if (p.halfBoxQty && Number(p.halfBoxQty) > 0) unitParts.push("최소 " + p.halfBoxQty + "개");
+          if (p.boxQty && Number(p.boxQty) > 0) unitParts.push("한박스 " + p.boxQty + "개");
+          const priceStr = (Number(p.price) || 0).toLocaleString("ko-KR") + "원";
+          const noticeText =
+            "[신상품 입고 안내]\\n\\n" +
+            "📦 상품명: " + p.title + "\\n" +
+            "🔖 상품코드: " + p.code + "\\n" +
+            "🔢 주문단위: " + unitParts.join(" · ") + "\\n" +
+            "💰 개당가격: " + priceStr + "\\n\\n" +
+            "👉 상품 사진 확인 및 바로 주문하기\\n" +
+            "https://wangyoungeun2036.github.io/as/order.html";
+          let copied = false;
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(noticeText).catch(() => {});
+              copied = true;
+            }
+          } catch (_) {}
+          const area = document.getElementById("copyNoticeArea");
+          const hint = document.getElementById("copyNoticeHint");
+          const modal = document.getElementById("copyNoticeModal");
+          if (area && modal) {
+            area.value = noticeText;
+            modal.style.display = "flex";
+            setTimeout(() => {
+              area.focus();
+              area.select();
+              try {
+                if (document.execCommand("copy")) copied = true;
+              } catch (_) {}
+              if (hint) {
+                hint.textContent = copied ? "✅ 복사 완료! 바로 붙여넣기 하세요." : "위 '전체 선택' 또는 길게 눌러 복사하세요.";
+              }
+            }, 60);
+          }
+          showToast("안내 문구 준비 완료!");
+        };
+        const startImgHold = (e) => {
+          didLongPress = false;
+          clearTimeout(imgHoldTimer);
+          imgHoldTimer = setTimeout(() => {
+            didLongPress = true;
+            triggerCopyNotice();
+          }, 1000);
+        };
+        const cancelImgHold = () => {
+          clearTimeout(imgHoldTimer);
+          imgHoldTimer = null;
+        };
+        img.addEventListener("touchstart", startImgHold, { passive: true });
+        img.addEventListener("touchend", cancelImgHold);
+        img.addEventListener("touchcancel", cancelImgHold);
+        img.addEventListener("touchmove", cancelImgHold);
+        img.addEventListener("mousedown", startImgHold);
+        img.addEventListener("mouseup", cancelImgHold);
+        img.addEventListener("mouseleave", cancelImgHold);
+        img.addEventListener("contextmenu", (e) => e.preventDefault());
+        img.onclick = (e) => {
+          if (didLongPress) {
+            didLongPress = false;
+            e.preventDefault();
+            return;
+          }
           document.getElementById("zoomImg").src = img.getAttribute("data-zoom-src");
           document.getElementById("zoomTitle").textContent = img.getAttribute("data-zoom-title") || "";
           document.getElementById("imgZoomModal").style.display = "flex";
         };
       });
+      const selBtn = document.getElementById("copyNoticeSelectBtn");
+      if (selBtn) {
+        selBtn.onclick = () => {
+          const area = document.getElementById("copyNoticeArea");
+          if (area) {
+            area.focus();
+            area.select();
+            try { document.execCommand("copy"); } catch (_) {}
+          }
+        };
+      }
       document.querySelectorAll(".soldout-hold-zone").forEach(zone => {
         let holdTimer = null;
         const startHold = (e) => {
