@@ -616,7 +616,10 @@
         btn.onclick = () => {
           const id = btn.getAttribute("data-qty-id");
           const delta = Number(btn.getAttribute("data-delta"));
-          const next = Math.max(0, (cart[id] || 0) + delta);
+          const prod = getMergedProducts().find(x => x.id === id);
+          const minStep = (prod && prod.stepQty) ? Number(prod.stepQty) : 1;
+          let next = Math.max(0, (cart[id] || 0) + delta);
+          if (next < minStep) next = 0;
           if (next === 0) delete cart[id];
           else cart[id] = next;
           render();
