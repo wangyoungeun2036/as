@@ -136,12 +136,12 @@
       gap: 10px;
     }
     .prod-img {
-      width: 68px;
-      height: 68px;
-      border-radius: 10px;
+      width: 96px;
+      height: 96px;
+      border-radius: 12px;
       object-fit: cover;
       background: #e2e8f0;
-      flex: 0 0 68px;
+      flex: 0 0 96px;
     }
     .prod-info { flex: 1; min-width: 0; }
     .prod-title {
@@ -566,18 +566,18 @@
             <div class="prod-info">
               <div style="font-size:11px;font-weight:800;color:#475569;margin-bottom:2px;">코드 ${escapeHtml(p.code)}</div>
               <div class="prod-title">${escapeHtml(p.title)}</div>
-              <div class="prod-meta">
+              <div class="prod-meta" style="justify-content:space-between;margin-top:6px;">
                 <span class="price-text">${formatWon(p.price)}</span>
+                <div style="display:flex;align-items:center;gap:4px;">
+                  <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="-${step}" style="padding:4px 8px;min-width:34px;">-${step}</button>
+                  <span class="qty-val" style="min-width:36px;">${q}개</span>
+                </div>
               </div>
             </div>
-            <div class="qty-ctrl" style="flex-direction:column;align-items:stretch;gap:4px;min-width:106px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
-                <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="-${step}" style="padding:4px 8px;min-width:34px;">-${step}</button>
-                <span class="qty-val" style="min-width:38px;">${q}개</span>
-              </div>
-              <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${step}" style="background:#f8fafc;border-color:#cbd5e1;color:#0f172a;font-weight:800;">+단위(${step})</button>
-              ${halfBox > 0 ? `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${halfBox}" style="background:#e0e7ff;border-color:#818cf8;color:#3730a3;font-weight:800;">+반박스(${halfBox})</button>` : ''}
-              ${box > 0 ? `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${box}" style="background:#fef3c7;border-color:#f59e0b;color:#92400e;font-weight:800;">+1박스(${box})</button>` : ''}
+            <div style="flex-basis:100%;display:flex;gap:6px;margin-top:2px;">
+              <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${step}" style="flex:1;padding:7px 4px;background:#f8fafc;border-color:#cbd5e1;color:#0f172a;font-weight:800;">+단위(${step})</button>
+              ${halfBox > 0 ? `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${halfBox}" style="flex:1;padding:7px 4px;background:#e0e7ff;border-color:#818cf8;color:#3730a3;font-weight:800;">+반박스(${halfBox})</button>` : ''}
+              ${box > 0 ? `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${box}" style="flex:1;padding:7px 4px;background:#fef3c7;border-color:#f59e0b;color:#92400e;font-weight:800;">+1박스(${box})</button>` : ''}
             </div>
           </div>
         `;
