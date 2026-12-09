@@ -479,14 +479,26 @@
       let addr = "";
       let name = "";
       let nick = "";
+      let memo = "";
+      const isMemoLine = (l) => /(놔주|놓고|문\s*앞|카운터|경비실|부탁|보관|연락|바랍|요청|주세요|택배함|초인종)/.test(l);
       // Find line that looks like Korean address (contains 시/도/구/군/로/길/동/읍/면/번지)
-      const addrIdx = lines.findIndex(l => /(특별시|광역시|특별자치|도\s|[가-힣]+[시군구]\s|[가-힣]+(로|길|동|읍|면)\s*\d)/.test(l));
+      const addrIdx = lines.findIndex(l => /(특별시|광역시|특별자치|도\s|[가-힣]+[시군구]|[가-힣]+(로|길|동|읍|면)\s*\d)/.test(l));
       if (addrIdx >= 0) {
         addr = lines[addrIdx];
-        const others = lines.filter((_, i) => i !== addrIdx);
-        if (others.length >= 1) {
-          nick = others[0];
-          name = others[1] || others[0];
+        const memoParts = [];
+        const nameCandidates = [];
+        lines.forEach((l, i) => {
+          if (i === addrIdx) return;
+          if (isMemoLine(l) || (i > addrIdx && nameCandidates.length >= 1)) {
+            memoParts.push(l);
+          } else {
+            nameCandidates.push(l);
+          }
+        });
+        memo = memoParts.join(" ").trim();
+        if (nameCandidates.length >= 1) {
+          nick = nameCandidates[0];
+          name = nameCandidates[1] || nameCandidates[0];
         } else {
           // Check trailing store/place name after number in address line (e.g. "대전 중구 중앙로 164번길 39 푸쉬존")
           const tail = addr.match(/\d+(?:-\d+)?(?:\s*층|\s*호)?\s+([가-힣A-Za-z0-9()]+(?:\s+[가-힣A-Za-z0-9()]+)?)$/);
@@ -498,7 +510,7 @@
       } else {
         addr = lines.join(" ");
       }
-      return { nick, name, phone, addr };
+      return { nick, name, phone, addr, memo };
     }
 
 
@@ -1115,6 +1127,7 @@
             <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
             <div class="field"><label>연락처</label><input id="fPhone" placeholder="010-0000-0000" /></div>
             <div class="field"><label>배송 주소 (상세주소 포함)</label><input id="fAddr" placeholder="서울시 ..." /></div>
+            <div class="field"><label>기본 배송 메모 (선택)</label><input id="fMemo" placeholder="예: 카운터에 놔주세요" /></div>
             <button type="button" class="btn btn-primary" style="width:100%;" id="saveAddrBtn">배송지 저장하기</button>
           </div>
         </div>
@@ -1135,7 +1148,7 @@
                   <button type="button" class="mini-btn" data-del-addr="${escapeHtml(a.id)}" style="color:#dc2626;">삭제</button>
                 </div>
               </div>
-              <div style="font-size:12.5px;color:#334155;">${escapeHtml(a.name)} · ${escapeHtml(a.phone)}<br/>${escapeHtml(a.addr)}</div>
+              <div style="font-size:12.5px;color:#334155;">${escapeHtml(a.name)} · ${escapeHtml(a.phone)}<br/>${escapeHtml(a.addr)}${a.memo ? `<br/><span style="color:#0369a1;font-weight:700;">📝 ${escapeHtml(a.memo)}</span>` : ""}</div>
             </div>
           `;
         });
@@ -1164,6 +1177,7 @@
         if (parsed.name && !document.getElementById("fName").value.trim()) document.getElementById("fName").value = parsed.name;
         if (parsed.phone) document.getElementById("fPhone").value = parsed.phone;
         if (parsed.addr) document.getElementById("fAddr").value = parsed.addr;
+        if (parsed.memo) document.getElementById("fMemo").value = parsed.memo;
         return parsed;
       };
       document.getElementById("parseBulkBtn").onclick = () => {
@@ -1186,6 +1200,7 @@
           document.getElementById("fName").value = target.name;
           document.getElementById("fPhone").value = target.phone;
           document.getElementById("fAddr").value = target.addr;
+          document.getElementById("fMemo").value = target.memo || "";
           document.getElementById("saveAddrBtn").textContent = "선택한 배송지 수정 저장";
           window.scrollTo({ top: 0, behavior: "smooth" });
         };
@@ -1201,19 +1216,20 @@
         const name = document.getElementById("fName").value.trim();
         const phone = document.getElementById("fPhone").value.trim();
         const addr = document.getElementById("fAddr").value.trim();
+        const memo = document.getElementById("fMemo").value.trim();
         if (!nick || !name || !phone || !addr) {
           showToast("닉네임, 받는 분, 연락처, 주소를 모두 입력해 주세요.");
           return;
         }
         if (editingAddrId) {
           const idx = list.findIndex(x => x.id === editingAddrId);
-          if (idx >= 0) list[idx] = { id: editingAddrId, nick, name, phone, addr };
+          if (idx >= 0) list[idx] = { id: editingAddrId, nick, name, phone, addr, memo };
           saveAddrs(list);
           editingAddrId = null;
           showToast(`'${nick}' 배송지를 수정했어요.`);
         } else {
           const newId = "a_" + Date.now();
-          list.push({ id: newId, nick, name, phone, addr });
+          list.push({ id: newId, nick, name, phone, addr, memo });
           saveAddrs(list);
           setSelectedAddrId(newId);
           showToast(`'${nick}' 배송지가 저장되었습니다.`);
@@ -1631,7 +1647,7 @@
         <div style="text-align:right;margin-top:10px;font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
         <div class="field" style="margin-top:10px;">
           <label>배송 메모 (선택)</label>
-          <input id="orderMemoInput" placeholder="예: 문 앞 보관, 2호점 먼저 발송..." />
+          <input id="orderMemoInput" value="${escapeHtml(selAddr?.memo || "")}" placeholder="예: 문 앞 보관, 2호점 먼저 발송..." />
         </div>
       `;
 
