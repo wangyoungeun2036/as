@@ -1254,6 +1254,7 @@
         `;
       } else if (item.mediaType === "video" && item.mediaSrc) {
         mediaHtml = `
+          <a class="btn btn-primary" href="${escapeHtml(item.mediaSrc)}" style="text-decoration:none;margin-bottom:12px;">▶ 영상 열기</a>
           <div class="media-box">
             <video controls playsinline preload="metadata" src="${escapeHtml(item.mediaSrc)}"></video>
           </div>
