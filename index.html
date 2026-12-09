@@ -166,6 +166,17 @@
       border-color: var(--accent);
     }
 
+    .cat-pastel-0 { background: #fff1f2; border-color: #fecdd3; color: #1f2937; }
+    .cat-pastel-1 { background: #eff6ff; border-color: #bfdbfe; color: #1f2937; }
+    .cat-pastel-2 { background: #ecfdf5; border-color: #a7f3d0; color: #1f2937; }
+    .cat-pastel-3 { background: #f5f3ff; border-color: #ddd6fe; color: #1f2937; }
+    .cat-pastel-4 { background: #fffbeb; border-color: #fde68a; color: #1f2937; }
+    .cat-pastel-5 { background: #ecfeff; border-color: #a5f3fc; color: #1f2937; }
+    .cat-pastel-0 .cat-meta, .cat-pastel-1 .cat-meta, .cat-pastel-2 .cat-meta,
+    .cat-pastel-3 .cat-meta, .cat-pastel-4 .cat-meta, .cat-pastel-5 .cat-meta {
+      background: rgba(255, 255, 255, 0.72);
+      color: #4b5563;
+    }
     .cat-name {
       font-family: 'Do Hyeon', 'Pretendard', sans-serif;
       font-size: 21px;
@@ -1229,7 +1240,7 @@
               const catLabel = getCatName(cat);
               html += `
                 <div class="row-with-edit">
-                  <button type="button" class="cat-box" data-cat="${escapeHtml(cat)}">
+                  <button type="button" class="cat-box cat-pastel-${idx % 6}" data-cat="${escapeHtml(cat)}">
                     <span class="cat-name">${escapeHtml(catLabel)}</span>
                     <span class="cat-meta">${count}건 ›</span>
                   </button>
