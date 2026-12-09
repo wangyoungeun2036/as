@@ -1454,10 +1454,10 @@
       if (currentView === "home" || !currentCat) {
         currentView = "home";
         root.innerHTML = `
-          <div id="homeContent"></div>
-          <div class="search-wrap" style="margin-top:14px;margin-bottom:0;">
+          <div class="search-wrap" style="margin-bottom:14px;">
             <input type="search" class="search-input" id="homeSearchInput" placeholder="키워드 검색 (예: 도착스위치, 전원부, 12V, 카드)" value="${escapeHtml(searchQuery)}" />
           </div>
+          <div id="homeContent"></div>
         `;
 
         const renderHomeContent = () => {
@@ -1594,6 +1594,9 @@
         const catItems = getOrderedCatItems(currentCat, all);
         const catLabel = getCatName(currentCat);
         root.innerHTML = `
+          <div class="search-wrap" style="margin-bottom:12px;">
+            <input type="search" class="search-input" id="listSearchInput" placeholder="${escapeHtml(catLabel)} 내 키워드 검색" value="${escapeHtml(listSearchQuery)}" />
+          </div>
           <button type="button" class="back-btn" id="backHomeBtn">← 대분류로</button>
           <div class="section-head">
             <h2 class="section-title">${escapeHtml(catLabel)}</h2>
@@ -1607,9 +1610,6 @@
             </div>
           ` : ""}
           <div id="listContent"></div>
-          <div class="search-wrap" style="margin-top:14px;margin-bottom:0;">
-            <input type="search" class="search-input" id="listSearchInput" placeholder="${escapeHtml(catLabel)} 내 키워드 검색" value="${escapeHtml(listSearchQuery)}" />
-          </div>
           ${currentCat === "카드기관련" ? `
             <div style="margin-top:14px;margin-bottom:0;padding:16px;border-radius:16px;border:1.5px solid #c7d2fe;background:linear-gradient(135deg,#eef2ff 0%,#f0f9ff 100%);box-shadow:0 4px 14px rgba(79,70,229,0.08);user-select:text;-webkit-user-select:text;">
               <div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#4f46e5;color:#ffffff;font-size:12px;font-weight:800;letter-spacing:-0.2px;margin-bottom:10px;">📦 단말기 수리센터</div>
