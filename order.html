@@ -943,6 +943,7 @@
             <div class="field"><label style="color:#92400e;font-weight:800;">가격(원)</label><input type="number" id="newProdPrice" value="0" style="background:#fef08a;border:2px solid #eab308;font-weight:800;color:#111827;" /></div>
           </div>
           <button type="button" class="btn btn-primary" style="width:100%;" id="addProdBtn">상품 올리기</button>
+          <a id="notifyUploadPrompt" href="prompt:상품 주문서 앱에 새 상품 사진 올렸어요. 바로 인식해서 등록해 주세요." style="display:block;margin-top:8px;text-align:center;padding:10px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;color:#1d4ed8;font-size:13px;font-weight:800;text-decoration:none;">⚡ 사진 올린 뒤 바로 AI에게 정리 요청하기</a>
         </div>
         <div class="card-box">
           <h2>💰 상품별 묶음단위 · 개당가격 설정</h2>
@@ -1092,7 +1093,12 @@
             createdAt: Date.now()
           };
           localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
+          const needsAi = !title || !code;
           showToast("새 상품을 올렸어요!");
+          if (needsAi) {
+            const pLink = document.getElementById("notifyUploadPrompt");
+            if (pLink) pLink.click();
+          }
           render();
         };
       }
