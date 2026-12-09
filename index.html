@@ -505,6 +505,28 @@
       z-index: 60;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .row-with-edit {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .row-with-edit > :first-child {
+      flex: 1;
+      min-width: 0;
+    }
+    .mini-edit-btn {
+      flex-shrink: 0;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink);
+      border-radius: 12px;
+      padding: 0 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mini-edit-btn:active { background: var(--soft); }
   </style>
 </head>
 <body>
@@ -548,18 +570,25 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="catModal">
+    <div class="modal">
+      <h2>대분류 이름 수정</h2>
+      <div class="field">
+        <label for="inputCatName">대분류 이름</label>
+        <input type="text" id="inputCatName" placeholder="대분류 이름 입력" />
+      </div>
+      <button type="button" class="btn btn-primary" id="saveCatBtn">저장</button>
+      <button type="button" class="btn" id="resetCatBtn">기본 이름으로 복원</button>
+      <button type="button" class="btn" id="closeCatBtn">닫기</button>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="addModal">
     <div class="modal">
-      <h2>새 AS 안내 항목 추가</h2>
+      <h2 id="itemModalTitle">새 AS 안내 항목 추가</h2>
       <div class="field">
         <label for="addCat">대분류</label>
-        <select id="addCat">
-          <option value="토이즈팝">토이즈팝</option>
-          <option value="토이즈팝 미니(4인용)">토이즈팝 미니(4인용)</option>
-          <option value="토이즈팝 2(2인용)">토이즈팝 2(2인용)</option>
-          <option value="카드기관련">카드기관련</option>
-          <option value="기타">기타</option>
-        </select>
+        <select id="addCat"></select>
       </div>
       <div class="field">
         <label for="addTitle">증상 제목</label>
@@ -568,6 +597,14 @@
       <div class="field">
         <label for="addShort">한 줄 요약</label>
         <input type="text" id="addShort" placeholder="예: 조이스틱 스위치 점검" />
+      </div>
+      <div class="field">
+        <label for="addWarn">주의 문구 (선택)</label>
+        <input type="text" id="addWarn" placeholder="예: 전원을 끄고 작업해 주세요" />
+      </div>
+      <div class="field">
+        <label for="addMediaNote">영상·안내 메모 (선택)</label>
+        <textarea id="addMediaNote" placeholder="영상 링크나 참고 메모가 있으면 적어주세요."></textarea>
       </div>
       <div class="field">
         <label for="addSteps">확인·조치 순서 (줄바꿈으로 구분)</label>
@@ -763,9 +800,23 @@
       return items;
     }
 
+    function getCatName(baseCat) {
+      return localStorage.getItem("cat_name_" + baseCat) || baseCat;
+    }
+
     function getAllItems() {
       const merged = [...DEFAULT_ITEMS, ...loadCustomItems()];
-      return merged.filter(it => localStorage.getItem("deleted_item_" + it.id) !== "1");
+      return merged
+        .filter(it => localStorage.getItem("deleted_item_" + it.id) !== "1")
+        .map(it => {
+          const ov = localStorage.getItem("override_item_" + it.id);
+          if (!ov) return it;
+          try {
+            return { ...it, ...JSON.parse(ov), id: it.id };
+          } catch {
+            return it;
+          }
+        });
     }
 
     let currentView = sessionStorage.getItem("as_view") || "home"; // home | list | detail
@@ -880,24 +931,31 @@
             } else {
               matched.forEach((item, idx) => {
                 html += `
-                  <button type="button" class="item-card" data-id="${escapeHtml(item.id)}" data-cat="${escapeHtml(item.category)}">
-                    <span class="num-badge">${idx + 1}</span>
-                    <div class="item-info">
-                      <div class="item-title">${escapeHtml(item.title)}</div>
-                      <div class="item-short">${escapeHtml(item.category)} · ${escapeHtml(item.short)}</div>
-                    </div>
-                  </button>
+                  <div class="row-with-edit">
+                    <button type="button" class="item-card" data-id="${escapeHtml(item.id)}" data-cat="${escapeHtml(item.category)}">
+                      <span class="num-badge">${idx + 1}</span>
+                      <div class="item-info">
+                        <div class="item-title">${escapeHtml(item.title)}</div>
+                        <div class="item-short">${escapeHtml(getCatName(item.category))} · ${escapeHtml(item.short)}</div>
+                      </div>
+                    </button>
+                    ${isAdmin ? `<button type="button" class="mini-edit-btn edit-item-btn" data-id="${escapeHtml(item.id)}">수정</button>` : ""}
+                  </div>
                 `;
               });
             }
           } else {
             CATEGORIES.forEach(cat => {
               const count = all.filter(it => it.category === cat).length;
+              const catLabel = getCatName(cat);
               html += `
-                <button type="button" class="cat-box" data-cat="${escapeHtml(cat)}">
-                  <span class="cat-name">${escapeHtml(cat)}</span>
-                  <span class="cat-meta">${count}건 ›</span>
-                </button>
+                <div class="row-with-edit">
+                  <button type="button" class="cat-box" data-cat="${escapeHtml(cat)}">
+                    <span class="cat-name">${escapeHtml(catLabel)}</span>
+                    <span class="cat-meta">${count}건 ›</span>
+                  </button>
+                  ${isAdmin ? `<button type="button" class="mini-edit-btn edit-cat-btn" data-cat="${escapeHtml(cat)}">수정</button>` : ""}
+                </div>
               `;
             });
           }
@@ -911,6 +969,12 @@
               saveNav(true);
               render();
             };
+          });
+          box.querySelectorAll(".edit-cat-btn").forEach(btn => {
+            btn.onclick = () => openCatModal(btn.getAttribute("data-cat"));
+          });
+          box.querySelectorAll(".edit-item-btn").forEach(btn => {
+            btn.onclick = () => openEditModal(btn.getAttribute("data-id"));
           });
           box.querySelectorAll(".item-card").forEach(btn => {
             btn.onclick = () => {
@@ -934,15 +998,16 @@
 
       if (currentView === "list") {
         const catItems = all.filter(it => it.category === currentCat);
+        const catLabel = getCatName(currentCat);
         root.innerHTML = `
           <button type="button" class="back-btn" id="backHomeBtn">← 대분류로</button>
           <div class="section-head">
-            <h2 class="section-title">${escapeHtml(currentCat)}</h2>
-            ${isAdmin ? `<button type="button" class="add-btn" id="openAddHereBtn">+ 추가</button>` : ""}
+            <h2 class="section-title">${escapeHtml(catLabel)}</h2>
+            ${isAdmin ? `<div style="display:flex;gap:6px;"><button type="button" class="add-btn" id="editCatHereBtn">이름 수정</button><button type="button" class="add-btn" id="openAddHereBtn">+ 추가</button></div>` : ""}
           </div>
           <div id="listContent"></div>
           <div class="search-wrap" style="margin-top:14px;margin-bottom:0;">
-            <input type="search" class="search-input" id="listSearchInput" placeholder="${escapeHtml(currentCat)} 내 키워드 검색" value="${escapeHtml(listSearchQuery)}" />
+            <input type="search" class="search-input" id="listSearchInput" placeholder="${escapeHtml(catLabel)} 내 키워드 검색" value="${escapeHtml(listSearchQuery)}" />
           </div>
           <button type="button" class="back-btn" id="backHomeBtnBottom" style="margin-top:14px;margin-bottom:0;">← 대분류로</button>
         `;
@@ -967,19 +1032,25 @@
           } else {
             items.forEach((item, idx) => {
               html += `
-                <button type="button" class="item-card" data-id="${escapeHtml(item.id)}">
-                  <span class="num-badge">${idx + 1}</span>
-                  <div class="item-info">
-                    <div class="item-title">${escapeHtml(item.title)}</div>
-                    <div class="item-short">${escapeHtml(item.short)}</div>
-                  </div>
-                </button>
+                <div class="row-with-edit">
+                  <button type="button" class="item-card" data-id="${escapeHtml(item.id)}">
+                    <span class="num-badge">${idx + 1}</span>
+                    <div class="item-info">
+                      <div class="item-title">${escapeHtml(item.title)}</div>
+                      <div class="item-short">${escapeHtml(item.short)}</div>
+                    </div>
+                  </button>
+                  ${isAdmin ? `<button type="button" class="mini-edit-btn edit-item-btn" data-id="${escapeHtml(item.id)}">수정</button>` : ""}
+                </div>
               `;
             });
           }
           html += `</div>`;
           box.innerHTML = html;
 
+          box.querySelectorAll(".edit-item-btn").forEach(btn => {
+            btn.onclick = () => openEditModal(btn.getAttribute("data-id"));
+          });
           box.querySelectorAll(".item-card").forEach(btn => {
             btn.onclick = () => {
               currentId = btn.getAttribute("data-id");
@@ -1008,6 +1079,8 @@
         document.getElementById("backHomeBtnBottom").onclick = goHome;
         const addHereBtn = document.getElementById("openAddHereBtn");
         if (addHereBtn) addHereBtn.onclick = () => openAddModal(currentCat);
+        const editCatHereBtn = document.getElementById("editCatHereBtn");
+        if (editCatHereBtn) editCatHereBtn.onclick = () => openCatModal(currentCat);
         return;
       }
 
@@ -1035,14 +1108,15 @@
 
       const warnHtml = item.warning ? `<div class="warn-box">${escapeHtml(item.warning)}</div>` : "";
 
+      const catLabel = getCatName(item.category);
       root.innerHTML = `
-        <button type="button" class="back-btn" id="backListBtn">← ${escapeHtml(item.category)} 목록</button>
+        <button type="button" class="back-btn" id="backListBtn">← ${escapeHtml(catLabel)} 목록</button>
         <div class="detail-box">
           <div class="detail-head">
             <div class="detail-title-wrap">
               <h2 class="detail-title">${escapeHtml(item.title)}</h2>
             </div>
-            ${isAdmin ? `<button type="button" class="btn btn-danger" id="deleteItemBtn">삭제</button>` : ""}
+            ${isAdmin ? `<div style="display:flex;gap:6px;"><button type="button" class="btn" id="editItemBtn">수정</button><button type="button" class="btn btn-danger" id="deleteItemBtn">삭제</button></div>` : ""}
           </div>
 
           ${mediaHtml}
@@ -1056,7 +1130,7 @@
 
           ${isAdmin ? `<a class="btn" href="prompt:AS 자가진단·안내 미니앱의 '${escapeHtml(item.title)}' 항목을 수정해 줘">이실장에게 이 항목 수정 요청</a>` : ""}
         </div>
-        <button type="button" class="back-btn" id="backListBtnBottom" style="margin-top:14px;margin-bottom:0;">← ${escapeHtml(item.category)} 목록</button>
+        <button type="button" class="back-btn" id="backListBtnBottom" style="margin-top:14px;margin-bottom:0;">← ${escapeHtml(catLabel)} 목록</button>
       `;
 
       const goList = () => {
@@ -1084,6 +1158,11 @@
         };
         stepsWrap.appendChild(btn);
       });
+
+      const editBtn = document.getElementById("editItemBtn");
+      if (editBtn) {
+        editBtn.onclick = () => openEditModal(item.id);
+      }
 
       const delBtn = document.getElementById("deleteItemBtn");
       if (delBtn) {
@@ -1154,21 +1233,82 @@
       showToast("설정을 저장했어요.");
     };
 
-    // Add Modal
+    // Category Rename Modal
+    const catModal = document.getElementById("catModal");
+    let editingBaseCat = "";
+    function openCatModal(baseCat) {
+      editingBaseCat = baseCat;
+      document.getElementById("inputCatName").value = getCatName(baseCat);
+      catModal.classList.add("open");
+    }
+    document.getElementById("closeCatBtn").onclick = () => catModal.classList.remove("open");
+    document.getElementById("resetCatBtn").onclick = () => {
+      if (!editingBaseCat) return;
+      localStorage.removeItem("cat_name_" + editingBaseCat);
+      catModal.classList.remove("open");
+      render();
+      showToast("기본 이름으로 복원했어요.");
+    };
+    document.getElementById("saveCatBtn").onclick = () => {
+      const val = document.getElementById("inputCatName").value.trim();
+      if (!val) {
+        showToast("대분류 이름을 입력해 주세요.");
+        return;
+      }
+      if (val === editingBaseCat) localStorage.removeItem("cat_name_" + editingBaseCat);
+      else localStorage.setItem("cat_name_" + editingBaseCat, val);
+      catModal.classList.remove("open");
+      render();
+      showToast("대분류 이름을 저장했어요.");
+    };
+
+    // Add & Edit Item Modal
     const addModal = document.getElementById("addModal");
+    let editingItemId = null;
+
+    function populateCatSelect(selectedCat) {
+      const sel = document.getElementById("addCat");
+      sel.innerHTML = CATEGORIES.map(cat =>
+        `<option value="${escapeHtml(cat)}">${escapeHtml(getCatName(cat))}</option>`
+      ).join("");
+      sel.value = selectedCat || CATEGORIES[0];
+    }
+
     function openAddModal(cat) {
-      document.getElementById("addCat").value = cat || CATEGORIES[0];
+      editingItemId = null;
+      document.getElementById("itemModalTitle").textContent = "새 AS 안내 항목 추가";
+      populateCatSelect(cat);
       document.getElementById("addTitle").value = "";
       document.getElementById("addShort").value = "";
+      document.getElementById("addWarn").value = "";
+      document.getElementById("addMediaNote").value = "";
       document.getElementById("addSteps").value = "";
       document.getElementById("addMsg").value = "";
       addModal.classList.add("open");
     }
+
+    function openEditModal(id) {
+      const item = getAllItems().find(it => it.id === id);
+      if (!item) return;
+      editingItemId = id;
+      document.getElementById("itemModalTitle").textContent = "항목 수정";
+      populateCatSelect(item.category);
+      document.getElementById("addTitle").value = item.title || "";
+      document.getElementById("addShort").value = item.short || "";
+      document.getElementById("addWarn").value = item.warning || "";
+      document.getElementById("addMediaNote").value = item.mediaNote || "";
+      document.getElementById("addSteps").value = (item.steps || []).join("\n");
+      document.getElementById("addMsg").value = item.sms || "";
+      addModal.classList.add("open");
+    }
+
     document.getElementById("closeAddBtn").onclick = () => addModal.classList.remove("open");
     document.getElementById("saveAddBtn").onclick = () => {
       const category = document.getElementById("addCat").value;
       const title = document.getElementById("addTitle").value.trim();
       const short = document.getElementById("addShort").value.trim();
+      const warning = document.getElementById("addWarn").value.trim();
+      const mediaNote = document.getElementById("addMediaNote").value.trim();
       const stepsRaw = document.getElementById("addSteps").value.trim();
       const smsRaw = document.getElementById("addMsg").value.trim();
 
@@ -1180,6 +1320,37 @@
       const steps = stepsRaw
         ? stepsRaw.split("\n").map(s => s.trim()).filter(Boolean)
         : ["증상과 기기 번호를 확인해 주세요.", "필요시 사진을 찍어 담당자에게 보내주세요."];
+      const catLabel = getCatName(category);
+
+      if (editingItemId) {
+        const isCustom = editingItemId.startsWith("c_");
+        const existing = getAllItems().find(it => it.id === editingItemId) || {};
+        const updated = {
+          ...existing,
+          id: editingItemId,
+          category,
+          title,
+          short: short || existing.short || "AS 안내",
+          warning,
+          mediaNote,
+          mediaType: existing.mediaType === "image" ? "image" : (mediaNote ? "note" : ""),
+          steps,
+          sms: smsRaw || `[${catLabel} AS - ${title}]\n` + steps.map((s, i) => `${i + 1}. ${s}`).join("\n")
+        };
+        if (isCustom) {
+          localStorage.setItem("custom_item_" + editingItemId, JSON.stringify(updated));
+        } else {
+          // Do not duplicate base64 image in localStorage override
+          const { mediaSrc, ...rest } = updated;
+          localStorage.setItem("override_item_" + editingItemId, JSON.stringify(rest));
+        }
+        currentCat = category;
+        currentId = editingItemId;
+        addModal.classList.remove("open");
+        render();
+        showToast("수정 내용을 저장했어요.");
+        return;
+      }
 
       const id = "c_" + Date.now();
       const newItem = {
@@ -1188,15 +1359,18 @@
         category,
         title,
         short: short || "직접 추가한 AS 안내",
+        warning,
+        mediaNote,
+        mediaType: mediaNote ? "note" : "",
         steps,
-        sms: smsRaw || `[${category} AS - ${title}]\n` + steps.map((s, i) => `${i + 1}. ${s}`).join("\n")
+        sms: smsRaw || `[${catLabel} AS - ${title}]\n` + steps.map((s, i) => `${i + 1}. ${s}`).join("\n")
       };
 
       localStorage.setItem("custom_item_" + id, JSON.stringify(newItem));
       currentCat = category;
       currentId = id;
       currentView = "detail";
-      saveNav();
+      saveNav(true);
       addModal.classList.remove("open");
       render();
       showToast("항목을 추가했어요.");
