@@ -1737,14 +1737,10 @@
           }
         };
       }
-      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-      const isInApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV/i.test(navigator.userAgent);
       const updateHref = () => {
         const clean = (phoneInp.value || "").replace(/[^0-9]/g, "");
         if (phoneInp.value !== clean) phoneInp.value = clean;
-        const body = `[상품톡방 접근비밀번호 요청]\n손님 연락처: ${clean}\n사업자등록증 사진 첨부해 보냅니다.`;
-        const sep = isIOS ? "&" : "?";
-        sendLink.href = "sms:01094234466" + sep + "body=" + encodeURIComponent(body);
+        sendLink.href = "sms:01094234466";
       };
       phoneInp.addEventListener("input", updateHref);
       sendLink.addEventListener("click", (e) => {
@@ -1760,19 +1756,12 @@
           phoneInp.focus();
           return;
         }
-        if (isInApp && /Android/i.test(navigator.userAgent)) {
-          e.preventDefault();
-          const body = `[상품톡방 접근비밀번호 요청]\n손님 연락처: ${clean}\n사업자등록증 사진 첨부해 보냅니다.`;
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(body).catch(() => {});
-          }
-          window.location.href = "intent://send?address=01094234466&sms_body=" + encodeURIComponent(body) + "#Intent;scheme=smsto;package=com.samsung.android.messaging;end";
-          setTimeout(() => {
-            showToast("카톡 안에서는 오른쪽 위 ⋮ → 다른 브라우저(크롬)로 열어 이용해 주세요.");
-          }, 900);
-          return;
+        const body = `[상품톡방 접근비밀번호 요청]\n손님 연락처: ${clean}\n사업자등록증 사진 첨부해 보냅니다.`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(body).catch(() => {});
         }
         updateHref();
+        showToast("문자 문구를 복사했어요. 문자창이 열리면 붙여넣기 + 사진 첨부해 주세요.");
       });
       if (window.location.hash === "#biz") modal.classList.add("open");
     })();
