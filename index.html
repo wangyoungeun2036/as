@@ -953,6 +953,16 @@
     let searchQuery = sessionStorage.getItem("as_query") || "";
     let listSearchQuery = sessionStorage.getItem("as_list_query") || "";
 
+    const urlId = new URLSearchParams(window.location.search).get("id");
+    if (urlId) {
+      const targetItem = getAllItems().find(it => it.id === urlId);
+      if (targetItem) {
+        currentCat = targetItem.category;
+        currentId = targetItem.id;
+        currentView = "detail";
+      }
+    }
+
     function saveNav(push) {
       sessionStorage.setItem("as_view", currentView);
       sessionStorage.setItem("as_cat", currentCat);
