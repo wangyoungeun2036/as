@@ -867,27 +867,37 @@
     ];
 
     function loadCustomItems() {
-      const items = [];
+      const list = [];
+      const seen = new Set();
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (k && k.startsWith("custom_item_")) {
           try {
-            const parsed = JSON.parse(localStorage.getItem(k));
-            if (parsed && parsed.id) items.push(parsed);
+            const it = JSON.parse(localStorage.getItem(k));
+            list.push(it);
+            seen.add(it.id);
           } catch {}
         }
       }
-      items.sort((a, b) => Number(a.num) - Number(b.num));
-      return items;
+      for (const [k, v] of Object.entries(SYNCED_APP_STATE)) {
+        if (k.startsWith("custom_item_")) {
+          try {
+            const it = JSON.parse(v);
+            if (!seen.has(it.id)) list.push(it);
+          } catch {}
+        }
+      }
+      return list;
     }
 
+    const SYNCED_APP_STATE = {"cat_order": "[\"토이즈팝 미니(4인용)\",\"토이즈팝\",\"토이즈팝 2(2인용)\",\"카드기관련\",\"기타\"]", "deleted_item_6": "1", "deleted_item_7": "1", "override_item_2": "{\"id\":\"2\",\"num\":\"2\",\"category\":\"토이즈팝 미니(4인용)\",\"title\":\"전원부 교체 배선  (180w  전원부)\",\"short\":\"SMPS 교체 시 단자 문자 일치 필수\",\"mediaType\":\"image\",\"warning\":\"주의: 같은 문자(+5V, +12V, GND, +24V, 접지, N, L)에 정확히 끼우셔야 합니다. 자리 바뀌면 기판이 날아가 수리 불가입니다!\",\"steps\":[\"교체 전 원래 전원부의 선 위치와 단자 문자를 사진으로 먼저 찍어 둡니다.\",\"180 새 전원부의 단자 라벨(+5V, +12V, GND, +24V, 접지, N, L)을 하나씩 대조하며 옮겨 끼웁니다.\",\"전원을 켜기 전 모든 선이 같은 문자에 들어갔는지 한 번 더 확인하세요.\"],\"sms\":\"[토이즈팝 미니(4인용) AS - 2번 전원부 교체]\\n새 180 전원부 연결 시 원래 전원부의 단자 문자(+5V, +12V, GND, +24V, 접지, N, L)와 같은 자리에 정확히 끼워 주세요. 자리가 바뀌면 기판이 손상되어 수리가 불가능합니다.\",\"mediaNote\":\"\"}", "override_item_4": "{\"id\":\"4\",\"num\":\"4\",\"category\":\"토이즈팝 미니(4인용)\",\"title\":\"에러코드-ant 해제방법\",\"short\":\"2025-12-02 촬영 · 21초 영상\",\"videoUrl\":\"https://wangyoungeun2036.github.io/as/?id=4\",\"mediaType\":\"note\",\"mediaNote\":\"아래 '▶ 영상 열기' 버튼을 누르면 영상이 바로 열립니다.\",\"steps\":[\"작업 전 전원을 먼저 차단해 주세요.\",\"추가 확인이 필요하면 현재 상태 사진이나 기기 번호를 알려주세요.\"],\"sms\":\"[토이즈팝 미니(4인용) AS - 4번 안내]\\n작업 전 전원을 차단한 뒤 점검해 보시고, 추가 확인이 필요하면 연락 주세요.\",\"warning\":\"@@@사람쪽 흰색플라스틱 각도조절!\"}", "cat_name_토이즈팝": "토이즈팝(중형) 구형", "item_order_토이즈팝 미니(4인용)": "[\"2\",\"4\",\"1\",\"3\",\"5\"]"};
     function getCatName(baseCat) {
-      const defaults = {"토이즈팝": "토이즈팝(중형) 구형"}; return localStorage.getItem("cat_name_" + baseCat) || defaults[baseCat] || baseCat;
+      return localStorage.getItem("cat_name_" + baseCat) || SYNCED_APP_STATE["cat_name_" + baseCat] || baseCat;
     }
 
     function getOrderedCategories() {
       try {
-        const saved = JSON.parse(localStorage.getItem("cat_order") || "null");
+        const saved = JSON.parse(localStorage.getItem("cat_order") || SYNCED_APP_STATE["cat_order"] || "null");
         if (Array.isArray(saved)) {
           const valid = saved.filter(c => CATEGORIES.includes(c));
           const missing = CATEGORIES.filter(c => !valid.includes(c));
@@ -939,12 +949,12 @@
     function getAllItems() {
       const merged = [...DEFAULT_ITEMS, ...loadCustomItems()];
       return merged
-        .filter(it => it.id !== "6" && it.id !== "7" && localStorage.getItem("deleted_item_" + it.id) !== "1")
+        .filter(it => (localStorage.getItem("deleted_item_" + it.id) || SYNCED_APP_STATE["deleted_item_" + it.id]) !== "1")
         .map(it => {
-          const ov = localStorage.getItem("override_item_" + it.id);
+          const ov = localStorage.getItem("override_item_" + it.id) || SYNCED_APP_STATE["override_item_" + it.id];
           if (!ov) return it;
           try {
-            return { ...it, ...JSON.parse(ov), id: it.id };
+            const mergedObj = { ...it, ...JSON.parse(ov), id: it.id }; if (it.mediaType === "video" && it.mediaSrc) { mergedObj.mediaType = "video"; mergedObj.mediaSrc = it.mediaSrc; } return mergedObj;
           } catch {
             return it;
           }
@@ -1022,7 +1032,7 @@
     }
 
     function renderHeader() {
-      const name = localStorage.getItem("store_name");
+      const name = localStorage.getItem("store_name") || SYNCED_APP_STATE["store_name"];
       document.getElementById("storeTitle").textContent = name ? `${name} AS` : "AS 안내";
       updateAdminUI();
     }
