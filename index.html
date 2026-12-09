@@ -682,8 +682,8 @@
 
   <script>
     const CATEGORIES = [
-      "토이즈팝",
       "토이즈팝 미니(4인용)",
+      "토이즈팝",
       "토이즈팝 2(2인용)",
       "카드기관련",
       "기타"
@@ -860,7 +860,7 @@
     }
 
     function getCatName(baseCat) {
-      return localStorage.getItem("cat_name_" + baseCat) || baseCat;
+      const defaults = {"토이즈팝": "토이즈팝(중형) 구형"}; return localStorage.getItem("cat_name_" + baseCat) || defaults[baseCat] || baseCat;
     }
 
     function getOrderedCategories() {
@@ -887,7 +887,8 @@
     function getOrderedCatItems(cat, all) {
       const items = all.filter(it => it.category === cat);
       try {
-        const saved = JSON.parse(localStorage.getItem("item_order_" + cat) || "null");
+        const defaultOrders = {"토이즈팝 미니(4인용)": ["2","1","3","4","5"]};
+        const saved = JSON.parse(localStorage.getItem("item_order_" + cat) || "null") || defaultOrders[cat] || null;
         if (Array.isArray(saved)) {
           const map = new Map(items.map(it => [it.id, it]));
           const ordered = [];
@@ -916,7 +917,7 @@
     function getAllItems() {
       const merged = [...DEFAULT_ITEMS, ...loadCustomItems()];
       return merged
-        .filter(it => localStorage.getItem("deleted_item_" + it.id) !== "1")
+        .filter(it => it.id !== "6" && it.id !== "7" && localStorage.getItem("deleted_item_" + it.id) !== "1")
         .map(it => {
           const ov = localStorage.getItem("override_item_" + it.id);
           if (!ov) return it;
