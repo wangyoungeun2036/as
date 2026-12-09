@@ -375,6 +375,47 @@
       window._tt = setTimeout(() => { t.style.display = "none"; }, 2200);
     }
 
+
+    function parseBulkAddress(raw) {
+      const text = String(raw || "").trim();
+      // Extract phone number (010, 011, 02, 031-064, 070, 0507 etc.)
+      const phoneMatch = text.match(/(01[016789]|02|0[3-6][1-5]|070|050\d)[-\s.]?\d{3,4}[-\s.]?\d{4}/);
+      let phone = "";
+      let rest = text;
+      if (phoneMatch) {
+        const digits = phoneMatch[0].replace(/\D/g, "");
+        if (digits.length === 11) phone = digits.replace(/(\d{3})(\d{4})(\d{4})/, "$1-$2-$3");
+        else if (digits.length === 10 && digits.startsWith("02")) phone = digits.replace(/(\d{2})(\d{4})(\d{4})/, "$1-$2-$3");
+        else if (digits.length === 10) phone = digits.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3");
+        else phone = digits;
+        rest = (text.slice(0, phoneMatch.index) + " " + text.slice(phoneMatch.index + phoneMatch[0].length)).trim();
+      }
+      const lines = rest.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      let addr = "";
+      let name = "";
+      let nick = "";
+      // Find line that looks like Korean address (contains 시/도/구/군/로/길/동/읍/면/번지)
+      const addrIdx = lines.findIndex(l => /(특별시|광역시|특별자치|도\s|[가-힣]+[시군구]\s|[가-힣]+(로|길|동|읍|면)\s*\d)/.test(l));
+      if (addrIdx >= 0) {
+        addr = lines[addrIdx];
+        const others = lines.filter((_, i) => i !== addrIdx);
+        if (others.length >= 1) {
+          nick = others[0];
+          name = others[1] || others[0];
+        } else {
+          // Check trailing store/place name after number in address line (e.g. "대전 중구 중앙로 164번길 39 푸쉬존")
+          const tail = addr.match(/\d+(?:-\d+)?(?:\s*층|\s*호)?\s+([가-힣A-Za-z0-9()]+(?:\s+[가-힣A-Za-z0-9()]+)?)$/);
+          if (tail && !/^(층|호|동|상가|빌딩|아파트)$/.test(tail[1])) {
+            nick = tail[1].trim();
+            name = nick;
+          }
+        }
+      } else {
+        addr = lines.join(" ");
+      }
+      return { nick, name, phone, addr };
+    }
+
     function escapeHtml(s) {
       return String(s || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     }
@@ -539,6 +580,14 @@
       let html = `
         <div class="card-box">
           <h2>📍 새 배송지 등록 (${addrs.length}/${MAX_ADDR}개)</h2>
+          <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
+            <label>📋 주소+연락처 통째로 붙여넣기 (자동 분리)</label>
+            <textarea id="bulkAddrInput" rows="2" placeholder="예: 대전 중구 중앙로 164번길 39 푸쉬존&#10;01084208583"></textarea>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <button type="button" class="mini-btn" id="parseBulkBtn" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">자동 채우기</button>
+              <button type="button" class="mini-btn" id="parseAndSaveBtn" style="background:#059669;color:#fff;border-color:#059669;">자동 분리 후 바로 저장</button>
+            </div>
+          </div>
           <div class="grid-2">
             <div class="field"><label>닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 1호점 홍대" /></div>
             <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
@@ -560,6 +609,7 @@
                 <span class="addr-nick">${escapeHtml(a.nick)} ${a.id === selId ? '✅ 선택됨' : ''}</span>
                 <div class="small-actions">
                   <button type="button" class="mini-btn" data-pick-addr="${escapeHtml(a.id)}">선택</button>
+                  <button type="button" class="mini-btn" data-edit-addr="${escapeHtml(a.id)}">수정</button>
                   <button type="button" class="mini-btn" data-del-addr="${escapeHtml(a.id)}" style="color:#dc2626;">삭제</button>
                 </div>
               </div>
@@ -570,6 +620,39 @@
       }
       html += `</div>`;
       document.getElementById("mainRoot").innerHTML = html;
+
+      
+      let editingAddrId = null;
+      const fillBulkToForm = () => {
+        const parsed = parseBulkAddress(document.getElementById("bulkAddrInput").value);
+        if (parsed.nick && !document.getElementById("fNick").value.trim()) document.getElementById("fNick").value = parsed.nick;
+        if (parsed.name && !document.getElementById("fName").value.trim()) document.getElementById("fName").value = parsed.name;
+        if (parsed.phone) document.getElementById("fPhone").value = parsed.phone;
+        if (parsed.addr) document.getElementById("fAddr").value = parsed.addr;
+        return parsed;
+      };
+      document.getElementById("parseBulkBtn").onclick = () => {
+        fillBulkToForm();
+        showToast("주소와 연락처를 자동으로 나눴어요!");
+      };
+      document.getElementById("parseAndSaveBtn").onclick = () => {
+        fillBulkToForm();
+        document.getElementById("saveAddrBtn").click();
+      };
+      document.querySelectorAll("[data-edit-addr]").forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute("data-edit-addr");
+          const target = loadAddrs().find(x => x.id === id);
+          if (!target) return;
+          editingAddrId = id;
+          document.getElementById("fNick").value = target.nick;
+          document.getElementById("fName").value = target.name;
+          document.getElementById("fPhone").value = target.phone;
+          document.getElementById("fAddr").value = target.addr;
+          document.getElementById("saveAddrBtn").textContent = "선택한 배송지 수정 저장";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
 
       document.getElementById("saveAddrBtn").onclick = () => {
         const list = loadAddrs();
@@ -585,11 +668,19 @@
           showToast("닉네임, 받는 분, 연락처, 주소를 모두 입력해 주세요.");
           return;
         }
-        const newId = "a_" + Date.now();
-        list.push({ id: newId, nick, name, phone, addr });
-        saveAddrs(list);
-        setSelectedAddrId(newId);
-        showToast(`'${nick}' 배송지가 저장되었습니다.`);
+        if (editingAddrId) {
+          const idx = list.findIndex(x => x.id === editingAddrId);
+          if (idx >= 0) list[idx] = { id: editingAddrId, nick, name, phone, addr };
+          saveAddrs(list);
+          editingAddrId = null;
+          showToast(`'${nick}' 배송지를 수정했어요.`);
+        } else {
+          const newId = "a_" + Date.now();
+          list.push({ id: newId, nick, name, phone, addr });
+          saveAddrs(list);
+          setSelectedAddrId(newId);
+          showToast(`'${nick}' 배송지가 저장되었습니다.`);
+        }
         render();
       };
 
@@ -709,6 +800,18 @@
               <div style="color:#475569;">${escapeHtml(o.addr.addr)}</div>
               <div style="margin-top:4px;font-weight:700;">${escapeHtml(itemsTxt)}</div>
               ${o.doneAt ? `<div style="margin-top:4px;font-size:11.5px;color:#15803d;">처리시각: ${escapeHtml(o.doneAt)}</div>` : ''}
+              <div style="margin-top:6px;">
+                <button type="button" class="mini-btn" data-edit-ord-addr="${escapeHtml(o.id)}">✏️ 직원용 배송지 수정</button>
+              </div>
+              <div id="ordEditBox_${escapeHtml(o.id)}" style="display:none;margin-top:8px;padding:8px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;">
+                <div class="grid-2" style="margin-bottom:4px;">
+                  <input type="text" id="oeNick_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.nick)}" placeholder="닉네임" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+                  <input type="text" id="oeName_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.name)}" placeholder="받는분" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+                </div>
+                <input type="text" id="oePhone_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.phone)}" placeholder="연락처" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;margin-bottom:4px;" />
+                <input type="text" id="oeAddr_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.addr)}" placeholder="주소" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;margin-bottom:6px;" />
+                <button type="button" class="mini-btn" data-save-ord-addr="${escapeHtml(o.id)}" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;">수정 저장</button>
+              </div>
             </div>
           `;
         });
@@ -759,6 +862,32 @@
             target.doneAt = target.done ? new Date().toISOString().slice(0, 16).replace("T", " ") : "";
             saveOrders(list);
             showToast(target.done ? "처리완료로 체크했어요." : "미처리로 되돌렸어요.");
+            render();
+          }
+        };
+      });
+      document.querySelectorAll("[data-edit-ord-addr]").forEach(btn => {
+        btn.onclick = () => {
+          const oid = btn.getAttribute("data-edit-ord-addr");
+          const box = document.getElementById("ordEditBox_" + oid);
+          if (box) box.style.display = box.style.display === "none" ? "block" : "none";
+        };
+      });
+      document.querySelectorAll("[data-save-ord-addr]").forEach(btn => {
+        btn.onclick = () => {
+          const oid = btn.getAttribute("data-save-ord-addr");
+          const list = loadOrders();
+          const target = list.find(x => x.id === oid);
+          if (target) {
+            target.addr = {
+              ...target.addr,
+              nick: document.getElementById("oeNick_" + oid).value.trim(),
+              name: document.getElementById("oeName_" + oid).value.trim(),
+              phone: document.getElementById("oePhone_" + oid).value.trim(),
+              addr: document.getElementById("oeAddr_" + oid).value.trim()
+            };
+            saveOrders(list);
+            showToast("주문 배송지를 직원이 수정했어요.");
             render();
           }
         };
