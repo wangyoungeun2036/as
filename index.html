@@ -521,12 +521,28 @@
       background: var(--card);
       color: var(--ink);
       border-radius: 12px;
-      padding: 0 12px;
+      padding: 0 11px;
       font-size: 13px;
       font-weight: 700;
       cursor: pointer;
     }
     .mini-edit-btn:active { background: var(--soft); }
+    .mini-move-btn {
+      flex-shrink: 0;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink);
+      border-radius: 12px;
+      padding: 0 9px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mini-move-btn:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+    .mini-move-btn:active:not(:disabled) { background: var(--soft); }
   </style>
 </head>
 <body>
@@ -804,6 +820,56 @@
       return localStorage.getItem("cat_name_" + baseCat) || baseCat;
     }
 
+    function getOrderedCategories() {
+      try {
+        const saved = JSON.parse(localStorage.getItem("cat_order") || "null");
+        if (Array.isArray(saved)) {
+          const valid = saved.filter(c => CATEGORIES.includes(c));
+          const missing = CATEGORIES.filter(c => !valid.includes(c));
+          return [...valid, ...missing];
+        }
+      } catch {}
+      return [...CATEGORIES];
+    }
+
+    function moveCategory(cat, dir) {
+      const order = getOrderedCategories();
+      const idx = order.indexOf(cat);
+      const target = idx + dir;
+      if (idx < 0 || target < 0 || target >= order.length) return;
+      [order[idx], order[target]] = [order[target], order[idx]];
+      localStorage.setItem("cat_order", JSON.stringify(order));
+    }
+
+    function getOrderedCatItems(cat, all) {
+      const items = all.filter(it => it.category === cat);
+      try {
+        const saved = JSON.parse(localStorage.getItem("item_order_" + cat) || "null");
+        if (Array.isArray(saved)) {
+          const map = new Map(items.map(it => [it.id, it]));
+          const ordered = [];
+          saved.forEach(id => {
+            if (map.has(id)) {
+              ordered.push(map.get(id));
+              map.delete(id);
+            }
+          });
+          map.forEach(it => ordered.push(it));
+          return ordered;
+        }
+      } catch {}
+      return items;
+    }
+
+    function moveItemInCat(cat, id, dir, all) {
+      const items = getOrderedCatItems(cat, all).map(it => it.id);
+      const idx = items.indexOf(id);
+      const target = idx + dir;
+      if (idx < 0 || target < 0 || target >= items.length) return;
+      [items[idx], items[target]] = [items[target], items[idx]];
+      localStorage.setItem("item_order_" + cat, JSON.stringify(items));
+    }
+
     function getAllItems() {
       const merged = [...DEFAULT_ITEMS, ...loadCustomItems()];
       return merged
@@ -945,7 +1011,8 @@
               });
             }
           } else {
-            CATEGORIES.forEach(cat => {
+            const orderedCats = getOrderedCategories();
+            orderedCats.forEach((cat, idx) => {
               const count = all.filter(it => it.category === cat).length;
               const catLabel = getCatName(cat);
               html += `
@@ -954,7 +1021,11 @@
                     <span class="cat-name">${escapeHtml(catLabel)}</span>
                     <span class="cat-meta">${count}건 ›</span>
                   </button>
-                  ${isAdmin ? `<button type="button" class="mini-edit-btn edit-cat-btn" data-cat="${escapeHtml(cat)}">수정</button>` : ""}
+                  ${isAdmin ? `
+                    <button type="button" class="mini-move-btn move-cat-btn" data-cat="${escapeHtml(cat)}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>▲</button>
+                    <button type="button" class="mini-move-btn move-cat-btn" data-cat="${escapeHtml(cat)}" data-dir="1" ${idx === orderedCats.length - 1 ? "disabled" : ""}>▼</button>
+                    <button type="button" class="mini-edit-btn edit-cat-btn" data-cat="${escapeHtml(cat)}">수정</button>
+                  ` : ""}
                 </div>
               `;
             });
@@ -968,6 +1039,12 @@
               currentView = "list";
               saveNav(true);
               render();
+            };
+          });
+          box.querySelectorAll(".move-cat-btn").forEach(btn => {
+            btn.onclick = () => {
+              moveCategory(btn.getAttribute("data-cat"), Number(btn.getAttribute("data-dir")));
+              renderHomeContent();
             };
           });
           box.querySelectorAll(".edit-cat-btn").forEach(btn => {
@@ -997,7 +1074,7 @@
       }
 
       if (currentView === "list") {
-        const catItems = all.filter(it => it.category === currentCat);
+        const catItems = getOrderedCatItems(currentCat, all);
         const catLabel = getCatName(currentCat);
         root.innerHTML = `
           <button type="button" class="back-btn" id="backHomeBtn">← 대분류로</button>
@@ -1040,7 +1117,10 @@
                       <div class="item-short">${escapeHtml(item.short)}</div>
                     </div>
                   </button>
-                  ${isAdmin ? `<button type="button" class="mini-edit-btn edit-item-btn" data-id="${escapeHtml(item.id)}">수정</button>` : ""}
+                  ${isAdmin ? `
+                    ${!q ? `<button type="button" class="mini-move-btn move-item-btn" data-id="${escapeHtml(item.id)}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>▲</button><button type="button" class="mini-move-btn move-item-btn" data-id="${escapeHtml(item.id)}" data-dir="1" ${idx === items.length - 1 ? "disabled" : ""}>▼</button>` : ""}
+                    <button type="button" class="mini-edit-btn edit-item-btn" data-id="${escapeHtml(item.id)}">수정</button>
+                  ` : ""}
                 </div>
               `;
             });
@@ -1048,6 +1128,12 @@
           html += `</div>`;
           box.innerHTML = html;
 
+          box.querySelectorAll(".move-item-btn").forEach(btn => {
+            btn.onclick = () => {
+              moveItemInCat(currentCat, btn.getAttribute("data-id"), Number(btn.getAttribute("data-dir")), all);
+              render();
+            };
+          });
           box.querySelectorAll(".edit-item-btn").forEach(btn => {
             btn.onclick = () => openEditModal(btn.getAttribute("data-id"));
           });
@@ -1268,10 +1354,11 @@
 
     function populateCatSelect(selectedCat) {
       const sel = document.getElementById("addCat");
-      sel.innerHTML = CATEGORIES.map(cat =>
+      const orderedCats = getOrderedCategories();
+      sel.innerHTML = orderedCats.map(cat =>
         `<option value="${escapeHtml(cat)}">${escapeHtml(getCatName(cat))}</option>`
       ).join("");
-      sel.value = selectedCat || CATEGORIES[0];
+      sel.value = selectedCat || orderedCats[0];
     }
 
     function openAddModal(cat) {
