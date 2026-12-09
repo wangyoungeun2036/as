@@ -609,6 +609,49 @@
       color: var(--muted);
       margin: 0 4px 12px;
     }
+    .footer-sms-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .footer-sms-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .footer-sms-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .footer-sms-input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      background: var(--surface-alt);
+      color: var(--text);
+      font-family: inherit;
+    }
+    .footer-sms-btn {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #059669;
+      color: #ffffff;
+      font-size: 13.5px;
+      font-weight: 800;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .footer-sms-btn:active { opacity: 0.9; }
     .footer-shop-link {
       display: flex;
       align-items: center;
@@ -649,6 +692,14 @@
         <span class="footer-kakao-sub">오픈채팅 바로가기 ›</span>
       </a>
       <div class="footer-kakao-note">※ 참고: 접근비밀번호는 관리자에게 요청하세요</div>
+      <div class="footer-sms-card">
+        <div class="footer-sms-title">📄 사업자등록증 문자 전송 (010-9423-4466)</div>
+        <div class="footer-sms-row">
+          <input type="tel" class="footer-sms-input" id="customerPhoneInput" placeholder="손님 전화번호 입력 (예: 010-1234-5678)" />
+          <a class="footer-sms-btn" id="smsSendLink" href="sms:01094234466">문자 보내기</a>
+        </div>
+        <div class="footer-kakao-note" style="margin:6px 2px 0;">번호 입력 후 버튼을 누르면 문자창이 열립니다. 사업자등록증 사진을 첨부해 전송해 주세요.</div>
+      </div>
       <a class="footer-shop-link" href="https://leadmall.kr">
         <span>부품쇼핑몰 바로가기</span>
         <span class="footer-shop-sub">leadmall.kr ›</span>
@@ -1651,6 +1702,29 @@
 
     renderHeader();
     render();
+    (function setupSmsLink() {
+      const inp = document.getElementById("customerPhoneInput");
+      const link = document.getElementById("smsSendLink");
+      if (!inp || !link) return;
+      const updateHref = () => {
+        const phone = inp.value.trim();
+        const body = phone
+          ? `[상품톡방 접근비밀번호 요청]\n손님 연락처: ${phone}\n사업자등록증 사진 첨부해 보냅니다.`
+          : `[상품톡방 접근비밀번호 요청]\n손님 연락처: \n사업자등록증 사진 첨부해 보냅니다.`;
+        link.href = "sms:01094234466?body=" + encodeURIComponent(body);
+      };
+      inp.addEventListener("input", updateHref);
+      link.addEventListener("click", (e) => {
+        if (!inp.value.trim()) {
+          e.preventDefault();
+          showToast("손님 전화번호를 먼저 입력해 주세요.");
+          inp.focus();
+          return;
+        }
+        updateHref();
+      });
+      updateHref();
+    })();
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
