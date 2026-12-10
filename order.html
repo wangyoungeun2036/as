@@ -411,14 +411,14 @@
   <div class="modal-bg" id="receiptModal" style="z-index:96;">
     <div class="modal-sheet" style="max-height:92vh;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h2 style="margin:0;font-size:16px;font-weight:900;">🧾 거래명세서 (결제 전)</h2>
+        <h2 style="margin:0;font-size:16px;font-weight:900;">🧾 주문서 (결제 전)</h2>
         <button type="button" class="mini-btn" onclick="document.getElementById('receiptModal').classList.remove('open')">닫기</button>
       </div>
       <div style="background:#f1f5f9;padding:10px;border-radius:12px;text-align:center;max-height:58vh;overflow-y:auto;border:1px solid #cbd5e1;">
-        <img id="receiptPreviewImg" src="" alt="거래명세서" style="width:100%;max-width:340px;height:auto;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,0.12);" />
+        <img id="receiptPreviewImg" src="" alt="주문서" style="width:100%;max-width:340px;height:auto;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,0.12);" />
       </div>
       <div style="display:flex;gap:8px;margin-top:12px;">
-        <a id="receiptDlLink" download="거래명세서.jpg" href="#" class="btn btn-primary" style="flex:1;text-align:center;text-decoration:none;box-sizing:border-box;">📥 거래명세서 JPG 저장</a>
+        <a id="receiptDlLink" download="주문서.jpg" href="#" class="btn btn-primary" style="flex:1;text-align:center;text-decoration:none;box-sizing:border-box;">📥 주문서 JPG 저장</a>
         <button type="button" class="btn" onclick="document.getElementById('receiptModal').classList.remove('open')" style="background:#e2e8f0;color:#0f172a;">확인</button>
       </div>
     </div>
@@ -728,7 +728,7 @@
       let y = 30;
       ctx.font = "bold 34px 'Pretendard', sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("거 래 명 세 서", W / 2, y);
+      ctx.fillText("주 문 서", W / 2, y);
       y += 44;
       ctx.font = "bold 20px 'Pretendard', sans-serif";
       ctx.fillStyle = "#dc2626";
@@ -1590,7 +1590,7 @@
       html += `</div></div>
         <div class="card-box">
           <h2>🏦 입금 계좌번호 등록 · 수정</h2>
-          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">거래명세서(결제 전) 하단에 자동으로 표시됩니다.</div>
+          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">주문서(결제 전) 하단에 자동으로 표시됩니다.</div>
           <div class="grid-2">
             <div class="field"><label>은행명</label><input id="bankNameIn" value="${escapeHtml(bankInfo.bank || "")}" placeholder="예: 국민은행" /></div>
             <div class="field"><label>예금주</label><input id="bankHolderIn" value="${escapeHtml(bankInfo.holder || "")}" placeholder="예: 왕영은" /></div>
@@ -1924,7 +1924,7 @@
       }
       cart = {};
       document.getElementById("orderModal").classList.remove("open");
-      showToast("주문 확정! 거래명세서가 생성되었어요.");
+      showToast("주문 확정! 주문서가 생성되었어요.");
       render();
       openReceiptModal(orderObj);
     };
