@@ -417,9 +417,9 @@
         <img id="receiptPreviewImg" src="" alt="주문서" style="width:100%;max-width:340px;height:auto;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,0.12);" />
       </div>
       <div style="display:flex;gap:8px;margin-top:12px;">
-        <button type="button" class="btn" id="receiptBackEditBtn" style="background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전(수정)</button>
-        <a id="receiptDlLink" download="주문서.jpg" href="#" class="btn btn-primary" style="flex:1;text-align:center;text-decoration:none;box-sizing:border-box;">📥 주문서 JPG 저장</a>
-        <button type="button" class="btn" onclick="document.getElementById('receiptModal').classList.remove('open')" style="background:#e2e8f0;color:#0f172a;">확인</button>
+        <button type="button" class="btn" id="receiptBackEditBtn" style="flex:0.85;padding:10px 8px;font-size:13px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전</button>
+        <a id="receiptDlLink" download="주문서.jpg" href="#" class="btn" style="flex:0.95;padding:10px 8px;font-size:13px;background:#e2e8f0;color:#0f172a;text-align:center;text-decoration:none;box-sizing:border-box;">주문서저장</a>
+        <button type="button" class="btn btn-accent" onclick="document.getElementById('receiptModal').classList.remove('open');showToast('주문서가 정상 접수되었습니다!');" style="flex:1.8;padding:12px;font-size:15px;">주문서 넘기기</button>
       </div>
     </div>
   </div>
