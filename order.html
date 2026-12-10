@@ -347,6 +347,14 @@
       line-height: 1.45;
       background: #f8fafc;
     }
+    @media print {
+      body > * { display: none !important; }
+      #receiptModal { display: block !important; position: static !important; background: #fff !important; padding: 0 !important; }
+      #receiptModal .modal-sheet { box-shadow: none !important; max-height: none !important; padding: 0 !important; }
+      #receiptModal .modal-sheet > div:first-child,
+      #receiptActionFooter { display: none !important; }
+      #receiptPreviewImg { max-width: 100% !important; box-shadow: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -414,6 +422,7 @@
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <h2 style="margin:0;font-size:16px;font-weight:900;">🧾 주문서 (결제 전)</h2>
         <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="mini-btn" id="receiptPrintBtn" style="background:#f8fafc;color:#0f172a;border-color:#cbd5e1;font-size:11.5px;">🖨️ 인쇄</button>
           <a id="receiptDlLink" download="주문서.jpg" href="#" class="mini-btn" style="text-decoration:none;background:#f8fafc;color:#475569;border-color:#cbd5e1;font-size:11.5px;">📥 저장</a>
           <button type="button" class="mini-btn" onclick="document.getElementById('receiptModal').classList.remove('open')">닫기</button>
         </div>
@@ -2216,6 +2225,20 @@
       showToast("주문 확정! 주문서가 생성되었어요.");
       render();
       openReceiptModal(orderObj);
+    };
+
+    document.getElementById("receiptPrintBtn").onclick = () => {
+      const src = document.getElementById("receiptPreviewImg")?.src;
+      if (!src) return;
+      try {
+        const w = window.open("", "_blank", "width=480,height=720");
+        if (w) {
+          w.document.write(`<!DOCTYPE html><html><head><title>주문서 인쇄</title><style>body{margin:0;text-align:center;background:#fff;}img{width:100%;max-width:420px;height:auto;}@media print{body{margin:0;}}</style></head><body><img src="${src}" onload="setTimeout(function(){window.focus();window.print();},150);" /></body></html>`);
+          w.document.close();
+          return;
+        }
+      } catch (_) {}
+      window.print();
     };
 
     document.getElementById("receiptBackEditBtn").onclick = () => {
