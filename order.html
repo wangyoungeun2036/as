@@ -1024,16 +1024,7 @@
           const hint = document.getElementById("copyNoticeHint");
           const modal = document.getElementById("copyNoticeModal");
           const extBtn = document.getElementById("openExternalBtn");
-          if (extBtn) {
-            const isKakao = /KAKAOTALK/i.test(navigator.userAgent || "");
-            if (isKakao) {
-              const shareTargetUrl = "https://wangyoungeun2036.github.io/as/order.html?share=" + encodeURIComponent(p.code || p.id);
-              extBtn.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(shareTargetUrl);
-              extBtn.style.display = "block";
-            } else {
-              extBtn.style.display = "none";
-            }
-          }
+          if (extBtn) extBtn.style.display = "none";
           const shareLink = document.getElementById("copyNoticeShareImg");
           if (shareLink && p.img) {
             shareLink.href = p.img;
@@ -1046,6 +1037,12 @@
                   navigator.clipboard.writeText(noticeText).catch(() => {});
                 }
               } catch (_) {}
+              if (/KAKAOTALK/i.test(navigator.userAgent || "")) {
+                ev.preventDefault();
+                const shareTargetUrl = "https://wangyoungeun2036.github.io/as/order.html?share=" + encodeURIComponent(p.code || p.id);
+                location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(shareTargetUrl);
+                return;
+              }
               if (navigator.share && navigator.canShare && p.img.startsWith("data:")) {
                 try {
                   const parts = p.img.split(",");
@@ -1132,9 +1129,7 @@
         if (matched) {
           const el = document.querySelector(`[data-zoom-src][data-prod-id="${matched.id}"]`);
           if (el) {
-            setTimeout(() => {
-              el.dispatchEvent(new CustomEvent("autoopenmodal"));
-            }, 80);
+            el.dispatchEvent(new CustomEvent("autoopenmodal"));
           }
         }
       }
