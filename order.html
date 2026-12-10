@@ -2332,7 +2332,6 @@
               <div style="margin-top:4px;font-size:14px;font-weight:900;color:#1d4ed8;">합계: ${total.toLocaleString("ko-KR")}원</div>
               <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" class="mini-btn" data-cust-receipt="${escapeHtml(o.id)}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🧾 주문서(영수증) 보기</button>
-                <button type="button" class="mini-btn" data-cust-reorder="${escapeHtml(o.id)}" style="background:#fff;color:#0f172a;border-color:#cbd5e1;">🔄 다시 담기</button>
               </div>
             </div>
           `;
@@ -2346,18 +2345,6 @@
           const oid = btn.getAttribute("data-cust-receipt");
           const target = loadOrders().find(x => x.id === oid);
           if (target) openReceiptModal(target, true);
-        };
-      });
-      document.querySelectorAll("[data-cust-reorder]").forEach(btn => {
-        btn.onclick = () => {
-          const oid = btn.getAttribute("data-cust-reorder");
-          const target = loadOrders().find(x => x.id === oid);
-          if (target && Array.isArray(target.items)) {
-            cart = {};
-            target.items.forEach(it => { if (it && it.id && it.qty > 0) cart[it.id] = it.qty; });
-            showToast("이전 주문 상품을 장바구니에 담았어요!");
-            switchTab("order");
-          }
         };
       });
     }
