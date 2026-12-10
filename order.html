@@ -514,7 +514,7 @@
 
     // === Web-First Google Sheet Real-Time Sync ===
     (function setupOrderSheetSync() {
-      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_bank", "ord_notice"];
+      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_bank", "ord_notice", "ord_client_codes"];
       const isSyncKey = (k) => typeof k === "string" && SYNC_PREFIXES.some(p => k.startsWith(p));
       const origSet = Storage.prototype.setItem;
       const origRem = Storage.prototype.removeItem;
@@ -1588,11 +1588,40 @@
       setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
 
+    function loadClientCodeMap() {
+      try { return JSON.parse(localStorage.getItem("ord_client_codes") || "{}") || {}; } catch (_) { return {}; }
+    }
+    function getClientCodeForAddr(addr) {
+      if (!addr) return "";
+      if (addr.clientCode) return addr.clientCode;
+      const map = loadClientCodeMap();
+      const k1 = `${(addr.nick || "").trim()}|${(addr.addr || "").trim()}`;
+      const k2 = (addr.addr || "").trim();
+      const k3 = (addr.phone || "").replace(/\D/g, "");
+      return map[k1] || map[k2] || map[k3] || "";
+    }
+    function saveClientCodeForAddr(addr, code) {
+      if (!addr) return;
+      const map = loadClientCodeMap();
+      const clean = String(code || "").trim();
+      const k1 = `${(addr.nick || "").trim()}|${(addr.addr || "").trim()}`;
+      const k2 = (addr.addr || "").trim();
+      const k3 = (addr.phone || "").replace(/\D/g, "");
+      if (clean) {
+        if (k1 !== "|") map[k1] = clean;
+        if (k2) map[k2] = clean;
+        if (k3) map[k3] = clean;
+      } else {
+        delete map[k1]; delete map[k2]; delete map[k3];
+      }
+      localStorage.setItem("ord_client_codes", JSON.stringify(map));
+    }
     function exportLedgerCsv(orders) {
       const rows = [["주문일시", "거래처코드", "배송지닉네임", "받는분", "연락처", "상품코드", "품목명", "묶음단위", "수량", "단가", "합계금액", "비고"]];
       orders.forEach(o => {
+        const cc = getClientCodeForAddr(o.addr);
         o.items.forEach(it => {
-          rows.push([o.date, o.addr.clientCode || "", o.addr.nick, o.addr.name, o.addr.phone, it.code || it.id, it.title, it.unit, it.qty, it.price, it.qty * it.price, o.memo || ""]);
+          rows.push([o.date, cc, o.addr.nick, o.addr.name, o.addr.phone, it.code || it.id, it.title, it.unit, it.qty, it.price, it.qty * it.price, o.memo || ""]);
         });
       });
       downloadCsv(`장부변환용_${new Date().toISOString().slice(0,10)}.csv`, rows);
@@ -1674,8 +1703,10 @@
               <div style="color:#475569;">${escapeHtml(o.addr.addr)}</div>
               <div style="margin-top:4px;font-weight:700;">${escapeHtml(itemsTxt)}</div>
               ${o.doneAt ? `<div style="margin-top:4px;font-size:11.5px;color:#15803d;">처리시각: ${escapeHtml(o.doneAt)}</div>` : ''}
-              <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="mini-btn" data-edit-ord-addr="${escapeHtml(o.id)}">✏️ 직원용 배송지 수정</button>
+              <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <input type="text" id="quickCC_${escapeHtml(o.id)}" value="${escapeHtml(getClientCodeForAddr(o.addr))}" placeholder="거래처코드" style="width:110px;padding:5px 8px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;background:#fff;" />
+                <button type="button" class="mini-btn" data-save-cc="${escapeHtml(o.id)}" style="background:#0f172a;color:#fff;border-color:#0f172a;">코드 저장</button>
+                <button type="button" class="mini-btn" data-edit-ord-addr="${escapeHtml(o.id)}">✏️ 배송지 수정</button>
                 <button type="button" class="mini-btn" data-open-receipt="${escapeHtml(o.id)}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🧾 명세서 JPG</button>
               </div>
               <div id="ordEditBox_${escapeHtml(o.id)}" style="display:none;margin-top:8px;padding:8px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;">
@@ -1683,7 +1714,10 @@
                   <input type="text" id="oeNick_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.nick)}" placeholder="닉네임" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
                   <input type="text" id="oeName_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.name)}" placeholder="받는분" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
                 </div>
-                <input type="text" id="oePhone_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.phone)}" placeholder="연락처" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;margin-bottom:4px;" />
+                <div class="grid-2" style="margin-bottom:4px;">
+                  <input type="text" id="oePhone_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.phone)}" placeholder="연락처" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+                  <input type="text" id="oeClientCode_${escapeHtml(o.id)}" value="${escapeHtml(getClientCodeForAddr(o.addr))}" placeholder="거래처코드" style="padding:6px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;" />
+                </div>
                 <input type="text" id="oeAddr_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.addr)}" placeholder="주소" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;margin-bottom:6px;" />
                 <button type="button" class="mini-btn" data-save-ord-addr="${escapeHtml(o.id)}" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;">수정 저장</button>
               </div>
@@ -1788,21 +1822,39 @@
           if (box) box.style.display = box.style.display === "none" ? "block" : "none";
         };
       });
+      document.querySelectorAll("[data-save-cc]").forEach(btn => {
+        btn.onclick = () => {
+          const oid = btn.getAttribute("data-save-cc");
+          const code = (document.getElementById("quickCC_" + oid)?.value || "").trim();
+          const list = loadOrders();
+          const target = list.find(x => x.id === oid);
+          if (target) {
+            target.addr = { ...target.addr, clientCode: code };
+            saveClientCodeForAddr(target.addr, code);
+            saveOrders(list);
+            showToast(code ? `거래처코드(${code}) 저장! 다음 주문에도 자동 입력됩니다.` : "거래처코드를 비웠어요.");
+            render();
+          }
+        };
+      });
       document.querySelectorAll("[data-save-ord-addr]").forEach(btn => {
         btn.onclick = () => {
           const oid = btn.getAttribute("data-save-ord-addr");
           const list = loadOrders();
           const target = list.find(x => x.id === oid);
           if (target) {
+            const cc = (document.getElementById("oeClientCode_" + oid)?.value || "").trim();
             target.addr = {
               ...target.addr,
               nick: document.getElementById("oeNick_" + oid).value.trim(),
               name: document.getElementById("oeName_" + oid).value.trim(),
               phone: document.getElementById("oePhone_" + oid).value.trim(),
-              addr: document.getElementById("oeAddr_" + oid).value.trim()
+              addr: document.getElementById("oeAddr_" + oid).value.trim(),
+              clientCode: cc
             };
+            saveClientCodeForAddr(target.addr, cc);
             saveOrders(list);
-            showToast("주문 배송지를 직원이 수정했어요.");
+            showToast("주문 배송지·거래처코드를 저장했어요.");
             render();
           }
         };
