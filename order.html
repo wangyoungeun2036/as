@@ -405,7 +405,7 @@
 
   <div class="cart-bar" id="cartBar">
     <div class="cart-sum" id="cartSummary">담긴 상품 0개 · <strong>0원</strong></div>
-    <button type="button" class="btn btn-primary" id="openOrderModalBtn">주문서 확인</button>
+    <button type="button" class="btn btn-primary" id="openOrderModalBtn">🛒 장바구니 · 주문</button>
   </div>
 
   <div class="modal-bg" id="receiptModal" style="z-index:96;">
@@ -1968,20 +1968,80 @@
       let rowsHtml = "";
       picked.forEach(p => {
         const q = cart[p.id];
+        const step = p.stepQty || 1;
         const sub = p.price * q;
         total += sub;
-        rowsHtml += `<div style="display:flex;justify-content:space-between;font-size:15px;font-weight:800;color:#0f172a;padding:6px 0;border-bottom:1px solid #f1f5f9;"><span>[${escapeHtml(p.code)}] ${escapeHtml(p.title)} (${q}개)</span><b>${p.price > 0 ? sub.toLocaleString("ko-KR") + "원" : "문의"}</b></div>`;
+        rowsHtml += `
+          <div style="padding:8px 0;border-bottom:1px solid #e2e8f0;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+              <div style="font-size:14px;font-weight:800;color:#0f172a;line-height:1.3;">[${escapeHtml(p.code)}] ${escapeHtml(p.title)}</div>
+              <div style="font-size:14px;font-weight:900;color:#1d4ed8;white-space:nowrap;">${p.price > 0 ? sub.toLocaleString("ko-KR") + "원" : "문의"}</div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:6px;">
+              <span style="font-size:12px;color:#64748b;">개당 ${p.price > 0 ? p.price.toLocaleString("ko-KR") + "원" : "문의"}</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button type="button" class="mini-btn" data-cart-dec="${escapeHtml(p.id)}" data-step="${step}">-${step}</button>
+                <span style="min-width:46px;text-align:center;font-size:14px;font-weight:900;color:#0f172a;">${q}개</span>
+                <button type="button" class="mini-btn" data-cart-inc="${escapeHtml(p.id)}" data-step="${step}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">+${step}</button>
+                <button type="button" class="mini-btn" data-cart-del="${escapeHtml(p.id)}" style="color:#dc2626;border-color:#fecaca;background:#fef2f2;">삭제</button>
+              </div>
+            </div>
+          </div>
+        `;
       });
+
+      const prevMemo = document.getElementById("orderMemoInput")?.value;
+      const memoVal = prevMemo !== undefined ? prevMemo : (selAddr?.memo || "");
 
       document.getElementById("orderModalBody").innerHTML = `
         ${addrHtml}
-        <div>${rowsHtml}</div>
+        <div style="font-size:13px;font-weight:900;color:#334155;margin:6px 0 4px;">🛒 장바구니 선택 목록 (${picked.length}종)</div>
+        <div style="max-height:240px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
+          ${rowsHtml || '<div style="padding:14px 0;text-align:center;color:#64748b;font-size:13px;">장바구니가 비었어요.</div>'}
+        </div>
         <div style="text-align:right;margin-top:10px;font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
         <div class="field" style="margin-top:10px;">
           <label>비고 (배송 메모)</label>
-          <input id="orderMemoInput" value="${escapeHtml(selAddr?.memo || "")}" placeholder="예: 카운터에 놔주세요, 2호점 먼저 발송..." />
+          <input id="orderMemoInput" value="${escapeHtml(memoVal)}" placeholder="예: 카운터에 놔주세요, 2호점 먼저 발송..." />
         </div>
       `;
+
+      const syncAfterCartEdit = () => {
+        const hasAny = getMergedProducts().some(p => (cart[p.id] || 0) > 0);
+        updateCartBar();
+        render();
+        if (!hasAny) {
+          document.getElementById("orderModal").classList.remove("open");
+          showToast("장바구니가 비었어요.");
+        } else {
+          renderOrderModalBody();
+        }
+      };
+      document.querySelectorAll("[data-cart-dec]").forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute("data-cart-dec");
+          const step = Number(btn.getAttribute("data-step") || 1);
+          const next = (cart[id] || 0) - step;
+          if (next <= 0) delete cart[id];
+          else cart[id] = next;
+          syncAfterCartEdit();
+        };
+      });
+      document.querySelectorAll("[data-cart-inc]").forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute("data-cart-inc");
+          const step = Number(btn.getAttribute("data-step") || 1);
+          cart[id] = (cart[id] || 0) + step;
+          syncAfterCartEdit();
+        };
+      });
+      document.querySelectorAll("[data-cart-del]").forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute("data-cart-del");
+          delete cart[id];
+          syncAfterCartEdit();
+        };
+      });
 
       const goAddr = document.getElementById("modalGoAddrBtn");
       if (goAddr) goAddr.onclick = () => {
