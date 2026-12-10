@@ -409,8 +409,8 @@
         <div class="field"><label style="color:#92400e;font-weight:800;">가격(원)</label><input type="number" id="newProdPrice" value="0" style="background:#fef08a;border:2px solid #eab308;font-weight:800;color:#111827;" /></div>
       </div>
       <div class="field" style="margin-top:4px;">
-        <label>재고 수량 (비워두면 무제한 주문)</label>
-        <input type="number" min="0" id="newProdStock" placeholder="비워두면 계속 주문 가능 (예: 120)" />
+        <label style="color:#92400e;font-weight:800;">재고 수량 (비워두면 무제한 주문)</label>
+        <input type="number" min="0" id="newProdStock" placeholder="비워두면 계속 주문 가능 (예: 120)" style="background:#fef08a;border:2px solid #eab308;font-weight:800;color:#111827;" />
       </div>
       <a id="addProdBtn" href="prompt:상품 주문서 앱에 새 상품 사진 올렸어요. 바로 인식해서 등록해 주세요." class="btn btn-primary" style="display:block;width:100%;text-align:center;text-decoration:none;box-sizing:border-box;">상품 올리기</a>
     </div>
@@ -1871,7 +1871,7 @@
               <input type="number" data-step-id="${escapeHtml(p.id)}" value="${p.stepQty}" placeholder="묶음(15)" style="width:68px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" title="묶음단위(개)" />
               <input type="number" data-box-id="${escapeHtml(p.id)}" value="${p.boxQty}" placeholder="박스(30)" style="width:68px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" title="한박스(개)" />
               <input type="number" data-price-id="${escapeHtml(p.id)}" value="${p.price}" placeholder="가격(원)" style="flex:1;min-width:74px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" />
-              <input type="number" min="0" data-stock-id="${escapeHtml(p.id)}" value="${(p.stock !== null && p.stock !== undefined && p.stock !== '') ? p.stock : ''}" placeholder="재고(무제한)" style="width:82px;padding:6px;border:1px solid #93c5fd;border-radius:8px;font-size:12px;" title="재고 수량 (비워두면 무제한)" />
+              <input type="number" min="0" data-stock-id="${escapeHtml(p.id)}" value="${(p.stock !== null && p.stock !== undefined && p.stock !== '') ? p.stock : ''}" placeholder="재고(무제한)" style="width:82px;padding:6px;background:#fef08a;border:2px solid #eab308;border-radius:8px;font-size:12px;font-weight:800;color:#111827;" title="재고 수량 (비워두면 무제한)" />
               <button type="button" class="mini-btn" data-save-cfg="${escapeHtml(p.id)}">저장</button><button type="button" class="mini-btn" data-del-prod="${escapeHtml(p.id)}" style="color:#dc2626;">삭제</button>
             </div>
           </div>
