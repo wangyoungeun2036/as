@@ -896,7 +896,7 @@
       ctx.textAlign = "left";
       ctx.fillStyle = "#111827";
       ctx.font = "18px 'Pretendard', sans-serif";
-      ctx.fillText("일    시: " + orderObj.date, pad, y); y += 26;
+      ctx.fillText("일    시: " + displayKst24(orderObj.date), pad, y); y += 26;
       ctx.fillText("주문번호: " + orderObj.id, pad, y); y += 30;
       ctx.font = "bold 22px 'Pretendard', sans-serif";
       ctx.fillStyle = clientCode ? "#1d4ed8" : "#64748b";
@@ -1083,6 +1083,22 @@
     function formatWon(n) {
       const num = Number(n) || 0;
       return num > 0 ? num.toLocaleString("ko-KR") + "원" : "가격 문의";
+    }
+    function formatKst24(d) {
+      const dt = d ? new Date(d) : new Date();
+      if (isNaN(dt.getTime())) return String(d || "");
+      return new Date(dt.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
+    }
+    function formatKstDate(d) {
+      const dt = d ? new Date(d) : new Date();
+      if (isNaN(dt.getTime())) return "";
+      return new Date(dt.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    }
+    function displayKst24(val) {
+      const s = String(val || "").trim();
+      if (!s) return "";
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return formatKst24(s);
+      return s;
     }
 
     function updateCartBar() {
@@ -1748,10 +1764,10 @@
         const cc = getClientCodeForAddr(o.addr);
         const note = (o.deliveryType === "퀵" ? "[퀵요청] " : "") + (o.memo || "");
         o.items.forEach(it => {
-          rows.push([o.date, cc, o.addr.nick, o.addr.name, o.addr.phone, it.code || it.id, it.title, it.unit, it.qty, it.price, it.qty * it.price, note.trim()]);
+          rows.push([displayKst24(o.date), cc, o.addr.nick, o.addr.name, o.addr.phone, it.code || it.id, it.title, it.unit, it.qty, it.price, it.qty * it.price, note.trim()]);
         });
       });
-      downloadCsv(`장부변환용_${new Date().toISOString().slice(0,10)}.csv`, rows);
+      downloadCsv(`장부변환용_${formatKstDate()}.csv`, rows);
       showToast("장부변환용 CSV 파일을 만들었어요!");
     }
 
@@ -1762,7 +1778,7 @@
         const msg = (o.deliveryType === "퀵" ? "[퀵요청] " : "") + (o.memo || o.addr.nick);
         rows.push([o.addr.name, o.addr.phone, o.addr.addr, summary, msg.trim()]);
       });
-      downloadCsv(`송장등록용_${new Date().toISOString().slice(0,10)}.csv`, rows);
+      downloadCsv(`송장등록용_${formatKstDate()}.csv`, rows);
       showToast("송장등록용 CSV 파일을 만들었어요!");
     }
 
@@ -1824,14 +1840,14 @@
           html += `
             <div class="order-row" style="${o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#fff7ed;border-color:#fdba74;'}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <div><b>${escapeHtml(o.date)}</b> · <b>${escapeHtml(o.addr.nick)}</b> (${escapeHtml(o.addr.name)} / ${escapeHtml(o.addr.phone)}) ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}</div>
+                <div><b>${escapeHtml(displayKst24(o.date))}</b> · <b>${escapeHtml(o.addr.nick)}</b> (${escapeHtml(o.addr.name)} / ${escapeHtml(o.addr.phone)}) ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}</div>
                 <button type="button" class="mini-btn" data-toggle-done="${escapeHtml(o.id)}" style="${o.done ? 'background:#059669;color:#fff;border-color:#059669;' : 'background:#fff;color:#c2410c;border-color:#fb923c;'}">
                   ${o.done ? '✅ 처리완료' : '⏳ 미처리 (체크)'}
                 </button>
               </div>
               <div style="color:#475569;">${escapeHtml(o.addr.addr)}</div>
               <div style="margin-top:4px;font-weight:700;">${escapeHtml(itemsTxt)}</div>
-              ${o.doneAt ? `<div style="margin-top:4px;font-size:11.5px;color:#15803d;">처리시각: ${escapeHtml(o.doneAt)}</div>` : ''}
+              ${o.doneAt ? `<div style="margin-top:4px;font-size:11.5px;color:#15803d;">처리시각: ${escapeHtml(displayKst24(o.doneAt))}</div>` : ''}
               <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                 <input type="text" id="quickCC_${escapeHtml(o.id)}" value="${escapeHtml(getClientCodeForAddr(o.addr))}" placeholder="거래처코드" style="width:110px;padding:5px 8px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;background:#fff;" />
                 <button type="button" class="mini-btn" data-save-cc="${escapeHtml(o.id)}" style="background:#0f172a;color:#fff;border-color:#0f172a;">코드 저장</button>
@@ -1978,7 +1994,7 @@
           const target = list.find(x => x.id === oid);
           if (target) {
             target.done = !target.done;
-            target.doneAt = target.done ? new Date().toISOString().slice(0, 16).replace("T", " ") : "";
+            target.doneAt = target.done ? formatKst24() : "";
             saveOrders(list);
             showToast(target.done ? "처리완료로 체크했어요." : "미처리로 되돌렸어요.");
             render();
@@ -2347,8 +2363,7 @@
       const memo = (document.getElementById("orderMemoInput")?.value || "").trim();
       const ordererPhone = (document.getElementById("ordererPhoneInput")?.value || "").trim();
       if (ordererPhone) { try { localStorage.setItem("ord_orderer_phone", ordererPhone); } catch (_) {} }
-      const now = new Date();
-      const dateStr = now.toISOString().slice(0, 16).replace("T", " ");
+      const dateStr = formatKst24();
 
       const orderObj = {
         id: "o_" + Date.now(),
@@ -2452,7 +2467,7 @@
           html += `
             <div class="order-row" style="${o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#f8fafc;border-color:#cbd5e1;'}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <div style="font-size:13px;"><b>${escapeHtml(o.date)}</b> · <b>${escapeHtml(o.addr?.nick || "")}</b> ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}</div>
+                <div style="font-size:13px;"><b>${escapeHtml(displayKst24(o.date))}</b> · <b>${escapeHtml(o.addr?.nick || "")}</b> ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}</div>
                 <span style="font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;${o.done ? 'background:#dcfce7;color:#15803d;' : 'background:#dbeafe;color:#1d4ed8;'}">${o.done ? '✅ 처리완료' : '📩 접수완료'}</span>
               </div>
               <div style="font-size:12.5px;color:#475569;">${escapeHtml(o.addr?.name || "")} (${escapeHtml(o.addr?.phone || "")}) · ${escapeHtml(o.addr?.addr || "")}</div>
