@@ -359,6 +359,7 @@
         <button type="button" id="copyNoticeSelectBtn" class="btn btn-primary" style="flex:1;padding:10px;">📋 문구 복사</button>
         <button type="button" onclick="document.getElementById('copyNoticeModal').style.display='none'" class="btn" style="flex:0.8;padding:10px;background:#e2e8f0;color:#0f172a;">닫기</button>
       </div>
+      <a id="openExternalBtn" href="#" style="display:none;margin-top:8px;padding:10px;border-radius:10px;background:#fee500;color:#191919;font-size:13px;font-weight:900;text-align:center;text-decoration:none;">🌐 외부 브라우저(크롬)로 열어 카톡방 선택하기</a>
     </div>
   </div>
   <header class="topbar">
@@ -1021,6 +1022,16 @@
           const area = document.getElementById("copyNoticeArea");
           const hint = document.getElementById("copyNoticeHint");
           const modal = document.getElementById("copyNoticeModal");
+          const extBtn = document.getElementById("openExternalBtn");
+          if (extBtn) {
+            const isKakao = /KAKAOTALK/i.test(navigator.userAgent || "");
+            if (isKakao) {
+              extBtn.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+              extBtn.style.display = "block";
+            } else {
+              extBtn.style.display = "none";
+            }
+          }
           const shareLink = document.getElementById("copyNoticeShareImg");
           if (shareLink && p.img) {
             shareLink.href = p.img;
