@@ -821,12 +821,13 @@
 
       const addrLines = wrapLines("주소: " + (orderObj.addr.addr || ""), innerW, "bold 24px 'Pretendard', sans-serif");
       const memoLines = orderObj.memo ? wrapLines("메모: " + orderObj.memo, innerW, "18px 'Pretendard', sans-serif") : [];
+      const clientCode = getClientCodeForAddr(orderObj.addr);
       const itemBlocks = orderObj.items.map(it => {
         const nameLines = wrapLines(`[${it.code || it.id}] ${it.title}`, innerW - 10, "bold 20px 'Pretendard', sans-serif");
         return { it, nameLines };
       });
 
-      let H = 290 + addrLines.length * 32 + 44;
+      let H = 290 + (clientCode ? 32 : 0) + addrLines.length * 32 + 44;
       itemBlocks.forEach(b => { H += b.nameLines.length * 26 + 34; });
       H += 110;
       if (bank.account) H += 110;
@@ -870,6 +871,12 @@
       ctx.font = "18px 'Pretendard', sans-serif";
       ctx.fillText("일    시: " + orderObj.date, pad, y); y += 26;
       ctx.fillText("주문번호: " + orderObj.id, pad, y); y += 30;
+      if (clientCode) {
+        ctx.font = "bold 22px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#1d4ed8";
+        ctx.fillText("거래처번호: " + clientCode, pad, y); y += 32;
+        ctx.fillStyle = "#111827";
+      }
       ctx.font = "bold 24px 'Pretendard', sans-serif";
       ctx.fillText("받는  분: " + orderObj.addr.nick + " (" + orderObj.addr.name + ")", pad, y); y += 34;
       ctx.font = "bold 25px 'Pretendard', sans-serif";
