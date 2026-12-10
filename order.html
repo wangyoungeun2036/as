@@ -571,23 +571,28 @@
             localList.forEach(o => { if (o && o.id) localMap[o.id] = o; });
             const merged = [];
             const seen = new Set();
+            const remoteIds = new Set();
             data.orders.forEach(ro => {
               if (!ro || !ro.id || seen.has(ro.id)) return;
               seen.add(ro.id);
+              remoteIds.add(ro.id);
               const lo = localMap[ro.id];
               merged.push({
                 ...ro,
                 date: ro.date || ro.createdAt || "",
                 done: lo ? !!lo.done : !!ro.done,
-                doneAt: (lo && lo.doneAt) || ro.doneAt || ""
+                doneAt: (lo && lo.doneAt) || ro.doneAt || "",
+                _syncedToSheet: true
               });
             });
-            localList.forEach(lo => {
-              if (lo && lo.id && !seen.has(lo.id)) {
-                seen.add(lo.id);
-                merged.push(lo);
+            for (const lo of localList) {
+              if (!lo || !lo.id || seen.has(lo.id)) continue;
+              seen.add(lo.id);
+              if (!remoteIds.has(lo.id) && !lo._syncedToSheet) {
+                try { await submitOrderToSheet(lo); lo._syncedToSheet = true; } catch (_) {}
               }
-            });
+              merged.push(lo);
+            }
             origSet.call(localStorage, "ord_orders", JSON.stringify(merged));
             if (typeof activeTab !== "undefined" && activeTab === "admin" && typeof render === "function") {
               render();
