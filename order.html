@@ -336,6 +336,7 @@
       display: none;
     }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    [data-zoom-src] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
     .order-row {
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -355,7 +356,7 @@
       <textarea id="copyNoticeArea" rows="9" readonly style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;font-size:12.5px;line-height:1.45;color:#0f172a;user-select:text;-webkit-user-select:text;"></textarea>
       <div style="display:flex;gap:8px;margin-top:10px;">
         <a id="copyNoticeShareImg" download="product.jpg" href="#" class="btn" style="flex:1;padding:10px;background:#16a34a;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;">📤 사진 공유</a>
-        <button type="button" id="copyNoticeSelectBtn" class="btn btn-primary" style="flex:1;padding:10px;">전체 선택</button>
+        <button type="button" id="copyNoticeSelectBtn" class="btn btn-primary" style="flex:1;padding:10px;">📋 문구 복사</button>
         <button type="button" onclick="document.getElementById('copyNoticeModal').style.display='none'" class="btn" style="flex:0.8;padding:10px;background:#e2e8f0;color:#0f172a;">닫기</button>
       </div>
     </div>
@@ -1068,13 +1069,25 @@
           }
           showToast("안내 문구 준비 완료!");
         };
+        img.setAttribute("draggable", "false");
+        let holdStartX = 0, holdStartY = 0;
         const startImgHold = (e) => {
           didLongPress = false;
           clearTimeout(imgHoldTimer);
+          if (e.touches && e.touches[0]) {
+            holdStartX = e.touches[0].clientX;
+            holdStartY = e.touches[0].clientY;
+          }
           imgHoldTimer = setTimeout(() => {
             didLongPress = true;
             triggerCopyNotice();
-          }, 1000);
+          }, 800);
+        };
+        const moveImgHold = (e) => {
+          if (!imgHoldTimer || !e.touches || !e.touches[0]) return;
+          if (Math.abs(e.touches[0].clientX - holdStartX) > 15 || Math.abs(e.touches[0].clientY - holdStartY) > 15) {
+            cancelImgHold();
+          }
         };
         const cancelImgHold = () => {
           clearTimeout(imgHoldTimer);
@@ -1083,7 +1096,7 @@
         img.addEventListener("touchstart", startImgHold, { passive: true });
         img.addEventListener("touchend", cancelImgHold);
         img.addEventListener("touchcancel", cancelImgHold);
-        img.addEventListener("touchmove", cancelImgHold);
+        img.addEventListener("touchmove", moveImgHold, { passive: true });
         img.addEventListener("mousedown", startImgHold);
         img.addEventListener("mouseup", cancelImgHold);
         img.addEventListener("mouseleave", cancelImgHold);
@@ -1101,13 +1114,25 @@
       });
       const selBtn = document.getElementById("copyNoticeSelectBtn");
       if (selBtn) {
-        selBtn.onclick = () => {
+        selBtn.onclick = async () => {
           const area = document.getElementById("copyNoticeArea");
-          if (area) {
-            area.focus();
-            area.select();
-            try { document.execCommand("copy"); } catch (_) {}
-          }
+          const hint = document.getElementById("copyNoticeHint");
+          if (!area) return;
+          let ok = false;
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(area.value);
+              ok = true;
+            }
+          } catch (_) {}
+          area.focus();
+          area.select();
+          area.setSelectionRange(0, area.value.length);
+          try {
+            if (document.execCommand("copy")) ok = true;
+          } catch (_) {}
+          if (hint) hint.textContent = ok ? "✅ 복사 완료! 바로 붙여넣기 하세요." : "위 문구를 길게 눌러 복사하세요.";
+          showToast(ok ? "안내 문구 복사 완료!" : "전체 선택됨 · 복사해 주세요");
         };
       }
       document.querySelectorAll(".soldout-hold-zone").forEach(zone => {
