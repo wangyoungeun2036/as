@@ -1589,10 +1589,10 @@
     }
 
     function exportLedgerCsv(orders) {
-      const rows = [["주문일시", "배송지닉네임", "받는분", "연락처", "상품코드", "품목명", "묶음단위", "수량", "단가", "합계금액", "비고"]];
+      const rows = [["주문일시", "거래처코드", "배송지닉네임", "받는분", "연락처", "상품코드", "품목명", "묶음단위", "수량", "단가", "합계금액", "비고"]];
       orders.forEach(o => {
         o.items.forEach(it => {
-          rows.push([o.date, o.addr.nick, o.addr.name, o.addr.phone, it.code || it.id, it.title, it.unit, it.qty, it.price, it.qty * it.price, o.memo || ""]);
+          rows.push([o.date, o.addr.clientCode || "", o.addr.nick, o.addr.name, o.addr.phone, it.code || it.id, it.title, it.unit, it.qty, it.price, it.qty * it.price, o.memo || ""]);
         });
       });
       downloadCsv(`장부변환용_${new Date().toISOString().slice(0,10)}.csv`, rows);
