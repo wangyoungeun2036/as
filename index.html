@@ -1585,10 +1585,12 @@
       const origSet = Storage.prototype.setItem;
       const origRem = Storage.prototype.removeItem;
       function pushKV(entries) {
+        const adminPw = sessionStorage.getItem("as_admin_pw") || "";
+        if (!adminPw) return;
         fetch(AS_SHEET_API_URL, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ action: "setKV", ns: "AS", entries })
+          body: JSON.stringify({ action: "setKV", ns: "AS", adminPw, entries })
         }).catch(() => {});
       }
       Storage.prototype.setItem = function(k, v) {
@@ -1865,8 +1867,7 @@
       }
     }
 
-    const ADMIN_PW = "as12345678";
-    let isAdmin = sessionStorage.getItem("as_admin_unlocked") === "1";
+    let isAdmin = sessionStorage.getItem("as_admin_unlocked") === "1" && Boolean(sessionStorage.getItem("as_admin_pw"));
 
     function updateAdminUI() {
       const settingsBtn = document.getElementById("openSettingsBtn");
@@ -2601,6 +2602,7 @@
       if (isAdmin) {
         isAdmin = false;
         sessionStorage.removeItem("as_admin_unlocked");
+        sessionStorage.removeItem("as_admin_pw");
         updateAdminUI();
         render();
         showToast("관리자 모드를 잠갔어요.");
@@ -2610,17 +2612,30 @@
       }
     };
     document.getElementById("closeAdminBtn").onclick = () => adminModal.classList.remove("open");
-    document.getElementById("unlockAdminBtn").onclick = () => {
-      const pw = document.getElementById("inputAdminPw").value;
-      if (pw === ADMIN_PW) {
-        isAdmin = true;
-        sessionStorage.setItem("as_admin_unlocked", "1"); try { localStorage.setItem("as_owner_device", "1"); } catch {}
-        adminModal.classList.remove("open");
-        updateAdminUI();
-        render();
-        showToast("관리자 모드가 열렸어요.");
-      } else {
-        showToast("비밀번호가 맞지 않아요.");
+    document.getElementById("unlockAdminBtn").onclick = async () => {
+      const pw = document.getElementById("inputAdminPw").value.trim();
+      if (!pw) { showToast("비밀번호를 입력해 주세요."); return; }
+      try {
+        const res = await fetch(AS_SHEET_API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "verifyAdmin", adminPw: pw })
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          isAdmin = true;
+          sessionStorage.setItem("as_admin_unlocked", "1");
+          sessionStorage.setItem("as_admin_pw", pw);
+          try { localStorage.setItem("as_owner_device", "1"); } catch {}
+          adminModal.classList.remove("open");
+          updateAdminUI();
+          render();
+          showToast("관리자 모드가 열렸어요.");
+        } else {
+          showToast((data && data.error) || "비밀번호가 맞지 않아요.");
+        }
+      } catch (_) {
+        showToast("서버 확인 중 오류가 났습니다.");
       }
     };
 
