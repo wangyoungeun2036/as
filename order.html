@@ -831,12 +831,13 @@
       const addrLines = wrapLines("주소: " + (orderObj.addr.addr || ""), innerW, "bold 24px 'Pretendard', sans-serif");
       const memoLines = orderObj.memo ? wrapLines("메모: " + orderObj.memo, innerW, "18px 'Pretendard', sans-serif") : [];
       const clientCode = getClientCodeForAddr(orderObj.addr);
+      const isQuick = orderObj.deliveryType === "퀵";
       const itemBlocks = orderObj.items.map(it => {
         const nameLines = wrapLines(`[${it.code || it.id}] ${it.title}`, innerW - 10, "bold 20px 'Pretendard', sans-serif");
         return { it, nameLines };
       });
 
-      let H = 290 + (clientCode ? 32 : 0) + addrLines.length * 32 + 44;
+      let H = 290 + (clientCode ? 32 : 0) + (isQuick ? 36 : 0) + addrLines.length * 32 + 44;
       itemBlocks.forEach(b => { H += b.nameLines.length * 26 + 34; });
       H += 110;
       if (bank.account) H += 110;
@@ -884,6 +885,12 @@
         ctx.font = "bold 22px 'Pretendard', sans-serif";
         ctx.fillStyle = "#1d4ed8";
         ctx.fillText("거래처번호: " + clientCode, pad, y); y += 32;
+        ctx.fillStyle = "#111827";
+      }
+      if (isQuick) {
+        ctx.font = "bold 25px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#dc2626";
+        ctx.fillText("배송방법: 🏍️ 퀵 요청", pad, y); y += 36;
         ctx.fillStyle = "#111827";
       }
       ctx.font = "bold 24px 'Pretendard', sans-serif";
@@ -1672,8 +1679,9 @@
       const rows = [["주문일시", "거래처코드", "배송지닉네임", "받는분", "연락처", "상품코드", "품목명", "묶음단위", "수량", "단가", "합계금액", "비고"]];
       orders.forEach(o => {
         const cc = getClientCodeForAddr(o.addr);
+        const note = (o.deliveryType === "퀵" ? "[퀵요청] " : "") + (o.memo || "");
         o.items.forEach(it => {
-          rows.push([o.date, cc, o.addr.nick, o.addr.name, o.addr.phone, it.code || it.id, it.title, it.unit, it.qty, it.price, it.qty * it.price, o.memo || ""]);
+          rows.push([o.date, cc, o.addr.nick, o.addr.name, o.addr.phone, it.code || it.id, it.title, it.unit, it.qty, it.price, it.qty * it.price, note.trim()]);
         });
       });
       downloadCsv(`장부변환용_${new Date().toISOString().slice(0,10)}.csv`, rows);
@@ -1684,7 +1692,8 @@
       const rows = [["받는분성명", "받는분전화번호", "받는분주소", "품목명_수량", "배송메시지"]];
       orders.forEach(o => {
         const summary = o.items.map(it => `${it.title}(${it.unit}x${it.qty})`).join(" / ");
-        rows.push([o.addr.name, o.addr.phone, o.addr.addr, summary, o.memo || o.addr.nick]);
+        const msg = (o.deliveryType === "퀵" ? "[퀵요청] " : "") + (o.memo || o.addr.nick);
+        rows.push([o.addr.name, o.addr.phone, o.addr.addr, summary, msg.trim()]);
       });
       downloadCsv(`송장등록용_${new Date().toISOString().slice(0,10)}.csv`, rows);
       showToast("송장등록용 CSV 파일을 만들었어요!");
@@ -1748,7 +1757,7 @@
           html += `
             <div class="order-row" style="${o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#fff7ed;border-color:#fdba74;'}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <div><b>${escapeHtml(o.date)}</b> · <b>${escapeHtml(o.addr.nick)}</b> (${escapeHtml(o.addr.name)} / ${escapeHtml(o.addr.phone)})</div>
+                <div><b>${escapeHtml(o.date)}</b> · <b>${escapeHtml(o.addr.nick)}</b> (${escapeHtml(o.addr.name)} / ${escapeHtml(o.addr.phone)}) ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}</div>
                 <button type="button" class="mini-btn" data-toggle-done="${escapeHtml(o.id)}" style="${o.done ? 'background:#059669;color:#fff;border-color:#059669;' : 'background:#fff;color:#c2410c;border-color:#fb923c;'}">
                   ${o.done ? '✅ 처리완료' : '⏳ 미처리 (체크)'}
                 </button>
@@ -2138,9 +2147,14 @@
 
       const prevMemo = document.getElementById("orderMemoInput")?.value;
       const memoVal = prevMemo !== undefined ? prevMemo : (selAddr?.memo || "");
+      const delivType = window.__selectedDeliveryType || "택배";
 
       document.getElementById("orderModalBody").innerHTML = `
         ${addrHtml}
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          <button type="button" class="btn" data-deliv-type="택배" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '택배' ? '#1d4ed8' : '#cbd5e1'};background:${delivType === '택배' ? '#eff6ff' : '#fff'};color:${delivType === '택배' ? '#1d4ed8' : '#475569'};">📦 택배 (기본)</button>
+          <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>
+        </div>
         <div style="font-size:13px;font-weight:900;color:#334155;margin:6px 0 4px;">🛒 장바구니 선택 목록 (${picked.length}종)</div>
         <div style="max-height:240px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
           ${rowsHtml || '<div style="padding:14px 0;text-align:center;color:#64748b;font-size:13px;">장바구니가 비었어요.</div>'}
@@ -2200,6 +2214,12 @@
           renderOrderModalBody();
         };
       });
+      document.querySelectorAll("[data-deliv-type]").forEach(btn => {
+        btn.onclick = () => {
+          window.__selectedDeliveryType = btn.getAttribute("data-deliv-type") || "택배";
+          renderOrderModalBody();
+        };
+      });
     }
 
     document.getElementById("openOrderModalBtn").onclick = () => {
@@ -2209,6 +2229,7 @@
         showToast("먼저 주문할 상품을 담아 주세요.");
         return;
       }
+      window.__selectedDeliveryType = "택배";
       renderOrderModalBody();
       document.getElementById("orderModal").classList.add("open");
     };
@@ -2234,6 +2255,7 @@
         id: "o_" + Date.now(),
         date: dateStr,
         addr: selAddr,
+        deliveryType: window.__selectedDeliveryType || "택배",
         memo,
         items: picked.map(p => ({ id: p.id, code: p.code || p.id, title: p.title, unit: p.unit, qty: cart[p.id], price: p.price }))
       };
@@ -2324,7 +2346,7 @@
           html += `
             <div class="order-row" style="${o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#f8fafc;border-color:#cbd5e1;'}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <div style="font-size:13px;"><b>${escapeHtml(o.date)}</b> · <b>${escapeHtml(o.addr?.nick || "")}</b></div>
+                <div style="font-size:13px;"><b>${escapeHtml(o.date)}</b> · <b>${escapeHtml(o.addr?.nick || "")}</b> ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}</div>
                 <span style="font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;${o.done ? 'background:#dcfce7;color:#15803d;' : 'background:#dbeafe;color:#1d4ed8;'}">${o.done ? '✅ 처리완료' : '📩 접수완료'}</span>
               </div>
               <div style="font-size:12.5px;color:#475569;">${escapeHtml(o.addr?.name || "")} (${escapeHtml(o.addr?.phone || "")}) · ${escapeHtml(o.addr?.addr || "")}</div>
