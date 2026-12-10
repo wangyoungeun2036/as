@@ -1871,6 +1871,45 @@
       }
     }
 
+    function startVoiceSearch(btn, inp, onResult) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        if (inp) inp.focus();
+        showToast("이 화면에선 키보드 마이크(🎙️)를 누르거나 웹(크롬·삼성 인터넷)에서 🎙️를 눌러 주세요!");
+        return;
+      }
+      try {
+        const rec = new SR();
+        rec.lang = "ko-KR";
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        if (btn) btn.textContent = "🔴";
+        showToast("🎙️ 말씀해 주세요...");
+        rec.onresult = (ev) => {
+          const text = (ev.results && ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript) ? ev.results[0][0].transcript.trim() : "";
+          if (btn) btn.textContent = "🎙️";
+          if (text) {
+            if (inp) inp.value = text;
+            onResult(text);
+            showToast("검색: " + text);
+          }
+        };
+        rec.onerror = () => {
+          if (btn) btn.textContent = "🎙️";
+          if (inp) inp.focus();
+          showToast("음성 인식이 안 될 때는 키보드 마이크(🎙️)로 입력해 주세요!");
+        };
+        rec.onend = () => {
+          if (btn) btn.textContent = "🎙️";
+        };
+        rec.start();
+      } catch (_) {
+        if (btn) btn.textContent = "🎙️";
+        if (inp) inp.focus();
+        showToast("이 화면에선 키보드 마이크(🎙️)를 눌러 주세요!");
+      }
+    }
+
     function render() {
       parkStaticMallLinks();
       const root = document.getElementById("appRoot");
@@ -1881,7 +1920,8 @@
         currentView = "home";
         root.innerHTML = `
           <form class="search-wrap" id="homeSearchForm" style="margin-bottom:14px;display:flex;gap:6px;">
-            <input type="search" class="search-input" id="homeSearchInput" placeholder="키워드 입력 후 엔터 (예: 전원부, 12V)" value="${escapeHtml(searchQuery)}" style="flex:1;min-width:0;" />
+            <input type="search" class="search-input" id="homeSearchInput" placeholder="글자 또는 음성으로 검색 (예: 전원부, 12V)" value="${escapeHtml(searchQuery)}" style="flex:1;min-width:0;" />
+            <button type="button" id="homeVoiceBtn" class="btn" title="음성 검색" style="width:auto;margin:0;padding:0 12px;border-radius:12px;flex-shrink:0;background:#eef2ff;color:#1e40af;border:1.5px solid #bfdbfe;font-size:17px;">🎙️</button>
             <button type="submit" class="btn btn-primary" style="width:auto;margin:0;padding:0 14px;border-radius:12px;flex-shrink:0;">검색</button>
           </form>
           <div id="homeContent"></div>
@@ -2024,11 +2064,16 @@
           renderHomeContent();
         });
         document.getElementById("homeSearchInput").addEventListener("input", (e) => {
-          if (!e.target.value.trim()) {
-            searchQuery = "";
-            sessionStorage.setItem("as_query", "");
+          searchQuery = e.target.value;
+          sessionStorage.setItem("as_query", searchQuery);
+          renderHomeContent();
+        });
+        document.getElementById("homeVoiceBtn").addEventListener("click", () => {
+          startVoiceSearch(document.getElementById("homeVoiceBtn"), document.getElementById("homeSearchInput"), (q) => {
+            searchQuery = q;
+            sessionStorage.setItem("as_query", searchQuery);
             renderHomeContent();
-          }
+          });
         });
         return;
       }
@@ -2038,7 +2083,8 @@
         const catLabel = getCatName(currentCat);
         root.innerHTML = `
           <form class="search-wrap" id="listSearchForm" style="margin-bottom:12px;display:flex;gap:6px;">
-            <input type="search" class="search-input" id="listSearchInput" placeholder="${escapeHtml(catLabel)} 내 키워드 입력 후 엔터" value="${escapeHtml(listSearchQuery)}" style="flex:1;min-width:0;" />
+            <input type="search" class="search-input" id="listSearchInput" placeholder="${escapeHtml(catLabel)} 내 글자 또는 음성 검색" value="${escapeHtml(listSearchQuery)}" style="flex:1;min-width:0;" />
+            <button type="button" id="listVoiceBtn" class="btn" title="음성 검색" style="width:auto;margin:0;padding:0 12px;border-radius:12px;flex-shrink:0;background:#eef2ff;color:#1e40af;border:1.5px solid #bfdbfe;font-size:17px;">🎙️</button>
             <button type="submit" class="btn btn-primary" style="width:auto;margin:0;padding:0 14px;border-radius:12px;flex-shrink:0;">검색</button>
           </form>
           <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backHomeBtn" style="position:static;margin:0;">← 이전</button></div>
@@ -2165,11 +2211,16 @@
           renderListContent();
         });
         document.getElementById("listSearchInput").addEventListener("input", (e) => {
-          if (!e.target.value.trim()) {
-            listSearchQuery = "";
-            sessionStorage.setItem("as_list_query", "");
+          listSearchQuery = e.target.value;
+          sessionStorage.setItem("as_list_query", listSearchQuery);
+          renderListContent();
+        });
+        document.getElementById("listVoiceBtn").addEventListener("click", () => {
+          startVoiceSearch(document.getElementById("listVoiceBtn"), document.getElementById("listSearchInput"), (q) => {
+            listSearchQuery = q;
+            sessionStorage.setItem("as_list_query", listSearchQuery);
             renderListContent();
-          }
+          });
         });
 
         const goHome = () => {
