@@ -1727,7 +1727,8 @@
         <div class="card-box">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
             <h2 style="margin:0;">🧾 접수된 주문 내역</h2>
-            <div style="display:flex;gap:4px;">
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button type="button" class="mini-btn" id="printPendingAllBtn" style="background:#0f172a;color:#fff;border-color:#0f172a;">🖨️ 미처리 일괄 인쇄</button>
               <button type="button" class="mini-btn" data-ord-filter="all" style="${orderFilter==='all' ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : ''}">전체 (${orders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="pending" style="${orderFilter==='pending' ? 'background:#dc2626;color:#fff;border-color:#dc2626;' : ''}">미처리 (${orders.filter(x => !x.done).length})</button>
               <button type="button" class="mini-btn" data-ord-filter="done" style="${orderFilter==='done' ? 'background:#059669;color:#fff;border-color:#059669;' : ''}">완료 (${orders.filter(x => x.done).length})</button>
@@ -1760,6 +1761,7 @@
                 <button type="button" class="mini-btn" data-save-cc="${escapeHtml(o.id)}" style="background:#0f172a;color:#fff;border-color:#0f172a;">코드 저장</button>
                 <button type="button" class="mini-btn" data-edit-ord-addr="${escapeHtml(o.id)}">✏️ 배송지 수정</button>
                 <button type="button" class="mini-btn" data-open-receipt="${escapeHtml(o.id)}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🧾 명세서 JPG</button>
+                <button type="button" class="mini-btn" data-print-ord="${escapeHtml(o.id)}" style="background:#f8fafc;color:#0f172a;border-color:#cbd5e1;">🖨️ 인쇄</button>
               </div>
               <div id="ordEditBox_${escapeHtml(o.id)}" style="display:none;margin-top:8px;padding:8px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;">
                 <div class="grid-2" style="margin-bottom:4px;">
@@ -1831,6 +1833,45 @@
         showToast("입금 계좌번호를 저장했어요!");
       };
 
+      const printPendingBtn = document.getElementById("printPendingAllBtn");
+      if (printPendingBtn) {
+        printPendingBtn.onclick = () => {
+          const pending = loadOrders().filter(x => !x.done);
+          if (!pending.length) { showToast("인쇄할 미처리 주문이 없어요."); return; }
+          const imgsHtml = pending.map((ord, idx) => {
+            const src = generatePosReceiptJpg(ord);
+            return `<div style="${idx < pending.length - 1 ? 'page-break-after:always;' : ''}padding:12px 0;text-align:center;"><img src="${src}" style="width:100%;max-width:420px;height:auto;" /></div>`;
+          }).join("");
+          try {
+            const w = window.open("", "_blank", "width=520,height=760");
+            if (w) {
+              w.document.write(`<!DOCTYPE html><html><head><title>미처리 주문 일괄 인쇄 (${pending.length}건)</title><style>body{margin:0;background:#fff;}</style></head><body>${imgsHtml}<script>window.onload=function(){setTimeout(function(){window.focus();window.print();},250);};<\/script></body></html>`);
+              w.document.close();
+              return;
+            }
+          } catch (_) {}
+          openReceiptModal(pending[0], true);
+          setTimeout(() => window.print(), 200);
+        };
+      }
+      document.querySelectorAll("[data-print-ord]").forEach(btn => {
+        btn.onclick = () => {
+          const oid = btn.getAttribute("data-print-ord");
+          const ord = loadOrders().find(x => x.id === oid);
+          if (!ord) return;
+          const src = generatePosReceiptJpg(ord);
+          try {
+            const w = window.open("", "_blank", "width=480,height=720");
+            if (w) {
+              w.document.write(`<!DOCTYPE html><html><head><title>주문서 인쇄</title><style>body{margin:0;text-align:center;background:#fff;}img{width:100%;max-width:420px;height:auto;}</style></head><body><img src="${src}" onload="setTimeout(function(){window.focus();window.print();},150);" /></body></html>`);
+              w.document.close();
+              return;
+            }
+          } catch (_) {}
+          openReceiptModal(ord, true);
+          setTimeout(() => window.print(), 200);
+        };
+      });
       document.querySelectorAll("[data-open-receipt]").forEach(btn => {
         btn.onclick = () => {
           const oid = btn.getAttribute("data-open-receipt");
