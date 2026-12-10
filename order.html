@@ -421,7 +421,7 @@
       <div style="background:#f1f5f9;padding:10px;border-radius:12px;text-align:center;max-height:58vh;overflow-y:auto;border:1px solid #cbd5e1;">
         <img id="receiptPreviewImg" src="" alt="주문서" style="width:100%;max-width:340px;height:auto;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,0.12);" />
       </div>
-      <div style="display:flex;gap:8px;margin-top:12px;">
+      <div id="receiptActionFooter" style="display:flex;gap:8px;margin-top:12px;">
         <button type="button" class="btn" id="receiptBackEditBtn" style="flex:0.85;padding:11px 10px;font-size:13.5px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전</button>
         <button type="button" class="btn btn-accent" onclick="document.getElementById('receiptModal').classList.remove('open');showToast('주문서가 정상 접수되었습니다!');" style="flex:2;padding:13px;font-size:15.5px;">주문서 넘기기</button>
       </div>
@@ -961,7 +961,9 @@
     }
 
     let _lastReceiptBlobUrl = "";
-    function openReceiptModal(orderObj) {
+    function openReceiptModal(orderObj, viewOnly = false) {
+      const footer = document.getElementById("receiptActionFooter");
+      if (footer) footer.style.display = viewOnly ? "none" : "flex";
       const jpgUrl = generatePosReceiptJpg(orderObj);
       const img = document.getElementById("receiptPreviewImg");
       const dl = document.getElementById("receiptDlLink");
@@ -1817,7 +1819,7 @@
         btn.onclick = () => {
           const oid = btn.getAttribute("data-open-receipt");
           const ord = loadOrders().find(x => x.id === oid);
-          if (ord) openReceiptModal(ord);
+          if (ord) openReceiptModal(ord, true);
         };
       });
 
@@ -2272,7 +2274,7 @@
         btn.onclick = () => {
           const oid = btn.getAttribute("data-cust-receipt");
           const target = loadOrders().find(x => x.id === oid);
-          if (target) openReceiptModal(target);
+          if (target) openReceiptModal(target, true);
         };
       });
       document.querySelectorAll("[data-cust-reorder]").forEach(btn => {
