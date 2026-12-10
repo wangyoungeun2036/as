@@ -41,7 +41,7 @@
     .topbar .sub { font-size: 11px; color: #94a3b8; }
     .tabs {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       position: sticky;
@@ -381,7 +381,6 @@
   <nav class="tabs">
     <button type="button" class="tab-btn active" data-tab="order">🛒 주문하기</button>
     <button type="button" class="tab-btn" data-tab="address">📍 배송지 (<span id="addrCountBadge">0</span>/15)</button>
-    <button type="button" class="tab-btn" data-tab="history">🧾 주문내역</button>
     <button type="button" class="tab-btn" data-tab="admin">📋 사장님·파일</button>
   </nav>
 
@@ -2158,6 +2157,18 @@
       document.querySelectorAll(".tab-btn").forEach(b => {
         b.classList.toggle("active", b.getAttribute("data-tab") === tab);
       });
+      const fh = document.getElementById("floatingHistoryBtn");
+      if (fh) {
+        if (tab === "history") {
+          fh.style.background = "#1d4ed8";
+          fh.style.color = "#ffffff";
+          fh.style.borderColor = "#1d4ed8";
+        } else {
+          fh.style.background = "rgba(255,255,255,.94)";
+          fh.style.color = "#1e293b";
+          fh.style.borderColor = "#cbd5e1";
+        }
+      }
       render();
     }
 
@@ -2558,6 +2569,9 @@
       }
     } catch (_) {}
   </script>
-  <button type="button" onclick="location.reload()" style="position:fixed;right:14px;bottom:86px;z-index:70;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:12px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;backdrop-filter:blur(4px);">↻ 새로고침</button>
+  <div style="position:fixed;right:14px;bottom:86px;z-index:70;display:flex;gap:6px;align-items:center;">
+    <button type="button" id="floatingHistoryBtn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});" style="padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:12px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;backdrop-filter:blur(4px);">🧾 주문내역</button>
+    <button type="button" onclick="location.reload()" style="padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:12px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;backdrop-filter:blur(4px);">↻ 새로고침</button>
+  </div>
 </body>
 </html>
