@@ -418,6 +418,7 @@
         <img id="receiptPreviewImg" src="" alt="주문서" style="width:100%;max-width:340px;height:auto;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,0.12);" />
       </div>
       <div style="display:flex;gap:8px;margin-top:12px;">
+        <button type="button" class="btn" id="receiptBackEditBtn" style="background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전(수정)</button>
         <a id="receiptDlLink" download="주문서.jpg" href="#" class="btn btn-primary" style="flex:1;text-align:center;text-decoration:none;box-sizing:border-box;">📥 주문서 JPG 저장</a>
         <button type="button" class="btn" onclick="document.getElementById('receiptModal').classList.remove('open')" style="background:#e2e8f0;color:#0f172a;">확인</button>
       </div>
@@ -2108,10 +2109,28 @@
         navigator.clipboard.writeText(textLines).catch(() => {});
       }
       cart = {};
+      window.__lastSubmittedOrder = orderObj;
       document.getElementById("orderModal").classList.remove("open");
       showToast("주문 확정! 주문서가 생성되었어요.");
       render();
       openReceiptModal(orderObj);
+    };
+
+    document.getElementById("receiptBackEditBtn").onclick = () => {
+      const last = window.__lastSubmittedOrder;
+      document.getElementById("receiptModal").classList.remove("open");
+      if (last && Array.isArray(last.items)) {
+        cart = {};
+        last.items.forEach(it => { if (it && it.id && it.qty > 0) cart[it.id] = it.qty; });
+        const orders = loadOrders().filter(o => o.id !== last.id);
+        saveOrders(orders);
+        window.__lastSubmittedOrder = null;
+        updateCartBar();
+        render();
+        renderOrderModalBody();
+        document.getElementById("orderModal").classList.add("open");
+        showToast("수정할 내용을 바꾼 뒤 다시 주문 확정을 눌러 주세요.");
+      }
     };
 
     function render() {
