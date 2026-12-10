@@ -1572,6 +1572,63 @@
         localStorage.setItem("as_sync_version", SYNC_VERSION);
       }
     } catch {}
+
+    // === Web-First Google Sheet Real-Time Sync ===
+    const AS_SHEET_API_URL = "https://script.google.com/macros/s/AKfycbzwNStxmKe_47fRj6naKOJGyqJ1Nl8s4ppLkAopa3hnbh_5yXEbkkDz8KzW58G7DvC_/exec";
+    (function setupAsSheetSync() {
+      const isAsKey = (k) => typeof k === "string" && (
+        k === "cat_order" || k === "custom_cats" || k === "store_name" ||
+        k.startsWith("cat_name_") || k.startsWith("item_order_") ||
+        k.startsWith("override_item_") || k.startsWith("custom_item_") ||
+        k.startsWith("deleted_item_")
+      );
+      const origSet = Storage.prototype.setItem;
+      const origRem = Storage.prototype.removeItem;
+      function pushKV(entries) {
+        fetch(AS_SHEET_API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "setKV", ns: "AS", entries })
+        }).catch(() => {});
+      }
+      Storage.prototype.setItem = function(k, v) {
+        origSet.call(this, k, v);
+        if (this === localStorage && !window.__asSyncingFromRemote && isAsKey(k)) {
+          if (typeof SYNCED_APP_STATE === "object") SYNCED_APP_STATE[k] = String(v);
+          pushKV({ [k]: String(v) });
+        }
+      };
+      Storage.prototype.removeItem = function(k) {
+        origRem.call(this, k);
+        if (this === localStorage && !window.__asSyncingFromRemote && isAsKey(k)) {
+          if (typeof SYNCED_APP_STATE === "object") delete SYNCED_APP_STATE[k];
+          pushKV({ [k]: null });
+        }
+      };
+      window.pullAsFromSheet = async function() {
+        try {
+          const res = await fetch(AS_SHEET_API_URL + "?action=getKV&ns=AS");
+          const data = await res.json();
+          if (data && data.ok && data.data) {
+            window.__asSyncingFromRemote = true;
+            try {
+              const remote = data.data;
+              Object.keys(remote).forEach(k => {
+                const v = String(remote[k]);
+                if (typeof SYNCED_APP_STATE === "object") SYNCED_APP_STATE[k] = v;
+                origSet.call(localStorage, k, v);
+              });
+            } finally {
+              window.__asSyncingFromRemote = false;
+            }
+            if (typeof renderHeader === "function") renderHeader();
+            if (typeof render === "function") render();
+          }
+        } catch (_) {}
+      };
+      setTimeout(() => { window.pullAsFromSheet(); }, 50);
+    })();
+
     function getCustomCats() {
       try {
         const arr = JSON.parse(localStorage.getItem("custom_cats") || SYNCED_APP_STATE["custom_cats"] || "[]");

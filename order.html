@@ -456,7 +456,7 @@
     let adminUnlocked = false;
     let orderFilter = "all"; // all | pending | done
 
-    const DEFAULT_SHEET_API_URL = "";
+    const DEFAULT_SHEET_API_URL = "https://script.google.com/macros/s/AKfycbzwNStxmKe_47fRj6naKOJGyqJ1Nl8s4ppLkAopa3hnbh_5yXEbkkDz8KzW58G7DvC_/exec";
     function getSheetApiUrl() {
       return (localStorage.getItem("ord_sheet_api_url") || DEFAULT_SHEET_API_URL || "").trim();
     }
@@ -510,6 +510,96 @@
         });
       } catch (_) {}
     }
+
+
+    // === Web-First Google Sheet Real-Time Sync ===
+    (function setupOrderSheetSync() {
+      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_bank", "ord_notice"];
+      const isSyncKey = (k) => typeof k === "string" && SYNC_PREFIXES.some(p => k.startsWith(p));
+      const origSet = Storage.prototype.setItem;
+      const origRem = Storage.prototype.removeItem;
+      function pushKV(entries) {
+        const api = getSheetApiUrl();
+        if (!api) return;
+        fetch(api, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "setKV", ns: "ORDER_PROD", entries })
+        }).catch(() => {});
+      }
+      Storage.prototype.setItem = function(k, v) {
+        origSet.call(this, k, v);
+        if (this === localStorage && !window.__ordSyncingFromRemote && isSyncKey(k)) {
+          pushKV({ [k]: String(v) });
+        }
+      };
+      Storage.prototype.removeItem = function(k) {
+        origRem.call(this, k);
+        if (this === localStorage && !window.__ordSyncingFromRemote && isSyncKey(k)) {
+          pushKV({ [k]: null });
+        }
+      };
+      window.pullOrderMetaFromSheet = async function() {
+        const api = getSheetApiUrl();
+        if (!api) return;
+        try {
+          const res = await fetch(api + "?action=getKV&ns=ORDER_PROD");
+          const data = await res.json();
+          if (data && data.ok && data.data) {
+            window.__ordSyncingFromRemote = true;
+            try {
+              const keys = Object.keys(data.data);
+              for (const k of keys) {
+                origSet.call(localStorage, k, String(data.data[k]));
+              }
+            } finally {
+              window.__ordSyncingFromRemote = false;
+            }
+            if (typeof render === "function") render();
+          }
+        } catch (_) {}
+      };
+      window.pullOrdersFromSheet = async function() {
+        const api = getSheetApiUrl();
+        if (!api) return;
+        try {
+          const res = await fetch(api + "?action=getOrders");
+          const data = await res.json();
+          if (data && data.ok && Array.isArray(data.orders)) {
+            const localList = loadOrders();
+            const localMap = {};
+            localList.forEach(o => { if (o && o.id) localMap[o.id] = o; });
+            const merged = [];
+            const seen = new Set();
+            data.orders.forEach(ro => {
+              if (!ro || !ro.id || seen.has(ro.id)) return;
+              seen.add(ro.id);
+              const lo = localMap[ro.id];
+              merged.push({
+                ...ro,
+                date: ro.date || ro.createdAt || "",
+                done: lo ? !!lo.done : !!ro.done,
+                doneAt: (lo && lo.doneAt) || ro.doneAt || ""
+              });
+            });
+            localList.forEach(lo => {
+              if (lo && lo.id && !seen.has(lo.id)) {
+                seen.add(lo.id);
+                merged.push(lo);
+              }
+            });
+            origSet.call(localStorage, "ord_orders", JSON.stringify(merged));
+            if (typeof activeTab !== "undefined" && activeTab === "admin" && typeof render === "function") {
+              render();
+            }
+          }
+        } catch (_) {}
+      };
+      setTimeout(() => {
+        window.pullOrderMetaFromSheet();
+        window.pullOrdersFromSheet();
+      }, 50);
+    })();
 
     function showToast(msg) {
       const t = document.getElementById("toast");
