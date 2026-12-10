@@ -832,12 +832,13 @@
       const memoLines = orderObj.memo ? wrapLines("메모: " + orderObj.memo, innerW, "18px 'Pretendard', sans-serif") : [];
       const clientCode = getClientCodeForAddr(orderObj.addr);
       const isQuick = orderObj.deliveryType === "퀵";
+      const ordererPhone = (orderObj.ordererPhone || "").trim();
       const itemBlocks = orderObj.items.map(it => {
         const nameLines = wrapLines(`[${it.code || it.id}] ${it.title}`, innerW - 10, "bold 20px 'Pretendard', sans-serif");
         return { it, nameLines };
       });
 
-      let H = 290 + (clientCode ? 32 : 0) + (isQuick ? 36 : 0) + addrLines.length * 32 + 44;
+      let H = 322 + (ordererPhone ? 30 : 0) + (isQuick ? 36 : 0) + addrLines.length * 32 + 44;
       itemBlocks.forEach(b => { H += b.nameLines.length * 26 + 34; });
       H += 110;
       if (bank.account) H += 110;
@@ -881,11 +882,13 @@
       ctx.font = "18px 'Pretendard', sans-serif";
       ctx.fillText("일    시: " + orderObj.date, pad, y); y += 26;
       ctx.fillText("주문번호: " + orderObj.id, pad, y); y += 30;
-      if (clientCode) {
-        ctx.font = "bold 22px 'Pretendard', sans-serif";
-        ctx.fillStyle = "#1d4ed8";
-        ctx.fillText("거래처번호: " + clientCode, pad, y); y += 32;
-        ctx.fillStyle = "#111827";
+      ctx.font = "bold 22px 'Pretendard', sans-serif";
+      ctx.fillStyle = clientCode ? "#1d4ed8" : "#64748b";
+      ctx.fillText("거래처코드: " + (clientCode || "미등록"), pad, y); y += 32;
+      ctx.fillStyle = "#111827";
+      if (ordererPhone) {
+        ctx.font = "bold 21px 'Pretendard', sans-serif";
+        ctx.fillText("주문자 전화: " + ordererPhone, pad, y); y += 30;
       }
       if (isQuick) {
         ctx.font = "bold 25px 'Pretendard', sans-serif";
@@ -2147,6 +2150,10 @@
 
       const prevMemo = document.getElementById("orderMemoInput")?.value;
       const memoVal = prevMemo !== undefined ? prevMemo : (selAddr?.memo || "");
+      let savedOrdererPhone = "";
+      try { savedOrdererPhone = localStorage.getItem("ord_orderer_phone") || ""; } catch (_) {}
+      const prevOrdererPhone = document.getElementById("ordererPhoneInput")?.value;
+      const ordererPhoneVal = prevOrdererPhone !== undefined ? prevOrdererPhone : (savedOrdererPhone || selAddr?.phone || "");
       const delivType = window.__selectedDeliveryType || "택배";
 
       document.getElementById("orderModalBody").innerHTML = `
@@ -2161,6 +2168,10 @@
         </div>
         <div style="text-align:right;margin-top:10px;font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
         <div class="field" style="margin-top:10px;">
+          <label>주문자 전화번호 (영수증 표시 · 자동저장)</label>
+          <input id="ordererPhoneInput" value="${escapeHtml(ordererPhoneVal)}" placeholder="예: 010-1234-5678" />
+        </div>
+        <div class="field" style="margin-top:8px;">
           <label>비고 (배송 메모)</label>
           <input id="orderMemoInput" value="${escapeHtml(memoVal)}" placeholder="예: 카운터에 놔주세요, 2호점 먼저 발송..." />
         </div>
@@ -2248,6 +2259,8 @@
         return;
       }
       const memo = (document.getElementById("orderMemoInput")?.value || "").trim();
+      const ordererPhone = (document.getElementById("ordererPhoneInput")?.value || "").trim();
+      if (ordererPhone) { try { localStorage.setItem("ord_orderer_phone", ordererPhone); } catch (_) {} }
       const now = new Date();
       const dateStr = now.toISOString().slice(0, 16).replace("T", " ");
 
@@ -2256,6 +2269,7 @@
         date: dateStr,
         addr: selAddr,
         deliveryType: window.__selectedDeliveryType || "택배",
+        ordererPhone,
         memo,
         items: picked.map(p => ({ id: p.id, code: p.code || p.id, title: p.title, unit: p.unit, qty: cart[p.id], price: p.price }))
       };
