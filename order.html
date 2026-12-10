@@ -451,6 +451,7 @@
     let activeTab = "order";
     let searchQ = "";
     let focusItemCode = (new URLSearchParams(location.search).get("item") || "").trim();
+    let autoShareCode = (new URLSearchParams(location.search).get("share") || "").trim();
     let cart = {}; // id -> qty
     let adminUnlocked = false;
     let orderFilter = "all"; // all | pending | done
@@ -1026,7 +1027,8 @@
           if (extBtn) {
             const isKakao = /KAKAOTALK/i.test(navigator.userAgent || "");
             if (isKakao) {
-              extBtn.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+              const shareTargetUrl = "https://wangyoungeun2036.github.io/as/order.html?share=" + encodeURIComponent(p.code || p.id);
+              extBtn.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(shareTargetUrl);
               extBtn.style.display = "block";
             } else {
               extBtn.style.display = "none";
@@ -1111,6 +1113,7 @@
         img.addEventListener("mouseup", cancelImgHold);
         img.addEventListener("mouseleave", cancelImgHold);
         img.addEventListener("contextmenu", (e) => e.preventDefault());
+        img.addEventListener("autoopenmodal", triggerCopyNotice);
         img.onclick = (e) => {
           if (didLongPress) {
             didLongPress = false;
@@ -1122,6 +1125,19 @@
           document.getElementById("imgZoomModal").style.display = "flex";
         };
       });
+      if (autoShareCode) {
+        const targetCode = autoShareCode;
+        autoShareCode = "";
+        const matched = getMergedProducts().find(x => (x.code || "") === targetCode || x.id === targetCode);
+        if (matched) {
+          const el = document.querySelector(`[data-zoom-src][data-prod-id="${matched.id}"]`);
+          if (el) {
+            setTimeout(() => {
+              el.dispatchEvent(new CustomEvent("autoopenmodal"));
+            }, 80);
+          }
+        }
+      }
       const selBtn = document.getElementById("copyNoticeSelectBtn");
       if (selBtn) {
         selBtn.onclick = async () => {
