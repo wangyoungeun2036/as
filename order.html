@@ -1128,11 +1128,42 @@
           const extBtn = document.getElementById("openExternalBtn");
           if (extBtn) extBtn.style.display = "none";
           const shareLink = document.getElementById("copyNoticeShareImg");
+          const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
           if (shareLink && p.img) {
             shareLink.href = p.img;
             shareLink.download = (p.code || "product") + ".jpg";
             shareLink.style.display = "block";
+            shareLink.textContent = isMobileDevice ? "📤 사진 공유" : "📋 사진 복사";
             shareLink.onclick = (ev) => {
+              if (!isMobileDevice && navigator.clipboard && window.ClipboardItem) {
+                ev.preventDefault();
+                try {
+                  const pngPromise = new Promise((resolve, reject) => {
+                    const im = new Image();
+                    im.crossOrigin = "anonymous";
+                    im.onload = () => {
+                      try {
+                        const cv = document.createElement("canvas");
+                        cv.width = im.naturalWidth || im.width;
+                        cv.height = im.naturalHeight || im.height;
+                        cv.getContext("2d").drawImage(im, 0, 0);
+                        cv.toBlob((blob) => blob ? resolve(blob) : reject(new Error("blob")), "image/png");
+                      } catch (e) { reject(e); }
+                    };
+                    im.onerror = reject;
+                    im.src = p.img;
+                  });
+                  navigator.clipboard.write([new ClipboardItem({ "image/png": pngPromise })]).then(() => {
+                    if (hint) hint.textContent = "✅ 사진 복사 완료! 카톡방에서 Ctrl+V(붙여넣기) 하세요.";
+                    showToast("사진 복사 완료! 카톡방에서 Ctrl+V 하세요.");
+                  }).catch(() => {
+                    showToast("복사에 실패해 이미지 저장으로 진행할게요.");
+                    const a = document.createElement("a");
+                    a.href = p.img; a.download = (p.code || "product") + ".jpg"; a.click();
+                  });
+                } catch (_) {}
+                return;
+              }
               try {
                 if (area) { area.focus(); area.select(); document.execCommand("copy"); }
                 if (navigator.clipboard && navigator.clipboard.writeText) {
