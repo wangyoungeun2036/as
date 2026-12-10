@@ -41,7 +41,7 @@
     .topbar .sub { font-size: 11px; color: #94a3b8; }
     .tabs {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       position: sticky;
@@ -51,12 +51,13 @@
     .tab-btn {
       border: 0;
       background: transparent;
-      padding: 12px 6px;
-      font-size: 13px;
+      padding: 11px 3px;
+      font-size: 12px;
       font-weight: 700;
       color: var(--muted);
       border-bottom: 3px solid transparent;
       cursor: pointer;
+      white-space: nowrap;
     }
     .tab-btn.active {
       color: var(--primary);
@@ -371,6 +372,7 @@
   <nav class="tabs">
     <button type="button" class="tab-btn active" data-tab="order">🛒 주문하기</button>
     <button type="button" class="tab-btn" data-tab="address">📍 배송지 (<span id="addrCountBadge">0</span>/15)</button>
+    <button type="button" class="tab-btn" data-tab="history">🧾 주문내역</button>
     <button type="button" class="tab-btn" data-tab="admin">📋 사장님·파일</button>
   </nav>
 
@@ -2179,6 +2181,13 @@
       const orders = loadOrders();
       orders.push(orderObj);
       saveOrders(orders);
+      try {
+        const myIds = JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]");
+        if (!myIds.includes(orderObj.id)) {
+          myIds.push(orderObj.id);
+          localStorage.setItem("ord_my_order_ids", JSON.stringify(myIds));
+        }
+      } catch (_) {}
       submitOrderToSheet(orderObj);
 
       const textLines = [
@@ -2217,11 +2226,75 @@
       }
     };
 
+    function renderHistoryTab() {
+      const addrs = loadAddrs();
+      const myPhones = new Set(addrs.map(a => String(a.phone || "").replace(/\D/g, "")).filter(Boolean));
+      let myIds = new Set();
+      try { myIds = new Set(JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]")); } catch (_) {}
+      const allOrders = loadOrders().slice().reverse();
+      const myOrders = allOrders.filter(o => {
+        if (myIds.has(o.id)) return true;
+        const op = String(o.addr?.phone || "").replace(/\D/g, "");
+        return op && myPhones.has(op);
+      });
+      let html = `
+        <div class="card-box">
+          <h2>🧾 내 주문 내역 (${myOrders.length}건)</h2>
+          <div style="font-size:12px;color:#64748b;margin-bottom:10px;">주문하신 내역과 주문서(결제 전) 이미지를 언제든 다시 확인할 수 있어요.</div>
+      `;
+      if (!myOrders.length) {
+        html += `<div style="padding:20px 0;text-align:center;color:#64748b;font-size:13.5px;">아직 주문한 내역이 없어요.<br/><b>🛒 주문하기</b>에서 상품을 담아 주문해 보세요!</div>`;
+      } else {
+        myOrders.forEach(o => {
+          const total = (o.items || []).reduce((s, it) => s + (Number(it.price || 0) * Number(it.qty || 0)), 0);
+          const itemsTxt = (o.items || []).map(it => `${it.title} (${it.qty}개)`).join(", ");
+          html += `
+            <div class="order-row" style="${o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#f8fafc;border-color:#cbd5e1;'}">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+                <div style="font-size:13px;"><b>${escapeHtml(o.date)}</b> · <b>${escapeHtml(o.addr?.nick || "")}</b></div>
+                <span style="font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;${o.done ? 'background:#dcfce7;color:#15803d;' : 'background:#dbeafe;color:#1d4ed8;'}">${o.done ? '✅ 처리완료' : '📩 접수완료'}</span>
+              </div>
+              <div style="font-size:12.5px;color:#475569;">${escapeHtml(o.addr?.name || "")} (${escapeHtml(o.addr?.phone || "")}) · ${escapeHtml(o.addr?.addr || "")}</div>
+              <div style="margin-top:6px;font-size:13.5px;font-weight:800;color:#0f172a;">${escapeHtml(itemsTxt)}</div>
+              <div style="margin-top:4px;font-size:14px;font-weight:900;color:#1d4ed8;">합계: ${total.toLocaleString("ko-KR")}원</div>
+              <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="mini-btn" data-cust-receipt="${escapeHtml(o.id)}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🧾 주문서(영수증) 보기</button>
+                <button type="button" class="mini-btn" data-cust-reorder="${escapeHtml(o.id)}" style="background:#fff;color:#0f172a;border-color:#cbd5e1;">🔄 다시 담기</button>
+              </div>
+            </div>
+          `;
+        });
+      }
+      html += `</div>`;
+      document.getElementById("mainRoot").innerHTML = html;
+
+      document.querySelectorAll("[data-cust-receipt]").forEach(btn => {
+        btn.onclick = () => {
+          const oid = btn.getAttribute("data-cust-receipt");
+          const target = loadOrders().find(x => x.id === oid);
+          if (target) openReceiptModal(target);
+        };
+      });
+      document.querySelectorAll("[data-cust-reorder]").forEach(btn => {
+        btn.onclick = () => {
+          const oid = btn.getAttribute("data-cust-reorder");
+          const target = loadOrders().find(x => x.id === oid);
+          if (target && Array.isArray(target.items)) {
+            cart = {};
+            target.items.forEach(it => { if (it && it.id && it.qty > 0) cart[it.id] = it.qty; });
+            showToast("이전 주문 상품을 장바구니에 담았어요!");
+            switchTab("order");
+          }
+        };
+      });
+    }
+
     function render() {
       const upWrap = document.getElementById("adminUploadWrap");
       if (upWrap) upWrap.style.display = (activeTab === "admin" && adminUnlocked) ? "block" : "none";
       if (activeTab === "order") renderOrderTab();
       else if (activeTab === "address") renderAddressTab();
+      else if (activeTab === "history") renderHistoryTab();
       else renderAdminTab();
       updateCartBar();
     }
