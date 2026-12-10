@@ -1934,7 +1934,8 @@
           };
           localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
           const needsAi = !title || !code;
-          if (!needsAi) {
+          const isWebHost = /^https?:$/i.test(location.protocol || "") && /github\.io/i.test(location.hostname || "");
+          if (!needsAi || isWebHost) {
             e.preventDefault();
           }
           newProdImgData = "";
@@ -1944,7 +1945,7 @@
           document.getElementById("newProdCode").value = "";
           document.getElementById("newProdTitle").value = "";
           document.getElementById("newProdPrice").value = "0";
-          showToast("새 상품을 올렸어요!");
+          showToast(needsAi && isWebHost ? "✅ 사진 올리기 완료! 곧 상품코드·품명이 자동 인식됩니다." : "새 상품을 올렸어요!");
           render();
         };
       }
