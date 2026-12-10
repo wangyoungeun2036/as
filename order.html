@@ -861,7 +861,14 @@
           _lastReceiptBlobUrl = URL.createObjectURL(blob);
           dl.href = _lastReceiptBlobUrl;
           dl.download = fname;
-          dl.onclick = null;
+          if (/KAKAOTALK/i.test(navigator.userAgent || "")) {
+            dl.onclick = (ev) => {
+              ev.preventDefault();
+              showToast("카톡 창에서는 위 영수증 그림을 1초 꾹 눌러 [이미지 저장] 하세요!");
+            };
+          } else {
+            dl.onclick = null;
+          }
         } catch (_) {
           dl.href = jpgUrl;
           dl.download = fname;
