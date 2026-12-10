@@ -917,9 +917,8 @@
       const selAddr = addrs.find(a => a.id === selId) || null;
       const allProds = getMergedProducts();
       const focusedProd = focusItemCode ? allProds.find(p => String(p.code) === focusItemCode || String(p.id) === focusItemCode) : null;
-      const prods = focusedProd
-        ? [focusedProd]
-        : allProds.filter(p => !searchQ.trim() || p.title.toLowerCase().includes(searchQ.trim().toLowerCase()) || String(p.code || "").toLowerCase().includes(searchQ.trim().toLowerCase()));
+      const prods = focusedProd ? [focusedProd] : allProds;
+      const qTrim = searchQ.trim().toLowerCase();
 
       let html = focusedProd
         ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:10px 12px;background:#eff6ff;border:1.5px solid #93c5fd;border-radius:12px;">
@@ -938,8 +937,10 @@
         const box = p.boxQty || 0;
           const isSoldOut = localStorage.getItem("ord_soldout_" + p.id) === "1";
           if (isSoldOut && cart[p.id]) delete cart[p.id];
+          const searchHay = (p.title + " " + (p.code || "")).toLowerCase();
+          const isMatch = focusedProd || !qTrim || searchHay.includes(qTrim);
           html += `
-          <div class="prod-card" style="align-items:stretch;${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}">
+          <div class="prod-card" data-search="${escapeHtml(searchHay)}" style="align-items:stretch;${isMatch ? '' : 'display:none;'}${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}">
             <div style="position:relative;flex:0 0 108px;width:108px;height:108px;">
               ${p.img ? `<img class="prod-img" src="${p.img}" alt="${escapeHtml(p.title)}" style="pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;${isSoldOut ? 'filter:grayscale(65%) brightness(0.75);' : ''}" loading="lazy" /><div data-prod-id="${escapeHtml(p.id)}" data-zoom-src="${p.img}" data-zoom-title="${escapeHtml(p.title)}" style="position:absolute;inset:0;z-index:2;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;"></div>` : `<div class="prod-img"></div>`}
               ${isSoldOut ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;"><span style="background:rgba(220,38,38,0.92);color:#fff;font-size:18px;font-weight:900;padding:5px 14px;border-radius:10px;letter-spacing:1px;box-shadow:0 4px 12px rgba(0,0,0,0.25);">품절</span></div>` : ''}
@@ -997,13 +998,11 @@
       if (sIn) {
         sIn.oninput = (e) => {
           searchQ = e.target.value;
-          const pos = sIn.selectionStart;
-          renderOrderTab();
-          const again = document.getElementById("prodSearchInput");
-          if (again) {
-            again.focus();
-            again.setSelectionRange(pos, pos);
-          }
+          const q = searchQ.trim().toLowerCase();
+          document.querySelectorAll(".prod-list .prod-card").forEach(card => {
+            const hay = card.getAttribute("data-search") || "";
+            card.style.display = (!q || hay.includes(q)) ? "" : "none";
+          });
         };
       }
 
