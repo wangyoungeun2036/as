@@ -1044,21 +1044,20 @@
                   navigator.clipboard.writeText(noticeText).catch(() => {});
                 }
               } catch (_) {}
-              if (navigator.share && navigator.canShare) {
-                ev.preventDefault();
-                (async () => {
-                  try {
-                    const res = await fetch(p.img);
-                    const blob = await res.blob();
-                    const file = new File([blob], (p.code || "product") + ".jpg", { type: blob.type || "image/jpeg" });
-                    if (navigator.canShare({ files: [file] })) {
-                      await navigator.share({ files: [file], text: noticeText });
-                      return;
-                    }
-                  } catch (_) {}
-                  shareLink.onclick = null;
-                  shareLink.click();
-                })();
+              if (navigator.share && navigator.canShare && p.img.startsWith("data:")) {
+                try {
+                  const parts = p.img.split(",");
+                  const mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/jpeg";
+                  const bin = atob(parts[1]);
+                  const arr = new Uint8Array(bin.length);
+                  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+                  const file = new File([arr], (p.code || "product") + ".jpg", { type: mime });
+                  if (navigator.canShare({ files: [file] })) {
+                    ev.preventDefault();
+                    navigator.share({ files: [file] }).catch(() => {});
+                    return;
+                  }
+                } catch (_) {}
               }
             };
           } else if (shareLink) {
