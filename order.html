@@ -568,6 +568,17 @@
     </div>
   </div>
 
+  <div class="modal-bg" id="adminPwConfirmModal" style="z-index:99;">
+    <div class="modal-sheet" style="max-width:440px;">
+      <h2 id="adminPwConfirmTitle" style="margin:0 0 8px;font-size:16.5px;font-weight:900;color:#1e3a8a;">🔒 관리자 비밀번호 확인</h2>
+      <div id="adminPwConfirmBody" style="font-size:13.5px;color:#334155;line-height:1.6;"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button type="button" class="btn" id="adminPwConfirmCancelBtn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">취소</button>
+        <button type="button" class="btn" id="adminPwConfirmOkBtn" style="flex:1.5;background:#1d4ed8;color:#fff;border:0;">확인</button>
+      </div>
+    </div>
+  </div>
+
   
   <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:90;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:10px;text-align:center;z-index:2;"></span>
@@ -900,6 +911,58 @@
       return ADMIN_PW_HASHES.indexOf(adminPwHash(String(pw == null ? "" : pw).trim())) >= 0;
     }
 
+    // === 🔒 관리자 비밀번호 한 번 더 확인 (계좌번호 저장처럼 바로 저장하면 안 되는 일에 사용) ===
+    // 삭제 확인 창과 같은 방식의 비밀번호 입력창을 띄우고, 맞을 때만 onOk 를 실행합니다.
+    let _pwConfirmAction = null;
+    function openAdminPwConfirm(opts) {
+      const modal = document.getElementById("adminPwConfirmModal");
+      if (!modal) return;
+      const o = opts || {};
+      _pwConfirmAction = typeof o.onOk === "function" ? o.onOk : null;
+      const titleEl = document.getElementById("adminPwConfirmTitle");
+      const bodyEl = document.getElementById("adminPwConfirmBody");
+      const okBtn = document.getElementById("adminPwConfirmOkBtn");
+      const cancelBtn = document.getElementById("adminPwConfirmCancelBtn");
+      if (titleEl) titleEl.textContent = o.title || "🔒 관리자 비밀번호 확인";
+      if (bodyEl) bodyEl.innerHTML = o.bodyHtml || "";
+      if (okBtn) { okBtn.textContent = o.okText || "확인"; okBtn.style.background = o.okColor || "#1d4ed8"; }
+      if (cancelBtn) cancelBtn.onclick = closeAdminPwConfirm;
+      if (okBtn) okBtn.onclick = tryAdminPwConfirm;
+      modal.onclick = (ev) => { if (ev.target === modal) closeAdminPwConfirm(); };
+      modal.classList.add("open");
+      // 비밀번호 칸은 항상 비워 두고 바로 입력할 수 있게 포커스를 줍니다
+      setTimeout(() => {
+        const pwIn = document.getElementById("adminPwConfirmIn");
+        if (pwIn) { pwIn.value = ""; try { pwIn.focus(); } catch (_) {} }
+      }, 60);
+    }
+    function closeAdminPwConfirm() {
+      _pwConfirmAction = null;
+      const modal = document.getElementById("adminPwConfirmModal");
+      if (modal) modal.classList.remove("open");
+    }
+    function tryAdminPwConfirm() {
+      const pwIn = document.getElementById("adminPwConfirmIn");
+      const pw = (pwIn && pwIn.value ? pwIn.value : "").trim();
+      if (!pw || !verifyAdmin(pw)) {
+        showToast("비밀번호가 맞지 않습니다");
+        if (pwIn) { try { pwIn.value = ""; pwIn.focus(); } catch (_) {} }
+        return;
+      }
+      const act = _pwConfirmAction;
+      closeAdminPwConfirm();
+      if (typeof act === "function") act();
+    }
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter") return;
+      const modal = document.getElementById("adminPwConfirmModal");
+      if (!modal || !modal.classList.contains("open")) return;
+      const pwIn = document.getElementById("adminPwConfirmIn");
+      if (!pwIn || document.activeElement !== pwIn) return;
+      ev.preventDefault();
+      tryAdminPwConfirm();
+    });
+
     // ===== ☁️ 저장소: Firebase Cloud Firestore =====
     //   settings/order_prod : 상품설정·삭제표시·입금계좌 등 (data 필드 = JSON 문자열)
     //   orders/{주문ID}      : 손님 주문 (rawJson 에 주문 원본)
@@ -993,6 +1056,11 @@
       if (!o.addr || typeof o.addr !== "object") {
         try { o.addr = JSON.parse(d.addr || "{}") || {}; } catch (_) { o.addr = {}; }
       }
+      // 처리완료 상태는 문서의 최상위 필드가 가장 최신 기준입니다
+      //  → PC에서 체크하든 폰에서 체크하든 서버 값 그대로 똑같이 보입니다
+      if (typeof d.done === "boolean") o.done = d.done;
+      if (typeof d.doneAt === "string") o.doneAt = d.doneAt;
+      if (!o.done) o.doneAt = "";
       o._syncedToSheet = true;
       return o;
     }
@@ -1091,7 +1159,9 @@
             memo: (order && order.memo) || "",
             itemsText: itemsText,
             total: total,
-            rawJson: JSON.stringify(Object.assign({}, order, { id: id, date: createdAt, orderSeqNo: orderSeqNo }))
+            done: false,
+            doneAt: "",
+            rawJson: JSON.stringify(Object.assign({}, order, { id: id, date: createdAt, orderSeqNo: orderSeqNo, done: false, doneAt: "" }))
           });
           if (order && typeof order === "object") order.orderSeqNo = orderSeqNo;
           if (changed) io.update(kvPath("ORDER_PROD"), { data: JSON.stringify(kv) }, { fieldPaths: ["data"] });
@@ -1115,6 +1185,48 @@
         throw e;
       }
     }
+
+    // === ✍️ 주문 1건 수정 → 서버(Firestore orders/{id})에 바로 저장 ===
+    // 서버가 유일한 기준입니다. 이 기기에서 처리완료 체크·배송지/거래처코드를 고치면
+    // 먼저 서버 문서를 고쳐야 다른 기기(폰·PC)에서도 똑같이 보입니다.
+    //  · patch 에는 바꾼 항목만 넣습니다. 예: { done:true, doneAt:"2026-12-11 16:20" } / { addr:{...} }
+    const ORDER_DOC_FIELDS = ["done", "doneAt", "memo", "total", "itemsText", "orderSeqNo", "addr", "phone", "createdAt"];
+    async function saveOrderPatchToServer(id, patch) {
+      const oid = String(id || "");
+      const p = patch || {};
+      if (!oid) return { ok: false, error: "주문번호가 없어요" };
+      try {
+        return await FS.atomic(async function (io) {
+          const doc = await io.get("orders/" + oid);
+          if (!doc) {
+            const e = new Error("이 주문은 서버에 없어요");
+            e.userMessage = "서버에 없는 주문이라 저장하지 못했어요 (새로고침 후 다시 확인해 주세요)";
+            throw e;
+          }
+          let raw = {};
+          if (doc.rawJson) { try { const v = JSON.parse(doc.rawJson); if (v && typeof v === "object") raw = v; } catch (_) {} }
+          Object.keys(p).forEach(function (k) { raw[k] = p[k]; });
+          if (p.done === false) raw.doneAt = "";
+          const fields = { rawJson: JSON.stringify(raw) };
+          const mask = ["rawJson"];
+          Object.keys(p).forEach(function (k) {
+            if (ORDER_DOC_FIELDS.indexOf(k) < 0) return;
+            const v = p[k];
+            if (k === "addr") fields.addr = JSON.stringify(v || {});
+            else if (k === "done") fields.done = !!v;
+            else if (k === "total") fields.total = Number(v) || 0;
+            else fields[k] = String(v == null ? "" : v);
+            mask.push(k);
+          });
+          if (p.done === false && mask.indexOf("doneAt") < 0) { fields.doneAt = ""; mask.push("doneAt"); }
+          io.update("orders/" + oid, fields, { fieldPaths: mask });
+          return { ok: true };
+        }, { retries: 6 });
+      } catch (e) {
+        return { ok: false, error: (e && (e.userMessage || e.message)) || "서버에 저장하지 못했어요" };
+      }
+    }
+    window.saveOrderPatchToServer = saveOrderPatchToServer;
 
     function addrDedupeKey(a) {
       const nick = String((a && a.nick) || "").trim();
@@ -1190,61 +1302,62 @@
 
       window.flushOrderKV = flushKV;
 
-      // 상품설정·삭제표시·입금계좌 등 설정값 내려받기
+      // 상품설정·삭제표시·입금계좌 등 설정값 내려받기 — 기준은 언제나 서버 settings/order_prod
       window.pullOrderMeta = async function() {
         try {
-          const data = await getKV("ORDER_PROD");
-          if (data && Object.keys(data).length) {
-            window.__ordSyncingFromRemote = true;
-            try {
-              Object.keys(data).forEach(k => {
-                origSet.call(localStorage, k, String(data[k]));
-              });
-            } finally {
-              window.__ordSyncingFromRemote = false;
+          const doc = await FS.getDoc(kvPath("ORDER_PROD"));
+          if (!doc) return; // 서버 설정 문서가 없으면(첫 설치) 이 기기 값을 지우지 않습니다
+          let data = {};
+          if (doc.data) { try { const v = JSON.parse(doc.data); if (v && typeof v === "object") data = v; } catch (_) {} }
+          if (!Object.keys(data).length) return; // 비정상적으로 비어 있으면 이 기기 값을 지우지 않습니다
+          window.__ordSyncingFromRemote = true;
+          try {
+            Object.keys(data).forEach(k => {
+              if (isSyncKey(k)) origSet.call(localStorage, k, String(data[k]));
+            });
+            // 🔥 서버에서 지워진 키(주문 삭제 복구·상품 삭제 해제 등)는 이 기기에서도 지웁니다
+            //  → PC에서 복구하면 폰에서도 즉시 복구됩니다 (기기마다 목록이 어긋나던 원인)
+            const stale = [];
+            for (let i = 0; i < localStorage.length; i++) {
+              const k = localStorage.key(i);
+              if (!k || !isSyncKey(k)) continue;
+              if (Object.prototype.hasOwnProperty.call(data, k)) continue;
+              if (pending && Object.prototype.hasOwnProperty.call(pending, k)) continue; // 아직 올리는 중인 값은 그대로 둡니다
+              stale.push(k);
             }
-            if (typeof render === "function") render();
+            stale.forEach(k => origRem.call(localStorage, k));
+          } finally {
+            window.__ordSyncingFromRemote = false;
           }
+          if (typeof render === "function") render();
         } catch (_) {}
       };
       window.pullOrderMetaFromSheet = window.pullOrderMeta;
 
-      // 관리자: 접수된 주문 전부
+      // 관리자: 접수된 주문 전부 — 🔥 Firestore orders 컬렉션만이 유일한 기준입니다
+      //  · 이 기기(localStorage)에만 남아 있던 옛 주문은 합치지 않습니다 (기기마다 달라 보이던 원인)
+      //  · 처리완료(done)·처리시각(doneAt)도 서버 값을 그대로 씁니다
       window.pullOrders = async function() {
         const adminPw = sessionStorage.getItem("ord_admin_pw") || "";
         if (!adminPw) return;
         try {
           const remote = await getOrders();
-          const localList = loadOrders();
-          const localMap = {};
-          localList.forEach(o => { if (o && o.id) localMap[o.id] = o; });
-          const merged = [];
+          const list = [];
           const seen = new Set();
-          const remoteIds = new Set();
           remote.forEach(ro => {
             if (!ro || !ro.id || seen.has(ro.id)) return;
             seen.add(ro.id);
-            remoteIds.add(ro.id);
-            const lo = localMap[ro.id];
-            merged.push({
+            list.push({
               ...ro,
-              addr: Object.assign({}, (ro.addr || {}), { zip: normalizeZip((lo && lo.addr && lo.addr.zip) || (ro.addr && ro.addr.zip)) }),
+              addr: Object.assign({}, (ro.addr || {}), { zip: normalizeZip(ro.addr && ro.addr.zip) }),
               date: ro.date || ro.createdAt || "",
-              done: lo ? !!lo.done : !!ro.done,
-              doneAt: (lo && lo.doneAt) || ro.doneAt || "",
+              done: !!ro.done,
+              doneAt: ro.done ? String(ro.doneAt || "") : "",
               _syncedToSheet: true
             });
           });
-          for (const lo of localList) {
-            if (!lo || !lo.id || seen.has(lo.id)) continue;
-            seen.add(lo.id);
-            if (!remoteIds.has(lo.id) && !lo._syncedToSheet) {
-              // 이 기기에만 있던 주문은 서버로 다시 올립니다 (이미 있으면 중복으로 걸러집니다)
-              try { await submitOrder(lo); lo._syncedToSheet = true; } catch (_) {}
-            }
-            merged.push(lo);
-          }
-          origSet.call(localStorage, "ord_orders", JSON.stringify(merged));
+          // 서버에서 받아온 목록으로 이 기기 목록을 통째로 바꿔 씁니다 (기준 = 서버)
+          origSet.call(localStorage, "ord_orders", JSON.stringify(list));
           if (typeof activeTab !== "undefined" && activeTab === "admin" && typeof render === "function") {
             render();
           }
@@ -1259,30 +1372,22 @@
         try {
           const data = await remoteMyOrders(auth.phone, auth.pin);
           if (data && data.ok && Array.isArray(data.orders)) {
-            const localList = loadOrders();
-            const localMap = {};
-            localList.forEach(o => { if (o && o.id) localMap[o.id] = o; });
             const myIds = new Set(JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]"));
             const merged = [];
             const seen = new Set();
+            // 🔥 서버(내 번호로 접수된 주문)가 기준입니다 — 처리완료 상태도 서버 값 그대로
             data.orders.forEach(ro => {
               if (!ro || !ro.id || seen.has(ro.id)) return;
               seen.add(ro.id);
               myIds.add(ro.id);
-              const lo = localMap[ro.id];
               merged.push({
                 ...ro,
-                addr: Object.assign({}, (ro.addr || {}), { zip: normalizeZip((lo && lo.addr && lo.addr.zip) || (ro.addr && ro.addr.zip)) }),
+                addr: Object.assign({}, (ro.addr || {}), { zip: normalizeZip(ro.addr && ro.addr.zip) }),
                 date: ro.date || ro.createdAt || "",
-                done: lo ? !!lo.done : !!ro.done,
-                doneAt: (lo && lo.doneAt) || ro.doneAt || "",
+                done: !!ro.done,
+                doneAt: ro.done ? String(ro.doneAt || "") : "",
                 _syncedToSheet: true
               });
-            });
-            localList.forEach(lo => {
-              if (!lo || !lo.id || seen.has(lo.id) || !myIds.has(lo.id)) return;
-              seen.add(lo.id);
-              merged.push(lo);
             });
             origSet.call(localStorage, "ord_my_order_ids", JSON.stringify(Array.from(myIds)));
             origSet.call(localStorage, "ord_orders", JSON.stringify(merged));
@@ -1986,7 +2091,11 @@
             changed = true;
           }
         });
-        if (changed) saveOrders(list);
+        if (changed) {
+          saveOrders(list);
+          // 서버에도 반영 → 다른 기기(폰·PC)에서도 같은 우편번호로 보입니다
+          list.forEach(o => { if (o && o.id && byOrderId[o.id]) saveOrderPatchToServer(o.id, { addr: o.addr }); });
+        }
       }
       if (Object.keys(byAddrKey).length) {
         const addrs = loadAddrs();
@@ -4056,6 +4165,7 @@
       target.addr = Object.assign({}, target.addr, { clientCode: clean });
       saveClientCodeForAddr(target.addr, clean);
       saveOrders(list);
+      saveOrderPatchToServer(oid, { addr: target.addr });
       return true;
     }
 
@@ -4095,7 +4205,7 @@
           `</div></div>`;
       }
       if (!m.manual && m.matches.length === 0) {
-        out += `<div style="font-size:11.5px;color:#94a3b8;line-height:1.45;margin-bottom:5px;">이 번호와 일치하는 거래처가 없어요. 직접 입력하거나 <b>🔍 거래처 찾기</b>로 고르세요.</div>`;
+        // “일치하는 거래처가 없어요” 안내는 자리만 차지해서 넣지 않습니다 (입력칸·저장·찾기만)
       }
       out += `<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
         <input type="text" data-cc-input="${escapeHtml(oid)}" value="${escapeHtml(m.code)}" placeholder="거래처코드" style="width:104px;padding:5px 8px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;background:#fff;" />
@@ -4783,12 +4893,40 @@
 
       const saveBankEl = document.getElementById("saveBankBtn");
       if (saveBankEl) saveBankEl.onclick = () => {
-        saveBank({
+        const info = {
           bank: document.getElementById("bankNameIn").value.trim(),
           holder: document.getElementById("bankHolderIn").value.trim(),
           account: document.getElementById("bankAccIn").value.trim()
+        };
+        // 🔒 계좌번호는 돈이 가는 정보라, 저장 전에 관리자 비밀번호를 한 번 더 확인합니다
+        openAdminPwConfirm({
+          title: "🔒 계좌번호 저장 · 비밀번호 확인",
+          bodyHtml: `<div style="font-size:14px;font-weight:900;color:#0f172a;margin-bottom:6px;">입금 계좌번호를 이 내용으로 바꿈까요?</div>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin-bottom:9px;font-size:13px;color:#334155;line-height:1.7;">
+              은행: <b>${escapeHtml(info.bank || "(없음)")}</b><br>
+              예금주: <b>${escapeHtml(info.holder || "(없음)")}</b><br>
+              계좌번호: <b style="font-size:15px;letter-spacing:.3px;">${escapeHtml(info.account || "(없음)")}</b>
+            </div>
+            <div style="font-size:12px;color:#64748b;line-height:1.5;">저장하면 영수증 아래 <b>계좌번호 복사</b>와 다른 기기(폰·PC)에 똑같이 적용됩니다.</div>
+            <div class="field" style="margin-top:11px;margin-bottom:0;">
+              <label>🔒 관리자 비밀번호</label>
+              <input id="adminPwConfirmIn" type="password" autocomplete="off" placeholder="비밀번호를 입력해 주세요" />
+            </div>`,
+          okText: "🏦 계좌번호 저장",
+          okColor: "#1d4ed8",
+          onOk: async () => {
+            const json = JSON.stringify(info);
+            try {
+              (window.__ordOrigSet || Storage.prototype.setItem).call(localStorage, "ord_bank_info", json);
+              // 서버가 기준 — 서버에 저장된 것을 확인한 뒤에만 저장됐다고 알립니다
+              await setKV("ORDER_PROD", { ord_bank_info: json });
+              showToast("입금 계좌번호를 저장했어요! (다른 기기에도 똑같이 적용)");
+            } catch (e) {
+              showToast("계좌번호를 서버에 저장하지 못했어요 · 잠시 후 다시 시도해 주세요");
+            }
+            render();
+          }
         });
-        showToast("입금 계좌번호를 저장했어요!");
       };
 
       const printPendingBtn = document.getElementById("printPendingAllBtn");
@@ -4860,16 +4998,27 @@
         };
       });
       document.querySelectorAll("[data-toggle-done]").forEach(btn => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const oid = btn.getAttribute("data-toggle-done");
           const list = loadOrders();
           const target = list.find(x => x.id === oid);
-          if (target) {
-            target.done = !target.done;
-            target.doneAt = target.done ? formatKst24() : "";
-            saveOrders(list);
-            showToast(target.done ? "처리완료로 체크했어요." : "미처리로 되돌렸어요.");
+          if (!target) return;
+          const next = !target.done;
+          const nextAt = next ? formatKst24() : "";
+          // 화면은 바로 바뀌게 하고, 서버 저장 결과에 따라 확정/되돌림
+          target.done = next;
+          target.doneAt = nextAt;
+          saveOrders(list);
+          render();
+          refreshPendingBadge();
+          const res = await saveOrderPatchToServer(oid, { done: next, doneAt: nextAt });
+          if (res && res.ok) {
+            showToast(next ? "처리완료로 체크했어요 · 다른 기기에도 똑같이 보여요" : "미처리로 되돌렸어요 · 다른 기기에도 똑같이 보여요");
+          } else {
+            showToast(((res && res.error) || "서버에 저장하지 못했어요") + " · 서버 기준으로 다시 맞출게요");
+            try { await window.pullOrders(); } catch (_) {}
             render();
+            refreshPendingBadge();
           }
         };
       });
@@ -4892,6 +5041,7 @@
           if (z) {
             target.addr = Object.assign({}, target.addr, { zip: z });
             saveOrders(list);
+            saveOrderPatchToServer(oid, { addr: target.addr }); // 서버에도 저장 → 다른 기기에서도 같은 우편번호
             const addrs = loadAddrs();
             let ch = false;
             addrs.forEach(a => {
@@ -4915,6 +5065,7 @@
             target.addr = { ...target.addr, clientCode: code };
             saveClientCodeForAddr(target.addr, code);
             saveOrders(list);
+            saveOrderPatchToServer(oid, { addr: target.addr });
             showToast(code ? `거래처코드(${code}) 저장! 다음 주문에도 자동 입력됩니다.` : "거래처코드를 비웠어요.");
             render();
           }
@@ -4938,6 +5089,7 @@
             };
             saveClientCodeForAddr(target.addr, cc);
             saveOrders(list);
+            saveOrderPatchToServer(oid, { addr: target.addr });
             showToast("주문 배송지·거래처코드를 저장했어요.");
             render();
           }
@@ -5796,8 +5948,45 @@
       else if (activeTab === "address") renderAddressTab();
       else if (activeTab === "history") renderHistoryTab();
       else renderAdminTab();
+      refreshPendingBadge();
       updateCartBar();
     }
+
+    // === 📦 미처리 주문 따라다니는 버튼 (관리자 탭 · 잠금 해제 상태에서만) ===
+    // 스크롤해도 왼쪽 아래에 떠 있고, 누르면 📦 접수 목록 · 미처리 필터로 바로 이동합니다.
+    function refreshPendingBadge() {
+      const wrap = document.getElementById("pendingFloatingWrap");
+      const btn = document.getElementById("pendingFloatingBtn");
+      if (!wrap || !btn) return;
+      const show = activeTab === "admin" && adminUnlocked;
+      if (!show) { wrap.style.display = "none"; return; }
+      let n = 0;
+      try { n = loadVisibleOrders().filter(o => o && !o.done).length; } catch (_) { n = 0; }
+      btn.textContent = n > 0 ? `📦 미처리 ${n}건` : "✅ 미처리 0건";
+      if (n > 0) {
+        btn.style.background = "#dc2626";
+        btn.style.color = "#fff";
+        btn.style.borderColor = "#b91c1c";
+        btn.style.boxShadow = "0 0 0 3px rgba(220,38,38,.28), 0 5px 14px rgba(15,23,42,.25)";
+      } else {
+        btn.style.background = "#ecfdf5";
+        btn.style.color = "#047857";
+        btn.style.borderColor = "#6ee7b7";
+        btn.style.boxShadow = "0 4px 12px rgba(15,23,42,.16)";
+      }
+      wrap.style.display = "block";
+    }
+    window.refreshPendingBadge = refreshPendingBadge;
+    function jumpToPendingOrders() {
+      adminSubTab = "orders";
+      orderFilter = "pending";
+      try { sessionStorage.setItem("ord_admin_subtab", adminSubTab); } catch (_) {}
+      if (activeTab === "admin" && adminUnlocked) render();
+      else switchTab("admin");
+      refreshPendingBadge();
+      try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (_) { window.scrollTo(0, 0); }
+    }
+    window.jumpToPendingOrders = jumpToPendingOrders;
 
     (function setupPinchZoom() {
       const modal = document.getElementById("imgZoomModal");
@@ -5970,6 +6159,9 @@
   </script>
   <div style="position:fixed;right:14px;bottom:86px;z-index:70;">
     <button type="button" onclick="location.reload()" style="padding:14px 20px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:16px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;backdrop-filter:blur(4px);">↻ 새로고침</button>
+  </div>
+  <div id="pendingFloatingWrap" style="display:none;position:fixed;left:14px;bottom:86px;z-index:70;">
+    <button type="button" id="pendingFloatingBtn" onclick="jumpToPendingOrders()" style="padding:13px 18px;border-radius:999px;border:2px solid #fdba74;background:#fff7ed;color:#c2410c;font-size:15.5px;font-weight:900;box-shadow:0 4px 12px rgba(15,23,42,.18);cursor:pointer;backdrop-filter:blur(4px);white-space:nowrap;">📦 미처리 0건</button>
   </div>
 </body>
 </html>
