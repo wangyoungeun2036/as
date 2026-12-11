@@ -807,13 +807,35 @@
         rest = (text.slice(0, phoneMatch.index) + " " + text.slice(phoneMatch.index + phoneMatch[0].length)).trim();
       }
 
-      // 2. 비고 (배송 메모) 단어 분리
+      // 2. 비고 (배송 메모) 분리 — 주소가 아닌 줄의 요청 문구, 그리고 주소 줄 끝에 붙은 문구
       let memo = "";
-      const memoMatch = rest.match(/(?:비고\s*[:：]?\s*|배송\s*메모\s*[:：]?\s*)?([가-힣\w\s]*(?:문\s*앞|경비실|카운터|배송\s*전\s*연락|직접\s*수령|택배함|부탁드|놔주|놓아주|주세요)[가-힣\w\s]*)/i);
-      if (memoMatch) {
-        memo = memoMatch[1].trim();
-        rest = rest.replace(memoMatch[0], " ").trim();
+      const memoKw = /(?:문\s*앞|문앞|경비실|카운터|배송\s*전\s*연락|직접\s*수령|택배함|부탁드|놔주|놓아주|맡겨\s*주|주세요|전화\s*주세요|조심히)/;
+      const addrHint = /(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주|[가-힣]+[시군구]\s|[가-힣]+(?:로|길|동|읍|면|리)\s*\d+|\d+번지)/;
+      const cleanMemo = (s) => String(s || "").replace(/^(?:비고|배송\s*메모|요청\s*사항?)\s*[:：]?\s*/, "").trim();
+      const rawLines = rest.split(/\n+/).map(s => s.trim()).filter(Boolean);
+      const addrLineIdx = rawLines.findIndex(l => addrHint.test(l));
+      if (addrLineIdx >= 0) {
+        const firstIsMemo = addrLineIdx > 0 && rawLines.length > 1
+          && memoKw.test(rawLines[0]) && rawLines[0].replace(/\s/g, "").length >= 6;
+        const memoLines = rawLines
+          .slice(firstIsMemo ? 0 : 1, addrLineIdx)
+          .filter(l => memoKw.test(l))
+          .concat(rawLines.slice(addrLineIdx + 1).filter(l => memoKw.test(l) && !addrHint.test(l)));
+        if (memoLines.length) {
+          memo = cleanMemo(memoLines.join(" "));
+          memoLines.forEach(ml => { rest = rest.replace(ml, " "); });
+        }
+        const addrLine = rawLines[addrLineIdx];
+        const kwHit = addrLine.match(memoKw);
+        if (!memo && kwHit && kwHit.index > 0) {
+          const head = addrLine.slice(0, kwHit.index).trim();
+          if (head.length >= 6 && /[\d층호동번지리가,)]$/.test(head)) {
+            memo = cleanMemo(addrLine.slice(kwHit.index));
+            rest = rest.replace(addrLine, head);
+          }
+        }
       }
+      rest = rest.replace(/\n{2,}/g, "\n").trim();
 
       // 3. 한국 주소 패턴 시작점 감지 (시/도/구/군/로/길/동/읍/면/리/번지)
       const addrPattern = /(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주|[가-힣]+[시군구]|[가-힣]+(?:로|길|동|읍|면|리)\s*\d+)/;
@@ -857,7 +879,7 @@
       // 5. 만약 주소가 비어있으면 원문 전체 할당
       if (!addr) addr = text;
 
-      return { nick, name, phone, addr, memo };
+      return { nick, name, phone, addr: String(addr || "").replace(/\s*\n\s*/g, " ").trim(), memo };
     }
 
 
