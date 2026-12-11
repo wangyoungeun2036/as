@@ -2854,14 +2854,15 @@
       });
       const fh = document.getElementById("floatingHistoryBtn");
       if (fh) {
+        fh.style.color = "#713f12";
         if (tab === "history") {
-          fh.style.background = "#1d4ed8";
-          fh.style.color = "#ffffff";
-          fh.style.borderColor = "#1d4ed8";
+          fh.style.background = "#fde047";
+          fh.style.borderColor = "#ca8a04";
+          fh.style.boxShadow = "0 0 0 3px rgba(234,179,8,.45), 0 4px 12px rgba(15,23,42,.15)";
         } else {
-          fh.style.background = "rgba(255,255,255,.94)";
-          fh.style.color = "#1e293b";
-          fh.style.borderColor = "#cbd5e1";
+          fh.style.background = "#fef08a";
+          fh.style.borderColor = "#eab308";
+          fh.style.boxShadow = "0 4px 12px rgba(234,179,8,.35)";
         }
       }
       render();
@@ -3330,8 +3331,10 @@
       } catch (_) {}
     })();
   </script>
-  <div style="position:fixed;right:14px;bottom:86px;z-index:70;display:flex;gap:8px;align-items:center;">
-    <button type="button" id="floatingHistoryBtn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});" style="padding:14px 20px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:16px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;backdrop-filter:blur(4px);">🧾 주문내역</button>
+  <div style="position:fixed;left:14px;bottom:86px;z-index:70;">
+    <button type="button" id="floatingHistoryBtn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});" style="padding:14px 20px;border-radius:999px;border:2px solid #eab308;background:#fef08a;color:#713f12;font-size:16px;font-weight:800;box-shadow:0 4px 12px rgba(234,179,8,.35);cursor:pointer;backdrop-filter:blur(4px);">🧾 주문내역</button>
+  </div>
+  <div style="position:fixed;right:14px;bottom:86px;z-index:70;">
     <button type="button" onclick="location.reload()" style="padding:14px 20px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:16px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;backdrop-filter:blur(4px);">↻ 새로고침</button>
   </div>
 </body>
