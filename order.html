@@ -1481,8 +1481,12 @@
     // 관리자로 열려 있는 동안 주문 목록을 짧은 간격으로 확인해, 새로 들어온 주문만 골라
     // 소리 · 화면 팝업 · 바탕화면 알림을 띄우고 접수 목록을 바로 갱신합니다.
     // (앱 화면은 바깥 인터넷이 막혀 있어 스트리밍 대신 앱 백엔드를 거쳐 확인합니다)
-    const ORDER_WATCH_MS = 5000;
+    //  · 5초 → 15초: Firestore 읽기 한도를 아끼기 위해 간격을 늘렸습니다
+    //  · 화면이 다른 탭 뒤에 있을 때(document.hidden)는 확인을 건너뜝니다
+    const ORDER_WATCH_MS = 15000;
+    const ORDER_META_PULL_MS = 60000; // 설정값(상품·계좌·삭제표시)은 60초에 한 번만 확인
     let _orderWatchTimer = null;
+    let _orderMetaTimer = null;
     let _orderWatchSeen = null; // null = 첫 확인 (그때 있던 주문은 알리지 않음)
     let _audioCtx = null;
     let _bannerTimer = null;
@@ -1654,6 +1658,8 @@
 
     async function watchNewOrdersOnce() {
       if (!sessionStorage.getItem("ord_admin_pw")) return;
+      // 다른 탭·다른 앱 뒤에 숨어 있으면 서버를 읽지 않습니다 (한도 절약)
+      if (typeof document !== "undefined" && document.hidden) return;
       let rows;
       try { rows = await FS.listDocs("orders", 300, ["id", "createdAt"]); } catch (_) { return; }
       const ids = new Set(rows.map(function (d) { return String(d.id || d._id); }));
@@ -1682,11 +1688,19 @@
       _orderWatchSeen = null;
       watchNewOrdersOnce();
       _orderWatchTimer = setInterval(watchNewOrdersOnce, ORDER_WATCH_MS);
+      // 설정값(상품·계좌·삭제표시)은 처음 1회 + 60초에 한 번만 내려받습니다 (5초마다 읽던 것을 줄임)
+      if (!_orderMetaTimer) {
+        _orderMetaTimer = setInterval(function () {
+          if (typeof document !== "undefined" && document.hidden) return;
+          try { window.pullOrderMeta(); } catch (_) {}
+        }, ORDER_META_PULL_MS);
+      }
       // 관리자 화면이 열릴 때 7일 지난 주문을 서버에서도 조용히 정리합니다
       setTimeout(function () { try { purgeOldOrdersOnce(); } catch (_) {} }, 1500);
     }
     function stopOrderWatch() {
       if (_orderWatchTimer) { clearInterval(_orderWatchTimer); _orderWatchTimer = null; }
+      if (_orderMetaTimer) { clearInterval(_orderMetaTimer); _orderMetaTimer = null; }
       _orderWatchSeen = null;
     }
     window.startOrderWatch = startOrderWatch;
@@ -4126,12 +4140,18 @@
       localStorage.setItem("ord_client_codes", JSON.stringify(map));
     }
     // ===== 📒 거래처 DB (settings/clients · 3,947건) — 전화번호 자동 매칭 =====
-    // 손님 주문 화면이 느려지지 않도록, 관리자 잠금을 풀 때 한 번만 Firestore에서 불러와
+    // 손님 주문 화면이 느려지지 않도록, 관리자 잠금을 풀 때 한 번 불러와
     // 메모리에 phone -> [거래처...] 로 인덱싱해 둡니다. (앱 화면은 api/fs 를 거쳐 같은 방식)
+    //  · 데이터는 Firebase(settings/clients) 한 곳에만 보관합니다.
+    //  · 다만 이 문서는 552KB라서, 이 기기에 24시간 캐시를 두고 캐시가 없거나 24시간 지났거나
+    //    관리자가 🔄 를 직접 눌렀을 때만 Firestore에서 읽어 읽기 한도를 아낍니다.
     const CLIENT_DB_PATH = "settings/clients";
+    const CLIENT_CACHE_KEY = "ord_clients_cache";
+    const CLIENT_CACHE_AT_KEY = "ord_clients_cache_at";
+    const CLIENT_CACHE_MS = 24 * 60 * 60 * 1000;
     const CLIENT_DB = {
       list: [], byPhone: Object.create(null), byCode: Object.create(null),
-      loaded: false, loading: null, tried: false, error: "", count: 0, updatedAt: ""
+      loaded: false, loading: null, tried: false, error: "", count: 0, updatedAt: "", source: ""
     };
     let CLIENT_DB_Q = "";
     let CLIENT_EDIT_CODE = "";
@@ -4181,7 +4201,25 @@
       CLIENT_DB.byCode = byCode;
     }
 
-    // 관리자 잠금 해제 때 한 번만 부릅니다. (force = 새로고침 버튼)
+    // 이 기기에 거래처 목록을 캐시로 두기 (24시간)
+    function readClientCache(maxAgeMs) {
+      try {
+        const raw = localStorage.getItem(CLIENT_CACHE_KEY);
+        const at = Number(localStorage.getItem(CLIENT_CACHE_AT_KEY) || 0) || 0;
+        if (!raw || !at) return null;
+        if (maxAgeMs && Date.now() - at > maxAgeMs) return null;
+        const arr = JSON.parse(raw);
+        return Array.isArray(arr) && arr.length ? { arr: arr, at: at } : null;
+      } catch (_) { return null; }
+    }
+    function writeClientCache(arr) {
+      try {
+        localStorage.setItem(CLIENT_CACHE_KEY, JSON.stringify(arr));
+        localStorage.setItem(CLIENT_CACHE_AT_KEY, String(Date.now()));
+      } catch (_) {}
+    }
+
+    // 관리자 잠금 해제 때 부릅니다. (force = 🔄 거래처 DB 불러오기 버튼)
     function loadClientDB(force) {
       if (CLIENT_DB.loaded && !force) return Promise.resolve(CLIENT_DB);
       if (CLIENT_DB.loading) return CLIENT_DB.loading;
@@ -4189,17 +4227,37 @@
       CLIENT_DB.tried = true;
       CLIENT_DB.error = "";
       CLIENT_DB.loading = (async function () {
+        const apply = function (arr, source, atText) {
+          CLIENT_DB.list = (Array.isArray(arr) ? arr : []).filter(function (c) { return c && typeof c === "object"; });
+          CLIENT_DB.count = CLIENT_DB.list.length;
+          CLIENT_DB.source = source;
+          CLIENT_DB.updatedAt = atText || "";
+          rebuildClientPhoneIndex();
+          CLIENT_DB.loaded = true;
+        };
         try {
+          // 1) 이 기기 캐시(24시간)가 있으면 Firestore를 읽지 않습니다
+          const cached = force ? null : readClientCache(CLIENT_CACHE_MS);
+          if (cached) {
+            apply(cached.arr, "cache", new Date(cached.at).toISOString());
+            CLIENT_DB.loading = null;
+            return CLIENT_DB;
+          }
+          // 2) 없거나 오래됐으면 settings/clients 한 문서를 읽습니다 (문서 1건 = 읽기 1회)
           const doc = await FS.getDoc(CLIENT_DB_PATH);
           let arr = [];
           if (doc && doc.data) { try { arr = JSON.parse(doc.data); } catch (_) { arr = []; } }
-          CLIENT_DB.list = Array.isArray(arr) ? arr.filter(function (c) { return c && typeof c === "object"; }) : [];
-          CLIENT_DB.count = (doc && Number(doc.count)) || CLIENT_DB.list.length;
-          CLIENT_DB.updatedAt = (doc && (doc._updateTime || doc.updatedAt)) || "";
-          rebuildClientPhoneIndex();
-          CLIENT_DB.loaded = true;
+          if (!Array.isArray(arr)) arr = [];
+          apply(arr, "firestore", (doc && (doc._updateTime || doc.updatedAt)) || "");
+          if (CLIENT_DB.list.length) writeClientCache(CLIENT_DB.list);
         } catch (e) {
-          CLIENT_DB.error = (e && (e.userMessage || e.message)) || "거래처 DB를 불러오지 못했어요.";
+          // 읽기 한도 초과(429) 등 — 기한이 지난 캐시라도 있으면 그걸로 계속 씁니다
+          const cached = readClientCache(0);
+          if (cached) {
+            apply(cached.arr, "cache", new Date(cached.at).toISOString());
+          } else {
+            CLIENT_DB.error = (e && (e.userMessage || e.message)) || "거래처 DB를 불러오지 못했어요.";
+          }
         } finally {
           CLIENT_DB.loading = null;
         }
@@ -4474,7 +4532,7 @@
       });
     }
 
-    // Firestore settings/clients 에 한 건 추가/수정 (읽고→검사→쓰기 한 번에)
+    // Firestore settings/clients 에 한 건 추가/수정 (읽고→검사→쓰기 한 번에) · 저장 후 이 기기 캐시도 갱신
     async function saveClientToFirestore(rec) {
       const code = String((rec && rec.c) || "").trim();
       const next = {
@@ -4513,8 +4571,10 @@
       });
       CLIENT_DB.list = res.arr;
       CLIENT_DB.count = res.count;
+      CLIENT_DB.source = "firestore";
       rebuildClientPhoneIndex();
       CLIENT_DB.loaded = true;
+      writeClientCache(res.arr); // 이 기기 캐시도 같은 내용으로 (24시간)
       return res;
     }
 
@@ -4905,10 +4965,10 @@
           ${orders.length ? ccRows.map(function (r) { return ledgerMatchRowHtml(r.o, r.m); }).join("") : `<div style="font-size:12px;color:#64748b;">접수된 주문이 없어요.</div>`}
         </div>`;
 
-      // 📒 거래처 DB (한곳에서 검색·추가·수정 → Firestore settings/clients 에 바로 저장)
+      // 📒 거래처 DB (한곳에서 검색·추가·수정 → settings/clients 에 바로 저장)
       const ccDbHead = !CLIENT_DB.loaded
         ? (CLIENT_DB.loading ? "⏳ 불러오는 중…" : (CLIENT_DB.error ? "⚠️ " + escapeHtml(CLIENT_DB.error) : "⏳ 거래처 DB를 아직 불러오지 않았어요"))
-        : `☁️ Firestore <b>settings/clients</b> 연결됨 · 메모리 ${CLIENT_DB.list.length.toLocaleString("ko-KR")}건`;
+        : `☁️ Firebase <b>settings/clients</b> 연결됨${CLIENT_DB.source === "cache" ? " · 이 기기 캐시" : ""} · 메모리 ${CLIENT_DB.list.length.toLocaleString("ko-KR")}건`;
       ledgerHtml += `
         <div class="card-box" style="border-color:#fcd34d;background:#fffbeb;">
           <h2 style="margin-top:0;color:#92400e;">📒 거래처 DB (${(CLIENT_DB.count || CLIENT_DB.list.length || 0).toLocaleString("ko-KR")}건)</h2>
