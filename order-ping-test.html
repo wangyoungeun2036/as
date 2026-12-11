@@ -1674,7 +1674,7 @@
       const p = patch || {};
       if (!oid) return { ok: false, error: "주문번호가 없어요" };
       try {
-        return await FS.atomic(async function (io) {
+        const saved = await FS.atomic(async function (io) {
           const doc = await io.get("orders/" + oid);
           if (!doc) {
             const e = new Error("이 주문은 서버에 없어요");
@@ -1701,8 +1701,8 @@
           io.update("orders/" + oid, fields, { fieldPaths: mask });
           return { ok: true };
         }, { retries: 6 });
-        try { await FS.bumpPing("ordersVer"); } catch (_) {}
-        return { ok: true };
+        try { await FS.bumpPing("ordersVer"); } catch (_) {} // 다른 기기·손님 화면에 바로 반영되는 신호
+        return saved;
       } catch (e) {
         return {
           ok: false,
