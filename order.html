@@ -2957,7 +2957,7 @@
       H += 16 + 26 + 30;                                  // 구분선 · 일시 · 주문번호
       H += 16 + 32 + (ordererPhone ? 32 : 0);             // 구분선 · 거래처코드 · 주문자 전화번호
       H += 16;                                            // 구분선
-      H += 34 + 34 + (isQuick ? 36 : 0);                  // 받는분 · 연락처 · (퀵)
+      H += 34 + 34 + (isQuick ? 52 : 0);                  // 받는분 · 연락처 · (퀵: 1.5배 큰 배송방법)
       H += addrLines.length * 32 + memoLines.length * 24; // 주소 · 비고
       H += 10 + 16 + 30 + 16;                             // 여백 · 구분선 · 상품 헤더 · 구분선
       itemBlocks.forEach(b => { H += b.nameLines.length * 26 + 34; });
@@ -3022,10 +3022,14 @@
       ctx.font = "bold 25px 'Pretendard', sans-serif";
       ctx.fillText("연 락 처: " + orderObj.addr.phone, pad, y); y += 34;
       if (isQuick) {
-        ctx.font = "bold 25px 'Pretendard', sans-serif";
+        // 🏍️ 퀵 요청은 1.5배 큰 글씨(25px → 38px) + 오른쪽 정렬로 한눈에 띄게 그립니다
+        ctx.font = "bold 38px 'Pretendard', sans-serif";
         ctx.fillStyle = "#dc2626";
-        ctx.fillText("배송방법: 🏍️ 퀵 요청", pad, y); y += 36;
+        ctx.textAlign = "right";
+        ctx.fillText("배송방법: 🏍️ 퀵 요청", W - pad, y);
+        ctx.textAlign = "left";   // 정렬은 반드시 왼쪽으로 복원
         ctx.fillStyle = "#111827";
+        y += 52;
       }
       ctx.font = "bold 24px 'Pretendard', sans-serif";
       addrLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 32; });
