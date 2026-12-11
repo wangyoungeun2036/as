@@ -2006,7 +2006,7 @@
             localStorage.setItem("ord_soldout_" + pid, "1");
             showToast("품절 표시로 변경했어요.");
             render();
-          }, 1000);
+          }, 1);
         };
         const cancelHold = () => {
           clearTimeout(holdTimer);
