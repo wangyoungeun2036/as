@@ -3025,6 +3025,9 @@
           const img = new Image();
           img.src = "https://hits.sh/wangyoungeun2036.github.io/as.svg?t=" + Date.now();
         }
+        // 중복 포함 전체 접속수: 하루 1회 제한 없이 방문할 때마다 매번 집계
+        const allImg = new Image();
+        allImg.src = "https://hits.sh/wangyoungeun2036.github.io/as-all.svg?t=" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
       } catch {}
     })();
     if ("serviceWorker" in navigator) {
