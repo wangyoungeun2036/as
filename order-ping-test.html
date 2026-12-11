@@ -2001,7 +2001,11 @@
       if (full) return await pullAll(isAdmin); // 🛟 30분 안전망·강제 확인은 통째로 (신호 버전도 함께 맞춤)
       let ping = null;
       try { ping = await FS.readPing(); }
-      catch (e) { return { ok: false, error: true, rateLimited: FS.isRateLimited() }; }
+      catch (e) {
+        if (FS.isRateLimited()) return { ok: false, rateLimited: true };
+        // 신호 문서를 읽을 수 없을 때(권한·네트워크)는 예전처럼 통째로 확인합니다 — 실시간이 끊기지 않게
+        return await pullAll(isAdmin);
+      }
       if (!ping) return await pullAll(isAdmin); // 신호 문서가 없으면 한 번 통째로 + 문서 만들기
       const ordersChanged = !prev || prev.ordersVer !== ping.ordersVer;
       const prodChanged = !prev || prev.prodVer !== ping.prodVer;
