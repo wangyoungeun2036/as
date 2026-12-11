@@ -793,7 +793,8 @@
         o.createdAt = String(row.created_at || extra.createdAt || extra.date || "");
         o.phone = String(row.phone || extra.phone || "");
         o.memo = String(extra.memo == null ? "" : extra.memo);
-        o.delivType = String(row.deliv_type || extra.delivType || "택배");
+        o.delivType = String(row.deliv_type || extra.delivType || extra.deliveryType || "택배");
+        o.deliveryType = String(extra.deliveryType || row.deliv_type || extra.delivType || "택배");
         o.total = Number(row.total != null ? row.total : extra.total) || 0;
         o.items = Array.isArray(row.items_json) ? row.items_json : (Array.isArray(extra.items) ? extra.items : []);
         if (!String(o.itemsText || "").trim()) {
@@ -1094,8 +1095,11 @@
         addr: (order && order.addr) || {},
         memo: (order && order.memo) || "",
         delivType: (order && order.deliveryType) || (order && order.delivType) || "택배",
+        deliveryType: (order && order.deliveryType) || (order && order.delivType) || "택배",
         total: total,
+        date: createdAt,
         dateStr: createdAt,
+        createdAt: createdAt,
         phone: phone,
         ordererPhone: (order && order.ordererPhone) || "",
         itemsText: itemsText
