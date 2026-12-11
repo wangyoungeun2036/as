@@ -2186,6 +2186,15 @@
       });
     }
 
+    // 📮 카카오(다음) 우편번호 검색창에 미리 넣을 검색어
+    //   붙여 쓴 주소('서울시양천구신월2동506-5')도 띄어 써서 넘겨야 검색창이 열리자마자 그 주소 결과를 보여 줍니다.
+    //   (다음 우편번호 검색은 '신월2동' 같은 행정동도 법정동으로 알아서 찾아 주므로 숫자는 그대로 둡니다)
+    function daumQueryForAddr(raw) {
+      const typed = String(raw == null ? "" : raw).replace(/[()[\]{}]/g, " ").replace(/\s+/g, " ").trim();
+      if (!typed) return "";
+      return spaceKoreanAddress(typed) || typed;
+    }
+
     // 카카오(다음) 우편번호 서비스 — t1.daumcdn.net 은 2026-12-20 종료 예정이라 kakaocdn 을 먼저 씁니다
     const DAUM_POSTCODE_SRCS = [
       "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js",
@@ -2211,6 +2220,8 @@
       return new Promise((resolve) => {
         _addrConfirmDone = resolve;
         const typed = String((info && info.addr) || "");
+        // 🔎 우편번호 검색창을 열 때 검색어를 미리 넣어 둡니다 (붙여 쓴 주소도 띄어서 바로 검색)
+        const daumQ = daumQueryForAddr(typed);
         const cands = (info && Array.isArray(info.candidates)) ? info.candidates : [];
         let html = `
           <div style="background:#fff7ed;border:1.5px solid #fdba74;border-radius:10px;padding:9px 11px;margin-bottom:10px;">
@@ -2267,7 +2278,7 @@
                     building: data.buildingName || ""
                   });
                 }
-              }).embed(host);
+              }).embed(host, { q: daumQ });
             } catch (_) {
               try {
                 new window.daum.Postcode({
@@ -2276,7 +2287,7 @@
                     zip: normalizeZip(data.zonecode),
                     addr: data.roadAddress || data.jibunAddress || data.address || ""
                   })
-                }).open();
+                }).open({ q: daumQ });
               } catch (e) {
                 showToast("우편번호 검색창을 열지 못했어요. ✏️ 주소 고치기로 도로명·번지를 확인해 주세요.");
               }
