@@ -3653,7 +3653,8 @@
           `</div>` +
           `<div style="display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:6px;">
              <button type="button" class="mini-btn" id="orderAlertBtn" style="font-size:11.5px;padding:6px 10px;background:#fffbeb;border-color:#fbbf24;color:#92400e;font-weight:900;">🔔 알림 소리 켜기/테스트</button>
-           </div>`;
+           </div>` +
+          `<div style="font-size:10.5px;color:#94a3b8;text-align:right;margin-top:4px;line-height:1.4;">이 화면을 띄워 두면 새 주문이 오는 즉시 알려 드려요 · 다른 탭에 두면 조금 늦을 수 있어요</div>`;
         subWrap.querySelectorAll("[data-admin-sub]").forEach(btn => {
           btn.onclick = () => { adminSubTab = btn.getAttribute("data-admin-sub"); render(); };
         });
