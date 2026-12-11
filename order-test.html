@@ -1699,7 +1699,11 @@
       const selAddr = addrs.find(a => a.id === selId) || null;
       const allProds = getMergedProducts();
       const focusedProd = focusItemCode ? allProds.find(p => String(p.code) === focusItemCode || String(p.id) === focusItemCode) : null;
-      const prods = focusedProd ? [focusedProd] : allProds;
+      // 품절 상품은 목록 맨 아래로 내리고, 품절을 풀면 원래 자리로 돌아온다 (원래 순서 기준 안정 정렬)
+      const prods = focusedProd ? [focusedProd] : allProds
+        .map((p, i) => ({ p, i, out: isProdSoldOut(p) ? 1 : 0 }))
+        .sort((a, b) => (a.out - b.out) || (a.i - b.i))
+        .map(x => x.p);
       const qTrim = searchQ.trim().toLowerCase();
 
       let html = focusedProd
