@@ -2914,6 +2914,130 @@
       localStorage.setItem("ord_bank_info", JSON.stringify(b || {}));
     }
 
+    // ─────────────────────────────────────────────────────────────
+    // 🏷️ Code 128 바코드 (순수 JS · 외부 라이브러리 없음)
+    //   · 숫자만(짝수 자리) → Code 128C (2자리씩 묶어 폭이 절반)
+    //   · 영문·숫자 혼용    → Code 128B
+    //   · 제어문자(엔터 \r 등) → Code 128A (B에 없는 문자라 A로 자동 전환)
+    // ─────────────────────────────────────────────────────────────
+    // 상품코드 뒤에 엔터(\r)를 붙일지 — true 로 바꾸면 리더기가 코드를 찍은 뒤 엔터를 누른 것처럼 동작합니다
+    var BARCODE_APPEND_ENTER = false;
+
+    // 각 심볼(0~106)의 바/스페이스 폭 — 일반 심볼은 합 11모듈, 정지문자는 13모듈
+    var CODE128_PATTERNS = [
+      "212222","222122","222221","121223","121322","131222","122213","122312","132212","221213",
+      "221312","231212","112232","122132","122231","113222","123122","123221","223211","221132",
+      "221231","213212","223112","312131","311222","321122","321221","312212","322112","322211",
+      "212123","212321","232121","111323","131123","131321","112313","132113","132311","211313",
+      "231113","231311","112133","112331","132131","113123","113321","133121","313121","211331",
+      "231131","213113","213311","213131","311123","311321","331121","312113","312311","332111",
+      "314111","221411","431111","111224","111422","121124","121421","141122","141221","112214",
+      "112412","122114","122411","142112","142211","241211","221114","413111","241112","134111",
+      "111242","121142","121241","114212","124112","124211","411212","421112","421211","212141",
+      "214121","412121","111143","111341","131141","114113","114311","411113","411311","113141",
+      "114131","311141","411131","211412","211214","211232","2331112"
+    ];
+
+    // 문자 하나를 현재 모드(A/B)에 맞춰 값으로 넣습니다 (필요하면 모드 전환 코드를 먼저 넣음)
+    function _c128PushChar(vals, state, c) {
+      if (c >= 32 && c <= 95) {
+        if (state.mode !== "A" && state.mode !== "B") { vals.push(100); state.mode = "B"; } // CODE B
+      } else if (c >= 96 && c <= 127) {
+        if (state.mode !== "B") { vals.push(100); state.mode = "B"; }                       // CODE B
+      } else {
+        if (state.mode !== "A") { vals.push(101); state.mode = "A"; }                       // CODE A
+      }
+      vals.push(state.mode === "A" ? (c <= 31 ? c + 64 : c - 32) : c - 32);
+    }
+
+    // 문자열 → 흑/백 모듈 문자열 ("1"=검정, "0"=흰색, 좌우 여백 미포함)
+    function code128Modules(text) {
+      var s = String(text == null ? "" : text);
+      if (!s) return "";
+      for (var i = 0; i < s.length; i++) {
+        if (s.charCodeAt(i) > 127) return ""; // 8비트 문자는 인코딩하지 않음
+      }
+      var suffixEnter = s.slice(-1) === "\r";
+      if (suffixEnter) s = s.slice(0, -1);
+      var vals = [];
+      var state = { mode: "" };
+      var pureDigits = /^[0-9]+$/.test(s);
+      if (s) {
+        if (pureDigits && s.length % 2 === 0) {
+          vals.push(105); state.mode = "C"; // Start C
+          for (var j = 0; j < s.length; j += 2) vals.push(parseInt(s.substr(j, 2), 10));
+        } else if (pureDigits) {
+          vals.push(104); state.mode = "B"; // Start B (홀수 자리 숫자)
+          for (var k = 0; k < s.length; k++) vals.push(s.charCodeAt(k) - 32);
+        } else {
+          if (s.charCodeAt(0) < 32) { vals.push(103); state.mode = "A"; } // Start A
+          else { vals.push(104); state.mode = "B"; }                      // Start B
+          for (var m = 0; m < s.length; m++) _c128PushChar(vals, state, s.charCodeAt(m));
+        }
+      } else {
+        vals.push(104); state.mode = "B";
+      }
+      if (suffixEnter) _c128PushChar(vals, state, 13); // 엔터(\r) → Code 128A 값 77
+      // 체크섬 = 시작문자 + Σ(값 × 위치) mod 103
+      var sum = vals[0];
+      for (var n = 1; n < vals.length; n++) sum += vals[n] * n;
+      vals.push(sum % 103);
+      vals.push(106); // Stop
+      // 폭 패턴(예: "211232")을 실제 흑/백 모듈로 펼칩니다
+      var out = "";
+      for (var p = 0; p < vals.length; p++) {
+        var pat = CODE128_PATTERNS[vals[p]];
+        for (var e = 0; e < pat.length; e++) {
+          var bit = (e % 2 === 0) ? "1" : "0";
+          var cnt = parseInt(pat.charAt(e), 10);
+          for (var r = 0; r < cnt; r++) out += bit;
+        }
+      }
+      return out;
+    }
+
+    // 바코드에 넣을 실제 값 (상품코드 + 선택적으로 엔터)
+    function barcodeValueOf(code) {
+      var s = String(code == null ? "" : code).trim();
+      if (!s) return "";
+      return BARCODE_APPEND_ENTER ? s + "\r" : s;
+    }
+
+    // 영수증 안 모든 상품코드가 같은 굵기로 보이도록, 가장 긴 코드 기준으로 모듈 폭(정수 픽셀)을 한 번만 정합니다
+    function code128ModuleWidth(codes, maxW) {
+      var widest = 0;
+      for (var i = 0; i < codes.length; i++) {
+        var m = code128Modules(codes[i]);
+        if (m.length > widest) widest = m.length;
+      }
+      if (!widest) return 0;
+      return Math.max(1, Math.min(3, Math.floor(maxW / (widest + 20)))); // 좌우 여백 10모듈씩
+    }
+
+    // 상품코드 바코드를 그립니다 — 정수 픽셀 좌표 · 순수 검정(#000000) on 순수 흰색(#ffffff) · 좌우 여백 10모듈(≥20px)
+    function drawCode128(ctx, value, x, y, moduleWidth, height) {
+      var modules = code128Modules(value);
+      if (!modules) return 0;
+      var mw = Math.max(1, moduleWidth || 1);
+      var width = (modules.length + 20) * mw;
+      ctx.save();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x, y, width, height); // 순수 흰 바탕 + 좌우 조용한 여백
+      ctx.fillStyle = "#000000";
+      var cx = x + 10 * mw;
+      var i = 0;
+      while (i < modules.length) {
+        var run = 0;
+        var bit = modules.charAt(i);
+        while (i + run < modules.length && modules.charAt(i + run) === bit) run++;
+        if (bit === "1") ctx.fillRect(cx, y, run * mw, height); // 이어진 바는 한 번에 (틈·번짐 없이)
+        cx += run * mw;
+        i += run;
+      }
+      ctx.restore();
+      return width;
+    }
+
     function generatePosReceiptJpg(orderObj) {
       const W = 576;
       const pad = 28;
@@ -2962,8 +3086,14 @@
         || (orderObj.__seqPending ? "접수 시 자동 부여" : String(orderObj.id || ""));
       const itemBlocks = orderObj.items.map(it => {
         const nameLines = wrapLines(`[${it.code || it.id}] ${it.title}`, innerW - 10, "bold 20px 'Pretendard', sans-serif");
-        return { it, nameLines };
+        return { it, nameLines, barValue: barcodeValueOf(it.code || it.id) };
       });
+      // 🏷️ 상품코드 바코드: 영수증 안 모든 품목이 같은 굵기(모듈 폭)가 되도록 가장 긴 코드 기준으로 한 번만 계산합니다
+      const BARCODE_H = 40;                       // 바 높이(px) — 리더기 인식에 충분한 36~40px
+      const BARCODE_TOP_GAP = 4;                  // 상품 금액 줄과의 간격
+      const BARCODE_BOTTOM_GAP = 10;              // 다음 품목과의 간격
+      const BARCODE_BLOCK_H = BARCODE_TOP_GAP + BARCODE_H + BARCODE_BOTTOM_GAP;
+      const barModW = code128ModuleWidth(itemBlocks.map(b => b.barValue).filter(Boolean), innerW);
 
       let H = 106;                                        // 제목 · (결제 전)
       H += 16 + 26 + 30;                                  // 구분선 · 일시 · 주문번호
@@ -2972,7 +3102,10 @@
       H += 34 + 34 + (isQuick ? 52 : 0);                  // (퀵: 1.5배 배송방법) · 받는분 · 연락처
       H += addrLines.length * 32 + memoLines.length * 24; // 주소 · 비고
       H += 10 + 16 + 30 + 16;                             // 여백 · 구분선 · 상품 헤더 · 구분선
-      itemBlocks.forEach(b => { H += b.nameLines.length * 26 + 34; });
+      itemBlocks.forEach(b => {
+        H += b.nameLines.length * 26 + 34;
+        if (b.barValue && barModW) H += BARCODE_BLOCK_H;  // 🏷️ 상품코드 바코드 자리도 높이에 더합니다
+      });
       H += 16 + 34 + 44 + 16 + 44;                        // 구분선 · 총수량 · 합계 · 구분선 · 감사문구
       H += 12;
 
@@ -3085,7 +3218,7 @@
       let totalQty = 0;
       let totalAmt = 0;
       let hasUnpriced = false;
-      itemBlocks.forEach(({ it, nameLines }) => {
+      itemBlocks.forEach(({ it, nameLines, barValue }) => {
         ctx.font = "bold 20px 'Pretendard', sans-serif";
         ctx.fillStyle = "#111827";
         nameLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 26; });
@@ -3102,6 +3235,12 @@
         ctx.fillText(`${prTxt}원   × ${q}개   ${amtTxt}`, W - pad, y);
         ctx.textAlign = "left";
         y += 34;
+        // 🏷️ 상품 내역 아래에 상품코드 바코드 (실제 리더기에서 읽히는 Code 128)
+        if (barValue && barModW) {
+          y += BARCODE_TOP_GAP;
+          drawCode128(ctx, barValue, pad, y, barModW, BARCODE_H);
+          y += BARCODE_H + BARCODE_BOTTOM_GAP;
+        }
       });
 
       drawRule();
@@ -3128,7 +3267,8 @@
       ctx.font = "18px 'Pretendard', sans-serif";
       ctx.fillText("이용해 주셔서 감사합니다.", W / 2, y + 6);
       ctx.textAlign = "left";
-      return canvas.toDataURL("image/jpeg", 0.94);
+      // 🏷️ 바코드 가장자리가 JPEG 압축으로 번지지 않도록 고화질(0.98)로 저장합니다
+      return canvas.toDataURL("image/jpeg", 0.98);
     }
 
     let _lastReceiptBlobUrl = "";
