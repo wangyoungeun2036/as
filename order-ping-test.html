@@ -40,7 +40,7 @@
   window.__T = { startedAt: T0, done: false, steps: [], note: {} };
   window.__resetLog = function () { S.log = []; };
   function countsIn(a, b) {
-    var c = { pingGet: 0, ordersListDocs: 0, orderProdGet: 0, pingPatch: 0, commit: 0, other: 0, hit429: 0 };
+    var c = { pingGet: 0, ordersListDocs: 0, orderProdGet: 0, pingPatch: 0, commit: 0, other: 0, hit429: 0, badPatch: 0 };
     S.log.forEach(function (e) {
       if (e.t < a || e.t > b) return;
       if (e.kind === "ping-get") c.pingGet++;
@@ -49,6 +49,7 @@
       else if (e.kind === "ping-patch") c.pingPatch++;
       else if (e.kind === "commit") c.commit++;
       else if (e.kind === "429") c.hit429++;
+      else if (e.kind === "ping-patch-bad") c.badPatch = (c.badPatch || 0) + 1;
       else c.other++;
     });
     return c;
@@ -153,8 +154,13 @@
       return ok({ writeResults: [{}] });
     }
     if (method === "PATCH" && name === "settings/ping") {
+      // 실제 Firestore 처럼: 본문이 { fields: {...} } 모양이 아니면 400 으로 거절합니다
+      if (!body || !body.fields || typeof body.fields !== "object") {
+        push("ping-patch-bad", { hasFields: !!(body && body.fields) });
+        return { ok: false, status: 400, json: async function () { return { error: { code: 400, status: "INVALID_ARGUMENT", message: "Invalid document body" } }; } };
+      }
       push("ping-patch");
-      S.ping = Object.assign(S.ping || {}, stripNulls(decode(body && body.fields)));
+      S.ping = Object.assign(S.ping || {}, stripNulls(decode(body.fields)));
       return doc("settings/ping", S.ping);
     }
     if (method === "GET" && name === "settings/ping") {
@@ -242,7 +248,8 @@
     var c = countsIn(-1, window.__T.readyAt + 500);
     check("신호 문서 없음 — 통째로 받아 옴(상품설정 1회)", c.orderProdGet >= 1, c);
     check("신호 문서 없음 — 주문 목록 받아 옴", c.ordersListDocs >= 3, c);
-    check("신호 문서 없음 — 신호 문서를 만들어 둠", !!S.ping && !!S.ping.ordersVer && c.pingPatch >= 1, { ping: S.ping, c: c });
+    check("신호 문서 없음 — 신호 문서를 만들어 둠", !!S.ping && !!S.ping.ordersVer && !!S.ping.prodVer && c.pingPatch >= 1, { ping: S.ping, c: c });
+    check("신호 문서 없음 — 본문 모양이 올바름(400 없음)", (c.badPatch || 0) === 0, c);
     window.__T.done = true;
   }
 
@@ -1299,7 +1306,8 @@
       async function patchPing(fields) {
         const names = Object.keys(fields || {});
         if (!names.length) return { status: 200, json: null };
-        return await raw("PATCH", docName(PING_PATH), { "updateMask.fieldPaths": names }, encodeFields(fields));
+        // Firestore PATCH 는 문서 모양({ fields: ... })으로 보내야 합니다
+        return await raw("PATCH", docName(PING_PATH), { "updateMask.fieldPaths": names }, { fields: encodeFields(fields) });
       }
 
       // 저장이 끝난 뒤 '바뀌었어요' 신호만 올립니다. 신호가 실패해도 저장 자체는 이미 성공이므로
