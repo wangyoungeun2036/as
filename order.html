@@ -1061,6 +1061,8 @@
       if (typeof d.done === "boolean") o.done = d.done;
       if (typeof d.doneAt === "string") o.doneAt = d.doneAt;
       if (!o.done) o.doneAt = "";
+      // 🖨️ 영수증 인쇄 횟수도 서버 문서가 기준입니다
+      if (d.printCount !== undefined && d.printCount !== null) o.printCount = Number(d.printCount) || 0;
       o._syncedToSheet = true;
       return o;
     }
@@ -1161,7 +1163,8 @@
             total: total,
             done: false,
             doneAt: "",
-            rawJson: JSON.stringify(Object.assign({}, order, { id: id, date: createdAt, orderSeqNo: orderSeqNo, done: false, doneAt: "" }))
+            printCount: 0,
+            rawJson: JSON.stringify(Object.assign({}, order, { id: id, date: createdAt, orderSeqNo: orderSeqNo, done: false, doneAt: "", printCount: 0 }))
           });
           if (order && typeof order === "object") order.orderSeqNo = orderSeqNo;
           if (changed) io.update(kvPath("ORDER_PROD"), { data: JSON.stringify(kv) }, { fieldPaths: ["data"] });
@@ -1190,7 +1193,7 @@
     // 서버가 유일한 기준입니다. 이 기기에서 처리완료 체크·배송지/거래처코드를 고치면
     // 먼저 서버 문서를 고쳐야 다른 기기(폰·PC)에서도 똑같이 보입니다.
     //  · patch 에는 바꾼 항목만 넣습니다. 예: { done:true, doneAt:"2026-12-11 16:20" } / { addr:{...} }
-    const ORDER_DOC_FIELDS = ["done", "doneAt", "memo", "total", "itemsText", "orderSeqNo", "addr", "phone", "createdAt"];
+    const ORDER_DOC_FIELDS = ["done", "doneAt", "memo", "total", "itemsText", "orderSeqNo", "addr", "phone", "createdAt", "printCount"];
     async function saveOrderPatchToServer(id, patch) {
       const oid = String(id || "");
       const p = patch || {};
@@ -1215,6 +1218,7 @@
             if (k === "addr") fields.addr = JSON.stringify(v || {});
             else if (k === "done") fields.done = !!v;
             else if (k === "total") fields.total = Number(v) || 0;
+            else if (k === "printCount") fields.printCount = Number(v) || 0;
             else fields[k] = String(v == null ? "" : v);
             mask.push(k);
           });
@@ -1227,6 +1231,55 @@
       }
     }
     window.saveOrderPatchToServer = saveOrderPatchToServer;
+
+    // === 🖨️ 영수증 인쇄 횟수 ===
+    // 인쇄할 때마다 서버 orders/{id}.printCount 를 +1 해, PC·폰이 늘 같은 숫자를 봅니다.
+    function printCountOf(o) { return Math.max(0, Number((o && o.printCount) || 0) || 0); }
+    function printCountBadgeHtml(o) {
+      const n = printCountOf(o);
+      const oid = String((o && o.id) || "");
+      const style = n > 0
+        ? "background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;"
+        : "background:#f8fafc;color:#94a3b8;border:1px solid #e2e8f0;";
+      return `<span data-print-count="${escapeHtml(oid)}" style="display:inline-block;font-size:11px;font-weight:900;padding:2px 8px;border-radius:999px;line-height:1.5;white-space:nowrap;${style}">${n > 0 ? "🖨️ 출력 " + n + "회" : "🖨️ 미출력"}</span>`;
+    }
+    async function bumpOrderPrintCount(id) {
+      const oid = String(id || "");
+      if (!oid) return { ok: false };
+      try {
+        const res = await FS.atomic(async function (io) {
+          const doc = await io.get("orders/" + oid);
+          if (!doc) {
+            const e = new Error("서버에 없는 주문");
+            e.userMessage = "서버에 없는 주문이에요";
+            throw e;
+          }
+          let raw = {};
+          if (doc.rawJson) { try { const v = JSON.parse(doc.rawJson); if (v && typeof v === "object") raw = v; } catch (_) {} }
+          const n = Math.max(Number(doc.printCount) || 0, Number(raw.printCount) || 0) + 1;
+          raw.printCount = n;
+          io.update("orders/" + oid, { rawJson: JSON.stringify(raw), printCount: n }, { fieldPaths: ["rawJson", "printCount"] });
+          return { ok: true, printCount: n };
+        }, { retries: 6 });
+        // 이 기기 화면·목록에도 바로 반영
+        try {
+          const list = loadOrders();
+          const t = list.find(x => x && x.id === oid);
+          if (t) { t.printCount = res.printCount; saveOrders(list); }
+        } catch (_) {}
+        const badge = document.querySelector('[data-print-count="' + oid + '"]');
+        if (badge) {
+          badge.textContent = "🖨️ 출력 " + res.printCount + "회";
+          badge.style.background = "#eff6ff";
+          badge.style.color = "#1d4ed8";
+          badge.style.borderColor = "#93c5fd";
+        }
+        return res;
+      } catch (e) {
+        return { ok: false, error: (e && (e.userMessage || e.message)) || "인쇄 횟수를 저장하지 못했어요" };
+      }
+    }
+    window.bumpOrderPrintCount = bumpOrderPrintCount;
 
     function addrDedupeKey(a) {
       const nick = String((a && a.nick) || "").trim();
@@ -3118,6 +3171,8 @@
     }
 
     function openReceiptModal(orderObj, viewOnly = false) {
+      // 관리자가 접수 목록에서 연 영수증만 인쇄 횟수를 셉니다 (손님 본인 영수증은 세지 않음)
+      _receiptPrintOrderId = (viewOnly && activeTab === "admin" && adminUnlocked && orderObj && orderObj.id) ? String(orderObj.id) : "";
       try { if (typeof resetReceiptFooter === "function") resetReceiptFooter(); } catch (_) {}
       const footer = document.getElementById("receiptActionFooter");
       if (footer) footer.style.display = viewOnly ? "none" : "flex";
@@ -4716,9 +4771,12 @@
                     </div>
                   </div>
                 </div>
-                <button type="button" class="mini-btn" data-toggle-done="${escapeHtml(o.id)}" style="${o.done ? 'background:#059669;color:#fff;border-color:#059669;' : 'background:#fff;color:#c2410c;border-color:#fb923c;'}">
-                  ${o.done ? '✅ 처리완료' : '⏳ 미처리 (체크)'}
-                </button>
+                <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:0 0 auto;">
+                  <button type="button" class="mini-btn" data-toggle-done="${escapeHtml(o.id)}" style="${o.done ? 'background:#059669;color:#fff;border-color:#059669;' : 'background:#fff;color:#c2410c;border-color:#fb923c;'}">
+                    ${o.done ? '✅ 처리완료' : '⏳ 미처리 (체크)'}
+                  </button>
+                  ${printCountBadgeHtml(o)}
+                </div>
               </div>
               <div style="color:#475569;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 ${zipOfAddr(o.addr) ? `<b style="flex:0 0 auto;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:0 5px;font-size:11.5px;">📮 [${zipOfAddr(o.addr)}]</b>` : `<button type="button" class="mini-btn" data-find-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;">📮 우편번호 찾기</button>`}
@@ -4938,6 +4996,8 @@
             const src = generatePosReceiptJpg(ord);
             return `<div style="${idx < pending.length - 1 ? 'page-break-after:always;' : ''}padding:12px 0;text-align:center;"><img src="${src}" style="width:100%;max-width:420px;height:auto;" /></div>`;
           }).join("");
+          // 🖨️ 인쇄한 주문마다 출력 횟수 +1 (서버에 저장 → 폰에서도 같은 숫자)
+          pending.forEach(ord => { bumpOrderPrintCount(ord.id); });
           try {
             const w = window.open("", "_blank", "width=520,height=760");
             if (w) {
@@ -4956,6 +5016,7 @@
           const ord = loadOrders().find(x => x.id === oid);
           if (!ord) return;
           const src = generatePosReceiptJpg(ord);
+          bumpOrderPrintCount(oid); // 🖨️ 출력 횟수 +1 (서버 저장)
           try {
             const w = window.open("", "_blank", "width=480,height=720");
             if (w) {
@@ -5697,6 +5758,7 @@
     let _pendingOrder = null;      // 미리보기 상태의 주문 (아직 서버에 없음)
     let _orderSubmitting = false;  // 중복 클릭 방지
     let _receiptDone = false;      // 이번 영수증이 이미 접수 완료됐는지
+    let _receiptPrintOrderId = ""; // 관리자가 연 영수증의 주문 id (인쇄 횟수 카운트 대상)
 
     function resetReceiptFooter() {
       _receiptDone = false;
@@ -5847,6 +5909,7 @@
     document.getElementById("receiptPrintBtn").onclick = () => {
       const src = document.getElementById("receiptPreviewImg")?.src;
       if (!src) return;
+      if (_receiptPrintOrderId) bumpOrderPrintCount(_receiptPrintOrderId); // 🖨️ 출력 횟수 +1
       try {
         const w = window.open("", "_blank", "width=480,height=720");
         if (w) {
