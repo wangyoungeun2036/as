@@ -335,6 +335,9 @@
       font-weight: 700;
       z-index: 9999;
       display: none;
+      max-width: calc(100vw - 24px);
+      text-align: center;
+      line-height: 1.4;
     }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     [data-zoom-src] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
@@ -550,14 +553,52 @@
     async function syncAddrsToSheet(addrs) {
       const api = getSheetApiUrl();
       const auth = loadCustomerAuth();
-      if (!api || !auth.phone || auth.pin.length !== 4) return;
+      if (!api || !auth.phone || auth.pin.length !== 4) return null;
       try {
-        await fetch(api, {
+        const res = await fetch(api, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({ action: "saveAddrs", phone: auth.phone, pin: auth.pin, addrs })
         });
-      } catch (_) {}
+        try { return await res.json(); } catch (_) { return null; }
+      } catch (_) { return null; }
+    }
+    async function fetchAddrsFromSheet(phone, pin) {
+      const api = getSheetApiUrl();
+      const p = String(phone || "").replace(/\D/g, "");
+      const k = String(pin || "").trim();
+      if (!api || !p || k.length !== 4) return null;
+      try {
+        const res = await fetch(`${api}?action=load&phone=${encodeURIComponent(p)}&pin=${encodeURIComponent(k)}`);
+        return await res.json();
+      } catch (_) { return null; }
+    }
+    function addrDedupeKey(a) {
+      const nick = String((a && a.nick) || "").trim();
+      const addr = String((a && a.addr) || "").trim();
+      const tel = String((a && a.phone) || "").replace(/\D/g, "");
+      return nick + "|" + addr + "|" + tel;
+    }
+    function mergeAddrs(localList, remoteList) {
+      const out = (Array.isArray(localList) ? localList : []).filter(Boolean).map(a => Object.assign({}, a));
+      const seenId = new Set(out.map(a => String(a.id || "")));
+      const seenKey = new Set(out.map(addrDedupeKey));
+      (Array.isArray(remoteList) ? remoteList : []).forEach(a => {
+        if (!a) return;
+        const id = String(a.id || "");
+        const key = addrDedupeKey(a);
+        if ((id && seenId.has(id)) || seenKey.has(key)) return;
+        out.push({ id: id || ("a_" + Date.now() + "_" + out.length), nick: a.nick || "", name: a.name || "", phone: a.phone || "", addr: a.addr || "", memo: a.memo || "" });
+        if (id) seenId.add(id);
+        seenKey.add(key);
+      });
+      return out.slice(0, MAX_ADDR);
+    }
+    function formatAuthPhone(raw) {
+      const d = String(raw || "").replace(/\D/g, "");
+      if (d.length === 11) return d.replace(/(\d{3})(\d{4})(\d{4})/, "$1-$2-$3");
+      if (d.length === 10) return d.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3");
+      return d;
     }
     async function submitOrderToSheet(orderObj) {
       const api = getSheetApiUrl();
@@ -1593,30 +1634,45 @@
       const selId = getSelectedAddrId();
       const auth = loadCustomerAuth();
       const hasSheetApi = !!getSheetApiUrl();
+      const authReady = !!(auth.phone && String(auth.pin || "").length === 4);
+      const authPhoneText = formatAuthPhone(auth.phone);
       let html = `
         <div class="card-box">
           <h2>📍 &lt;사업자별 배송지&gt; 15개까지 등록 가능 (${addrs.length}/${MAX_ADDR}개)</h2>
+          ${authReady ? `
+          <div id="custAuthSummary" style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;background:#ecfdf5;border:1.5px solid #86efac;border-radius:10px;padding:9px 11px;margin-bottom:10px;">
+            <div style="font-size:12.5px;color:#065f46;line-height:1.45;min-width:0;">
+              ✅ <b>내 전화번호 ${escapeHtml(authPhoneText)}</b> · PIN ●●●● <span style="font-weight:800;">(이 폰에서 자동 기억)</span><br/>
+              <span style="font-size:11.5px;color:#047857;">다른 기기는 아래 ‘🔄 다른 기기에서 불러오기’에서 같은 전화번호+PIN을 넣으면 됩니다.</span>
+            </div>
+            <button type="button" class="mini-btn" id="custAuthEditBtn" style="flex-shrink:0;">번호·PIN 변경</button>
+          </div>` : ""}
+          <div id="custAuthFields" style="display:${authReady ? "none" : "block"};background:#fff7ed;border:1.5px solid #fdba74;border-radius:10px;padding:10px;margin-bottom:10px;">
+            <div style="font-size:12.5px;font-weight:900;color:#9a3412;margin-bottom:6px;">🔑 처음 한 번만 — 내 전화번호와 사용할 4자리 PIN</div>
+            <div class="grid-2">
+              <div class="field" style="margin-bottom:6px;"><label>내 전화번호(주문자)</label><input id="regPhoneIn" type="tel" inputmode="numeric" value="${escapeHtml(auth.phone)}" placeholder="01012345678" /></div>
+              <div class="field" style="margin-bottom:6px;"><label>사용할 4자리 PIN</label><input id="regPinIn" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(auth.pin)}" placeholder="숫자 4자리" /></div>
+            </div>
+            <div style="font-size:11.5px;color:#9a3412;line-height:1.45;">이 폰에서는 다음부터 자동으로 기억되고, 다른 기기에서는 같은 번호+PIN으로 배송지를 불러옵니다. (구글 시트에도 자동 백업)</div>
+          </div>
           <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
             <label>📋 주소+연락처 통째로 붙여넣기 (자동 분리)</label>
             <textarea id="bulkAddrInput" rows="5" placeholder="예:&#10;홍길동&#10;01012345678&#10;서울강서구 국회대로 1234길 12&#10;&#10;카운터에 놔주세요"></textarea>
-            <div style="display:flex;gap:6px;margin-top:6px;">
-              <button type="button" class="mini-btn" id="parseBulkBtn" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">자동 채우기</button>
-              <button type="button" class="mini-btn" id="parseAndSaveBtn" style="background:#059669;color:#fff;border-color:#059669;">자동 분리 후 바로 저장</button>
-            </div>
+            <div style="font-size:11.5px;color:#64748b;margin-top:6px;">붙여넣은 내용에서 받는 분·연락처·주소·비고를 자동으로 나눠 바로 등록합니다.</div>
           </div>
           <div class="field"><label>닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 1호점 홍대" /></div>
-          <button type="button" class="mini-btn" id="toggleAddrExtraBtn" style="width:100%;padding:9px;font-size:13px;background:#f8fafc;color:#334155;border-color:#cbd5e1;margin-top:4px;">🔽 확장하기 (받는 분 · 연락처 · 주소 직접 입력)</button>
+          <button type="button" class="mini-btn" id="toggleAddrExtraBtn" style="width:100%;padding:9px;font-size:13px;background:#f8fafc;color:#334155;border-color:#cbd5e1;margin-top:4px;">🔽 직접 입력 (받는 분 · 연락처 · 주소 · 비고)</button>
           <div id="addrExtraFields" style="display:none;margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px;">
             <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
             <div class="field"><label>연락처</label><input id="fPhone" placeholder="010-0000-0000" /></div>
             <div class="field"><label>배송 주소 (상세주소 포함)</label><input id="fAddr" placeholder="서울시 ..." /></div>
             <div class="field"><label>비고 (배송 메모)</label><input id="fMemo" placeholder="예: 카운터에 놔주세요" /></div>
-            <button type="button" class="btn btn-primary" style="width:100%;" id="saveAddrBtn">배송지 저장하기</button>
           </div>
+          <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;padding:13px;font-size:14.5px;" id="saveAddrBtn">⚡ ${authReady ? "배송지 등록하기" : "전화번호·PIN 저장 + 배송지 등록하기"}</button>
         </div>
-        <div class="card-box" style="background:#f0f9ff;border-color:#bae6fd;">
-          <h2 style="font-size:14.5px;color:#0369a1;margin-bottom:6px;">🔐 다른 폰·브라우저에서도 내 배송지 불러오기</h2>
-          <div style="font-size:12px;color:#334155;margin-bottom:8px;">카톡·인터넷 앱을 바꿔 열어도 <b>전화번호 + 4자리 PIN</b>으로 내 배송지를 바로 불러옵니다.</div>
+        <details style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:14px;padding:11px 14px;margin-bottom:12px;">
+          <summary style="cursor:pointer;font-size:14px;font-weight:800;color:#0369a1;">🔄 다른 기기에서 불러오기 <span style="font-size:11.5px;font-weight:800;color:#64748b;">(전화번호 + 4자리 PIN)</span></summary>
+          <div style="font-size:12px;color:#334155;margin:9px 0;">카톡·인터넷 앱을 바꿔 열어도 <b>전화번호 + 4자리 PIN</b>만 넣으면 내 배송지를 그대로 불러옵니다. 다른 계정 배송지를 불러올 때도 여기서 번호·PIN을 바꿔 넣으세요.</div>
           <div class="grid-2">
             <div class="field" style="margin-bottom:6px;"><label>내 전화번호</label><input id="pinPhoneIn" type="tel" value="${escapeHtml(auth.phone)}" placeholder="01012345678" /></div>
             <div class="field" style="margin-bottom:6px;"><label>4자리 PIN</label><input id="pinCodeIn" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(auth.pin)}" placeholder="숫자 4자리" /></div>
@@ -1625,7 +1681,7 @@
             <button type="button" class="btn btn-primary" style="flex:1;padding:9px;font-size:13px;" id="pinLoadBtn">내 배송지 불러오기</button>
           </div>
           ${!hasSheetApi ? `<div style="font-size:11.5px;color:#64748b;margin-top:6px;">※ 구글 시트 웹앱 연동 후 바로 작동합니다.</div>` : ""}
-        </div>
+        </details>
         <div class="card-box">
           <h2>저장된 배송지 목록</h2>
       `;
@@ -1654,7 +1710,15 @@
       
       const saveAddrsAndSync = (list) => {
         saveAddrs(list);
-        syncAddrsToSheet(list);
+        return syncAddrsToSheet(list);
+      };
+      const custAuthEditBtn = document.getElementById("custAuthEditBtn");
+      if (custAuthEditBtn) custAuthEditBtn.onclick = () => {
+        const f = document.getElementById("custAuthFields");
+        if (!f) return;
+        f.style.display = "block";
+        const el = document.getElementById("regPhoneIn");
+        if (el) el.focus();
       };
       const pinLoadBtn = document.getElementById("pinLoadBtn");
       if (pinLoadBtn) pinLoadBtn.onclick = async () => {
@@ -1682,9 +1746,12 @@
             showToast("등록된 배송지가 없어요. 새로 등록하면 이 PIN으로 저장돼요!");
             return;
           }
-          saveAddrs(data.addrs);
+          const merged = mergeAddrs(data.addrs, loadAddrs());
+          saveAddrs(merged);
           setSelectedAddrId(data.addrs[0].id);
-          showToast(`배송지 ${data.addrs.length}개를 불러왔어요!`);
+          showToast(merged.length > data.addrs.length
+            ? `배송지 ${data.addrs.length}개를 불러왔어요! (이 폰에 있던 ${merged.length - data.addrs.length}개도 유지)`
+            : `배송지 ${data.addrs.length}개를 불러왔어요!`);
           render();
         } catch (_) {
           showToast("시트 연결을 확인해 주세요.");
@@ -1697,31 +1764,12 @@
         if (!box || !tbtn) return;
         box.style.display = open ? "block" : "none";
         tbtn.textContent = open
-          ? "🔼 접기 (받는 분 · 연락처 · 주소)"
-          : "🔽 확장하기 (받는 분 · 연락처 · 주소 직접 입력)";
+          ? "🔼 직접 입력 접기"
+          : "🔽 직접 입력 (받는 분 · 연락처 · 주소 · 비고)";
       };
       document.getElementById("toggleAddrExtraBtn").onclick = () => {
         const box = document.getElementById("addrExtraFields");
         setAddrExtraOpen(box.style.display === "none");
-      };
-      const fillBulkToForm = () => {
-        const raw = (document.getElementById("bulkAddrInput").value || "").trim();
-        const parsed = parseBulkAddress(raw);
-        document.getElementById("fNick").value = parsed.nick || "배송지";
-        document.getElementById("fName").value = parsed.name || parsed.nick || "고객";
-        document.getElementById("fPhone").value = parsed.phone || "010-0000-0000";
-        document.getElementById("fAddr").value = parsed.addr || raw;
-        if (parsed.memo) document.getElementById("fMemo").value = parsed.memo;
-        return parsed;
-      };
-      document.getElementById("parseBulkBtn").onclick = () => {
-        fillBulkToForm();
-        setAddrExtraOpen(true);
-        showToast("주소와 연락처를 자동으로 나눴어요!");
-      };
-      document.getElementById("parseAndSaveBtn").onclick = () => {
-        fillBulkToForm();
-        document.getElementById("saveAddrBtn").click();
       };
       document.querySelectorAll("[data-edit-addr]").forEach(btn => {
         btn.onclick = () => {
@@ -1740,24 +1788,28 @@
         };
       });
 
-      document.getElementById("saveAddrBtn").onclick = () => {
+      document.getElementById("saveAddrBtn").onclick = async () => {
         const list = loadAddrs();
         if (list.length >= MAX_ADDR) {
           showToast("배송지는 최대 15개까지 등록할 수 있어요.");
           return;
         }
+        const saveBtn = document.getElementById("saveAddrBtn");
         let nick = document.getElementById("fNick").value.trim();
         let name = document.getElementById("fName").value.trim();
         let phone = document.getElementById("fPhone").value.trim();
         let addr = document.getElementById("fAddr").value.trim();
-        const memo = document.getElementById("fMemo").value.trim();
+        let memo = document.getElementById("fMemo").value.trim();
         const bulkRaw = (document.getElementById("bulkAddrInput")?.value || "").trim();
+        let parsedBulk = false;
         if (!addr && bulkRaw) {
           const p = parseBulkAddress(bulkRaw);
+          parsedBulk = true;
           nick = nick || p.nick || "배송지";
           name = name || p.name || nick;
-          phone = phone || p.phone || "010-0000-0000";
+          phone = phone || p.phone || "";
           addr = p.addr || bulkRaw;
+          memo = memo || p.memo || "";
         }
         if (!addr) {
           showToast("주소를 입력해 주세요.");
@@ -1766,18 +1818,65 @@
         if (!nick) nick = addr.split(/\s+/).slice(0, 2).join(" ") || "배송지";
         if (!name) name = nick;
         if (!phone) phone = "010-0000-0000";
-        if (editingAddrId) {
+
+        // === 첫 손님: 전화번호 + 4자리 PIN 함께 저장 ===
+        const needReg = !auth.phone || String(auth.pin || "").length !== 4;
+        const regPhoneEl = document.getElementById("regPhoneIn");
+        const regPinEl = document.getElementById("regPinIn");
+        const regPhone = regPhoneEl ? (regPhoneEl.value || "").replace(/\D/g, "") : "";
+        const regPin = regPinEl ? (regPinEl.value || "").trim() : "";
+        if (needReg) {
+          const authBox = document.getElementById("custAuthFields");
+          if (authBox) authBox.style.display = "block";
+          if (!regPhone || regPhone.length < 9 || regPhone.length > 11) {
+            showToast("내 전화번호(주문자)를 정확히 입력해 주세요.");
+            if (regPhoneEl) regPhoneEl.focus();
+            return;
+          }
+          if (!/^\d{4}$/.test(regPin)) {
+            showToast("사용할 4자리 PIN(숫자 4개)을 입력해 주세요.");
+            if (regPinEl) regPinEl.focus();
+            return;
+          }
+          saveCustomerAuth(regPhone, regPin);
+        }
+
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "등록 중..."; }
+        const wasEditing = !!editingAddrId;
+        let sheetError = "";
+        let mergedCount = 0;
+        if (wasEditing) {
           const idx = list.findIndex(x => x.id === editingAddrId);
           if (idx >= 0) list[idx] = { id: editingAddrId, nick, name, phone, addr, memo };
-          saveAddrsAndSync(list);
           editingAddrId = null;
-          showToast(`'${nick}' 배송지를 수정했어요.`);
         } else {
           const newId = "a_" + Date.now();
           list.push({ id: newId, nick, name, phone, addr, memo });
-          saveAddrsAndSync(list);
           setSelectedAddrId(newId);
-          showToast(`'${nick}' 배송지가 저장되었습니다.`);
+          if (needReg) {
+            // 같은 번호로 시트에 이미 저장된 배송지가 있으면 함께 불러와 덮어쓰기를 막습니다
+            const remote = await fetchAddrsFromSheet(regPhone, regPin);
+            if (remote && remote.ok === false) {
+              sheetError = remote.error || "";
+            } else if (remote && remote.ok && Array.isArray(remote.addrs) && remote.addrs.length) {
+              mergedCount = remote.addrs.length;
+              const merged = mergeAddrs(list, remote.addrs);
+              list.splice(0, list.length, ...merged);
+            }
+          }
+        }
+        const syncRes = await saveAddrsAndSync(list);
+        if (!sheetError && syncRes && syncRes.ok === false) sheetError = syncRes.error || "";
+        if (sheetError) {
+          showToast(/PIN/.test(sheetError)
+            ? "이 전화번호는 이미 다른 PIN으로 등록돼 있어 시트 백업이 안 됐어요. 기존 PIN을 넣거나 PIN을 바꿔 주세요."
+            : "폰에는 저장됐지만 구글 시트 백업은 안 됐어요: " + sheetError);
+        } else if (mergedCount) {
+          showToast(`등록 완료! 시트에 있던 배송지 ${mergedCount}개도 함께 불러왔어요.`);
+        } else if (wasEditing) {
+          showToast(`'${nick}' 배송지를 수정했어요.`);
+        } else {
+          showToast(`'${nick}' 배송지 등록 완료${parsedBulk && phone ? " · " + phone : ""}`);
         }
         render();
       };
