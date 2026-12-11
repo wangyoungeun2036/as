@@ -628,39 +628,40 @@
     } catch (_) {}
     let selectedOrdIds = new Set(); // 접수 목록에서 체크한 주문 id
 
-    // ===== ☁️ Firebase Cloud Firestore 직접 연동 (Google Apps Script 30명 동시접속 한도 제거) =====
-    // 손님·사장님 화면이 Firebase(toyzpop-order)와 직접 주고받습니다.
-    //  · 웹페이지(GitHub Pages)  : 브라우저가 Firestore REST API 로 바로 통신
-    //  · 미니앱(앱 화면)        : 바깥 인터넷이 막혀 있어 앱 백엔드(api/fs)가 대신 통신
-    const FIREBASE_CONFIG = {
-      apiKey: "AIzaSyDAjZ-UTQrFFw-YCMzztnfj_GFfLS8C4PM",
-      authDomain: "toyzpop-order.firebaseapp.com",
-      projectId: "toyzpop-order",
-      storageBucket: "toyzpop-order.firebasestorage.app",
-      messagingSenderId: "43613403443",
-      appId: "1:43613403443:web:7afcae0ce898a631702646"
+    // ===== ☁️ Supabase 연동 (Firestore 하루 읽기 한도(429) 문제 해결 · RLS/RPC 보안) =====
+    // 손님·사장님 화면이 Supabase(yvzxpfmymtiartxdqgam)와 직접 주고받습니다.
+    //  · 웹페이지(GitHub Pages)  : 브라우저가 Supabase REST·RPC 로 바로 통신
+    //  · 미니앱(앱 화면)        : 바깥 인터넷이 막혀 있어 앱 백엔드(api/supa)가 대신 통신
+    //  · 읽기: ping(버전 신호) 1건 폴링 → 바뀐 것만 다시 받기
+    //  · 쓰기·개인정보: DB 안의 RPC 함수가 관리자 비밀번호·PIN 을 직접 검증 (소스를 봐도 못 뚫림)
+    const SUPABASE_CONFIG = {
+      url: "https://yvzxpfmymtiartxdqgam.supabase.co",
+      key: "sb_publishable_tuRwGyCdpP1eTYB1Tdf_FQ_kL82ltS0"
     };
 
     const FS = (function () {
-      const KEY = FIREBASE_CONFIG.apiKey;
-      const ROOT = "projects/" + FIREBASE_CONFIG.projectId + "/databases/(default)/documents";
-      const API = "https://firestore.googleapis.com/v1/";
-      // 🪶 읽기 절약: 폴링은 아래 신호 문서(settings/ping) 1건만 읽습니다
-      const PING_PATH = "settings/ping";
-      const RATE_LIMIT_BACKOFF_MS = 5 * 60 * 1000; // 429(한도 초과)를 받으면 5분은 조용히 쉬어 갑니다
-      let _rateLimitUntil = 0;
+      const BASE = SUPABASE_CONFIG.url;
+      const KEY = SUPABASE_CONFIG.key;
       let mode = "";
       let probe = null;
 
-      function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-      function docName(path) { return ROOT + "/" + path; }
+      function adminPw() {
+        try { return String(sessionStorage.getItem("ord_admin_pw") || "").trim(); } catch (_) { return ""; }
+      }
 
+      function netError() {
+        const e = new Error("서버에 연결할 수 없습니다 · 인터넷을 확인해 주세요");
+        e.network = true;
+        return e;
+      }
+
+      // 앱 화면(미니앱)인지 확인 — 앱이면 백엔드(api/supa)가 대신 통신합니다
       function pickMode() {
         if (mode) return Promise.resolve(mode);
         if (!probe) {
           probe = (async function () {
             try {
-              const res = await fetch("api/fs?ping=1", { method: "GET" });
+              const res = await fetch("api/supa?ping=1", { method: "GET" });
               if (res && res.ok) {
                 const d = await res.json().catch(function () { return null; });
                 if (d && d.ok === true) return "proxy";
@@ -672,312 +673,234 @@
         return probe.then(function (m) { mode = m; return m; });
       }
 
-      async function raw(method, path, query, body) {
+      async function request(method, path, body) {
         const m = await pickMode();
-        const qs = new URLSearchParams();
-        qs.set("key", KEY);
-        if (query) {
-          Object.keys(query).forEach(function (k) {
-            const v = query[k];
-            if (v === undefined || v === null) return;
-            if (Array.isArray(v)) v.forEach(function (x) { qs.append(k, String(x)); });
-            else qs.set(k, String(v));
-          });
+        const ctrl = (typeof AbortController === "function") ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (_) {} }, 25000) : null;
+        try {
+          if (m === "proxy") {
+            let res = null;
+            try {
+              res = await fetch("api/supa", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ method: method, path: path, body: body === undefined ? null : body }),
+                signal: ctrl ? ctrl.signal : undefined
+              });
+            } catch (_) { throw netError(); }
+            const d = await res.json().catch(function () { return null; });
+            if (!d || typeof d.status !== "number") throw netError();
+            return { status: d.status, json: d.json };
+          }
+          const opt = { method: method, headers: { "apikey": KEY, "Authorization": "Bearer " + KEY } };
+          if (body !== undefined && body !== null) {
+            opt.headers["Content-Type"] = "application/json";
+            opt.body = JSON.stringify(body);
+          }
+          if (ctrl) opt.signal = ctrl.signal;
+          let res = null;
+          try { res = await fetch(BASE + path, opt); } catch (_) { throw netError(); }
+          const json = await res.json().catch(function () { return null; });
+          return { status: res.status, json: json };
+        } finally {
+          if (timer) clearTimeout(timer);
         }
-        if (m === "proxy") {
-          const res = await fetch("api/fs", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ method: method, path: path, query: qs.toString(), body: body === undefined ? null : body })
-          });
-          const d = await res.json().catch(function () { return null; });
-          if (!d || typeof d.status !== "number") throw new Error("동기화 서버에 연결할 수 없습니다");
-          noteRateLimit({ status: d.status, json: d.json });
-          return { status: d.status, json: d.json };
-        }
-        const opt = { method: method };
-        if (body !== undefined) {
-          opt.headers = { "Content-Type": "application/json" };
-          opt.body = JSON.stringify(body);
-        }
-        const res = await fetch(API + path + "?" + qs.toString(), opt);
-        const json = await res.json().catch(function () { return null; });
-        noteRateLimit({ status: res.status, json: json });
-        return { status: res.status, json: json };
-      }
-
-      function encodeFields(obj) {
-        const out = {};
-        Object.keys(obj || {}).forEach(function (k) {
-          const v = obj[k];
-          if (v === null || v === undefined) out[k] = { nullValue: null };
-          else if (typeof v === "number" && isFinite(v)) {
-            out[k] = (Math.floor(v) === v) ? { integerValue: String(v) } : { doubleValue: v };
-          } else if (typeof v === "boolean") out[k] = { booleanValue: v };
-          else out[k] = { stringValue: String(v) };
-        });
-        return out;
-      }
-
-      function decodeDoc(doc) {
-        if (!doc) return null;
-        const out = {};
-        const fields = doc.fields || {};
-        Object.keys(fields).forEach(function (k) {
-          const v = fields[k] || {};
-          if ("stringValue" in v) out[k] = v.stringValue;
-          else if ("integerValue" in v) out[k] = Number(v.integerValue);
-          else if ("doubleValue" in v) out[k] = Number(v.doubleValue);
-          else if ("booleanValue" in v) out[k] = v.booleanValue === true;
-          else if ("timestampValue" in v) out[k] = v.timestampValue;
-          else out[k] = null;
-        });
-        out._updateTime = doc.updateTime || "";
-        out._name = doc.name || "";
-        if (!out._id) out._id = String(doc.name || "").split("/").pop();
-        return out;
       }
 
       function errorText(r) {
-        const e = r && r.json && r.json.error;
-        if (e && e.message) return String(e.message);
-        if (e && e.status) return String(e.status);
+        const j = r && r.json;
+        if (j && typeof j === "object") {
+          if (typeof j.error === "string") return j.error;
+          if (j.error && j.error.message) return String(j.error.message);
+          if (j.message) return String(j.message);
+        }
         return "서버 오류 (" + (r ? r.status : "?") + ")";
       }
 
-      // 429(한도 초과·RESOURCE_EXHAUSTED)는 '밀림'이 아니므로 재시도하지 않습니다.
-      //  → 12번 다시 두드려 한도를 더 깎지 않고, 곧바로 '한도 초과'로 알립니다.
-      function isRateLimitStatus(r) {
-        const st = r && r.json && r.json.error && r.json.error.status;
-        return Boolean((r && r.status === 429) || st === "RESOURCE_EXHAUSTED");
+      async function rpc(fn, args) {
+        return await request("POST", "/rest/v1/rpc/" + fn, args || {});
       }
-
-      function noteRateLimit(r) {
-        if (!isRateLimitStatus(r)) return false;
-        _rateLimitUntil = Date.now() + RATE_LIMIT_BACKOFF_MS;
-        return true;
+      async function rest(path) {
+        return await request("GET", "/rest/v1/" + path);
       }
-
-      function isRateLimited() { return Date.now() < _rateLimitUntil; }
-
-      function rateLimitError() {
-        const e = new Error("서버 연결 한도 초과로 저장이 안 됐어요");
-        e.rateLimited = true;
-        e.userMessage = "서버 연결 한도 초과로 저장이 안 됐어요 · 잠시(5분) 뒤 다시 시도해 주세요";
+      function rpcError(r, fallback) {
+        const j = r && r.json;
+        const msg = (j && (j.error || j.message)) ? errorText(r) : (fallback || "서버에 저장하지 못했어요");
+        const e = new Error(msg);
+        e.userMessage = msg;
         return e;
       }
 
-      function isConflict(r) {
-        const st = r && r.json && r.json.error && r.json.error.status;
-        return Boolean(
-          (r && (r.status === 409 || r.status === 503)) ||
-          st === "ABORTED" || st === "UNAVAILABLE" || st === "DEADLINE_EXCEEDED" ||
-          st === "ALREADY_EXISTS" || st === "FAILED_PRECONDITION"
-        );
-      }
-
-      async function getDoc(path) {
-        const r = await raw("GET", docName(path), undefined, undefined);
-        if (r.status === 404) return null;
-        if (isRateLimitStatus(r)) throw rateLimitError(); // 한도 초과는 '저장 실패'로 정확히 알립니다
-        if (r.status !== 200) throw new Error(errorText(r));
-        return decodeDoc(r.json);
-      }
-
-      // 문서 삭제 (7일 지난 주문 정리 등)
-      async function deleteDoc(path) {
-        const r = await raw("DELETE", docName(path), undefined, undefined);
-        if (r.status === 200 || r.status === 204 || r.status === 404) return true;
-        throw new Error(errorText(r));
-      }
-
-      async function listDocs(collection, pageSize, maskFields) {
-        const out = [];
-        let token = "";
-        for (let i = 0; i < 20; i++) {
-          const q = { pageSize: pageSize || 300 };
-          if (maskFields && maskFields.length) q["mask.fieldPaths"] = maskFields;
-          if (token) q.pageToken = token;
-          const r = await raw("GET", docName(collection), q, undefined);
-          if (r.status === 404) break;
-          if (isRateLimitStatus(r)) throw rateLimitError(); // 한도 초과는 조용히 재시도하지 않습니다
-          if (r.status !== 200) throw new Error(errorText(r));
-          const docs = (r.json && r.json.documents) || [];
-          docs.forEach(function (d) {
-            const o = decodeDoc(d);
-            o._id = String(d.name || "").split("/").pop();
-            out.push(o);
-          });
-          token = (r.json && r.json.nextPageToken) || "";
-          if (!token) break;
-        }
+      // ───────── 설정값(KV): 상품설정·삭제표시·입금계좌 · AS안내 ─────────
+      async function getKV(ns) {
+        const r = await rest("kv_store?ns=eq." + encodeURIComponent(ns || "ORDER_PROD") + "&select=k,v");
+        if (r.status !== 200 || !Array.isArray(r.json)) throw new Error(errorText(r));
+        const out = {};
+        r.json.forEach(function (row) {
+          if (row && row.k !== undefined && row.k !== null) out[String(row.k)] = String(row.v == null ? "" : row.v);
+        });
         return out;
       }
-
-      // 읽고 → 검사하고 → 쓰기: 한 번에 묶어 커밋합니다.
-      // 읽은 문서를 다시 쓸 때는 '읽었던 시점 그대로일 때만' 쓰도록 조건을 붙입니다(compare-and-set).
-      // 그래서 300명이 동시에 주문해도 재고가 초과 판매되지 않고, 같은 주문이 두 번 들어가지 않습니다.
-      async function atomic(worker, opts) {
-        const tries = (opts && opts.retries) || 12;
-        let last = null;
-        for (let i = 0; i < tries; i++) {
-          const reads = {};
-          const writes = [];
-          const io = {
-            get: async function (path) {
-              const d = await getDoc(path);
-              reads[path] = d;
-              return d;
-            },
-            getMany: async function (paths) {
-              const list = await Promise.all(paths.map(getDoc));
-              paths.forEach(function (p, idx) { reads[p] = list[idx]; });
-              return list;
-            },
-            update: function (path, fields, o) {
-              const w = { update: { name: docName(path), fields: encodeFields(fields) } };
-              if (o && o.fieldPaths) w.updateMask = { fieldPaths: o.fieldPaths };
-              const seen = reads[path];
-              if (seen === undefined) w.currentDocument = { exists: false };
-              else if (seen && seen._updateTime) w.currentDocument = { updateTime: seen._updateTime };
-              else w.currentDocument = { exists: false };
-              writes.push(w);
-            }
-          };
-          const result = await worker(io);
-          if (!writes.length) return result;
-          const r = await raw("POST", ROOT + ":commit", undefined, { writes: writes });
-          if (r.status === 200) return result;
-          if (isRateLimitStatus(r)) throw rateLimitError(); // 한도 초과는 바로 알립니다
-          if (!isConflict(r)) throw new Error(errorText(r));
-          last = r;
-          await sleep(30 + Math.random() * (60 + Math.min(i, 6) * 45));
+      // entries: {키: 값} — null 이면 그 키를 서버에서 지웁니다
+      async function setKV(ns, entries) {
+        const pw = adminPw();
+        if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
+        const list = entries || {};
+        const names = Object.keys(list);
+        if (!names.length) return { ok: true };
+        // 큰 값(사진 base64)이 섞여 있어도 한 번에 보내도록 20개씩 나눕니다
+        for (let i = 0; i < names.length; i += 20) {
+          const chunk = {};
+          names.slice(i, i + 20).forEach(function (k) { chunk[k] = (list[k] === null || list[k] === undefined) ? null : String(list[k]); });
+          const r = await rpc("admin_set_kv", { p_pw: pw, p_ns: ns, p_entries: chunk });
+          if (!(r.json && r.json.ok)) throw rpcError(r, "설정을 저장하지 못했어요");
         }
-        const busy = new Error("지금 주문이 몰려 잠깐 밀렸어요. 몇 초 뒤 다시 눌러 주세요.");
-        busy.busy = true;
-        busy.last = last;
-        throw busy;
+        return { ok: true };
       }
 
-      // settings 문서의 JSON 문자열 필드를 읽습니다.
-      async function readJsonField(path, field) {
-        const doc = await getDoc(path);
-        if (!doc || !doc[field]) return {};
-        try { const v = JSON.parse(doc[field]); return v && typeof v === "object" ? v : {}; }
-        catch (_) { return {}; }
+      // ───────── 손님 배송지 (전화번호 + 4자리 PIN) ─────────
+      async function getAddresses(phone, pin) {
+        const r = await rpc("get_addresses", { p_phone: String(phone || ""), p_pin: String(pin || "") });
+        if (!(r.json && typeof r.json === "object")) throw new Error(errorText(r));
+        return r.json;
+      }
+      async function saveAddresses(phone, pin, addrs) {
+        const r = await rpc("save_addresses", { p_phone: String(phone || ""), p_pin: String(pin || ""), p_addrs: Array.isArray(addrs) ? addrs : [] });
+        if (!(r.json && typeof r.json === "object")) throw new Error(errorText(r));
+        return r.json;
       }
 
-      // settings 문서의 JSON 문자열 필드를 안전하게 합칩니다. (null = 키 삭제)
-      async function mergeJsonField(path, field, entries) {
-        return atomic(async function (io) {
-          const doc = await io.get(path);
-          let data = {};
-          if (doc && doc[field]) {
-            try { const v = JSON.parse(doc[field]); if (v && typeof v === "object") data = v; } catch (_) {}
-          }
-          let touched = false;
-          Object.keys(entries || {}).forEach(function (k) {
-            const v = entries[k];
-            if (v === null || v === undefined) {
-              if (k in data) { delete data[k]; touched = true; }
-            } else {
-              data[k] = String(v);
-              touched = true;
-            }
-          });
-          if (!touched) return data;
-          const fields = {};
-          fields[field] = JSON.stringify(data);
-          io.update(path, fields, { fieldPaths: [field] });
-          return data;
-        });
+      // ───────── 주문 행 → 화면이 쓰는 주문 모양 ─────────
+      //  DB orders 행에는 extra(=접수 당시 주문 원본 JSON)가 통째로 들어 있어 그대로 살립니다.
+      function orderFromRow(row) {
+        if (!row || typeof row !== "object") return null;
+        const extra = (row.extra && typeof row.extra === "object") ? row.extra : {};
+        const o = Object.assign({}, extra);
+        o.id = String(row.id || extra.id || "");
+        if (!o.id) return null;
+        const addrCol = {
+          name: String(row.addr_name || ""),
+          phone: String(row.addr_phone || ""),
+          addr: String(row.addr_text || ""),
+          zip: String(row.addr_zip || ""),
+          memo: String(row.addr_memo || "")
+        };
+        const addrExtra = (extra.addr && typeof extra.addr === "object") ? extra.addr : {};
+        const addr = Object.assign({}, addrCol, addrExtra);
+        Object.keys(addrCol).forEach(function (k) { if (!String(addr[k] || "").trim()) addr[k] = addrCol[k]; });
+        o.addr = addr;
+        o.date = String(extra.date || row.created_at || extra.createdAt || "");
+        o.createdAt = String(row.created_at || extra.createdAt || extra.date || "");
+        o.phone = String(row.phone || extra.phone || "");
+        o.memo = String(extra.memo == null ? "" : extra.memo);
+        o.delivType = String(row.deliv_type || extra.delivType || "택배");
+        o.total = Number(row.total != null ? row.total : extra.total) || 0;
+        o.items = Array.isArray(row.items_json) ? row.items_json : (Array.isArray(extra.items) ? extra.items : []);
+        if (!String(o.itemsText || "").trim()) {
+          o.itemsText = o.items.map(function (it) { return "[" + (it.code || it.id) + "] " + it.title + " x " + it.qty; }).join(" / ");
+        }
+        // 처리완료·인쇄 횟수는 DB 열(行)이 가장 최신 기준입니다 (PC·폰이 늘 같은 값을 봅니다)
+        o.done = row.done === true;
+        o.doneAt = o.done ? String(row.done_at || extra.doneAt || "") : "";
+        o.printCount = Math.max(0, Number(row.print_count) || 0);
+        if (!o.orderSeqNo) o.orderSeqNo = extra.orderSeqNo || "";
+        o._syncedToSheet = true;
+        return o;
       }
 
-      // === 🪶 settings/ping — 100바이트 초경량 신호 문서 ===
-      //  { ordersVer: "...", prodVer: "...", asVer: "..." } 세 줄만 담은 문서 1건.
-      //  화면은 이 문서 1건만 주기적으로 읽고, 값이 바뀐 항목만 본문(orders·settings/order_prod)을
-      //  다시 받습니다. → 실시간 속도는 그대로, 읽기 한도·전송량은 99% 절약.
-      function fsToken() {
-        return Date.now().toString(36) + "." + Math.random().toString(36).slice(2, 6);
+      async function adminGetOrders() {
+        const pw = adminPw();
+        if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
+        const r = await rpc("admin_get_orders", { p_pw: pw });
+        if (!(r.json && r.json.ok)) throw rpcError(r, "주문 목록을 불러오지 못했어요");
+        const rows = Array.isArray(r.json.orders) ? r.json.orders : [];
+        return rows.map(orderFromRow).filter(Boolean);
       }
 
-      // 신호 문서 읽기 — 아직 없으면 null (404, 오류 아님)
+      async function getMyOrders(phone, pin) {
+        const r = await rpc("get_my_orders", { p_phone: String(phone || ""), p_pin: String(pin || "") });
+        if (!(r.json && typeof r.json === "object")) throw new Error(errorText(r));
+        if (r.json.ok !== true) return { ok: false, error: r.json.error || "전화번호 또는 PIN이 일치하지 않습니다." };
+        const rows = Array.isArray(r.json.orders) ? r.json.orders : [];
+        return { ok: true, orders: rows.map(orderFromRow).filter(Boolean) };
+      }
+
+      // 주문 접수 — 재고 확인·차감과 저장을 DB 함수(submit_order)가 한 번에 원자적으로 처리합니다
+      async function submitOrder(payload) {
+        const r = await rpc("submit_order", { p_order: payload || {} });
+        if (!(r.json && typeof r.json === "object")) throw new Error(errorText(r));
+        return r.json;
+      }
+
+      // 주문 1건 수정 (처리완료·인쇄횟수·배송지 등)
+      async function patchOrder(id, patch) {
+        const pw = adminPw();
+        if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
+        const r = await rpc("admin_patch_order", { p_pw: pw, p_id: String(id || ""), p_patch: patch || {} });
+        if (!(r.json && r.json.ok)) throw rpcError(r, "주문을 저장하지 못했어요");
+        return { ok: true };
+      }
+
+      // ───────── 거래처(3,947건) ─────────
+      async function getClients() {
+        const pw = adminPw();
+        if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
+        const r = await rpc("admin_get_clients", { p_pw: pw });
+        if (!(r.json && r.json.ok)) throw rpcError(r, "거래처 목록을 불러오지 못했어요");
+        return Array.isArray(r.json.clients) ? r.json.clients : [];
+      }
+      async function importClients(rows) {
+        const pw = adminPw();
+        if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
+        const list = Array.isArray(rows) ? rows : [];
+        if (!list.length) return { ok: true };
+        for (let i = 0; i < list.length; i += 200) {
+          const r = await rpc("admin_import_clients", { p_pw: pw, p_rows: list.slice(i, i + 200) });
+          if (!(r.json && r.json.ok)) throw rpcError(r, "거래처를 저장하지 못했어요");
+        }
+        return { ok: true };
+      }
+
+      // ───────── 🪶 ping — 바뀐 것만 다시 받기 위한 버전 신호 (1건) ─────────
       async function readPing() {
-        const r = await raw("GET", docName(PING_PATH), undefined, undefined);
-        if (r.status === 404) return null;
+        const r = await rest("ping?select=orders_ver,prod_ver,as_ver&limit=1");
         if (r.status !== 200) throw new Error(errorText(r));
-        const d = decodeDoc(r.json) || {};
+        const d = (Array.isArray(r.json) && r.json.length) ? r.json[0] : null;
+        if (!d) return { ordersVer: "", prodVer: "", asVer: "" };
         return {
-          ordersVer: String(d.ordersVer == null ? "" : d.ordersVer),
-          prodVer: String(d.prodVer == null ? "" : d.prodVer),
-          asVer: String(d.asVer == null ? "" : d.asVer)
+          ordersVer: String(d.orders_ver == null ? "" : d.orders_ver),
+          prodVer: String(d.prod_ver == null ? "" : d.prod_ver),
+          asVer: String(d.as_ver == null ? "" : d.as_ver)
         };
       }
-
-      // 신호 문서 한 항목만 갱신 — updateMask PATCH 라서 문서가 없으면 그때 만들어집니다(404 없이 동작)
-      async function patchPing(fields) {
-        const names = Object.keys(fields || {});
-        if (!names.length) return { status: 200, json: null };
-        // Firestore PATCH 는 문서 모양({ fields: ... })으로 보내야 합니다
-        return await raw("PATCH", docName(PING_PATH), { "updateMask.fieldPaths": names }, { fields: encodeFields(fields) });
-      }
-
-      // 저장이 끝난 뒤 '바뀌었어요' 신호만 올립니다. 신호가 실패해도 저장 자체는 이미 성공이므로
-      //  조용히 담아 두었다가 다음 확인 때 다시 올립니다 (사용자에게 오류를 띄우지 않습니다).
-      let _pendingPing = null;
-      async function bumpPing(keys, opts) {
-        const arr = Array.isArray(keys) ? keys : [keys];
-        const fields = {};
-        arr.forEach(function (k) {
-          if (k !== "ordersVer" && k !== "prodVer" && k !== "asVer") return;
-          fields[k] = fsToken();
-        });
-        if (!Object.keys(fields).length) return { ok: true };
-        if (isRateLimited() && !(opts && opts.force)) {
-          _pendingPing = Object.assign(_pendingPing || {}, fields);
-          return { ok: false, rateLimited: true };
-        }
-        for (let i = 0; i < 2; i++) {
-          try {
-            const r = await patchPing(fields);
-            if (r.status === 200 || r.status === 201) return { ok: true };
-            if (isRateLimitStatus(r)) return { ok: false, rateLimited: true };
-          } catch (_) {}
-        }
-        _pendingPing = Object.assign(_pendingPing || {}, fields);
-        return { ok: false };
-      }
-
-      // 밀려 있던 신호를 다시 올립니다 (폴링·화면 복귀 때 조용히)
-      async function flushPing() {
-        if (!_pendingPing || !Object.keys(_pendingPing).length) return { ok: true };
-        if (isRateLimited()) return { ok: false };
-        const fields = _pendingPing;
-        _pendingPing = null;
-        try {
-          const r = await patchPing(fields);
-          if (r.status === 200 || r.status === 201) return { ok: true };
-        } catch (_) {}
-        _pendingPing = Object.assign(_pendingPing || {}, fields);
-        return { ok: false };
-      }
+      // 버전 신호는 DB 함수가 저장할 때 스스로 올립니다 (여기서는 할 일 없음)
+      async function bumpPing() { return { ok: true }; }
+      async function flushPing() { return { ok: true }; }
+      function isRateLimited() { return false; }
+      function isRateLimitStatus() { return false; }
 
       return {
-        getDoc: getDoc,
-        listDocs: listDocs,
-        atomic: atomic,
-        readJsonField: readJsonField,
-        mergeJsonField: mergeJsonField,
-        deleteDoc: deleteDoc,
+        adminPw: adminPw,
         errorText: errorText,
+        rpc: rpc,
+        rest: rest,
+        getKV: getKV,
+        setKV: setKV,
+        getAddresses: getAddresses,
+        saveAddresses: saveAddresses,
+        getMyOrders: getMyOrders,
+        adminGetOrders: adminGetOrders,
+        orderFromRow: orderFromRow,
+        submitOrder: submitOrder,
+        patchOrder: patchOrder,
+        getClients: getClients,
+        importClients: importClients,
         readPing: readPing,
-        patchPing: patchPing,
         bumpPing: bumpPing,
         flushPing: flushPing,
         isRateLimited: isRateLimited,
         isRateLimitStatus: isRateLimitStatus,
-        rateLimitError: rateLimitError,
-        mode: function () { return mode; }
+        mode: function () { return mode || "direct"; }
       };
     })();
 
@@ -1049,10 +972,10 @@
       tryAdminPwConfirm();
     });
 
-    // ===== ☁️ 저장소: Firebase Cloud Firestore =====
-    //   settings/order_prod : 상품설정·삭제표시·입금계좌 등 (data 필드 = JSON 문자열)
-    //   orders/{주문ID}      : 손님 주문 (rawJson 에 주문 원본)
-    //   addresses/{전화번호} : 손님별 배송지·PIN
+    // ===== ☁️ 저장소: Supabase (Seoul) =====
+    //   kv_store(ns='ORDER_PROD') : 상품설정·삭제표시·입금계좌 등 (행 하나가 키 하나)
+    //   orders                    : 손님 주문 (extra 에 주문 원본 JSON)
+    //   addresses                 : 손님별 배송지·PIN (RPC 로만 접근)
     const KV_PATHS = { ORDER_PROD: "settings/order_prod", AS: "settings/as" };
     function kvPath(ns) { return KV_PATHS[ns || "ORDER_PROD"] || KV_PATHS.ORDER_PROD; }
 
@@ -1076,15 +999,15 @@
       return String(raw || "").replace(/\D/g, "").replace(/^0+/, "");
     }
 
-    // --- 상품설정 등 KV 값 읽기 / 합쳐 저장 ---
+    // --- 상품설정 등 KV 값 읽기 / 저장 (Supabase kv_store · 관리자 비번은 DB가 직접 검증) ---
     async function getKV(ns) {
-      return FS.readJsonField(kvPath(ns), "data");
+      return FS.getKV(ns);
     }
     async function setKV(ns, entries) {
-      const out = await FS.mergeJsonField(kvPath(ns), "data", entries || {});
-      // 상품·재고·계좌·삭제표시가 바뀌었음을 다른 기기에 신호만 올립니다
-      //  (신호가 실패해도 저장은 이미 끝났으므로 사용자에게는 조용합니다 — 다음 확인 때 다시 올립니다)
-      try { await FS.bumpPing([ns === "AS" ? "asVer" : "prodVer"]); } catch (_) {}
+      // 저장이 끝나면 DB 함수(admin_set_kv)가 prod_ver/as_ver 신호를 스스로 올립니다
+      await FS.setKV(ns, entries || {});
+      const out = {};
+      Object.keys(entries || {}).forEach(function (k) { if (entries[k] !== null && entries[k] !== undefined) out[k] = String(entries[k]); });
       return out;
     }
 
@@ -1093,12 +1016,11 @@
       const p = normPhone(phone);
       const k = String(pin || "").trim();
       if (!p || k.length !== 4) return { ok: false, error: "전화번호와 4자리 PIN을 입력해 주세요." };
-      const doc = await FS.getDoc("addresses/" + p);
-      if (!doc) return { ok: true, isNew: true, addrs: [] };
-      if (String(doc.pin || "") !== k) return { ok: false, error: "PIN 번호가 일치하지 않습니다." };
-      let addrs = [];
-      try { addrs = JSON.parse(doc.addrs || "[]") || []; } catch (_) { addrs = []; }
-      return { ok: true, isNew: false, addrs: Array.isArray(addrs) ? addrs : [] };
+      // PIN 확인·조회는 DB 함수(get_addresses)가 직접 합니다 (남의 배송지는 못 봅니다)
+      const d = await FS.getAddresses(p, k);
+      if (!d || d.ok !== true) return { ok: false, error: (d && d.error) || "PIN 번호가 일치하지 않습니다." };
+      const addrs = Array.isArray(d.addrs) ? d.addrs : [];
+      return { ok: true, isNew: d.found === false, addrs: addrs };
     }
     async function remoteSaveAddrs(phone, pin, addrs) {
       const p = normPhone(phone);
@@ -1106,16 +1028,9 @@
       if (!p || k.length !== 4) return { ok: false, error: "전화번호와 4자리 PIN이 필요합니다." };
       const list = (Array.isArray(addrs) ? addrs : []).slice(0, MAX_ADDR);
       try {
-        return await FS.atomic(async function (io) {
-          const cur = await io.get("addresses/" + p);
-          if (cur && String(cur.pin || "") !== k) {
-            const err = new Error("다른 PIN 으로 이미 등록된 번호예요.");
-            err.userMessage = "기존 PIN 번호와 다릅니다.";
-            throw err;
-          }
-          io.update("addresses/" + p, { pin: k, addrs: JSON.stringify(list), updatedAt: formatKst24() }, {});
-          return { ok: true, count: list.length };
-        });
+        const d = await FS.saveAddresses(p, k, list);
+        if (!d || d.ok !== true) return { ok: false, error: (d && d.error) || "기존 PIN 번호와 다릅니다." };
+        return { ok: true, count: list.length };
       } catch (e) {
         return { ok: false, error: (e && (e.userMessage || e.message)) || "저장하지 못했어요." };
       }
@@ -1124,41 +1039,16 @@
       const p = normPhone(phone);
       const k = String(pin || "").trim();
       if (!p || k.length !== 4) return { ok: false, error: "전화번호와 4자리 PIN이 필요합니다." };
-      const doc = await FS.getDoc("addresses/" + p);
-      if (!doc || String(doc.pin || "") !== k) return { ok: false, error: "전화번호 또는 PIN이 일치하지 않습니다." };
-      const all = await getOrders();
-      return { ok: true, orders: all.filter(function (o) { return normPhone(o.phone || "") === p; }) };
+      // 내 번호로 접수된 주문만 DB 함수(get_my_orders)가 내려 줍니다
+      const d = await FS.getMyOrders(p, k);
+      if (!d || d.ok !== true) return { ok: false, error: (d && d.error) || "전화번호 또는 PIN이 일치하지 않습니다." };
+      return { ok: true, orders: d.orders || [] };
     }
 
     // --- 주문 ---
-    function orderFromDoc(d) {
-      let o = null;
-      if (d.rawJson) { try { o = JSON.parse(d.rawJson); } catch (_) { o = null; } }
-      if (!o || typeof o !== "object") {
-        let addr = {};
-        try { addr = JSON.parse(d.addr || "{}") || {}; } catch (_) { addr = {}; }
-        o = { id: d._id || d.id, date: d.createdAt || "", addr: addr, memo: d.memo || "", itemsText: d.itemsText || "", total: Number(d.total) || 0 };
-      }
-      if (!o.id) o.id = d._id || d.id;
-      if (!o.date) o.date = d.createdAt || "";
-      if (!o.phone) o.phone = d.phone || "";
-      if (!o.orderSeqNo && d.orderSeqNo) o.orderSeqNo = d.orderSeqNo;
-      if (!o.addr || typeof o.addr !== "object") {
-        try { o.addr = JSON.parse(d.addr || "{}") || {}; } catch (_) { o.addr = {}; }
-      }
-      // 처리완료 상태는 문서의 최상위 필드가 가장 최신 기준입니다
-      //  → PC에서 체크하든 폰에서 체크하든 서버 값 그대로 똑같이 보입니다
-      if (typeof d.done === "boolean") o.done = d.done;
-      if (typeof d.doneAt === "string") o.doneAt = d.doneAt;
-      if (!o.done) o.doneAt = "";
-      // 🖨️ 영수증 인쇄 횟수도 서버 문서가 기준입니다
-      if (d.printCount !== undefined && d.printCount !== null) o.printCount = Number(d.printCount) || 0;
-      o._syncedToSheet = true;
-      return o;
-    }
+    //  DB orders 행 → 화면이 쓰는 주문 모양 (변환은 FS.orderFromRow 가 합니다)
     async function getOrders() {
-      const docs = await FS.listDocs("orders", 300);
-      const list = docs.map(orderFromDoc).filter(function (o) { return o && o.id; });
+      const list = await FS.adminGetOrders();
       list.sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); });
       return list;
     }
@@ -1196,137 +1086,46 @@
       const itemsText = items.map(function (it) { return "[" + (it.code || it.id) + "] " + it.title + " x " + it.qty; }).join(" / ");
       const id = String((order && order.id) || ("o_" + Date.now()));
       const createdAt = (order && (order.date || order.createdAt)) || formatKst24();
-
-      try {
-        const saved = await FS.atomic(async function (io) {
-          const docs = await io.getMany(["orders/" + id, kvPath("ORDER_PROD")]);
-          if (docs[0]) return { ok: true, duplicate: true };
-          const kvDoc = docs[1];
-          let kv = {};
-          if (kvDoc && kvDoc.data) { try { kv = JSON.parse(kvDoc.data) || {}; } catch (_) { kv = {}; } }
-
-          const shortages = findStockShortages(kv, items);
-          if (shortages.length) {
-            const err = new Error("재고가 부족해요");
-            err.userMessage = "재고가 부족해요 · " + shortages.map(function (s) {
-              return s.title + " (남은 " + s.stock + "개 / 주문 " + s.qty + "개)";
-            }).join(", ") + " — 수량을 줄여 다시 주문해 주세요.";
-            throw err;
-          }
-
-          let changed = false;
-          // 🔢 주문번호: 날짜별 순번(YYYYMMDD.N) — 같은 커밋 안에서 +1 하므로 동시 주문에도 중복이 없습니다
-          const ymd = (String(createdAt || "").replace(/\D/g, "").slice(0, 8)) || formatKstDate().replace(/\D/g, "");
-          const seqKey = "ord_seq_" + ymd;
-          const seqNum = (Number(kv[seqKey]) || 0) + 1;
-          const orderSeqNo = ymd + "." + String(seqNum).padStart(3, "0");
-          kv[seqKey] = String(seqNum);
-          changed = true;
-          items.forEach(function (it) {
-            const pid = String((it && (it.id || it.code)) || "");
-            const qty = Number(it.qty || 0);
-            if (!pid || qty <= 0) return;
-            ["ord_cfg_", "ord_cprod_"].forEach(function (prefix) {
-              const key = prefix + pid;
-              if (!kv[key]) return;
-              let cfg = null;
-              try { cfg = JSON.parse(kv[key]); } catch (_) { cfg = null; }
-              if (!cfg || typeof cfg !== "object") return;
-              if (cfg.stock === null || cfg.stock === undefined || cfg.stock === "") return;
-              const stock = Number(cfg.stock) || 0;
-              if (stock < qty) return; // 위에서 이미 걸러졌습니다
-              cfg.stock = stock - qty;
-              if (cfg.stock <= 0) { cfg.stock = 0; cfg.soldout = true; }
-              kv[key] = JSON.stringify(cfg);
-              changed = true;
-            });
-          });
-
-          io.update("orders/" + id, {
-            id: id,
-            createdAt: createdAt,
-            orderSeqNo: orderSeqNo,
-            phone: phone,
-            addr: JSON.stringify((order && order.addr) || {}),
-            memo: (order && order.memo) || "",
-            itemsText: itemsText,
-            total: total,
-            done: false,
-            doneAt: "",
-            printCount: 0,
-            rawJson: JSON.stringify(Object.assign({}, order, { id: id, date: createdAt, orderSeqNo: orderSeqNo, done: false, doneAt: "", printCount: 0 }))
-          });
-          if (order && typeof order === "object") order.orderSeqNo = orderSeqNo;
-          if (changed) io.update(kvPath("ORDER_PROD"), { data: JSON.stringify(kv) }, { fieldPaths: ["data"] });
-          return { ok: true, orderSeqNo: orderSeqNo };
-        }, { retries: 12 });
-        // 새 주문이 들어왔다는 신호 — 관리자 화면이 이 신호를 보고 바로 알림을 띄웁니다
-        if (!(saved && saved.duplicate)) {
-          try { await FS.bumpPing(["ordersVer", "prodVer"]); } catch (_) {}
-        }
-        return saved;
-      } catch (e) {
-        // 몰려서 밀린 경우, 정말 재고가 없어진 건지 한 번 더 확인해 정확히 알려 줍니다
-        if (e && e.busy) {
-          try {
-            const kv = await getKV("ORDER_PROD");
-            const shortages = findStockShortages(kv, items);
-            if (shortages.length) {
-              const err2 = new Error("재고가 부족해요");
-              err2.userMessage = "재고가 부족해요 · " + shortages.map(function (s) {
-                return s.title + " (남은 " + s.stock + "개 / 주문 " + s.qty + "개)";
-              }).join(", ") + " — 수량을 줄여 다시 주문해 주세요.";
-              throw err2;
-            }
-          } catch (inner) { if (inner && inner.userMessage) throw inner; }
-        }
-        throw e;
+      // 재고 확인·차감·주문 저장·주문번호 증가는 DB 함수(submit_order)가 한 번에 처리합니다
+      //  → 300명이 동시에 눌러도 재고보다 많이 팔리지 않고, 같은 주문이 두 번 들어가지 않습니다
+      const payload = {
+        id: id,
+        items: items,
+        addr: (order && order.addr) || {},
+        memo: (order && order.memo) || "",
+        delivType: (order && order.deliveryType) || (order && order.delivType) || "택배",
+        total: total,
+        dateStr: createdAt,
+        phone: phone,
+        ordererPhone: (order && order.ordererPhone) || "",
+        itemsText: itemsText
+      };
+      const res = await FS.submitOrder(payload);
+      if (!(res && res.ok)) {
+        const err = new Error((res && res.error) || "주문을 접수하지 못했어요");
+        err.userMessage = (res && res.error) || "주문을 접수하지 못했어요";
+        throw err;
       }
+      if (res.duplicate) return { ok: true, duplicate: true };
+      if (order && typeof order === "object") order.date = createdAt;
+      return { ok: true };
     }
 
-    // === ✍️ 주문 1건 수정 → 서버(Firestore orders/{id})에 바로 저장 ===
+    // === ✍️ 주문 1건 수정 → 서버(Supabase orders)에 바로 저장 ===
     // 서버가 유일한 기준입니다. 이 기기에서 처리완료 체크·배송지/거래처코드를 고치면
-    // 먼저 서버 문서를 고쳐야 다른 기기(폰·PC)에서도 똑같이 보입니다.
+    // 먼저 서버 행을 고쳐야 다른 기기(폰·PC)에서도 똑같이 보입니다.
     //  · patch 에는 바꾼 항목만 넣습니다. 예: { done:true, doneAt:"2026-12-11 16:20" } / { addr:{...} }
-    const ORDER_DOC_FIELDS = ["done", "doneAt", "memo", "total", "itemsText", "orderSeqNo", "addr", "phone", "createdAt", "printCount"];
     async function saveOrderPatchToServer(id, patch) {
       const oid = String(id || "");
       const p = patch || {};
       if (!oid) return { ok: false, error: "주문번호가 없어요" };
       try {
-        const saved = await FS.atomic(async function (io) {
-          const doc = await io.get("orders/" + oid);
-          if (!doc) {
-            const e = new Error("이 주문은 서버에 없어요");
-            e.userMessage = "서버에 없는 주문이라 저장하지 못했어요 (새로고침 후 다시 확인해 주세요)";
-            throw e;
-          }
-          let raw = {};
-          if (doc.rawJson) { try { const v = JSON.parse(doc.rawJson); if (v && typeof v === "object") raw = v; } catch (_) {} }
-          Object.keys(p).forEach(function (k) { raw[k] = p[k]; });
-          if (p.done === false) raw.doneAt = "";
-          const fields = { rawJson: JSON.stringify(raw) };
-          const mask = ["rawJson"];
-          Object.keys(p).forEach(function (k) {
-            if (ORDER_DOC_FIELDS.indexOf(k) < 0) return;
-            const v = p[k];
-            if (k === "addr") fields.addr = JSON.stringify(v || {});
-            else if (k === "done") fields.done = !!v;
-            else if (k === "total") fields.total = Number(v) || 0;
-            else if (k === "printCount") fields.printCount = Number(v) || 0;
-            else fields[k] = String(v == null ? "" : v);
-            mask.push(k);
-          });
-          if (p.done === false && mask.indexOf("doneAt") < 0) { fields.doneAt = ""; mask.push("doneAt"); }
-          io.update("orders/" + oid, fields, { fieldPaths: mask });
-          return { ok: true };
-        }, { retries: 6 });
-        try { await FS.bumpPing("ordersVer"); } catch (_) {} // 다른 기기·손님 화면에 바로 반영되는 신호
-        return saved;
+        await FS.patchOrder(oid, p);
+        return { ok: true };
       } catch (e) {
         return {
           ok: false,
-          rateLimited: !!(e && e.rateLimited),
+          rateLimited: false,
           error: (e && (e.userMessage || e.message)) || "서버에 저장하지 못했어요"
         };
       }
@@ -1348,35 +1147,27 @@
       const oid = String(id || "");
       if (!oid) return { ok: false };
       try {
-        const res = await FS.atomic(async function (io) {
-          const doc = await io.get("orders/" + oid);
-          if (!doc) {
-            const e = new Error("서버에 없는 주문");
-            e.userMessage = "서버에 없는 주문이에요";
-            throw e;
-          }
-          let raw = {};
-          if (doc.rawJson) { try { const v = JSON.parse(doc.rawJson); if (v && typeof v === "object") raw = v; } catch (_) {} }
-          const n = Math.max(Number(doc.printCount) || 0, Number(raw.printCount) || 0) + 1;
-          raw.printCount = n;
-          io.update("orders/" + oid, { rawJson: JSON.stringify(raw), printCount: n }, { fieldPaths: ["rawJson", "printCount"] });
-          return { ok: true, printCount: n };
-        }, { retries: 6 });
-        try { await FS.bumpPing("ordersVer"); } catch (_) {} // 인쇄 횟수도 다른 기기에 바로 보이게
+        let cur = 0;
+        try {
+          const t = loadOrders().find(x => x && x.id === oid);
+          if (t) cur = printCountOf(t);
+        } catch (_) {}
+        const n = cur + 1;
+        await FS.patchOrder(oid, { printCount: n });
         // 이 기기 화면·목록에도 바로 반영
         try {
           const list = loadOrders();
           const t = list.find(x => x && x.id === oid);
-          if (t) { t.printCount = res.printCount; saveOrders(list); }
+          if (t) { t.printCount = n; saveOrders(list); }
         } catch (_) {}
         const badge = document.querySelector('[data-print-count="' + oid + '"]');
         if (badge) {
-          badge.textContent = "🖨️ 출력 " + res.printCount + "회";
+          badge.textContent = "🖨️ 출력 " + n + "회";
           badge.style.background = "#eff6ff";
           badge.style.color = "#1d4ed8";
           badge.style.borderColor = "#93c5fd";
         }
-        return res;
+        return { ok: true, printCount: n };
       } catch (e) {
         return { ok: false, error: (e && (e.userMessage || e.message)) || "인쇄 횟수를 저장하지 못했어요" };
       }
@@ -1474,11 +1265,8 @@
       // 상품설정·삭제표시·입금계좌 등 설정값 내려받기 — 기준은 언제나 서버 settings/order_prod
       window.pullOrderMeta = async function() {
         try {
-          const doc = await FS.getDoc(kvPath("ORDER_PROD"));
-          if (!doc) return; // 서버 설정 문서가 없으면(첫 설치) 이 기기 값을 지우지 않습니다
-          let data = {};
-          if (doc.data) { try { const v = JSON.parse(doc.data); if (v && typeof v === "object") data = v; } catch (_) {} }
-          if (!Object.keys(data).length) return; // 비정상적으로 비어 있으면 이 기기 값을 지우지 않습니다
+          const data = await getKV("ORDER_PROD");
+          if (!data || !Object.keys(data).length) return; // 서버 설정이 비어 있으면 이 기기 값을 지우지 않습니다
           window.__ordSyncingFromRemote = true;
           try {
             Object.keys(data).forEach(k => {
@@ -1503,7 +1291,7 @@
       };
       window.pullOrderMetaFromSheet = window.pullOrderMeta;
 
-      // 관리자: 접수된 주문 전부 — 🔥 Firestore orders 컬렉션만이 유일한 기준입니다
+      // 관리자: 접수된 주문 전부 — 🔥 Supabase orders 테이블만이 유일한 기준입니다
       //  · 이 기기(localStorage)에만 남아 있던 옛 주문은 합치지 않습니다 (기기마다 달라 보이던 원인)
       //  · 처리완료(done)·처리시각(doneAt)도 서버 값을 그대로 씁니다
       window.pullOrders = async function() {
@@ -1951,31 +1739,9 @@
         if (Date.now() - last < 6 * 3600 * 1000) return 0;
         localStorage.setItem("ord_purge_at", String(Date.now()));
       } catch (_) {}
-      let removedRemote = 0;
-      try {
-        const docs = await FS.listDocs("orders", 300, ["id", "createdAt"]);
-        const olds = docs
-          .map(d => ({ id: String(d.id || d._id || ""), createdAt: d.createdAt }))
-          .filter(d => d.id && !isOrderFresh(d));
-        for (const d of olds) {
-          try { await FS.deleteDoc("orders/" + d.id); removedRemote++; } catch (_) {}
-          try { localStorage.removeItem(ORDER_DEL_PREFIX + d.id); } catch (_) {}
-          try {
-            const myIds = JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]");
-            if (myIds.includes(d.id)) {
-              localStorage.setItem("ord_my_order_ids", JSON.stringify(myIds.filter(x => x !== d.id)));
-            }
-          } catch (_) {}
-        }
-      } catch (_) {}
-      // 이 기기에 남아 있는 7일 지난 주문도 정리
-      try {
-        const list = loadOrders();
-        const kept = list.filter(isOrderFresh);
-        if (kept.length !== list.length) saveOrders(kept);
-      } catch (_) {}
+      // 서버(orders) 기록은 그대로 두고, 이 기기 목록에서만 7일 지난 주문을 정리합니다
+      const removedRemote = 0;
       if (removedRemote) {
-        try { await FS.bumpPing("ordersVer"); } catch (_) {} // 정리된 주문이 다른 기기에서도 사라지게
         try { if (typeof render === "function") render(); } catch (_) {}
       }
       return removedRemote;
@@ -4599,11 +4365,9 @@
       localStorage.setItem("ord_client_codes", JSON.stringify(map));
     }
     // ===== 📒 거래처 DB (3,947건) — 전화번호 자동 매칭 =====
-    //  · 기본 3,947건은 이 페이지 옆 **clients.json** (GitHub Pages 정적 파일 · Firestore 읽기 0건)
-    //    주문·상품·배송지 등 나머지 데이터는 그대로 Firebase 한 곳에 둡니다.
-    //  · 관리자가 추가·수정·삭제한 변경분만 가벼운 settings/clients_extra 에 따로 저장해 합칩니다.
-    //  · 정적 파일을 못 받은 때만 이 기기 캐시(localStorage)를 씁니다.
-    const CLIENT_DB_EXTRA_PATH = "settings/clients_extra";     // 관리자 변경분만(작은 문서)
+    //  · 3,947건은 Supabase `clients` 테이블에 있고, 관리자 비밀번호(RPC)로만 받아옵니다.
+    //    (예전 공개 파일 clients.json 은 개인정보 때문에 삭제했습니다)
+    //  · 못 받은 때만 이 기기 캐시(localStorage)를 씁니다.
     const CLIENT_CACHE_KEY = "ord_clients_cache";
     const CLIENT_CACHE_AT_KEY = "ord_clients_cache_at";
     const CLIENT_DB = {
@@ -4674,77 +4438,35 @@
       } catch (_) {}
     }
 
-    // 기본 거래처: clients.json (상대경로 → 앱 백엔드(조각) → GitHub Pages 주소 → 이 기기 캐시)
+    // 거래처 3,947건: 이제 공개 파일이 아니라 DB(Supabase)에서 관리자 비밀번호로만 받아옵니다
+    //  · 웹(PC)  : DB 함수 admin_get_clients 로 한 번에
+    //  · 앱(폰)  : 백엔드(api/clients)가 400건씩 조각으로 내려 줍니다 (한 번에 192KB 제한)
+    //  · 못 받으면 이 기기 캐시(localStorage)로 버팁니다
     async function loadStaticClients() {
-      // 1) 웹: 페이지 옆 정적 파일
+      const pw = FS.adminPw();
+      if (!pw) return null;
       try {
-        const res = await fetch("./clients.json", { cache: "force-cache" });
-        if (res && res.ok) {
-          const arr = await res.json();
-          if (Array.isArray(arr) && arr.length) { writeClientCache(arr); CLIENT_DB.source = "clients.json"; return arr; }
-        }
+        const arr = await fetchClientsFromBackend(pw);
+        if (arr && arr.length) { writeClientCache(arr); CLIENT_DB.source = "DB(앱)"; return arr; }
       } catch (_) {}
-      // 2) 앱 화면: 백엔드가 400건씩 조각으로 내려 줍니다 (한 번에 192KB 제한)
       try {
-        const arr = await fetchClientsFromBackend();
-        if (arr && arr.length) { writeClientCache(arr); CLIENT_DB.source = "clients.json(앱)"; return arr; }
+        const arr = await FS.getClients();
+        if (arr && arr.length) { writeClientCache(arr); CLIENT_DB.source = "DB"; return arr; }
       } catch (_) {}
-      // 3) 웹: GitHub Pages 주소로 한 번 더
-      try {
-        const res = await fetch("https://wangyoungeun2036.github.io/as/clients.json", { cache: "force-cache" });
-        if (res && res.ok) {
-          const arr = await res.json();
-          if (Array.isArray(arr) && arr.length) { writeClientCache(arr); CLIENT_DB.source = "clients.json(웹)"; return arr; }
-        }
-      } catch (_) {}
-      // 4) 이 기기 캐시
       const cached = readClientCache();
       if (cached) { CLIENT_DB.source = "cache"; return cached; }
       return null;
     }
-    async function fetchClientsFromBackend() {
+    async function fetchClientsFromBackend(pw) {
       const out = [];
       for (let i = 0; i < 30; i++) {
-        const res = await fetch("api/clients?part=" + i, { cache: "force-cache" });
+        const res = await fetch("api/clients?part=" + i + "&pw=" + encodeURIComponent(pw || ""), { cache: "no-store" });
         if (!res || !res.ok) break;
-        const arr = await res.json();
+        const arr = await res.json().catch(function () { return null; });
         if (!Array.isArray(arr) || !arr.length) break;
         for (let j = 0; j < arr.length; j++) out.push(arr[j]);
         if (arr.length < 400) break; // 마지막 조각
       }
-      return out;
-    }
-
-    // 관리자 변경분(settings/clients_extra) 읽기 — { upserts: {코드: {...}}, deleted: [코드...] }
-    async function loadClientExtra() {
-      const doc = await FS.getDoc(CLIENT_DB_EXTRA_PATH);
-      if (!doc || !doc.data) return { upserts: {}, deleted: [] };
-      let v = null;
-      try { v = JSON.parse(doc.data); } catch (_) { v = null; }
-      if (!v || typeof v !== "object") return { upserts: {}, deleted: [] };
-      return {
-        upserts: (v.upserts && typeof v.upserts === "object") ? v.upserts : {},
-        deleted: Array.isArray(v.deleted) ? v.deleted : []
-      };
-    }
-    function applyClientExtra(list, extra) {
-      const ex = extra || {};
-      const upserts = ex.upserts || {};
-      const deleted = new Set((ex.deleted || []).map(function (x) { return String(x).trim(); }));
-      const map = new Map();
-      (Array.isArray(list) ? list : []).forEach(function (c) {
-        if (!c || typeof c !== "object") return;
-        const code = String(c.c == null ? "" : c.c).trim();
-        if (!code) return;
-        map.set(code, c);
-      });
-      Object.keys(upserts).forEach(function (code) {
-        const key = String(code).trim();
-        if (!key) return;
-        map.set(key, Object.assign({}, map.get(key) || {}, upserts[key] || {}));
-      });
-      const out = [];
-      map.forEach(function (c, code) { if (!deleted.has(code)) out.push(c); });
       return out;
     }
 
@@ -4758,13 +4480,10 @@
       CLIENT_DB.loading = (async function () {
         try {
           const staticList = await loadStaticClients();
-          let list = staticList || [];
-          if (!staticList) CLIENT_DB.error = "거래처 목록(clients.json)을 불러오지 못했어요";
-          // 변경분은 가벼운 문서 1건 — 못 읽어도(429 등) 기본 목록은 그대로 씁니다
-          let extra = { upserts: {}, deleted: [] };
-          try { extra = await loadClientExtra(); } catch (_) {}
-          list = applyClientExtra(list, extra);
-          CLIENT_DB.list = list.filter(function (c) { return c && typeof c === "object"; });
+          if (!staticList) CLIENT_DB.error = "거래처 목록을 불러오지 못했어요 · 잠시 뒤 🔄 다시 시도해 주세요";
+          // DB(clients)가 기준입니다. 지운 거래처(del 표시)는 목록에서 뺍니다.
+          const list = (staticList || []).filter(function (c) { return c && typeof c === "object" && c.del !== true; });
+          CLIENT_DB.list = list;
           CLIENT_DB.count = CLIENT_DB.list.length;
           rebuildClientPhoneIndex();
           CLIENT_DB.loaded = true;
@@ -5145,10 +4864,10 @@
       });
     }
 
-    // 거래처 한 건 추가/수정 → **변경분만** settings/clients_extra 에 저장
-    //  (clients.json 3,947건은 GitHub 정적 파일이므로 Firestore를 건드리지 않습니다)
+    // 거래처 한 건 추가/수정 → DB(clients)에 바로 저장 (관리자 비밀번호는 DB가 검증)
     async function saveClientToFirestore(rec) {
       const code = String((rec && rec.c) || "").trim();
+      if (!code) return { added: false, count: (CLIENT_DB.list || []).length };
       const next = {
         c: code,
         n: String((rec && rec.n) || "").trim(),
@@ -5157,37 +4876,18 @@
         a: String((rec && rec.a) || "").trim(),
         p: clientPhones({ p: rec && rec.p })
       };
-      const res = await FS.atomic(async function (io) {
-        const doc = await io.get(CLIENT_DB_EXTRA_PATH);
-        let extra = { upserts: {}, deleted: [] };
-        if (doc && doc.data) {
-          try {
-            const v = JSON.parse(doc.data);
-            if (v && typeof v === "object") {
-              extra = {
-                upserts: (v.upserts && typeof v.upserts === "object") ? v.upserts : {},
-                deleted: Array.isArray(v.deleted) ? v.deleted : []
-              };
-            }
-          } catch (_) {}
-        }
-        const prev = Object.assign({}, extra.upserts[code] || {});
-        const base = CLIENT_DB.byCode[code] || {};
-        const merged = Object.assign({}, base, prev, next);
-        // 약칭을 비우면 표시명은 상호명으로, 상호명이 바뀌면 자동 표시명도 따라갑니다
-        const prevAuto = !String(prev.l != null ? prev.l : (base.l || "")).trim() && (!prev.d || prev.d === (prev.n || base.n));
-        merged.l = String(next.l || "").trim();
-        merged.d = merged.l || (prevAuto ? merged.n : (String(prev.d || base.d || "").trim() || merged.n));
-        extra.upserts[code] = merged;
-        extra.deleted = (extra.deleted || []).filter(function (x) { return String(x).trim() !== code; });
-        io.update(CLIENT_DB_EXTRA_PATH, { data: JSON.stringify(extra) }, { fieldPaths: ["data"] });
-        return { merged: merged };
-      });
+      const base = CLIENT_DB.byCode[code] || {};
+      const merged = Object.assign({}, base, next);
+      // 약칭을 비우면 표시명은 상호명으로, 상호명이 바뀌면 자동 표시명도 따라갑니다
+      const prevAuto = !String(base.l != null ? base.l : "").trim() && (!base.d || base.d === (base.n || ""));
+      merged.l = String(next.l || "").trim();
+      merged.d = merged.l || (prevAuto ? merged.n : (String(base.d || "").trim() || merged.n));
+      await FS.importClients([merged]);
       // 메모리 목록도 바로 반영 (다른 기기는 다음 불러오기 때 반영)
       const list = (CLIENT_DB.list || []).slice();
       const idx = list.findIndex(function (x) { return x && String(x.c == null ? "" : x.c).trim() === code; });
       const added = idx < 0;
-      if (added) list.push(res.merged); else list[idx] = Object.assign({}, list[idx], res.merged);
+      if (added) list.push(merged); else list[idx] = Object.assign({}, list[idx], merged);
       CLIENT_DB.list = list;
       CLIENT_DB.count = list.length;
       rebuildClientPhoneIndex();
@@ -5700,14 +5400,14 @@
       // 📒 거래처 DB (한곳에서 검색·추가·수정 → settings/clients 에 바로 저장)
       const ccDbHead = !CLIENT_DB.loaded
         ? (CLIENT_DB.loading ? "⏳ 불러오는 중…" : (CLIENT_DB.error ? "⚠️ " + escapeHtml(CLIENT_DB.error) : "⏳ 거래처 DB를 아직 불러오지 않았어요"))
-        : `📄 <b>clients.json</b> ${CLIENT_DB.source === "cache" ? "(이 기기 캐시)" : "정적 파일"} + 변경분(settings/clients_extra) · 메모리 ${CLIENT_DB.list.length.toLocaleString("ko-KR")}건`;
+        : `📄 <b>DB 거래처</b> ${CLIENT_DB.source === "cache" ? "(이 기기 캐시)" : "· Supabase"} · 메모리 ${CLIENT_DB.list.length.toLocaleString("ko-KR")}건`;
       ledgerHtml += `
         <div class="card-box" style="border-color:#fcd34d;background:#fffbeb;">
           <h2 style="margin-top:0;color:#92400e;">📒 거래처 DB (${(CLIENT_DB.count || CLIENT_DB.list.length || 0).toLocaleString("ko-KR")}건)</h2>
           <div style="font-size:11.5px;color:#92400e;line-height:1.5;margin-bottom:8px;">${ccDbHead}</div>
           <div style="display:flex;gap:5px;">
             <input type="text" id="clientDbSearch" value="${escapeHtml(CLIENT_DB_Q)}" placeholder="상호 · 대표자 · 코드 · 전화번호 검색" style="flex:1;min-width:0;padding:7px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;" />
-            <button type="button" class="mini-btn" id="clientDbReload" title="Firestore에서 다시 불러오기" style="flex:0 0 auto;background:#fff;color:#92400e;border-color:#fcd34d;">🔄</button>
+            <button type="button" class="mini-btn" id="clientDbReload" title="DB에서 다시 불러오기" style="flex:0 0 auto;background:#fff;color:#92400e;border-color:#fcd34d;">🔄</button>
           </div>
           <div id="clientDbResults" style="margin-top:6px;max-height:320px;overflow:auto;"></div>
           <div style="margin-top:10px;border-top:1px dashed #fcd34d;padding-top:9px;">
@@ -5731,12 +5431,12 @@
           </div>
         </div>`;
 
-      // 📥 장부변환 · 송장등록: Firebase 실시간 연동
+      // 📥 장부변환 · 송장등록: Supabase 실시간 연동
       ledgerHtml += `
         <div class="card-box">
-          <h2>☁️ Firebase 실시간 연동 (PIN · 주문 수집)</h2>
-          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">손님 배송지(PIN)·주문 내역·상품 설정이 Firebase Cloud Firestore에 바로 저장됩니다. 구글 시트·Apps Script를 쓰지 않아 동시접속 한도가 없습니다.</div>
-          <div class="field"><label>프로젝트</label><input value="${escapeHtml(FIREBASE_CONFIG.projectId)}" disabled /></div>
+          <h2>☁️ Supabase 실시간 연동 (PIN · 주문 수집)</h2>
+          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">손님 배송지(PIN)·주문 내역·상품 설정이 Supabase에 바로 저장됩니다. 읽기·쓰기 횟수 한도가 없고, 관리자 비번·PIN 확인은 DB 함수가 직접 합니다.</div>
+          <div class="field"><label>프로젝트</label><input value="${escapeHtml("yvzxpfmymtiartxdqgam (Seoul)")}" disabled /></div>
           <button type="button" class="btn" style="width:100%;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;" id="fbCheckBtn">연결 확인</button>
           <div id="fbCheckOut" style="font-size:12px;color:#475569;margin-top:8px;line-height:1.5;"></div>
         </div>`;

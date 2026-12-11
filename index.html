@@ -1705,39 +1705,35 @@
       }
     } catch {}
 
-    // ===== ☁️ Firebase Cloud Firestore 직접 연동 (Google Apps Script 30명 동시접속 한도 제거) =====
-    // 손님·사장님 화면이 Firebase(toyzpop-order)와 직접 주고받습니다.
-    //  · 웹페이지(GitHub Pages)  : 브라우저가 Firestore REST API 로 바로 통신
-    //  · 미니앱(앱 화면)        : 바깥 인터넷이 막혀 있어 앱 백엔드(api/fs)가 대신 통신
-    const FIREBASE_CONFIG = {
-      apiKey: "AIzaSyDAjZ-UTQrFFw-YCMzztnfj_GFfLS8C4PM",
-      authDomain: "toyzpop-order.firebaseapp.com",
-      projectId: "toyzpop-order",
-      storageBucket: "toyzpop-order.firebasestorage.app",
-      messagingSenderId: "43613403443",
-      appId: "1:43613403443:web:7afcae0ce898a631702646"
+    // ===== ☁️ Supabase 연동 (Firestore 하루 읽기 한도(429) 문제 해결 · RLS/RPC 보안) =====
+    //  · 웹페이지(GitHub Pages) : 브라우저가 Supabase REST·RPC 로 바로 통신
+    //  · 읽기: ping(버전 신호) 1건 폴링 → 바뀐 것만 다시 받기
+    //  · 쓰기: DB 함수(admin_set_kv)가 관리자 비밀번호를 직접 검증 (소스를 봐도 못 뚫림)
+    const SUPABASE_CONFIG = {
+      url: "https://yvzxpfmymtiartxdqgam.supabase.co",
+      key: "sb_publishable_tuRwGyCdpP1eTYB1Tdf_FQ_kL82ltS0"
     };
 
     const FS = (function () {
-      const KEY = FIREBASE_CONFIG.apiKey;
-      const ROOT = "projects/" + FIREBASE_CONFIG.projectId + "/databases/(default)/documents";
-      const API = "https://firestore.googleapis.com/v1/";
-      // 🪶 읽기 절약: 안내가 바뀌었는지는 신호 문서(settings/ping) 1건만 읽어 확인합니다
-      const PING_PATH = "settings/ping";
-      const RATE_LIMIT_BACKOFF_MS = 5 * 60 * 1000; // 429(한도 초과)를 받으면 5분은 조용히 쉬어 갑니다
-      let _rateLimitUntil = 0;
+      const BASE = SUPABASE_CONFIG.url;
+      const KEY = SUPABASE_CONFIG.key;
       let mode = "";
       let probe = null;
 
-      function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-      function docName(path) { return ROOT + "/" + path; }
-
+      function adminPw() {
+        try { return String(sessionStorage.getItem("as_admin_pw") || "").trim(); } catch (_) { return ""; }
+      }
+      function netError() {
+        const e = new Error("서버에 연결할 수 없습니다 · 인터넷을 확인해 주세요");
+        e.network = true;
+        return e;
+      }
       function pickMode() {
         if (mode) return Promise.resolve(mode);
         if (!probe) {
           probe = (async function () {
             try {
-              const res = await fetch("api/fs?ping=1", { method: "GET" });
+              const res = await fetch("api/supa?ping=1", { method: "GET" });
               if (res && res.ok) {
                 const d = await res.json().catch(function () { return null; });
                 if (d && d.ok === true) return "proxy";
@@ -1748,297 +1744,106 @@
         }
         return probe.then(function (m) { mode = m; return m; });
       }
-
-      async function raw(method, path, query, body) {
+      async function request(method, path, body) {
         const m = await pickMode();
-        const qs = new URLSearchParams();
-        qs.set("key", KEY);
-        if (query) {
-          Object.keys(query).forEach(function (k) {
-            const v = query[k];
-            if (v === undefined || v === null) return;
-            if (Array.isArray(v)) v.forEach(function (x) { qs.append(k, String(x)); });
-            else qs.set(k, String(v));
-          });
+        const ctrl = (typeof AbortController === "function") ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (_) {} }, 25000) : null;
+        try {
+          if (m === "proxy") {
+            let res = null;
+            try {
+              res = await fetch("api/supa", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ method: method, path: path, body: body === undefined ? null : body }),
+                signal: ctrl ? ctrl.signal : undefined
+              });
+            } catch (_) { throw netError(); }
+            const d = await res.json().catch(function () { return null; });
+            if (!d || typeof d.status !== "number") throw netError();
+            return { status: d.status, json: d.json };
+          }
+          const opt = { method: method, headers: { "apikey": KEY, "Authorization": "Bearer " + KEY } };
+          if (body !== undefined && body !== null) {
+            opt.headers["Content-Type"] = "application/json";
+            opt.body = JSON.stringify(body);
+          }
+          if (ctrl) opt.signal = ctrl.signal;
+          let res = null;
+          try { res = await fetch(BASE + path, opt); } catch (_) { throw netError(); }
+          const json = await res.json().catch(function () { return null; });
+          return { status: res.status, json: json };
+        } finally {
+          if (timer) clearTimeout(timer);
         }
-        if (m === "proxy") {
-          const res = await fetch("api/fs", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ method: method, path: path, query: qs.toString(), body: body === undefined ? null : body })
-          });
-          const d = await res.json().catch(function () { return null; });
-          if (!d || typeof d.status !== "number") throw new Error("동기화 서버에 연결할 수 없습니다");
-          noteRateLimit({ status: d.status, json: d.json });
-          return { status: d.status, json: d.json };
-        }
-        const opt = { method: method };
-        if (body !== undefined) {
-          opt.headers = { "Content-Type": "application/json" };
-          opt.body = JSON.stringify(body);
-        }
-        const res = await fetch(API + path + "?" + qs.toString(), opt);
-        const json = await res.json().catch(function () { return null; });
-        noteRateLimit({ status: res.status, json: json });
-        return { status: res.status, json: json };
       }
-
-      function encodeFields(obj) {
-        const out = {};
-        Object.keys(obj || {}).forEach(function (k) {
-          const v = obj[k];
-          if (v === null || v === undefined) out[k] = { nullValue: null };
-          else if (typeof v === "number" && isFinite(v)) {
-            out[k] = (Math.floor(v) === v) ? { integerValue: String(v) } : { doubleValue: v };
-          } else if (typeof v === "boolean") out[k] = { booleanValue: v };
-          else out[k] = { stringValue: String(v) };
-        });
-        return out;
-      }
-
-      function decodeDoc(doc) {
-        if (!doc) return null;
-        const out = {};
-        const fields = doc.fields || {};
-        Object.keys(fields).forEach(function (k) {
-          const v = fields[k] || {};
-          if ("stringValue" in v) out[k] = v.stringValue;
-          else if ("integerValue" in v) out[k] = Number(v.integerValue);
-          else if ("doubleValue" in v) out[k] = Number(v.doubleValue);
-          else if ("booleanValue" in v) out[k] = v.booleanValue === true;
-          else if ("timestampValue" in v) out[k] = v.timestampValue;
-          else out[k] = null;
-        });
-        out._updateTime = doc.updateTime || "";
-        out._name = doc.name || "";
-        if (!out._id) out._id = String(doc.name || "").split("/").pop();
-        return out;
-      }
-
       function errorText(r) {
-        const e = r && r.json && r.json.error;
-        if (e && e.message) return String(e.message);
-        if (e && e.status) return String(e.status);
+        const j = r && r.json;
+        if (j && typeof j === "object") {
+          if (typeof j.error === "string") return j.error;
+          if (j.error && j.error.message) return String(j.error.message);
+          if (j.message) return String(j.message);
+        }
         return "서버 오류 (" + (r ? r.status : "?") + ")";
       }
+      async function rpc(fn, args) { return await request("POST", "/rest/v1/rpc/" + fn, args || {}); }
+      async function rest(path) { return await request("GET", "/rest/v1/" + path); }
 
-      // 429(한도 초과·RESOURCE_EXHAUSTED)는 '밀림'이 아니므로 재시도하지 않습니다.
-      function isRateLimitStatus(r) {
-        const st = r && r.json && r.json.error && r.json.error.status;
-        return Boolean((r && r.status === 429) || st === "RESOURCE_EXHAUSTED");
-      }
-
-      function noteRateLimit(r) {
-        if (!isRateLimitStatus(r)) return false;
-        _rateLimitUntil = Date.now() + RATE_LIMIT_BACKOFF_MS;
-        return true;
-      }
-
-      function isRateLimited() { return Date.now() < _rateLimitUntil; }
-
-      function rateLimitError() {
-        const e = new Error("서버 연결 한도 초과로 저장이 안 됐어요");
-        e.rateLimited = true;
-        e.userMessage = "서버 연결 한도 초과로 저장이 안 됐어요 · 잠시(5분) 뒤 다시 시도해 주세요";
-        return e;
-      }
-
-      function isConflict(r) {
-        const st = r && r.json && r.json.error && r.json.error.status;
-        return Boolean(
-          (r && (r.status === 409 || r.status === 503)) ||
-          st === "ABORTED" || st === "UNAVAILABLE" || st === "DEADLINE_EXCEEDED" ||
-          st === "ALREADY_EXISTS" || st === "FAILED_PRECONDITION"
-        );
-      }
-
-      async function getDoc(path) {
-        const r = await raw("GET", docName(path), undefined, undefined);
-        if (r.status === 404) return null;
-        if (isRateLimitStatus(r)) throw rateLimitError(); // 한도 초과는 '저장 실패'로 정확히 알립니다
-        if (r.status !== 200) throw new Error(errorText(r));
-        return decodeDoc(r.json);
-      }
-
-      async function listDocs(collection, pageSize, maskFields) {
-        const out = [];
-        let token = "";
-        for (let i = 0; i < 20; i++) {
-          const q = { pageSize: pageSize || 300 };
-          if (maskFields && maskFields.length) q["mask.fieldPaths"] = maskFields;
-          if (token) q.pageToken = token;
-          const r = await raw("GET", docName(collection), q, undefined);
-          if (r.status === 404) break;
-          if (isRateLimitStatus(r)) throw rateLimitError();
-          if (r.status !== 200) throw new Error(errorText(r));
-          const docs = (r.json && r.json.documents) || [];
-          docs.forEach(function (d) {
-            const o = decodeDoc(d);
-            o._id = String(d.name || "").split("/").pop();
-            out.push(o);
-          });
-          token = (r.json && r.json.nextPageToken) || "";
-          if (!token) break;
-        }
+      // ───────── 안내 값(KV): AS안내 ─────────
+      async function getKV(ns) {
+        const r = await rest("kv_store?ns=eq." + encodeURIComponent(ns || "AS") + "&select=k,v");
+        if (r.status !== 200 || !Array.isArray(r.json)) throw new Error(errorText(r));
+        const out = {};
+        r.json.forEach(function (row) {
+          if (row && row.k !== undefined && row.k !== null) out[String(row.k)] = String(row.v == null ? "" : row.v);
+        });
         return out;
       }
-
-      // 읽고 → 검사하고 → 쓰기: 한 번에 묶어 커밋합니다.
-      // 읽은 문서를 다시 쓸 때는 '읽었던 시점 그대로일 때만' 쓰도록 조건을 붙입니다(compare-and-set).
-      // 그래서 300명이 동시에 주문해도 재고가 초과 판매되지 않고, 같은 주문이 두 번 들어가지 않습니다.
-      async function atomic(worker, opts) {
-        const tries = (opts && opts.retries) || 12;
-        let last = null;
-        for (let i = 0; i < tries; i++) {
-          const reads = {};
-          const writes = [];
-          const io = {
-            get: async function (path) {
-              const d = await getDoc(path);
-              reads[path] = d;
-              return d;
-            },
-            getMany: async function (paths) {
-              const list = await Promise.all(paths.map(getDoc));
-              paths.forEach(function (p, idx) { reads[p] = list[idx]; });
-              return list;
-            },
-            update: function (path, fields, o) {
-              const w = { update: { name: docName(path), fields: encodeFields(fields) } };
-              if (o && o.fieldPaths) w.updateMask = { fieldPaths: o.fieldPaths };
-              const seen = reads[path];
-              if (seen === undefined) w.currentDocument = { exists: false };
-              else if (seen && seen._updateTime) w.currentDocument = { updateTime: seen._updateTime };
-              else w.currentDocument = { exists: false };
-              writes.push(w);
-            }
-          };
-          const result = await worker(io);
-          if (!writes.length) return result;
-          const r = await raw("POST", ROOT + ":commit", undefined, { writes: writes });
-          if (r.status === 200) return result;
-          if (isRateLimitStatus(r)) throw rateLimitError(); // 한도 초과는 바로 알립니다
-          if (!isConflict(r)) throw new Error(errorText(r));
-          last = r;
-          await sleep(30 + Math.random() * (60 + Math.min(i, 6) * 45));
-        }
-        const busy = new Error("지금 주문이 몰려 잠깐 밀렸어요. 몇 초 뒤 다시 눌러 주세요.");
-        busy.busy = true;
-        busy.last = last;
-        throw busy;
-      }
-
-      // settings 문서의 JSON 문자열 필드를 읽습니다.
-      async function readJsonField(path, field) {
-        const doc = await getDoc(path);
-        if (!doc || !doc[field]) return {};
-        try { const v = JSON.parse(doc[field]); return v && typeof v === "object" ? v : {}; }
-        catch (_) { return {}; }
-      }
-
-      // settings 문서의 JSON 문자열 필드를 안전하게 합칩니다. (null = 키 삭제)
-      async function mergeJsonField(path, field, entries) {
-        return atomic(async function (io) {
-          const doc = await io.get(path);
-          let data = {};
-          if (doc && doc[field]) {
-            try { const v = JSON.parse(doc[field]); if (v && typeof v === "object") data = v; } catch (_) {}
+      async function setKV(ns, entries) {
+        const pw = adminPw();
+        if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
+        const list = entries || {};
+        const names = Object.keys(list);
+        if (!names.length) return { ok: true };
+        for (let i = 0; i < names.length; i += 20) {
+          const chunk = {};
+          names.slice(i, i + 20).forEach(function (k) { chunk[k] = (list[k] === null || list[k] === undefined) ? null : String(list[k]); });
+          const r = await rpc("admin_set_kv", { p_pw: pw, p_ns: ns, p_entries: chunk });
+          const bad = !(r.json && r.json.ok);
+          if (bad) {
+            const msg = errorText(r);
+            const e = new Error(msg);
+            e.userMessage = msg;
+            throw e;
           }
-          let touched = false;
-          Object.keys(entries || {}).forEach(function (k) {
-            const v = entries[k];
-            if (v === null || v === undefined) {
-              if (k in data) { delete data[k]; touched = true; }
-            } else {
-              data[k] = String(v);
-              touched = true;
-            }
-          });
-          if (!touched) return data;
-          const fields = {};
-          fields[field] = JSON.stringify(data);
-          io.update(path, fields, { fieldPaths: [field] });
-          return data;
-        });
+        }
+        return { ok: true };
       }
 
-      // === 🪶 settings/ping — 100바이트 초경량 신호 문서 ===
-      //  { ordersVer, prodVer, asVer } 중 asVer 만 봐서, 안내(settings/as)가 바뀐 경우에만 내려받습니다.
-      function fsToken() {
-        return Date.now().toString(36) + "." + Math.random().toString(36).slice(2, 6);
-      }
-
+      // ───────── 🪶 ping — 안내가 바뀌었는지 1건만 확인 ─────────
       async function readPing() {
-        const r = await raw("GET", docName(PING_PATH), undefined, undefined);
-        if (r.status === 404) return null; // 아직 신호 문서가 없음 (오류 아님)
+        const r = await rest("ping?select=as_ver&limit=1");
         if (r.status !== 200) throw new Error(errorText(r));
-        const d = decodeDoc(r.json) || {};
-        return {
-          ordersVer: String(d.ordersVer == null ? "" : d.ordersVer),
-          prodVer: String(d.prodVer == null ? "" : d.prodVer),
-          asVer: String(d.asVer == null ? "" : d.asVer)
-        };
+        const d = (Array.isArray(r.json) && r.json.length) ? r.json[0] : null;
+        return { asVer: String(d && d.as_ver != null ? d.as_ver : "") };
       }
-
-      async function patchPing(fields) {
-        const names = Object.keys(fields || {});
-        if (!names.length) return { status: 200, json: null };
-        // Firestore PATCH 는 문서 모양({ fields: ... })으로 보내야 합니다
-        return await raw("PATCH", docName(PING_PATH), { "updateMask.fieldPaths": names }, { fields: encodeFields(fields) });
-      }
-
-      let _pendingPing = null;
-      async function bumpPing(keys, opts) {
-        const arr = Array.isArray(keys) ? keys : [keys];
-        const fields = {};
-        arr.forEach(function (k) {
-          if (k !== "ordersVer" && k !== "prodVer" && k !== "asVer") return;
-          fields[k] = fsToken();
-        });
-        if (!Object.keys(fields).length) return { ok: true };
-        if (isRateLimited() && !(opts && opts.force)) {
-          _pendingPing = Object.assign(_pendingPing || {}, fields);
-          return { ok: false, rateLimited: true };
-        }
-        for (let i = 0; i < 2; i++) {
-          try {
-            const r = await patchPing(fields);
-            if (r.status === 200 || r.status === 201) return { ok: true };
-            if (isRateLimitStatus(r)) return { ok: false, rateLimited: true };
-          } catch (_) {}
-        }
-        _pendingPing = Object.assign(_pendingPing || {}, fields);
-        return { ok: false };
-      }
-
-      async function flushPing() {
-        if (!_pendingPing || !Object.keys(_pendingPing).length) return { ok: true };
-        if (isRateLimited()) return { ok: false };
-        const fields = _pendingPing;
-        _pendingPing = null;
-        try {
-          const r = await patchPing(fields);
-          if (r.status === 200 || r.status === 201) return { ok: true };
-        } catch (_) {}
-        _pendingPing = Object.assign(_pendingPing || {}, fields);
-        return { ok: false };
-      }
+      // 버전 신호는 DB 함수가 저장할 때 스스로 올립니다 (여기서는 할 일 없음)
+      async function bumpPing() { return { ok: true }; }
+      async function flushPing() { return { ok: true }; }
+      function isRateLimited() { return false; }
 
       return {
-        getDoc: getDoc,
-        listDocs: listDocs,
-        atomic: atomic,
-        readJsonField: readJsonField,
-        mergeJsonField: mergeJsonField,
+        adminPw: adminPw,
         errorText: errorText,
+        rpc: rpc,
+        rest: rest,
+        getKV: getKV,
+        setKV: setKV,
         readPing: readPing,
-        patchPing: patchPing,
         bumpPing: bumpPing,
         flushPing: flushPing,
         isRateLimited: isRateLimited,
-        isRateLimitStatus: isRateLimitStatus,
-        rateLimitError: rateLimitError,
-        mode: function () { return mode; }
+        mode: function () { return mode || "direct"; }
       };
     })();
 
@@ -2058,14 +1863,13 @@
       return ADMIN_PW_HASHES.indexOf(adminPwHash(String(pw == null ? "" : pw).trim())) >= 0;
     }
 
-    // === ☁️ Firestore 실시간 동기화 (웹 관리자에서 고친 값이 다른 기기·손님 화면으로 퍼짐) ===
-    const AS_KV_DOC = "settings/as";
-    async function asGetKV() { return FS.readJsonField(AS_KV_DOC, "data"); }
+    // === ☁️ Supabase 실시간 동기화 (웹 관리자에서 고친 값이 다른 기기·손님 화면에 퍼짐) ===
+    //   kv_store(ns='AS') 한 행이 안내 항목 하나 · 저장은 DB 함수(admin_set_kv)가 비번을 검증합니다
+    async function asGetKV() { return FS.getKV("AS"); }
     async function asSetKV(entries) {
-      const out = await FS.mergeJsonField(AS_KV_DOC, "data", entries || {});
-      // 안내가 바뀌었음을 다른 기기에 신호만 올립니다 (실패해도 저장은 이미 끝났습니다 — 다음 확인 때 다시)
-      try { await FS.bumpPing("asVer"); } catch (_) {}
-      return out;
+      // 저장이 끝나면 DB 함수가 as_ver 신호를 스스로 올립니다
+      await FS.setKV("AS", entries || {});
+      return entries || {};
     }
 
     (function setupAsFirestoreSync() {
@@ -2143,7 +1947,7 @@
           localStorage.setItem("as_ping_seen", JSON.stringify({ asVer: ping.asVer || "", at: Date.now() }));
         } catch (_) {}
       }
-      window.pullAsFromFirestore = async function(opts) {
+      window.pullAsFromSupabase = async function(opts) {
         const o = opts || {};
         try { await FS.flushPing(); } catch (_) {}
         let ping = null;
@@ -2180,18 +1984,19 @@
           if (typeof window.__pageLoaderSyncDone === "function") window.__pageLoaderSyncDone();
         }
       };
-      window.pullAsFromSheet = window.pullAsFromFirestore;
-      setTimeout(() => { window.pullAsFromFirestore(); }, 50);
+      window.pullAsFromFirestore = window.pullAsFromSupabase;
+      window.pullAsFromSheet = window.pullAsFromSupabase;
+      setTimeout(() => { window.pullAsFromSupabase(); }, 50);
 
       // 열어 둔 화면에서도 60초에 한 번 신호만 확인해, 안내를 고치면 바로 반영되게 합니다
       setInterval(function () {
         if (typeof document !== "undefined" && document.hidden) return;
         if (FS.isRateLimited()) return;
-        try { window.pullAsFromFirestore(); } catch (_) {}
+        try { window.pullAsFromSupabase(); } catch (_) {}
       }, 60000);
       document.addEventListener("visibilitychange", function () {
         if (document.hidden) return;
-        setTimeout(function () { try { window.pullAsFromFirestore(); } catch (_) {} }, 300);
+        setTimeout(function () { try { window.pullAsFromSupabase(); } catch (_) {} }, 300);
       });
     })();
 
