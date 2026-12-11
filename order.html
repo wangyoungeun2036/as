@@ -553,6 +553,26 @@
     <button type="button" id="zoomBackBtn" style="margin-top:12px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">← 이전</button>
   </div>
 
+  <div class="modal-bg" id="stockResetModal" style="z-index:97;">
+    <div class="modal-sheet" style="max-width:440px;">
+      <h2 style="margin:0 0 4px;font-size:16.5px;font-weight:900;">📦 품절 해제 · 재고 설정</h2>
+      <div id="stockResetProdName" style="font-size:13px;font-weight:800;color:#1d4ed8;line-height:1.4;margin-bottom:10px;word-break:keep-all;"></div>
+      <label style="display:flex;align-items:center;gap:9px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 12px;cursor:pointer;">
+        <input type="checkbox" id="stockResetLimitChk" style="width:19px;height:19px;flex-shrink:0;accent-color:#1d4ed8;" />
+        <span style="font-size:14px;font-weight:900;color:#0f172a;">☑️ 수량 제한 판매</span>
+      </label>
+      <div class="field" style="margin-top:9px;">
+        <label style="color:#92400e;font-weight:800;">재고 수량 (개)</label>
+        <input type="number" min="0" inputmode="numeric" id="stockResetQty" placeholder="예: 120 · 비워 두면 무한 판매" style="background:#fef08a;border:2px solid #eab308;font-weight:800;color:#111827;" />
+      </div>
+      <div id="stockResetHint" style="font-size:12px;color:#64748b;line-height:1.45;margin-top:7px;"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button type="button" class="btn" id="stockResetCancelBtn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전</button>
+        <button type="button" class="btn btn-primary" id="stockResetApplyBtn" style="flex:1.7;padding:12px;">품절 해제 · 적용</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -1176,17 +1196,19 @@
     function getProdConfig(id) {
       try { return JSON.parse(localStorage.getItem("ord_cfg_" + id) || "null"); } catch { return null; }
     }
-    function saveProdConfig(id, unit, price, stepQty, boxQty, stock) {
+    function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
         ? (prev.stock !== undefined ? prev.stock : null)
         : ((stock === "" || stock === null) ? null : Math.max(0, Number(stock) || 0));
+      const nextSoldout = soldout === undefined ? (prev.soldout === true) : (soldout === true);
       localStorage.setItem("ord_cfg_" + id, JSON.stringify({
         unit: unit || "1개",
         price: Number(price) || 0,
         stepQty: Math.max(1, Number(stepQty) || 1),
         boxQty: Math.max(0, Number(boxQty) || 0),
-        stock: nextStock
+        stock: nextStock,
+        soldout: nextSoldout
       }));
     }
 
@@ -1216,9 +1238,92 @@
           boxQty: (cfg && cfg.boxQty !== undefined) ? Number(cfg.boxQty) : (p.boxQty || 0),
           unit: (cfg && cfg.unit) ? cfg.unit : p.unit,
           price: (cfg && cfg.price !== undefined) ? Number(cfg.price) : p.price,
-          stock: (cfg && cfg.stock !== undefined) ? cfg.stock : (p.stock !== undefined ? p.stock : null)
+          stock: (cfg && cfg.stock !== undefined) ? cfg.stock : (p.stock !== undefined ? p.stock : null),
+          soldout: (cfg && cfg.soldout !== undefined) ? (cfg.soldout === true) : (p.soldout === true)
         };
       });
+    }
+
+    // 재고 제한 수량 (null = 무한 판매)
+    function getProdStockLimit(p) {
+      const hasStockLimit = p && (p.stock !== null && p.stock !== undefined && p.stock !== "");
+      return hasStockLimit ? Math.max(0, Number(p.stock) || 0) : null;
+    }
+
+    // 품절 상태: ① 품절 표시(ord_soldout_) ② 상품설정의 품절값 ③ 재고 0
+    function isProdSoldOut(p) {
+      if (!p) return false;
+      if (localStorage.getItem("ord_soldout_" + p.id) === "1") return true;
+      if (p.soldout === true) return true;
+      const limit = getProdStockLimit(p);
+      return limit !== null && limit <= 0;
+    }
+
+    // === 품절 해제 시 재고 수량 재설정 창 ===
+    let stockResetPid = "";
+    function updateStockResetHint() {
+      const chk = document.getElementById("stockResetLimitChk");
+      const inp = document.getElementById("stockResetQty");
+      const hint = document.getElementById("stockResetHint");
+      if (!chk || !inp || !hint) return;
+      const raw = String(inp.value || "").trim();
+      const n = Number(raw);
+      if (!chk.checked || raw === "") {
+        hint.innerHTML = "체크 안 하고 비워 두면 <b>무한 판매</b>(재고 제한 없이 계속 주문)예요.";
+        hint.style.color = "#64748b";
+      } else if (!isFinite(n) || n <= 0) {
+        hint.innerHTML = "0은 품절과 같아요. <b>1개 이상</b> 입력하거나, 체크를 풀면 무한 판매가 돼요.";
+        hint.style.color = "#dc2626";
+      } else {
+        hint.innerHTML = `재고 <b>${Math.floor(n)}개</b>까지만 판매하고, 다 팔리면 자동으로 품절돼요.`;
+        hint.style.color = "#047857";
+      }
+    }
+    function openStockResetModal(pid) {
+      const p = getMergedProducts().find(x => x.id === pid);
+      if (!p) return;
+      stockResetPid = pid;
+      const nameEl = document.getElementById("stockResetProdName");
+      if (nameEl) nameEl.textContent = `[${p.code || p.id}] ${p.title}`;
+      const chk = document.getElementById("stockResetLimitChk");
+      const inp = document.getElementById("stockResetQty");
+      const limit = getProdStockLimit(p);
+      const useLimit = (limit !== null && limit > 0);
+      if (chk) chk.checked = useLimit;
+      if (inp) inp.value = useLimit ? String(limit) : "";
+      updateStockResetHint();
+      const modal = document.getElementById("stockResetModal");
+      if (modal) modal.classList.add("open");
+      if (useLimit && inp) setTimeout(() => { try { inp.focus(); inp.select(); } catch (_) {} }, 150);
+    }
+    function closeStockResetModal() {
+      const modal = document.getElementById("stockResetModal");
+      if (modal) modal.classList.remove("open");
+      stockResetPid = "";
+    }
+    function applyStockReset() {
+      const pid = stockResetPid;
+      const p = getMergedProducts().find(x => x.id === pid);
+      if (!p) { closeStockResetModal(); return; }
+      const chk = document.getElementById("stockResetLimitChk");
+      const inp = document.getElementById("stockResetQty");
+      const raw = String((inp && inp.value) || "").trim();
+      const n = Number(raw);
+      let stock = null;
+      if ((chk && chk.checked) || raw !== "") {
+        if (raw === "" || !isFinite(n) || n <= 0) {
+          showToast("재고는 1개 이상 입력해 주세요. (무한 판매는 체크를 풀고 비워 두세요)");
+          if (inp) { try { inp.focus(); } catch (_) {} }
+          return;
+        }
+        stock = Math.floor(n);
+      }
+      delete cart[pid];
+      saveProdConfig(p.id, p.unit, p.price, p.stepQty, p.boxQty, stock, false);
+      try { localStorage.removeItem("ord_soldout_" + pid); } catch (_) {}
+      closeStockResetModal();
+      showToast(stock === null ? "품절 해제 · 무한 판매로 바꿨어요." : `품절 해제 · 재고 ${stock}개만 판매해요.`);
+      render();
     }
 
     function loadOrders() {
@@ -1594,7 +1699,11 @@
       const selAddr = addrs.find(a => a.id === selId) || null;
       const allProds = getMergedProducts();
       const focusedProd = focusItemCode ? allProds.find(p => String(p.code) === focusItemCode || String(p.id) === focusItemCode) : null;
-      const prods = focusedProd ? [focusedProd] : allProds;
+      // 품절 상품은 목록 맨 아래로 내리고, 품절을 풀면 원래 자리로 돌아온다 (원래 순서 기준 안정 정렬)
+      const prods = focusedProd ? [focusedProd] : allProds
+        .map((p, i) => ({ p, i, out: isProdSoldOut(p) ? 1 : 0 }))
+        .sort((a, b) => (a.out - b.out) || (a.i - b.i))
+        .map(x => x.p);
       const qTrim = searchQ.trim().toLowerCase();
 
       let html = focusedProd
@@ -1614,7 +1723,7 @@
         const box = p.boxQty || 0;
           const hasStockLimit = (p.stock !== null && p.stock !== undefined && p.stock !== "");
           const stockNum = hasStockLimit ? Math.max(0, Number(p.stock) || 0) : null;
-          const isSoldOut = (localStorage.getItem("ord_soldout_" + p.id) === "1") || (hasStockLimit && stockNum <= 0);
+          const isSoldOut = isProdSoldOut(p);
           if (isSoldOut && cart[p.id]) delete cart[p.id];
           const searchHay = (p.title + " " + (p.code || "")).toLowerCase();
           const isMatch = focusedProd || !qTrim || searchHay.includes(qTrim);
@@ -1885,15 +1994,17 @@
           clearTimeout(holdTimer);
           const pid = zone.getAttribute("data-hold-id");
           holdTimer = setTimeout(() => {
-            const key = "ord_soldout_" + pid;
-            if (localStorage.getItem(key) === "1") {
-              localStorage.removeItem(key);
-              showToast("주문 가능으로 변경했어요.");
-            } else {
-              localStorage.setItem(key, "1");
-              delete cart[pid];
-              showToast("품절 표시로 변경했어요.");
+            const p = getMergedProducts().find(x => x.id === pid);
+            if (!p) return;
+            if (isProdSoldOut(p)) {
+              // 품절 취소: 바로 풀지 않고 재고 수량을 다시 정하는 창을 띄운다 (체크 안 하면 무한 판매)
+              openStockResetModal(pid);
+              return;
             }
+            delete cart[pid];
+            saveProdConfig(p.id, p.unit, p.price, p.stepQty, p.boxQty, undefined, true);
+            localStorage.setItem("ord_soldout_" + pid, "1");
+            showToast("품절 표시로 변경했어요.");
             render();
           }, 1000);
         };
@@ -3308,6 +3419,28 @@
         resetZoom();
       });
     })();
+    // === 품절 해제 · 재고 설정 창 연결 ===
+    (function setupStockResetModal() {
+      const modal = document.getElementById("stockResetModal");
+      const chk = document.getElementById("stockResetLimitChk");
+      const inp = document.getElementById("stockResetQty");
+      const cancelBtn = document.getElementById("stockResetCancelBtn");
+      const applyBtn = document.getElementById("stockResetApplyBtn");
+      if (!modal) return;
+      if (chk) chk.addEventListener("change", () => {
+        if (!chk.checked && inp) inp.value = "";
+        updateStockResetHint();
+        if (chk.checked && inp) { try { inp.focus(); } catch (_) {} }
+      });
+      if (inp) inp.addEventListener("input", () => {
+        if (chk && String(inp.value || "").trim() !== "") chk.checked = true;
+        updateStockResetHint();
+      });
+      if (cancelBtn) cancelBtn.addEventListener("click", closeStockResetModal);
+      if (applyBtn) applyBtn.addEventListener("click", applyStockReset);
+      if (inp) inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applyStockReset(); } });
+    })();
+
     render();
     try {
       const rParam = new URLSearchParams(location.search).get("r");
