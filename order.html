@@ -2944,14 +2944,17 @@
       const memoLines = orderObj.memo ? wrapLines("비고: " + orderObj.memo, innerW, "18px 'Pretendard', sans-serif") : [];
       // 거래처코드: 저장된 코드 → 전화번호 1건 자동매칭 순 (❌ 끊기면 빈칸 = 미등록)
       const clientCode = effectiveClientCode(orderObj);
-      // 거래처 약칭: 코드의 약칭(없으면 상호·주문 시 적은 거래처명)을 괄호로 함께 적습니다.
+      // 거래처코드는 한 줄에 코드만 적고, 약칭은 바로 아랫줄에 「약칭: …」로 따로 적습니다.
       //  → 긴 약칭도 …로 자르지 않고 캔버스 폭에 맞춰 줄바꿈해 전체 글자를 다 보여 줍니다
       const clientRec = clientCode ? CLIENT_DB.byCode[clientCode] : null;
       const clientLabel = clientRec
         ? String(clientDisplay(clientRec) || "").trim()
         : String((orderObj.addr && orderObj.addr.clientName) || "").trim();
-      const codeText = "거래처코드: " + (clientCode || "미등록") + (clientCode && clientLabel ? " (" + clientLabel + ")" : "");
-      const codeLines = wrapLines(codeText, innerW, "bold 22px 'Pretendard', sans-serif");
+      const codeLines = wrapLines("거래처코드: " + (clientCode || "미등록"), innerW, "bold 22px 'Pretendard', sans-serif");
+      // 약칭은 코드가 매칭됐고 보여 줄 이름이 있을 때만 한 줄(길면 여러 줄)로 그립니다
+      const aliasLines = (clientCode && clientLabel)
+        ? wrapLines("약칭: " + clientLabel, innerW, "bold 22px 'Pretendard', sans-serif")
+        : [];
       const isQuick = orderObj.deliveryType === "퀵";
       const ordererPhone = (orderObj.ordererPhone || "").trim();
       // 주문번호 = 날짜별 순번(YYYYMMDD.N). 제출 전 미리보기에서는 '접수 시 자동 부여'
@@ -2964,7 +2967,7 @@
 
       let H = 106;                                        // 제목 · (결제 전)
       H += 16 + 26 + 30;                                  // 구분선 · 일시 · 주문번호
-      H += 16 + codeLines.length * 32 + (ordererPhone ? 32 : 0); // 구분선 · 거래처코드(줄바꿈 포함) · 주문자 전화번호
+      H += 16 + codeLines.length * 32 + aliasLines.length * 32 + (ordererPhone ? 32 : 0); // 구분선 · 거래처코드 · 약칭(줄바꿈 포함) · 주문자 전화번호
       H += 16;                                            // 구분선
       H += 34 + 34 + (isQuick ? 52 : 0);                  // (퀵: 1.5배 배송방법) · 받는분 · 연락처
       H += addrLines.length * 32 + memoLines.length * 24; // 주소 · 비고
@@ -3029,8 +3032,12 @@
       drawRule();
       ctx.font = "bold 22px 'Pretendard', sans-serif";
       ctx.fillStyle = clientCode ? "#1d4ed8" : "#64748b";
-      // 코드 옆에 거래처 약칭을 괄호로 — 폭을 넘으면 …로 자르지 않고 여러 줄로 나눠 전부 적습니다
+      // 거래처코드 아래줄에 약칭 — 폭을 넘으면 …로 자르지 않고 여러 줄로 나눠 전부 적습니다
       codeLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 32; });
+      if (aliasLines.length) {
+        ctx.fillStyle = "#111827";
+        aliasLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 32; });
+      }
       ctx.fillStyle = "#111827";
       if (ordererPhone) {
         ctx.font = "bold 21px 'Pretendard', sans-serif";
