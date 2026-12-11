@@ -1110,9 +1110,10 @@
         err.userMessage = (res && res.error) || "주문을 접수하지 못했어요";
         throw err;
       }
-      if (res.duplicate) return { ok: true, duplicate: true };
+      // 🧾 DB가 발급한 날짜별 순번(예: 20261211.001)을 영수증에 그대로 쓰도록 함께 돌려줍니다
+      if (res.duplicate) return { ok: true, duplicate: true, orderSeqNo: res.orderSeqNo || "" };
       if (order && typeof order === "object") order.date = createdAt;
-      return { ok: true };
+      return { ok: true, orderSeqNo: res.orderSeqNo || "" };
     }
 
     // === ✍️ 주문 1건 수정 → 서버(Supabase orders)에 바로 저장 ===

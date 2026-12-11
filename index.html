@@ -1230,6 +1230,23 @@
         <label for="addMediaNote">영상·안내 메모 (선택)</label>
         <textarea id="addMediaNote" placeholder="영상 링크나 참고 메모가 있으면 적어주세요."></textarea>
       </div>
+
+      <div class="field" style="border:1.5px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:10px;">
+        <label for="addPhotoInput">📷 사진 1개 (선택 · 자동으로 줄여서 저장)</label>
+        <input type="file" id="addPhotoInput" accept="image/*" />
+        <input type="hidden" id="addPhotoData" value="" />
+        <div id="addPhotoPreviewWrap" style="display:none;margin-top:8px;">
+          <img id="addPhotoPreview" alt="등록할 사진" style="width:100%;max-height:230px;object-fit:contain;border-radius:10px;border:1px solid #cbd5e1;background:#fff;" />
+          <div id="addPhotoSize" style="margin-top:4px;font-size:12px;line-height:1.45;color:#475569;"></div>
+        </div>
+        <button type="button" class="btn" id="clearPhotoBtn" style="margin-top:8px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">🗑 사진 삭제</button>
+      </div>
+      <div class="field" style="border:1.5px solid #ddd6fe;background:#f5f3ff;border-radius:12px;padding:10px;">
+        <label for="addVideoUrl">🎬 영상 1개 (주소·경로)</label>
+        <input type="text" id="addVideoUrl" placeholder="media/mini-4.mp4 또는 https://youtu.be/..." />
+        <div style="margin-top:6px;font-size:12px;line-height:1.5;color:#6d28d9;">내려받기 메뉴가 없는 전용 플레이어로 재생됩니다. (유튜브·드라이브 주소는 그 화면에서 재생)</div>
+        <button type="button" class="btn" id="clearVideoBtn" style="margin-top:8px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">🗑 영상 삭제</button>
+      </div>
       <div class="field">
         <label for="addSteps">확인·조치 순서 (줄바꿈으로 구분)</label>
         <textarea id="addSteps" placeholder="예:&#10;상판 뚜껑을 열고 조이스틱 커넥터를 확인합니다.&#10;안 되는 방향 스위치 딸깍 소리를 확인해 주세요."></textarea>
@@ -2429,9 +2446,9 @@
                 html += `
                   <div class="row-with-edit">
                     <div class="unified-item-box">
-                      ${item.mediaType === "image" && item.mediaSrc
-                        ? `<img class="item-thumb" src="${thumbSrc(item.mediaSrc)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" />`
-                        : (item.mediaType === "video" && item.mediaSrc
+                      ${itemPhotoSrc(item)
+                        ? `<img class="item-thumb" src="${thumbSrc(itemPhotoSrc(item))}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" />`
+                        : (itemVideoSrc(item)
                           ? `<a class="item-vid-thumb" href="?id=${escapeHtml(item.id)}"><span class="play-ico">▶</span><span>영상</span></a>`
                           : `<span class="item-doc-thumb"><span class="doc-ico">📄</span><span>안내</span></span>`)}
                       <button type="button" class="item-card" data-id="${escapeHtml(item.id)}" data-cat="${escapeHtml(item.category)}">
@@ -2640,9 +2657,9 @@
               html += `
                 <div class="row-with-edit">
                   <div class="unified-item-box">
-                    ${item.mediaType === "image" && item.mediaSrc
-                      ? `<img class="item-thumb" src="${thumbSrc(item.mediaSrc)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" />`
-                      : (item.mediaType === "video" && item.mediaSrc
+                    ${itemPhotoSrc(item)
+                      ? `<img class="item-thumb" src="${thumbSrc(itemPhotoSrc(item))}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" />`
+                      : (itemVideoSrc(item)
                         ? `<a class="item-vid-thumb" href="?id=${escapeHtml(item.id)}"><span class="play-ico">▶</span><span>영상</span></a>`
                         : `<span class="item-doc-thumb"><span class="doc-ico">📄</span><span>안내</span></span>`)}
                     <button type="button" class="item-card" data-id="${escapeHtml(item.id)}">
@@ -2731,32 +2748,13 @@
 
       const isCustom = item.id.startsWith("c_");
 
+      // 📷 사진 1개 + 🎬 영상 1개를 각각 따로 그립니다 (예전 항목은 mediaType/mediaSrc 그대로도 보입니다)
+      const _photoSrc = itemPhotoSrc(item);
+      const _videoSrc = itemVideoSrc(item);
       let mediaHtml = "";
-      if (item.mediaType === "image" && item.mediaSrc) {
-        mediaHtml = `
-          <div class="media-box">
-            <img src="${item.mediaSrc}" alt="${escapeHtml(item.title)}" onclick="openLightbox(this.src)" />
-            <div class="media-hint">사진을 누르면 크게 볼 수 있어요</div>
-            <a class="btn" download="${escapeHtml(item.title)}.jpg" href="${item.mediaSrc}" style="text-decoration:none;margin-top:8px;">📥 사진 저장</a>
-          </div>
-        `;
-      } else if (item.mediaType === "video" && item.mediaSrc) {
-        mediaHtml = `
-          <div class="media-box" oncontextmenu="return false;" style="user-select:none;-webkit-user-select:none;">
-            <div id="customVidWrap" style="position:relative;background:#000;border-radius:10px;overflow:hidden;">
-              <video id="customVidEl" playsinline preload="metadata" disablePictureInPicture oncontextmenu="return false;" style="pointer-events:none;width:100%;max-height:460px;display:block;" src="${escapeHtml(item.mediaSrc)}"></video>
-              <button type="button" id="customVidOverlay" style="position:absolute;inset:0;background:transparent;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;" aria-label="재생/일시정지">
-                <span id="customVidBigPlay" style="width:56px;height:56px;border-radius:50%;background:rgba(0,0,0,0.65);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center;">▶</span>
-              </button>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;margin-top:8px;">
-              <button type="button" id="customVidToggle" class="pill-btn dark" style="padding:7px 12px;">▶ 재생</button>
-              <input type="range" id="customVidSeek" min="0" max="100" value="0" style="flex:1;min-width:0;accent-color:#059669;" />
-              <span id="customVidTime" style="font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;">0:00</span>
-            </div>
-          </div>
-        `;
-      } else if (item.mediaType === "note" && item.mediaNote) {
+      if (_photoSrc) mediaHtml += photoBlockHtml(item, _photoSrc, "main");
+      if (_videoSrc) mediaHtml += videoBlockHtml(item, _videoSrc, "main", 0);
+      if (!_photoSrc && !_videoSrc && item.mediaNote && item.mediaType !== "image" && item.mediaType !== "video") {
         mediaHtml = `<div class="note-box">${escapeHtml(item.mediaNote)}</div>`;
       }
 
@@ -2768,26 +2766,11 @@
       let relPreviewHtml = "";
       if (relTarget) {
         let relMedia = "";
-        if (relTarget.mediaType === "image" && relTarget.mediaSrc) {
-          relMedia = `
-            <div class="media-box" style="margin:8px 0 6px;">
-              <img src="${relTarget.mediaSrc}" alt="${escapeHtml(relTarget.title)}" />
-              <a class="btn save-photo-btn" href="${relTarget.mediaSrc}" download="${escapeHtml(relTarget.title)}.jpg" style="margin-top:8px;background:#f8fafc;border-color:#cbd5e1;font-weight:700;">📥 사진 저장</a>
-            </div>
-          `;
-        } else if (relTarget.mediaType === "video" && relTarget.mediaSrc) {
-          relMedia = `
-            <div class="media-box" style="margin:8px 0 6px;">
-              <div class="custom-video-wrap" oncontextmenu="return false;">
-                <video id="relItemVideo" playsinline preload="metadata" disablePictureInPicture controlsList="nodownload noplaybackrate" oncontextmenu="return false;" src="${relTarget.mediaSrc}"></video>
-                <div class="cv-bar">
-                  <button type="button" class="cv-play-btn" id="relCvPlayBtn">▶ 재생</button>
-                  <input type="range" class="cv-seek" id="relCvSeek" min="0" max="100" value="0" />
-                  <span class="cv-time" id="relCvTime">0:00 / 0:00</span>
-                </div>
-              </div>
-            </div>
-          `;
+        {
+          const _relPhoto = itemPhotoSrc(relTarget);
+          const _relVideo = itemVideoSrc(relTarget);
+          if (_relPhoto) relMedia += photoBlockHtml(relTarget, _relPhoto, "rel");
+          if (_relVideo) relMedia += videoBlockHtml(relTarget, _relVideo, "rel", 0);
         }
         relPreviewHtml = `
           <div style="margin:12px 0;padding:12px;border-radius:14px;border:1.5px solid #fed7aa;background:#fff7ed;">
@@ -2810,26 +2793,11 @@
       }
       reverseTargets.forEach((rev, rIdx) => {
         let revMedia = "";
-        if (rev.mediaType === "image" && rev.mediaSrc) {
-          revMedia = `
-            <div class="media-box" style="margin:8px 0 6px;">
-              <img src="${rev.mediaSrc}" alt="${escapeHtml(rev.title)}" />
-              <a class="btn save-photo-btn" href="${rev.mediaSrc}" download="${escapeHtml(rev.title)}.jpg" style="margin-top:8px;background:#f8fafc;border-color:#cbd5e1;font-weight:700;">📥 사진 저장</a>
-            </div>
-          `;
-        } else if (rev.mediaType === "video" && rev.mediaSrc) {
-          revMedia = `
-            <div class="media-box" style="margin:8px 0 6px;">
-              <div class="custom-video-wrap" oncontextmenu="return false;">
-                <video class="rev-video" data-ridx="${rIdx}" playsinline preload="metadata" disablePictureInPicture controlsList="nodownload noplaybackrate" oncontextmenu="return false;" src="${rev.mediaSrc}"></video>
-                <div class="cv-bar">
-                  <button type="button" class="cv-play-btn rev-play-btn" data-ridx="${rIdx}">▶ 재생</button>
-                  <input type="range" class="cv-seek rev-seek" data-ridx="${rIdx}" min="0" max="100" value="0" />
-                  <span class="cv-time rev-time" data-ridx="${rIdx}">0:00 / 0:00</span>
-                </div>
-              </div>
-            </div>
-          `;
+        {
+          const _revPhoto = itemPhotoSrc(rev);
+          const _revVideo = itemVideoSrc(rev);
+          if (_revPhoto) revMedia += photoBlockHtml(rev, _revPhoto, "rev");
+          if (_revVideo) revMedia += videoBlockHtml(rev, _revVideo, "rev", rIdx);
         }
         relPreviewHtml += `
           <div style="margin:12px 0;padding:12px;border-radius:14px;border:1.5px solid #c7d2fe;background:#eef2ff;">
@@ -3164,6 +3132,205 @@
       };
     }
 
+    // ===== 📷 사진 1개 · 🎬 영상 1개 (항목마다 따로 등록) =====
+    //  · 사진: 파일을 고르면 브라우저에서 줄이고 압축해 글자(dataURL)로 저장 → 📥 사진 저장 버튼으로 내려받기
+    //  · 영상: 주소·경로 1개. mp4 등은 내려받기 메뉴 없는 전용 플레이어, 유튜브·드라이브는 그 재생 화면(iframe)
+    function itemPhotoSrc(item) {
+      if (!item) return "";
+      const direct = String(item.photo || "").trim();
+      if (direct) return direct;
+      if (item.mediaType === "image" && item.mediaSrc) return String(item.mediaSrc);
+      return "";
+    }
+    function itemVideoSrc(item) {
+      if (!item) return "";
+      const direct = String(item.video || "").trim();
+      if (direct) return direct;
+      if (item.mediaType === "video" && item.mediaSrc) return String(item.mediaSrc);
+      return "";
+    }
+    function absoluteMediaUrl(src) {
+      const s = String(src || "").trim();
+      if (!s) return "";
+      if (/^(https?:|data:|blob:)/i.test(s)) return s;
+      if (s.startsWith("media/")) return "https://wangyoungeun2036.github.io/as/" + s;
+      return s;
+    }
+    function videoEmbedUrl(src) {
+      const u = String(src || "").trim();
+      if (!u) return "";
+      let m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{6,})/i);
+      if (m) return "https://www.youtube-nocookie.com/embed/" + m[1] + "?rel=0&modestbranding=1&playsinline=1";
+      m = u.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]{10,})/i);
+      if (m) return "https://drive.google.com/file/d/" + m[1] + "/preview";
+      m = u.match(/vimeo\.com\/(\d+)/i);
+      if (m) return "https://player.vimeo.com/video/" + m[1];
+      return "";
+    }
+    function photoBlockHtml(item, src, kind) {
+      const title = escapeHtml((item && item.title) || "사진");
+      const s = escapeHtml(src);
+      const click = kind === "main" ? ' onclick="openLightbox(this.src)"' : "";
+      return `
+        <div class="media-box" style="margin:0 0 12px;">
+          <img src="${s}" alt="${title}"${click} loading="lazy" decoding="async" />
+          <div class="media-hint">사진을 누르면 크게 볼 수 있어요</div>
+          <a class="btn save-photo-btn" href="${s}" download="${title}.jpg" style="text-decoration:none;margin-top:8px;background:#f8fafc;border-color:#cbd5e1;font-weight:800;">📥 사진 저장</a>
+        </div>
+      `;
+    }
+    function videoBlockHtml(item, src, kind, idx) {
+      const title = escapeHtml((item && item.title) || "영상");
+      const embed = videoEmbedUrl(src);
+      const direct = escapeHtml(src);
+      // 앱(미니앱) 화면은 바깥 영상 주소를 못 불러옵니다 → 그때는 웹 안내 페이지(그 항목)로 보냅니다.
+      //  ⚠️ mp4 낱개 주소는 절대 링크로 노출하지 않습니다.
+      const pageId = (item && item.id) ? String(item.id) : "";
+      const pageUrl = "https://wangyoungeun2036.github.io/as/" + (pageId ? "?id=" + encodeURIComponent(pageId) : "");
+      const showOpen = !/^(data:)/i.test(src) && !/^(https?:)/i.test(src);
+      const openLink = showOpen
+        ? `<a class="btn" href="${pageUrl}" target="_blank" rel="noopener" style="text-decoration:none;margin-top:8px;background:#f8fafc;border-color:#cbd5e1;font-weight:700;font-size:12.5px;">🌐 영상이 안 보이면 웹페이지에서 보기</a>`
+        : "";
+      if (embed) {
+        return `
+          <div class="media-box" oncontextmenu="return false;" style="margin:0 0 12px;user-select:none;-webkit-user-select:none;">
+            <div style="position:relative;padding-top:56.25%;background:#000;border-radius:10px;overflow:hidden;">
+              <iframe src="${escapeHtml(embed)}" title="${title}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0;"></iframe>
+            </div>
+            <div class="media-hint">내려받기 메뉴 없이 재생됩니다</div>
+          </div>
+        `;
+      }
+      if (kind === "rel") {
+        return `
+          <div class="media-box" style="margin:8px 0 6px;">
+            <div class="custom-video-wrap" oncontextmenu="return false;">
+              <video id="relItemVideo" playsinline preload="metadata" disablePictureInPicture controlsList="nodownload noplaybackrate" oncontextmenu="return false;" src="${direct}"></video>
+              <div class="cv-bar">
+                <button type="button" class="cv-play-btn" id="relCvPlayBtn">▶ 재생</button>
+                <input type="range" class="cv-seek" id="relCvSeek" min="0" max="100" value="0" />
+                <span class="cv-time" id="relCvTime">0:00 / 0:00</span>
+              </div>
+            </div>
+            ${openLink}
+          </div>
+        `;
+      }
+      if (kind === "rev") {
+        return `
+          <div class="media-box" style="margin:8px 0 6px;">
+            <div class="custom-video-wrap" oncontextmenu="return false;">
+              <video class="rev-video" data-ridx="${idx}" playsinline preload="metadata" disablePictureInPicture controlsList="nodownload noplaybackrate" oncontextmenu="return false;" src="${direct}"></video>
+              <div class="cv-bar">
+                <button type="button" class="cv-play-btn rev-play-btn" data-ridx="${idx}">▶ 재생</button>
+                <input type="range" class="cv-seek rev-seek" data-ridx="${idx}" min="0" max="100" value="0" />
+                <span class="cv-time rev-time" data-ridx="${idx}">0:00 / 0:00</span>
+              </div>
+            </div>
+            ${openLink}
+          </div>
+        `;
+      }
+      return `
+        <div class="media-box" oncontextmenu="return false;" style="margin:0 0 12px;user-select:none;-webkit-user-select:none;">
+          <div id="customVidWrap" style="position:relative;background:#000;border-radius:10px;overflow:hidden;">
+            <video id="customVidEl" playsinline preload="metadata" disablePictureInPicture oncontextmenu="return false;" style="pointer-events:none;width:100%;max-height:460px;display:block;" src="${direct}"></video>
+            <button type="button" id="customVidOverlay" style="position:absolute;inset:0;background:transparent;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;" aria-label="재생/일시정지">
+              <span id="customVidBigPlay" style="width:56px;height:56px;border-radius:50%;background:rgba(0,0,0,0.65);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center;">▶</span>
+            </button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+            <button type="button" id="customVidToggle" class="pill-btn dark" style="padding:7px 12px;">▶ 재생</button>
+            <input type="range" id="customVidSeek" min="0" max="100" value="0" style="flex:1;min-width:0;accent-color:#059669;" />
+            <span id="customVidTime" style="font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;">0:00</span>
+          </div>
+          ${openLink}
+        </div>
+      `;
+    }
+    // 사진 줄이기: 긴 변 기준으로 줄이고 JPEG 로 압축합니다 (여러 장 쌓여도 저장 공간이 넘치지 않게 140KB 목표)
+    function compressImageFile(file, cb) {
+      if (!file) { cb("", "사진을 고르지 않았어요"); return; }
+      if (!/^image\//.test(file.type || "")) { cb("", "사진 파일(jpg·png)만 올릴 수 있어요"); return; }
+      const reader = new FileReader();
+      reader.onerror = function () { cb("", "사진을 읽지 못했어요"); };
+      reader.onload = function () {
+        const img = new Image();
+        img.onerror = function () { cb("", "사진 형식을 확인해 주세요"); };
+        img.onload = function () {
+          const steps = [[1200, 0.82], [1000, 0.72], [900, 0.62], [760, 0.55], [620, 0.5]];
+          let best = "";
+          for (let i = 0; i < steps.length; i++) {
+            const maxSide = steps[i][0];
+            const q = steps[i][1];
+            const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+            const w = Math.max(1, Math.round((img.width || 1) * scale));
+            const h = Math.max(1, Math.round((img.height || 1) * scale));
+            const cv = document.createElement("canvas");
+            cv.width = w; cv.height = h;
+            const ctx = cv.getContext("2d");
+            if (!ctx) { cb("", "이 브라우저에서는 사진을 줄일 수 없어요"); return; }
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            best = cv.toDataURL("image/jpeg", q);
+            if (best.length * 0.75 < 140 * 1024) break;
+          }
+          cb(best, "");
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+    (function bindPhotoVideoFields() {
+      const fileIn = document.getElementById("addPhotoInput");
+      const dataIn = document.getElementById("addPhotoData");
+      const prev = document.getElementById("addPhotoPreview");
+      const wrap = document.getElementById("addPhotoPreviewWrap");
+      const sizeEl = document.getElementById("addPhotoSize");
+      const clearBtn = document.getElementById("clearPhotoBtn");
+      const vidIn = document.getElementById("addVideoUrl");
+      const vidClear = document.getElementById("clearVideoBtn");
+      function showPreview(src, note) {
+        if (!wrap || !prev) return;
+        if (!src) { wrap.style.display = "none"; prev.removeAttribute("src"); if (sizeEl) sizeEl.textContent = ""; return; }
+        wrap.style.display = "block";
+        prev.src = src;
+        if (sizeEl) {
+          const kb = src.startsWith("data:") ? Math.round(src.length * 0.75 / 1024) : 0;
+          sizeEl.textContent = note || (kb ? "저장 크기 약 " + kb + "KB · 항목 저장을 누르면 반영됩니다" : "");
+        }
+      }
+      if (fileIn) {
+        fileIn.addEventListener("change", () => {
+          const f = fileIn.files && fileIn.files[0];
+          if (!f) return;
+          showPreview("", "");
+          compressImageFile(f, (data, err) => {
+            if (err) { showToast(err); fileIn.value = ""; return; }
+            if (dataIn) dataIn.value = data;
+            showPreview(data);
+            showToast("사진을 줄여서 준비했어요 · 항목 저장을 눌러 주세요");
+          });
+        });
+      }
+      if (clearBtn) {
+        clearBtn.addEventListener("click", () => {
+          if (dataIn) dataIn.value = "";
+          if (fileIn) fileIn.value = "";
+          showPreview("", "");
+          showToast("사진을 지웠어요 · 항목 저장을 누르면 사라집니다");
+        });
+      }
+      if (vidClear) {
+        vidClear.addEventListener("click", () => {
+          if (vidIn) vidIn.value = "";
+          showToast("영상을 지웠어요 · 항목 저장을 누르면 사라집니다");
+        });
+      }
+      window.__asShowPhotoPreview = showPreview;
+    })();
+
     function openAddModal(cat) {
       editingItemId = null;
       document.getElementById("itemModalTitle").textContent = "새 AS 안내 항목 추가";
@@ -3175,6 +3342,7 @@
       document.getElementById("addShort").value = "";
       document.getElementById("addWarn").value = "";
       document.getElementById("addMediaNote").value = "";
+      { const pd = document.getElementById("addPhotoData"); if (pd) pd.value = ""; const pi = document.getElementById("addPhotoInput"); if (pi) pi.value = ""; const pv = document.getElementById("addVideoUrl"); if (pv) pv.value = ""; if (typeof window.__asShowPhotoPreview === "function") window.__asShowPhotoPreview("", ""); }
       document.getElementById("addSteps").value = "";
       document.getElementById("addMsg").value = "";
       document.getElementById("addRelLabel").value = "";
@@ -3196,6 +3364,15 @@
       document.getElementById("addShort").value = item.short || "";
       document.getElementById("addWarn").value = item.warning || "";
       document.getElementById("addMediaNote").value = item.mediaNote || "";
+      {
+        const pd = document.getElementById("addPhotoData"); if (pd) pd.value = String(item.photo || "");
+        const pi = document.getElementById("addPhotoInput"); if (pi) pi.value = "";
+        const pv = document.getElementById("addVideoUrl"); if (pv) pv.value = String(item.video || (item.mediaType === "video" && item.mediaSrc ? item.mediaSrc : ""));
+        if (typeof window.__asShowPhotoPreview === "function") {
+          const legacy = String(item.photo || "") || (item.mediaType === "image" && item.mediaSrc ? String(item.mediaSrc) : "");
+          window.__asShowPhotoPreview(legacy, legacy && !item.photo ? "지금 쓰는 사진이에요 · 새 사진을 고르면 바뀝니다" : "");
+        }
+      }
       document.getElementById("addSteps").value = (item.steps || []).join("\n");
       document.getElementById("addMsg").value = item.sms || "";
       document.getElementById("addRelLabel").value = item.relLabel || "";
@@ -3264,6 +3441,10 @@
       const relUrl = document.getElementById("addRelUrl").value.trim();
       const mallInputEl = document.getElementById("addMallUrl");
       const mallUrl = mallInputEl ? mallInputEl.value.trim() : "";
+      const photoDataEl = document.getElementById("addPhotoData");
+      const photoData = photoDataEl ? String(photoDataEl.value || "") : "";
+      const videoUrlEl = document.getElementById("addVideoUrl");
+      const videoUrl = videoUrlEl ? videoUrlEl.value.trim() : "";
 
       if (!title) {
         showToast("증상 제목을 입력해 주세요.");
@@ -3291,6 +3472,8 @@
           relId,
           relUrl,
           mallUrl,
+          photo: photoData,
+          video: videoUrl,
           mediaType: existing.mediaType === "image" ? "image" : (existing.mediaType === "video" ? "video" : (mediaNote ? "note" : "")),
           steps,
           sms: smsRaw || `[${catLabel} AS - ${title}]\n` + steps.map((s, i) => `${i + 1}. ${s}`).join("\n")
@@ -3324,6 +3507,8 @@
         mallUrl,
         warning,
         mediaNote,
+        photo: photoData,
+        video: videoUrl,
         mediaType: mediaNote ? "note" : "",
         steps,
         sms: smsRaw || `[${catLabel} AS - ${title}]\n` + steps.map((s, i) => `${i + 1}. ${s}`).join("\n")
