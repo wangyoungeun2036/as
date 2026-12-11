@@ -1917,6 +1917,8 @@
             const data = await res.json();
             if (data && data.ok) {
               sessionStorage.setItem("ord_admin_pw", pw);
+              sessionStorage.setItem("ord_admin_unlocked", "1");
+              try { localStorage.setItem("ord_owner_device", "1"); } catch (_) {}
               adminUnlocked = true;
               await window.pullOrdersFromSheet();
               render();
@@ -2731,6 +2733,38 @@
       });
       if (okBtn) okBtn.addEventListener("click", close);
       modal.style.display = "flex";
+    })();
+  </script>
+  <script>
+    // === 일 접속자 집계 (hits.sh) ===
+    (function trackVisit() {
+      try {
+        const params = new URLSearchParams(location.search);
+        if (params.get("owner") === "1") {
+          localStorage.setItem("ord_owner_device", "1");
+          showToast("사장님 기기로 등록되어 앞으로 접속수에서 제외됩니다.");
+        }
+        // 사장님 기기(관리자 잠금 해제 포함)는 두 카운터 모두 집계 제외
+        if (localStorage.getItem("ord_owner_device") === "1") return;
+        if (sessionStorage.getItem("ord_admin_unlocked") === "1") {
+          localStorage.setItem("ord_owner_device", "1");
+          return;
+        }
+        if (sessionStorage.getItem("ord_admin_pw")) {
+          localStorage.setItem("ord_owner_device", "1");
+          return;
+        }
+        const kstToday = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+        // 폰당 하루 1회 순 방문자
+        if (localStorage.getItem("ord_visit_last_day") !== kstToday) {
+          localStorage.setItem("ord_visit_last_day", kstToday);
+          const img = new Image();
+          img.src = "https://hits.sh/wangyoungeun2036.github.io/order.svg?t=" + Date.now();
+        }
+        // 중복 포함 전체 접속수: 하루 1회 제한 없이 방문할 때마다 매번 집계
+        const allImg = new Image();
+        allImg.src = "https://hits.sh/wangyoungeun2036.github.io/order-all.svg?t=" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+      } catch (_) {}
     })();
   </script>
   <div style="position:fixed;right:14px;bottom:86px;z-index:70;display:flex;gap:8px;align-items:center;">
