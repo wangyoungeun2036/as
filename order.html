@@ -645,6 +645,10 @@
       const KEY = FIREBASE_CONFIG.apiKey;
       const ROOT = "projects/" + FIREBASE_CONFIG.projectId + "/databases/(default)/documents";
       const API = "https://firestore.googleapis.com/v1/";
+      // 🪶 읽기 절약: 폴링은 아래 신호 문서(settings/ping) 1건만 읽습니다
+      const PING_PATH = "settings/ping";
+      const RATE_LIMIT_BACKOFF_MS = 5 * 60 * 1000; // 429(한도 초과)를 받으면 5분은 조용히 쉬어 갑니다
+      let _rateLimitUntil = 0;
       let mode = "";
       let probe = null;
 
@@ -688,6 +692,7 @@
           });
           const d = await res.json().catch(function () { return null; });
           if (!d || typeof d.status !== "number") throw new Error("동기화 서버에 연결할 수 없습니다");
+          noteRateLimit({ status: d.status, json: d.json });
           return { status: d.status, json: d.json };
         }
         const opt = { method: method };
@@ -697,6 +702,7 @@
         }
         const res = await fetch(API + path + "?" + qs.toString(), opt);
         const json = await res.json().catch(function () { return null; });
+        noteRateLimit({ status: res.status, json: json });
         return { status: res.status, json: json };
       }
 
@@ -739,18 +745,41 @@
         return "서버 오류 (" + (r ? r.status : "?") + ")";
       }
 
+      // 429(한도 초과·RESOURCE_EXHAUSTED)는 '밀림'이 아니므로 재시도하지 않습니다.
+      //  → 12번 다시 두드려 한도를 더 깎지 않고, 곧바로 '한도 초과'로 알립니다.
+      function isRateLimitStatus(r) {
+        const st = r && r.json && r.json.error && r.json.error.status;
+        return Boolean((r && r.status === 429) || st === "RESOURCE_EXHAUSTED");
+      }
+
+      function noteRateLimit(r) {
+        if (!isRateLimitStatus(r)) return false;
+        _rateLimitUntil = Date.now() + RATE_LIMIT_BACKOFF_MS;
+        return true;
+      }
+
+      function isRateLimited() { return Date.now() < _rateLimitUntil; }
+
+      function rateLimitError() {
+        const e = new Error("서버 연결 한도 초과로 저장이 안 됐어요");
+        e.rateLimited = true;
+        e.userMessage = "서버 연결 한도 초과로 저장이 안 됐어요 · 잠시(5분) 뒤 다시 시도해 주세요";
+        return e;
+      }
+
       function isConflict(r) {
         const st = r && r.json && r.json.error && r.json.error.status;
         return Boolean(
-          (r && (r.status === 409 || r.status === 429 || r.status === 503)) ||
+          (r && (r.status === 409 || r.status === 503)) ||
           st === "ABORTED" || st === "UNAVAILABLE" || st === "DEADLINE_EXCEEDED" ||
-          st === "RESOURCE_EXHAUSTED" || st === "ALREADY_EXISTS" || st === "FAILED_PRECONDITION"
+          st === "ALREADY_EXISTS" || st === "FAILED_PRECONDITION"
         );
       }
 
       async function getDoc(path) {
         const r = await raw("GET", docName(path), undefined, undefined);
         if (r.status === 404) return null;
+        if (isRateLimitStatus(r)) throw rateLimitError(); // 한도 초과는 '저장 실패'로 정확히 알립니다
         if (r.status !== 200) throw new Error(errorText(r));
         return decodeDoc(r.json);
       }
@@ -771,6 +800,7 @@
           if (token) q.pageToken = token;
           const r = await raw("GET", docName(collection), q, undefined);
           if (r.status === 404) break;
+          if (isRateLimitStatus(r)) throw rateLimitError(); // 한도 초과는 조용히 재시도하지 않습니다
           if (r.status !== 200) throw new Error(errorText(r));
           const docs = (r.json && r.json.documents) || [];
           docs.forEach(function (d) {
@@ -818,6 +848,7 @@
           if (!writes.length) return result;
           const r = await raw("POST", ROOT + ":commit", undefined, { writes: writes });
           if (r.status === 200) return result;
+          if (isRateLimitStatus(r)) throw rateLimitError(); // 한도 초과는 바로 알립니다
           if (!isConflict(r)) throw new Error(errorText(r));
           last = r;
           await sleep(30 + Math.random() * (60 + Math.min(i, 6) * 45));
@@ -862,6 +893,75 @@
         });
       }
 
+      // === 🪶 settings/ping — 100바이트 초경량 신호 문서 ===
+      //  { ordersVer: "...", prodVer: "...", asVer: "..." } 세 줄만 담은 문서 1건.
+      //  화면은 이 문서 1건만 주기적으로 읽고, 값이 바뀐 항목만 본문(orders·settings/order_prod)을
+      //  다시 받습니다. → 실시간 속도는 그대로, 읽기 한도·전송량은 99% 절약.
+      function fsToken() {
+        return Date.now().toString(36) + "." + Math.random().toString(36).slice(2, 6);
+      }
+
+      // 신호 문서 읽기 — 아직 없으면 null (404, 오류 아님)
+      async function readPing() {
+        const r = await raw("GET", docName(PING_PATH), undefined, undefined);
+        if (r.status === 404) return null;
+        if (r.status !== 200) throw new Error(errorText(r));
+        const d = decodeDoc(r.json) || {};
+        return {
+          ordersVer: String(d.ordersVer == null ? "" : d.ordersVer),
+          prodVer: String(d.prodVer == null ? "" : d.prodVer),
+          asVer: String(d.asVer == null ? "" : d.asVer)
+        };
+      }
+
+      // 신호 문서 한 항목만 갱신 — updateMask PATCH 라서 문서가 없으면 그때 만들어집니다(404 없이 동작)
+      async function patchPing(fields) {
+        const names = Object.keys(fields || {});
+        if (!names.length) return { status: 200, json: null };
+        // Firestore PATCH 는 문서 모양({ fields: ... })으로 보내야 합니다
+        return await raw("PATCH", docName(PING_PATH), { "updateMask.fieldPaths": names }, { fields: encodeFields(fields) });
+      }
+
+      // 저장이 끝난 뒤 '바뀌었어요' 신호만 올립니다. 신호가 실패해도 저장 자체는 이미 성공이므로
+      //  조용히 담아 두었다가 다음 확인 때 다시 올립니다 (사용자에게 오류를 띄우지 않습니다).
+      let _pendingPing = null;
+      async function bumpPing(keys, opts) {
+        const arr = Array.isArray(keys) ? keys : [keys];
+        const fields = {};
+        arr.forEach(function (k) {
+          if (k !== "ordersVer" && k !== "prodVer" && k !== "asVer") return;
+          fields[k] = fsToken();
+        });
+        if (!Object.keys(fields).length) return { ok: true };
+        if (isRateLimited() && !(opts && opts.force)) {
+          _pendingPing = Object.assign(_pendingPing || {}, fields);
+          return { ok: false, rateLimited: true };
+        }
+        for (let i = 0; i < 2; i++) {
+          try {
+            const r = await patchPing(fields);
+            if (r.status === 200 || r.status === 201) return { ok: true };
+            if (isRateLimitStatus(r)) return { ok: false, rateLimited: true };
+          } catch (_) {}
+        }
+        _pendingPing = Object.assign(_pendingPing || {}, fields);
+        return { ok: false };
+      }
+
+      // 밀려 있던 신호를 다시 올립니다 (폴링·화면 복귀 때 조용히)
+      async function flushPing() {
+        if (!_pendingPing || !Object.keys(_pendingPing).length) return { ok: true };
+        if (isRateLimited()) return { ok: false };
+        const fields = _pendingPing;
+        _pendingPing = null;
+        try {
+          const r = await patchPing(fields);
+          if (r.status === 200 || r.status === 201) return { ok: true };
+        } catch (_) {}
+        _pendingPing = Object.assign(_pendingPing || {}, fields);
+        return { ok: false };
+      }
+
       return {
         getDoc: getDoc,
         listDocs: listDocs,
@@ -870,6 +970,13 @@
         mergeJsonField: mergeJsonField,
         deleteDoc: deleteDoc,
         errorText: errorText,
+        readPing: readPing,
+        patchPing: patchPing,
+        bumpPing: bumpPing,
+        flushPing: flushPing,
+        isRateLimited: isRateLimited,
+        isRateLimitStatus: isRateLimitStatus,
+        rateLimitError: rateLimitError,
         mode: function () { return mode; }
       };
     })();
@@ -974,7 +1081,11 @@
       return FS.readJsonField(kvPath(ns), "data");
     }
     async function setKV(ns, entries) {
-      return FS.mergeJsonField(kvPath(ns), "data", entries || {});
+      const out = await FS.mergeJsonField(kvPath(ns), "data", entries || {});
+      // 상품·재고·계좌·삭제표시가 바뀌었음을 다른 기기에 신호만 올립니다
+      //  (신호가 실패해도 저장은 이미 끝났으므로 사용자에게는 조용합니다 — 다음 확인 때 다시 올립니다)
+      try { await FS.bumpPing([ns === "AS" ? "asVer" : "prodVer"]); } catch (_) {}
+      return out;
     }
 
     // --- 손님 배송지 (전화번호 + 4자리 PIN) ---
@@ -1087,7 +1198,7 @@
       const createdAt = (order && (order.date || order.createdAt)) || formatKst24();
 
       try {
-        return await FS.atomic(async function (io) {
+        const saved = await FS.atomic(async function (io) {
           const docs = await io.getMany(["orders/" + id, kvPath("ORDER_PROD")]);
           if (docs[0]) return { ok: true, duplicate: true };
           const kvDoc = docs[1];
@@ -1149,6 +1260,11 @@
           if (changed) io.update(kvPath("ORDER_PROD"), { data: JSON.stringify(kv) }, { fieldPaths: ["data"] });
           return { ok: true, orderSeqNo: orderSeqNo };
         }, { retries: 12 });
+        // 새 주문이 들어왔다는 신호 — 관리자 화면이 이 신호를 보고 바로 알림을 띄웁니다
+        if (!(saved && saved.duplicate)) {
+          try { await FS.bumpPing(["ordersVer", "prodVer"]); } catch (_) {}
+        }
+        return saved;
       } catch (e) {
         // 몰려서 밀린 경우, 정말 재고가 없어진 건지 한 번 더 확인해 정확히 알려 줍니다
         if (e && e.busy) {
@@ -1178,7 +1294,7 @@
       const p = patch || {};
       if (!oid) return { ok: false, error: "주문번호가 없어요" };
       try {
-        return await FS.atomic(async function (io) {
+        const saved = await FS.atomic(async function (io) {
           const doc = await io.get("orders/" + oid);
           if (!doc) {
             const e = new Error("이 주문은 서버에 없어요");
@@ -1205,8 +1321,14 @@
           io.update("orders/" + oid, fields, { fieldPaths: mask });
           return { ok: true };
         }, { retries: 6 });
+        try { await FS.bumpPing("ordersVer"); } catch (_) {} // 다른 기기·손님 화면에 바로 반영되는 신호
+        return saved;
       } catch (e) {
-        return { ok: false, error: (e && (e.userMessage || e.message)) || "서버에 저장하지 못했어요" };
+        return {
+          ok: false,
+          rateLimited: !!(e && e.rateLimited),
+          error: (e && (e.userMessage || e.message)) || "서버에 저장하지 못했어요"
+        };
       }
     }
     window.saveOrderPatchToServer = saveOrderPatchToServer;
@@ -1240,6 +1362,7 @@
           io.update("orders/" + oid, { rawJson: JSON.stringify(raw), printCount: n }, { fieldPaths: ["rawJson", "printCount"] });
           return { ok: true, printCount: n };
         }, { retries: 6 });
+        try { await FS.bumpPing("ordersVer"); } catch (_) {} // 인쇄 횟수도 다른 기기에 바로 보이게
         // 이 기기 화면·목록에도 바로 반영
         try {
           const list = loadOrders();
@@ -1309,7 +1432,21 @@
         if (!entries || !Object.keys(entries).length) return;
         const adminPw = sessionStorage.getItem("ord_admin_pw") || "";
         if (!adminPw) return; // 손님 기기에서는 서버 설정을 건드리지 않습니다
-        try { await setKV("ORDER_PROD", entries); } catch (_) {}
+        try {
+          await setKV("ORDER_PROD", entries);
+          window.__ordKvFailed = false;
+        } catch (e) {
+          // 저장 실패 — 값은 여기 남겨 두고 잠시 뒤 다시 올립니다 (조용히 사라지지 않게)
+          pending = Object.assign({}, entries, pending || {});
+          window.__ordKvFailed = true;
+          const now = Date.now();
+          if (!window.__ordKvFailToastAt || now - window.__ordKvFailToastAt > 30000) {
+            window.__ordKvFailToastAt = now;
+            if (e && e.rateLimited) showToast("서버 연결 한도 초과로 저장이 안 됐어요 · 잠시(5분) 뒤 다시 시도할게요");
+            else showToast("서버에 저장하지 못했어요 · 잠시 뒤 다시 시도할게요");
+          }
+          if (!flushTimer) flushTimer = setTimeout(flushKV, 60000);
+        }
       }
       function pushKV(entries) {
         if (!entries || !Object.keys(entries).length) return;
@@ -1431,21 +1568,10 @@
       };
       window.pullMyOrdersFromSheet = window.pullMyOrders;
 
-      setTimeout(() => {
-        window.pullOrderMeta();
-        if (sessionStorage.getItem("ord_admin_pw")) {
-          window.pullOrders();
-        } else {
-          // 비관리자 기기에서는 타인 주문 캐시가 남지 않도록 본인 주문 ID만 유지
-          try {
-            const myIds = new Set(JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]"));
-            const cur = JSON.parse(localStorage.getItem("ord_orders") || "[]");
-            const mine = Array.isArray(cur) ? cur.filter(o => o && myIds.has(o.id)) : [];
-            origSet.call(localStorage, "ord_orders", JSON.stringify(mine));
-          } catch (_) {}
-          window.pullMyOrders();
-        }
-      }, 50);
+      // 첫 화면(새로고침 포함)도 '신호 문서 1건 → 바뀐 것만' 으로 불러옵니다.
+      //  · 이 기기에 저장된 버전과 같으면 423KB 상품설정을 다시 받지 않습니다
+      //  · 처음 여는 기기는 지금까지처럼 최신 값을 한 번 받습니다
+      setTimeout(function () { try { orderSyncStart(); } catch (_) {} }, 50);
     })();
 
     // ===== 🔔 새 주문 실시간 알림 (관리자) =====
@@ -1455,10 +1581,13 @@
     //  · 5초 → 15초: Firestore 읽기 한도를 아끼기 위해 간격을 늘렸습니다
     //  · 화면이 다른 탭 뒤에 있을 때(document.hidden)는 확인을 건너뜝니다
     const ORDER_WATCH_MS = 15000;
-    const ORDER_META_PULL_MS = 60000; // 설정값(상품·계좌·삭제표시)은 60초에 한 번만 확인
+    const ORDER_META_PULL_MS = 60000; // 손님 화면의 가벼운 신호 확인 주기 (문서 1건)
+    const FULL_PULL_MS = 30 * 60 * 1000; // 🛟 안전망: 30분에 한 번은 통째로 확인합니다
     let _orderWatchTimer = null;
     let _orderMetaTimer = null;
     let _orderWatchSeen = null; // null = 첫 확인 (그때 있던 주문은 알리지 않음)
+    let _pingSeen = null;       // 이 기기가 마지막으로 반영한 신호 버전 { ordersVer, prodVer, asVer }
+    let _lastFullPullAt = 0;    // 마지막으로 통째로 받아 온 시각
     let _audioCtx = null;
     let _bannerTimer = null;
 
@@ -1627,48 +1756,175 @@
       document.addEventListener("touchstart", unlock, true);
     })();
 
-    async function watchNewOrdersOnce() {
-      if (!sessionStorage.getItem("ord_admin_pw")) return;
-      // 다른 탭·다른 앱 뒤에 숨어 있으면 서버를 읽지 않습니다 (한도 절약)
-      if (typeof document !== "undefined" && document.hidden) return;
-      let rows;
-      try { rows = await FS.listDocs("orders", 300, ["id", "createdAt"]); } catch (_) { return; }
-      const ids = new Set(rows.map(function (d) { return String(d.id || d._id); }));
-      if (_orderWatchSeen === null) { _orderWatchSeen = ids; return; }
+    // ===== 🪶 실시간 확인은 신호 문서(settings/ping) 1건만 읽습니다 =====
+    //  예전: 15초마다 orders(26건 이상) 전부 + 60초마다 settings/order_prod(423KB) 전부를 다시 읽어
+    //        하루 무료 읽기(50,000)와 전송량을 금방 태웠습니다.
+    //  지금: 15초마다 settings/ping 1건(100바이트)만 읽고,
+    //        ordersVer 가 바뀐 순간에만 주문 목록을, prodVer 가 바뀐 순간에만 상품·재고 설정을 다시 받습니다.
+    //        → 새 주문 알림·실시간 반영 속도는 그대로, 읽기·전송량은 99% 줄어듭니다.
+    function loadPingSeen() {
+      try {
+        const v = JSON.parse(localStorage.getItem("ord_ping_seen") || "null");
+        return v && typeof v === "object" ? v : null;
+      } catch (_) { return null; }
+    }
+    function savePingSeen(v) {
+      if (!v) return;
+      _pingSeen = v;
+      try { localStorage.setItem("ord_ping_seen", JSON.stringify(v)); } catch (_) {}
+    }
+    // 이 기기에 이미 있던 주문은 '새 주문'으로 알리지 않도록 기준을 잡아 둡니다
+    function seedWatchSeen() {
+      try {
+        const list = JSON.parse(localStorage.getItem("ord_orders") || "[]");
+        if (Array.isArray(list) && list.length) {
+          _orderWatchSeen = new Set(list.filter(o => o && o.id).map(o => String(o.id)));
+        }
+      } catch (_) {}
+    }
+
+    // 주문 목록 다시 받기 + 새로 들어온 주문만 골라 알림 (이미 받은 목록을 그대로 쓰므로 추가 읽기 0건)
+    async function pullOrdersAndDetectNew(isAdmin) {
+      try {
+        if (isAdmin) await window.pullOrders();
+        else if (typeof window.pullMyOrders === "function") await window.pullMyOrders();
+      } catch (_) { return 0; }
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem("ord_orders") || "[]") || []; } catch (_) { list = []; }
+      if (!Array.isArray(list)) list = [];
+      const ids = new Set(list.filter(o => o && o.id).map(o => String(o.id)));
+      const before = _orderWatchSeen;
       const fresh = [];
-      ids.forEach(function (id) {
-        // 이미 삭제(숨김)한 주문은 알림에서 빼놓습니다
-        if (!_orderWatchSeen.has(id) && id && !isOrderDeleted(id)) fresh.push(id);
-      });
-      _orderWatchSeen = new Set(Array.from(_orderWatchSeen).concat(Array.from(ids)));
-      if (!fresh.length) return;
-      const orders = [];
-      for (const id of fresh) {
-        try { const doc = await FS.getDoc("orders/" + id); if (doc) orders.push(orderFromDoc(doc)); } catch (_) {}
-      }
-      if (!orders.length) return;
-      orders.sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); });
+      if (before) ids.forEach(function (id) { if (!before.has(id) && !isOrderDeleted(id)) fresh.push(id); });
+      _orderWatchSeen = ids;
+      if (!before || !fresh.length) return 0;
+      const orders = list.filter(function (o) { return o && o.id && fresh.indexOf(String(o.id)) >= 0; })
+        .sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); });
+      if (!orders.length) return 0;
       playNewOrderSound();
       notifyDesktopNewOrder(orders[0], orders.length);
       showNewOrderBanner(orders);
-      try { await window.pullOrders(); } catch (_) {}
+      return orders.length;
+    }
+
+    // 한 번 확인 — 신호 1건을 읽고 바뀐 것만 다시 받습니다
+    async function syncTick(opts) {
+      const o = opts || {};
+      if (typeof document !== "undefined" && document.hidden && !o.force) return { skipped: true };
+      if (FS.isRateLimited()) return { rateLimited: true }; // 429 → 조용히 쉬어 갑니다 (한도 보호)
+      const isAdmin = Boolean(sessionStorage.getItem("ord_admin_pw"));
+      if (!isAdmin && !o.guest) return { skipped: true };
+      try { await FS.flushPing(); } catch (_) {} // 못 올린 신호가 있으면 먼저 다시 올립니다
+      const prev = _pingSeen || loadPingSeen();
+      const full = Boolean(o.force) || !_lastFullPullAt || (Date.now() - _lastFullPullAt > FULL_PULL_MS);
+      if (full) return await pullAll(isAdmin); // 🛟 30분 안전망·강제 확인은 통째로 (신호 버전도 함께 맞춤)
+      let ping = null;
+      try { ping = await FS.readPing(); }
+      catch (e) {
+        if (FS.isRateLimited()) return { ok: false, rateLimited: true };
+        // 신호 문서를 읽을 수 없을 때(권한·네트워크)는 예전처럼 통째로 확인합니다 — 실시간이 끊기지 않게
+        return await pullAll(isAdmin);
+      }
+      if (!ping) return await pullAll(isAdmin); // 신호 문서가 없으면 한 번 통째로 + 문서 만들기
+      const ordersChanged = !prev || prev.ordersVer !== ping.ordersVer;
+      const prodChanged = !prev || prev.prodVer !== ping.prodVer;
+      if (prodChanged) { try { await window.pullOrderMeta(); } catch (_) {} }
+      let newCount = 0;
+      if (ordersChanged) newCount = await pullOrdersAndDetectNew(isAdmin);
+      savePingSeen(ping);
+      return { ok: true, ordersChanged: ordersChanged, prodChanged: prodChanged, newCount: newCount };
+    }
+
+    // 통째로 받기 (신호 문서가 없거나, 30분 안전망, 강제 새로고침)
+    async function pullAll(isAdmin, knownPing) {
+      const admin = (isAdmin === undefined) ? Boolean(sessionStorage.getItem("ord_admin_pw")) : Boolean(isAdmin);
+      let ping = knownPing || null;
+      if (!ping) { try { ping = await FS.readPing(); } catch (_) {} }
+      try { await window.pullOrderMeta(); } catch (_) {}
+      const newCount = await pullOrdersAndDetectNew(admin);
+      if (ping) savePingSeen(ping);
+      else if (!FS.isRateLimited()) {
+        // 이 매장에 아직 신호 문서가 없습니다 — 지금 상태로 한 번 만들어 둡니다 (다음부터는 1건만 읽습니다)
+        try { await FS.bumpPing(["ordersVer", "prodVer"], { force: true }); } catch (_) {}
+        try { const p2 = await FS.readPing(); if (p2) savePingSeen(p2); } catch (_) {}
+      }
+      _lastFullPullAt = Date.now();
+      return { ok: true, full: true, newCount: newCount };
+    }
+
+    // 페이지를 처음 열 때(새로고침 포함) — 신호 1건을 먼저 읽어 바뀐 것만 받아 옵니다
+    async function orderSyncStart(opts) {
+      const o = opts || {};
+      const isAdmin = Boolean(sessionStorage.getItem("ord_admin_pw"));
+      if (_pingSeen === null) { const p = loadPingSeen(); if (p) _pingSeen = p; }
+      const prev = _pingSeen;
+      _lastFullPullAt = Date.now(); // 이 불러오기가 곧 '전체 확인'입니다 (첫 폴링이 겹쳐 받지 않게)
+      let ping = null;
+      let failed = false;
+      try { ping = await FS.readPing(); } catch (_) { failed = true; }
+      if (failed || !prev || !ping) {
+        if (failed || !ping) _lastFullPullAt = 0;
+        return await pullAll(isAdmin, ping); // 처음 여는 기기·신호 없음·읽기 실패 → 통째로
+      }
+      const ordersChanged = prev.ordersVer !== ping.ordersVer;
+      const prodChanged = prev.prodVer !== ping.prodVer;
+      if (prodChanged || o.force) { try { await window.pullOrderMeta(); } catch (_) {} }
+      if (ordersChanged || o.force) {
+        await pullOrdersAndDetectNew(isAdmin);
+      } else if (!isAdmin) {
+        // 손님 기기: 남의 주문 캐시는 지우고, 내 주문 캐시가 없을 때만 한 번 받아 둡니다
+        let has = false;
+        try {
+          const myIds = new Set(JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]"));
+          const cur = JSON.parse(localStorage.getItem("ord_orders") || "[]");
+          const mine = Array.isArray(cur) ? cur.filter(function (x) { return x && myIds.has(x.id); }) : [];
+          has = mine.length > 0;
+          if (!Array.isArray(cur) || mine.length !== cur.length) {
+            localStorage.setItem("ord_orders", JSON.stringify(mine));
+          }
+        } catch (_) {}
+        if (!has) await pullOrdersAndDetectNew(isAdmin);
+      }
+      savePingSeen(ping);
+      return { ok: true };
+    }
+
+    async function watchNewOrdersOnce() { return syncTick({}); }
+    window.orderSyncNow = syncTick;      // 디버그·강제 확인용
+    window.orderSyncAll = pullAll;       // 디버그·강제 새로고침용
+    window.orderSyncStart = orderSyncStart;
+
+    // 화면이 다시 보일 때(폰에서 앱을 다시 열었을 때) 바로 한 번 확인합니다
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) return;
+        setTimeout(function () {
+          try {
+            if (sessionStorage.getItem("ord_admin_pw")) syncTick({});
+            else syncTick({ guest: true });
+          } catch (_) {}
+        }, 300);
+      });
     }
 
     function startOrderWatch() {
+      if (_pingSeen === null) { const p = loadPingSeen(); if (p) _pingSeen = p; }
       if (_orderWatchTimer) return;
-      _orderWatchSeen = null;
-      watchNewOrdersOnce();
+      seedWatchSeen(); // 이미 받아 둔 주문은 '새 주문'으로 알리지 않습니다
+      watchNewOrdersOnce(); // 첫 확인도 신호 1건만 (주문 목록은 첫 화면에서 이미 받았습니다)
       _orderWatchTimer = setInterval(watchNewOrdersOnce, ORDER_WATCH_MS);
-      // 설정값(상품·계좌·삭제표시)은 처음 1회 + 60초에 한 번만 내려받습니다 (5초마다 읽던 것을 줄임)
-      if (!_orderMetaTimer) {
-        _orderMetaTimer = setInterval(function () {
-          if (typeof document !== "undefined" && document.hidden) return;
-          try { window.pullOrderMeta(); } catch (_) {}
-        }, ORDER_META_PULL_MS);
-      }
       // 관리자 화면이 열릴 때 7일 지난 주문을 서버에서도 조용히 정리합니다
       setTimeout(function () { try { purgeOldOrdersOnce(); } catch (_) {} }, 1500);
     }
+    // 손님 화면: 열어 둔 동안 60초에 한 번 신호 1건만 확인해 상품·재고 변경을 바로 반영합니다
+    function startGuestPing() {
+      if (_orderMetaTimer) return;
+      if (sessionStorage.getItem("ord_admin_pw")) return;
+      _orderMetaTimer = setInterval(function () {
+        try { syncTick({ guest: true }); } catch (_) {}
+      }, ORDER_META_PULL_MS);
+    }
+    window.startGuestPing = startGuestPing;
     function stopOrderWatch() {
       if (_orderWatchTimer) { clearInterval(_orderWatchTimer); _orderWatchTimer = null; }
       if (_orderMetaTimer) { clearInterval(_orderMetaTimer); _orderMetaTimer = null; }
@@ -1682,6 +1938,12 @@
     async function purgeOldOrdersOnce() {
       if (_oldOrderPurgeDone) return 0;
       _oldOrderPurgeDone = true;
+      // 🪶 7일 지난 주문 정리는 6시간에 한 번만 — 화면을 열 때마다 orders 컬렉션을 통째로 읽지 않게 합니다
+      try {
+        const last = Number(localStorage.getItem("ord_purge_at") || 0) || 0;
+        if (Date.now() - last < 6 * 3600 * 1000) return 0;
+        localStorage.setItem("ord_purge_at", String(Date.now()));
+      } catch (_) {}
       let removedRemote = 0;
       try {
         const docs = await FS.listDocs("orders", 300, ["id", "createdAt"]);
@@ -1705,7 +1967,10 @@
         const kept = list.filter(isOrderFresh);
         if (kept.length !== list.length) saveOrders(kept);
       } catch (_) {}
-      if (removedRemote) { try { if (typeof render === "function") render(); } catch (_) {} }
+      if (removedRemote) {
+        try { await FS.bumpPing("ordersVer"); } catch (_) {} // 정리된 주문이 다른 기기에서도 사라지게
+        try { if (typeof render === "function") render(); } catch (_) {}
+      }
       return removedRemote;
     }
     window.purgeOldOrdersOnce = purgeOldOrdersOnce;
@@ -5168,7 +5433,9 @@
         if (!(res && res.ok)) failed++;
       }
       if (failed) {
-        showToast(failed + "건은 서버에 저장하지 못했어요 · 서버 기준으로 다시 맞출게요");
+        showToast(FS.isRateLimited()
+          ? failed + "건은 서버 연결 한도 초과로 저장이 안 됐어요 · 잠시(5분) 뒤 다시 시도해 주세요"
+          : failed + "건은 서버에 저장하지 못했어요 · 서버 기준으로 다시 맞출게요");
         try { await window.pullOrders(); } catch (_) {}
         try { render(); } catch (_) {}
         try { refreshPendingBadge(); } catch (_) {}
@@ -5533,7 +5800,9 @@
               await setKV("ORDER_PROD", { ord_bank_info: json });
               showToast("입금 계좌번호를 저장했어요! (다른 기기에도 똑같이 적용)");
             } catch (e) {
-              showToast("계좌번호를 서버에 저장하지 못했어요 · 잠시 후 다시 시도해 주세요");
+              showToast((e && e.rateLimited)
+                ? "서버 연결 한도 초과로 저장이 안 됐어요 · 잠시(5분) 뒤 다시 시도해 주세요"
+                : "계좌번호를 서버에 저장하지 못했어요 · 잠시 후 다시 시도해 주세요");
             }
             render();
           }
@@ -5664,7 +5933,9 @@
           if (res && res.ok) {
             showToast(next ? "처리완료로 체크했어요 · 다른 기기에도 똑같이 보여요" : "미처리로 되돌렸어요 · 다른 기기에도 똑같이 보여요");
           } else {
-            showToast(((res && res.error) || "서버에 저장하지 못했어요") + " · 서버 기준으로 다시 맞출게요");
+            showToast(res && res.rateLimited
+              ? ((res && res.error) || "서버 연결 한도 초과로 저장이 안 됐어요")
+              : (((res && res.error) || "서버에 저장하지 못했어요") + " · 서버 기준으로 다시 맞출게요"));
             try { await window.pullOrders(); } catch (_) {}
             render();
             refreshPendingBadge();
@@ -6043,7 +6314,7 @@
       });
 
       document.querySelectorAll("[data-save-cfg]").forEach(btn => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const id = btn.getAttribute("data-save-cfg");
           const stepQty = Math.max(1, Number(document.querySelector(`[data-step-id="${id}"]`).value) || 1);
           const boxQty = Math.max(0, Number(document.querySelector(`[data-box-id="${id}"]`).value) || 0);
@@ -6051,7 +6322,13 @@
           const stockInput = document.querySelector(`[data-stock-id="${id}"]`);
           const stockVal = stockInput ? stockInput.value.trim() : "";
           saveProdConfig(id, stepQty + "개 단위", price, stepQty, boxQty, stockVal === "" ? null : Number(stockVal));
-          showToast("단위/가격/재고를 저장했어요.");
+          // 서버에 실제로 저장된 것을 확인한 뒤에만 알립니다 (가짜 '저장했어요' 방지)
+          let savedOk = true;
+          try {
+            if (typeof window.flushOrderKV === "function") await window.flushOrderKV();
+            savedOk = !window.__ordKvFailed;
+          } catch (_) { savedOk = false; }
+          if (savedOk) showToast("단위/가격/재고를 저장했어요.");
         };
       });
     }
@@ -6500,6 +6777,13 @@
       try {
         res = await submitOrder(orderObj);
       } catch (err) {
+        if (err && err.rateLimited) {
+          // 서버 한도 초과 → 접수되지 않았습니다. 장바구니는 그대로 두고 다시 시도할 수 있게 합니다.
+          if (btn) { btn.disabled = false; btn.style.opacity = ""; btn.textContent = "✅ 최종 주문서 제출"; }
+          if (back) back.disabled = false;
+          showToast("서버 연결 한도 초과로 저장이 안 됐어요 · 잠시(5분) 뒤 [✅ 최종 주문서 제출]을 다시 눌러 주세요");
+          return;
+        }
         if (err && err.userMessage) {
           // 재고 부족 등 → 접수되지 않았습니다. 수정 화면으로 돌려보냅니다.
           showToast(err.userMessage);
@@ -6818,6 +7102,8 @@
     switchTab(activeTab);
     // 관리자로 열려 있으면 새 주문 알림을 바로 켭니다
     if (adminUnlocked) setTimeout(() => { try { startOrderWatch(); } catch (_) {} }, 600);
+    // 손님 화면도 열어 둔 동안 1분에 한 번 신호만 확인합니다 (상품·재고 즉시 반영)
+    setTimeout(() => { try { startGuestPing(); } catch (_) {} }, 1200);
     try {
       const rParam = new URLSearchParams(location.search).get("r");
       if (rParam) {
