@@ -3709,7 +3709,7 @@
     };
     let CLIENT_DB_Q = "";
     let CLIENT_EDIT_CODE = "";
-    let CLIENT_FORM = { c: "", n: "", r: "", z: "", a: "", p: "" };
+    let CLIENT_FORM = { c: "", n: "", l: "", r: "", z: "", a: "", p: "" };
 
     function clientDigits(raw) { return String(raw == null ? "" : raw).replace(/\D/g, ""); }
     function clientPhones(c) {
@@ -3718,10 +3718,18 @@
       raw.forEach(function (x) { const d = clientDigits(x); if (d && out.indexOf(d) < 0) out.push(d); });
       return out;
     }
-    function clientShortName(c) { return [c && c.n, c && c.r].filter(Boolean).join(" · "); }
+    // 약칭(d) → 약칭(l) → 상호명(n) 순서로 보여 줄 이름을 고릅니다
+    function clientDisplay(c) {
+      if (!c) return "";
+      return String(c.d || "").trim() || String(c.l || "").trim() || String(c.n || "").trim();
+    }
+    function clientShortName(c) { return clientDisplay(c); }
     function clientNameOf(code) {
       const c = CLIENT_DB.byCode[String(code == null ? "" : code).trim()];
-      return c ? [c.c, c.n, c.r].filter(Boolean).join(" · ") : "";
+      if (!c) return "";
+      const disp = clientDisplay(c);
+      const rep = String(c.r || "").trim();
+      return rep && disp.indexOf(rep) < 0 ? disp + " · " + rep : disp;
     }
 
     function rebuildClientPhoneIndex() {
@@ -3854,7 +3862,8 @@
           <div style="font-size:12px;font-weight:900;color:#c2410c;line-height:1.4;">⚠️ 동일 번호 사업자 ${m.matches.length}곳 — 선택해 주세요</div>
           <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;">` +
           m.matches.map(function (c) {
-            return `<button type="button" class="mini-btn" data-cc-pick="${escapeHtml(oid)}" data-cc-code="${escapeHtml(c.c || "")}" style="text-align:left;background:#fff;color:#9a3412;border-color:#fdba74;white-space:normal;word-break:keep-all;line-height:1.35;padding:5px 7px;">[${escapeHtml(c.c || "")}] ${escapeHtml(c.n || "")}${c.r ? " · " + escapeHtml(c.r) : ""}${c.a ? `<br><span style="font-size:10.5px;opacity:.85;">${escapeHtml(c.a)}</span>` : ""}</button>`;
+            const disp = clientDisplay(c);
+            return `<button type="button" class="mini-btn" data-cc-pick="${escapeHtml(oid)}" data-cc-code="${escapeHtml(c.c || "")}" style="text-align:left;background:#fff;color:#9a3412;border-color:#fdba74;white-space:normal;word-break:keep-all;line-height:1.35;padding:5px 7px;">[${escapeHtml(c.c || "")}] ${escapeHtml(disp)}${c.a ? `<br><span style="font-size:10.5px;opacity:.85;">${escapeHtml(c.a)}</span>` : ""}</button>`;
           }).join("") +
           `</div></div>`;
       }
@@ -3899,7 +3908,7 @@
       const out = [];
       for (let i = 0; i < list.length && out.length < lim; i++) {
         const c = list[i];
-        const hay = [c.c, c.n, c.r, c.a, c.z].join(" ").toLowerCase();
+        const hay = [c.c, c.n, c.l, c.d, c.r, c.a, c.z].join(" ").toLowerCase();
         let hit = hay.indexOf(term) >= 0;
         if (!hit && qd.length >= 3 && clientPhones(c).some(function (p) { return p.indexOf(qd) >= 0; })) hit = true;
         if (hit) out.push(c);
@@ -3909,8 +3918,10 @@
 
     function clientPickRowHtml(c, oid) {
       const phones = clientPhones(c);
-      return `<button type="button" data-cc-pick="${escapeHtml(oid)}" data-cc-code="${escapeHtml(c.c || "")}" style="display:block;width:100%;text-align:left;background:#fff;border:1px solid #e2e8f0;border-radius:7px;padding:6px 8px;margin-bottom:4px;font-size:12px;line-height:1.4;cursor:pointer;color:#0f172a;word-break:keep-all;">
-        <b>[${escapeHtml(c.c || "")}] ${escapeHtml(c.n || "")}</b>${c.r ? " · " + escapeHtml(c.r) : ""}${c.a ? `<br><span style="color:#64748b;font-size:11px;">${escapeHtml(c.a)}</span>` : ""}${phones.length ? `<br><span style="color:#0e7490;font-size:11px;">${escapeHtml(phones.join(", "))}</span>` : ""}
+      const disp = clientDisplay(c);
+      const sub = [c.n && c.n !== disp ? c.n : "", c.r].filter(Boolean).join(" · ");
+      return `<button type="button" data-cc-pick="${escapeHtml(oid)}" data-cc-code="${escapeHtml(c.c || "")}" style="display:block;width:100%;text-align:left;background:#fff;border:1px solid #e2e8f0;border-radius:7px;padding:6px 8px;margin-bottom:4px;font-size:12.5px;line-height:1.4;cursor:pointer;color:#0f172a;word-break:keep-all;">
+        <b>[${escapeHtml(c.c || "")}] ${escapeHtml(disp)}</b>${sub ? `<br><span style="color:#475569;font-size:11px;">${escapeHtml(sub)}</span>` : ""}${c.a ? `<br><span style="color:#64748b;font-size:11px;">${escapeHtml(c.a)}</span>` : ""}${phones.length ? `<br><span style="color:#0e7490;font-size:11px;">${escapeHtml(phones.join(", "))}</span>` : ""}
       </button>`;
     }
 
@@ -3999,9 +4010,11 @@
     // ── 📒 거래처 DB 관리 카드 (검색 · 신규 추가 · 수정) ──
     function clientDbRowHtml(c) {
       const phones = clientPhones(c);
+      const disp = clientDisplay(c);
+      const sub = [c.n && c.n !== disp ? c.n : "", c.r].filter(Boolean).join(" · ");
       return `<div style="border-bottom:1px solid #e2e8f0;padding:6px 0;display:flex;gap:8px;align-items:flex-start;">
         <div style="min-width:0;flex:1;font-size:12px;line-height:1.45;word-break:keep-all;">
-          <b>[${escapeHtml(c.c || "")}] ${escapeHtml(c.n || "")}</b>${c.r ? " · " + escapeHtml(c.r) : ""}
+          <b>[${escapeHtml(c.c || "")}] ${escapeHtml(disp)}</b>${sub ? `<br><span style="color:#475569;font-size:11px;">${escapeHtml(sub)}</span>` : ""}
           ${c.a ? `<div style="color:#64748b;font-size:11px;">${c.z ? "(" + escapeHtml(c.z) + ") " : ""}${escapeHtml(c.a)}</div>` : ""}
           ${phones.length ? `<div style="color:#0e7490;font-size:11px;">${escapeHtml(phones.join(", "))}</div>` : ""}
         </div>
@@ -4028,7 +4041,7 @@
           const c = CLIENT_DB.byCode[code];
           if (!c) return;
           CLIENT_EDIT_CODE = code;
-          CLIENT_FORM = { c: c.c || "", n: c.n || "", r: c.r || "", z: c.z || "", a: c.a || "", p: clientPhones(c).join(", ") };
+          CLIENT_FORM = { c: c.c || "", n: c.n || "", l: c.l || c.d || "", r: c.r || "", z: c.z || "", a: c.a || "", p: clientPhones(c).join(", ") };
           render();
         };
       });
@@ -4053,8 +4066,19 @@
         for (let i = 0; i < arr.length; i++) {
           if (arr[i] && String(arr[i].c == null ? "" : arr[i].c).trim() === code) { idx = i; break; }
         }
-        if (idx >= 0) arr[idx] = Object.assign({}, arr[idx], next);
-        else arr.push(next);
+        if (idx >= 0) {
+          const prev = Object.assign({}, arr[idx]);
+          const merged = Object.assign(prev, next);
+          // 약칭을 비우면 표시명은 상호명으로, 상호명이 바뀌면 자동 표시명도 따라갑니다
+          const prevAuto = !String(prev.l || "").trim() && (!prev.d || prev.d === prev.n);
+          merged.l = String(next.l || "").trim();
+          merged.d = merged.l || (prevAuto ? merged.n : (String(prev.d || "").trim() || merged.n));
+          arr[idx] = merged;
+        } else {
+          next.l = String(next.l || "").trim();
+          next.d = next.l || next.n;
+          arr.push(next);
+        }
         const payload = JSON.stringify(arr);
         if (payload.length > 950000) throw new Error("거래처가 너무 많아 한 문서 저장 한도(1MB)를 넘습니다.");
         io.update(CLIENT_DB_PATH, { data: payload, count: arr.length }, { fieldPaths: ["data", "count"] });
@@ -4377,6 +4401,7 @@
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;">
               <input type="text" id="clientDbRep" value="${escapeHtml(CLIENT_FORM.r)}" placeholder="대표자" style="min-width:0;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+              <input type="text" id="clientDbAlias" value="${escapeHtml(CLIENT_FORM.l)}" placeholder="약칭 (목록에 이 이름으로 보여요)" style="min-width:0;padding:6px;border:1px solid #fbbf24;background:#fffdf5;border-radius:6px;font-size:12px;" />
               <input type="text" id="clientDbZip" value="${escapeHtml(CLIENT_FORM.z)}" placeholder="우편번호(선택)" inputmode="numeric" style="min-width:0;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
             </div>
             <input type="text" id="clientDbAddr" value="${escapeHtml(CLIENT_FORM.a)}" placeholder="주소" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;margin-bottom:5px;" />
@@ -4592,7 +4617,7 @@
         await loadClientDB(true);
         render();
       };
-      const CLIENT_FORM_IDS = { clientDbCode: "c", clientDbName: "n", clientDbRep: "r", clientDbZip: "z", clientDbAddr: "a", clientDbPhones: "p" };
+      const CLIENT_FORM_IDS = { clientDbCode: "c", clientDbName: "n", clientDbAlias: "l", clientDbRep: "r", clientDbZip: "z", clientDbAddr: "a", clientDbPhones: "p" };
       Object.keys(CLIENT_FORM_IDS).forEach(function (id) {
         const el = document.getElementById(id);
         if (!el) return;
@@ -4604,6 +4629,7 @@
         const rec = {
           c: valOf("clientDbCode").trim(),
           n: valOf("clientDbName").trim(),
+          l: valOf("clientDbAlias").trim(),
           r: valOf("clientDbRep").trim(),
           z: valOf("clientDbZip").trim(),
           a: valOf("clientDbAddr").trim(),
@@ -4620,7 +4646,7 @@
             ? `거래처 [${rec.c}] 추가 완료 · 전체 ${res.count.toLocaleString("ko-KR")}건`
             : `거래처 [${rec.c}] 수정 완료 · 전체 ${res.count.toLocaleString("ko-KR")}건`);
           CLIENT_EDIT_CODE = "";
-          CLIENT_FORM = { c: "", n: "", r: "", z: "", a: "", p: "" };
+          CLIENT_FORM = { c: "", n: "", l: "", r: "", z: "", a: "", p: "" };
           CLIENT_DB_Q = rec.n || rec.c;
           render();
         } catch (e) {
@@ -4632,7 +4658,7 @@
       const ccDbCancelEl = document.getElementById("clientDbCancelBtn");
       if (ccDbCancelEl) ccDbCancelEl.onclick = function () {
         CLIENT_EDIT_CODE = "";
-        CLIENT_FORM = { c: "", n: "", r: "", z: "", a: "", p: "" };
+        CLIENT_FORM = { c: "", n: "", l: "", r: "", z: "", a: "", p: "" };
         render();
       };
 
