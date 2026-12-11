@@ -508,12 +508,6 @@
       <div style="background:#f1f5f9;padding:10px;border-radius:12px;text-align:center;max-height:58vh;overflow-y:auto;border:1px solid #cbd5e1;">
         <img id="receiptPreviewImg" src="" alt="주문서" style="width:100%;max-width:340px;height:auto;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,0.12);" />
       </div>
-      <div id="receiptBankBox" style="display:none;margin:10px 0 0;padding:10px 12px;background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:10px;align-items:center;justify-content:space-between;gap:8px;">
-        <div style="font-size:12.5px;color:#1e3a8a;line-height:1.4;user-select:text;">
-          <b>🏦 입금 계좌</b><br><span id="receiptBankText"></span>
-        </div>
-        <button type="button" class="mini-btn" id="receiptCopyBankBtn" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;white-space:nowrap;padding:8px 11px;font-size:12px;">📋 계좌번호 복사</button>
-      </div>
       <div id="receiptStatusBox" style="display:none;margin:10px 0 0;padding:11px 12px;background:#ecfdf5;border:1.5px solid #6ee7b7;border-radius:10px;font-size:13.5px;color:#065f46;line-height:1.5;text-align:center;font-weight:900;"></div>
       <div id="receiptActionFooter" style="display:flex;gap:8px;margin-top:12px;">
         <button type="button" class="btn" id="receiptBackEditBtn" style="flex:0.85;padding:11px 10px;font-size:13.5px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전</button>
@@ -2619,7 +2613,6 @@
       const W = 576;
       const pad = 28;
       const innerW = W - pad * 2;
-      const bank = loadBank();
       const tmp = document.createElement("canvas");
       const tctx = tmp.getContext("2d");
       tctx.font = "20px 'Pretendard', sans-serif";
@@ -2655,7 +2648,6 @@
       let H = 322 + (ordererPhone ? 30 : 0) + (isQuick ? 36 : 0) + addrLines.length * 32 + 44;
       itemBlocks.forEach(b => { H += b.nameLines.length * 26 + 34; });
       H += 110;
-      if (bank.account) H += 110;
       if (memoLines.length) H += memoLines.length * 24 + 24;
       H += 80;
 
@@ -2765,23 +2757,7 @@
       ctx.textAlign = "left";
       y += 44;
 
-      if (bank.account) {
-        drawDash();
-        ctx.fillStyle = "#f1f5f9";
-        ctx.fillRect(pad, y, innerW, 86);
-        ctx.strokeStyle = "#94a3b8";
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(pad, y, innerW, 86);
-        ctx.fillStyle = "#1e40af";
-        ctx.font = "bold 18px 'Pretendard', sans-serif";
-        ctx.fillText("입금 계좌 안내 (결제 전)", pad + 14, y + 12);
-        ctx.fillStyle = "#111827";
-        ctx.font = "bold 21px 'Pretendard', sans-serif";
-        ctx.fillText(`${bank.bank ? bank.bank + " " : ""}${bank.account}`, pad + 14, y + 36);
-        ctx.font = "18px 'Pretendard', sans-serif";
-        ctx.fillText(`예금주: ${bank.holder || "-"}`, pad + 14, y + 62);
-        y += 102;
-      }
+      // (입금 계좌 안내는 영수증에서 표시하지 않습니다)
 
       if (memoLines.length) {
         drawDash();
@@ -2809,42 +2785,7 @@
       if (hintEl) hintEl.style.display = viewOnly ? "none" : "";
       const viewFooter = document.getElementById("receiptViewFooter");
       if (viewFooter) viewFooter.style.display = viewOnly ? "flex" : "none";
-      const bank = loadBank();
-      const bankBox = document.getElementById("receiptBankBox");
-      const bankTxt = document.getElementById("receiptBankText");
-      const copyBankBtn = document.getElementById("receiptCopyBankBtn");
-      if (bankBox && bankTxt && copyBankBtn) {
-        if (bank && bank.account) {
-          bankBox.style.display = "flex";
-          bankTxt.textContent = `${bank.bank ? bank.bank + " " : ""}${bank.account}${bank.holder ? " (" + bank.holder + ")" : ""}`;
-          copyBankBtn.onclick = async () => {
-            const val = String(bank.account).trim();
-            let copied = false;
-            try {
-              if (navigator.clipboard && navigator.clipboard.writeText) {
-                await navigator.clipboard.writeText(val);
-                copied = true;
-              }
-            } catch (_) {}
-            if (!copied) {
-              try {
-                const ta = document.createElement("textarea");
-                ta.value = val;
-                ta.style.position = "fixed";
-                ta.style.opacity = "0";
-                document.body.appendChild(ta);
-                ta.focus();
-                ta.select();
-                copied = document.execCommand("copy");
-                document.body.removeChild(ta);
-              } catch (_) {}
-            }
-            showToast(copied ? "계좌번호가 복사되었어요!" : "위 계좌번호를 꾹 눌러 복사해 주세요!");
-          };
-        } else {
-          bankBox.style.display = "none";
-        }
-      }
+      // (입금 계좌 안내는 영수증에서 표시하지 않습니다)
       const jpgUrl = generatePosReceiptJpg(orderObj);
       const img = document.getElementById("receiptPreviewImg");
       const dl = document.getElementById("receiptDlLink");
