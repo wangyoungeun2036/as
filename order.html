@@ -376,10 +376,14 @@
       html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; background: #fff !important; }
       body > * { display: none !important; }
       #receiptModal { display: block !important; position: static !important; background: #fff !important; padding: 0 !important; }
-      #receiptModal .modal-sheet { box-shadow: none !important; max-height: none !important; padding: 0 !important; }
+      #receiptModal .modal-sheet { box-shadow: none !important; max-height: none !important; height: auto !important; overflow: visible !important; padding: 0 !important; }
+      #receiptModal .modal-sheet > div { max-height: none !important; overflow: visible !important; }
       #receiptModal .modal-sheet > div:first-child,
+      #receiptStatusBox,
       #receiptBankBox,
-      #receiptActionFooter { display: none !important; }
+      #receiptActionFooter,
+      #receiptSubmitHint,
+      #receiptViewFooter { display: none !important; }
       #receiptPreviewImg { display: block !important; width: 100% !important; max-width: none !important; height: auto !important; border-radius: 0 !important; box-shadow: none !important; page-break-inside: avoid; break-inside: avoid; }
     }
   </style>
