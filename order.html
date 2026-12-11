@@ -370,14 +370,17 @@
       line-height: 1.45;
       background: #f8fafc;
     }
+    /* 🖨️ 80mm 영수증 프린터 인쇄: 여백 0 → 크롬/엣지 머리글·바닥글(about:blank · 1/2 · 날짜) 자동 제거, 좌우 여백으로 인한 축소 없음 */
+    @page { size: 80mm auto; margin: 0 !important; }
     @media print {
+      html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; background: #fff !important; }
       body > * { display: none !important; }
       #receiptModal { display: block !important; position: static !important; background: #fff !important; padding: 0 !important; }
       #receiptModal .modal-sheet { box-shadow: none !important; max-height: none !important; padding: 0 !important; }
       #receiptModal .modal-sheet > div:first-child,
       #receiptBankBox,
       #receiptActionFooter { display: none !important; }
-      #receiptPreviewImg { max-width: 100% !important; box-shadow: none !important; }
+      #receiptPreviewImg { display: block !important; width: 100% !important; max-width: none !important; height: auto !important; border-radius: 0 !important; box-shadow: none !important; page-break-inside: avoid; break-inside: avoid; }
     }
   </style>
 </head>
@@ -5398,6 +5401,14 @@
         });
       };
 
+      // 🖨️ 80mm 영수증 인쇄 팝업 공통 CSS — 여백 0(머리글·바닥글 자동 제거 · 좌우 축소 없음) · 가로 꽉 참 · 영수증 중간 잘림 방지
+      const RECEIPT_PRINT_CSS = `
+        @page { size: 80mm auto; margin: 0 !important; }
+        html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: none !important; background: #fff !important; }
+        body { text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        img { display: block !important; width: 100% !important; max-width: none !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; page-break-inside: avoid; break-inside: avoid; }
+        .receipt-page { width: 100% !important; margin: 0 !important; padding: 0 !important; page-break-inside: avoid; break-inside: avoid; }
+      `;
       const printPendingBtn = document.getElementById("printPendingAllBtn");
       if (printPendingBtn) {
         printPendingBtn.onclick = async () => {
@@ -5418,13 +5429,14 @@
           }));
           const imgsHtml = pending.map((ord, idx) => {
             const src = generatePosReceiptJpg(Object.assign({}, ord, { printCount: counts[idx], __adminPrintView: true }));
-            return `<div style="${idx < pending.length - 1 ? 'page-break-after:always;' : ''}padding:12px 0;text-align:center;"><img src="${src}" style="width:100%;max-width:420px;height:auto;" /></div>`;
+            const brk = idx < pending.length - 1 ? 'page-break-after:always;break-after:page;' : '';
+            return `<div class="receipt-page" style="${brk}"><img src="${src}" alt="주문서" /></div>`;
           }).join("");
           printPendingBtn.disabled = false;
           if (failed) showToast(failed + "건은 인쇄 횟수를 서버에 저장하지 못했어요 · 이 기기에서만 +1 로 표시돼요");
           try {
             if (w) {
-              w.document.write(`<!DOCTYPE html><html><head><title>미처리 주문 일괄 인쇄 (${pending.length}건)</title><style>body{margin:0;background:#fff;}</style></head><body>${imgsHtml}<script>window.onload=function(){setTimeout(function(){window.focus();window.print();},250);};<\/script></body></html>`);
+              w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>미처리 주문 일괄 인쇄 (${pending.length}건)</title><style>${RECEIPT_PRINT_CSS}</style></head><body>${imgsHtml}<script>window.onload=function(){setTimeout(function(){window.focus();window.print();},250);};<\/script></body></html>`);
               w.document.close();
               return;
             }
@@ -5451,7 +5463,7 @@
           if (!(res && res.ok)) showToast("인쇄 횟수를 서버에 저장하지 못했어요 · 이 기기에서만 " + n + "회로 표시돼요");
           try {
             if (w) {
-              w.document.write(`<!DOCTYPE html><html><head><title>주문서 인쇄</title><style>body{margin:0;text-align:center;background:#fff;}img{width:100%;max-width:420px;height:auto;}</style></head><body><img src="${src}" onload="setTimeout(function(){window.focus();window.print();},150);" /></body></html>`);
+              w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>주문서 인쇄</title><style>${RECEIPT_PRINT_CSS}</style></head><body><img src="${src}" alt="주문서" onload="setTimeout(function(){window.focus();window.print();},150);" /></body></html>`);
               w.document.close();
               return;
             }
@@ -6417,7 +6429,7 @@
       if (btn) btn.disabled = false;
       try {
         if (w) {
-          w.document.write(`<!DOCTYPE html><html><head><title>주문서 인쇄</title><style>body{margin:0;text-align:center;background:#fff;}img{width:100%;max-width:420px;height:auto;}@media print{body{margin:0;}}</style></head><body><img src="${src}" onload="setTimeout(function(){window.focus();window.print();},150);" /></body></html>`);
+          w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>주문서 인쇄</title><style>${RECEIPT_PRINT_CSS}</style></head><body><img src="${src}" alt="주문서" onload="setTimeout(function(){window.focus();window.print();},150);" /></body></html>`);
           w.document.close();
           return;
         }
