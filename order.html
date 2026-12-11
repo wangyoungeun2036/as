@@ -811,96 +811,299 @@
 
 
     function parseBulkAddress(raw) {
-      const text = String(raw || "").trim();
-      if (!text) return { nick: "", name: "", phone: "", addr: "", memo: "" };
+      const orig = String(raw == null ? "" : raw);
+      const EMPTY = { nick: "", name: "", phone: "", addr: "", memo: "" };
 
-      // 1. 휴대폰/일반 전화번호 추출 (붙어 있는 경우도 고려)
-      const phoneMatch = text.match(/(?:01[016789]|02|0[3-6][1-5]|070|050\d)[-\s.]?\d{3,4}[-\s.]?\d{4}/);
-      let phone = "";
-      let rest = text;
-      if (phoneMatch) {
-        const digits = phoneMatch[0].replace(/\D/g, "");
-        if (digits.length === 11) phone = digits.replace(/(\d{3})(\d{4})(\d{4})/, "$1-$2-$3");
-        else if (digits.length === 10 && digits.startsWith("02")) phone = digits.replace(/(\d{2})(\d{4})(\d{4})/, "$1-$2-$3");
-        else if (digits.length === 10) phone = digits.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3");
-        else phone = digits;
-        rest = (text.slice(0, phoneMatch.index) + " " + text.slice(phoneMatch.index + phoneMatch[0].length)).trim();
-      }
+      // 0) 글자 정규화 (전각 숫자/기호, 특수 공백, 각종 대시)
+      let text = orig
+        .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .replace(/[\u200B-\u200D\uFEFF]/g, "")
+        .replace(/[\u00A0\u3000]/g, " ")
+        .replace(/[\u2010-\u2015\u2212]/g, "-")
+        .replace(/\r\n?/g, "\n");
+      if (!text.trim()) return EMPTY;
 
-      // 2. 비고 (배송 메모) 분리 — 주소가 아닌 줄의 요청 문구, 그리고 주소 줄 끝에 붙은 문구
-      let memo = "";
-      const memoKw = /(?:문\s*앞|문앞|경비실|카운터|배송\s*전\s*연락|직접\s*수령|택배함|부탁드|놔주|놓아주|맡겨\s*주|주세요|전화\s*주세요|조심히)/;
-      const addrHint = /(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주|[가-힣]+[시군구]\s|[가-힣]+(?:로|길|동|읍|면|리)\s*\d+|\d+번지)/;
-      const cleanMemo = (s) => String(s || "").replace(/^(?:비고|배송\s*메모|요청\s*사항?)\s*[:：]?\s*/, "").trim();
-      const rawLines = rest.split(/\n+/).map(s => s.trim()).filter(Boolean);
-      const addrLineIdx = rawLines.findIndex(l => addrHint.test(l));
-      if (addrLineIdx >= 0) {
-        const firstIsMemo = addrLineIdx > 0 && rawLines.length > 1
-          && memoKw.test(rawLines[0]) && rawLines[0].replace(/\s/g, "").length >= 6;
-        const memoLines = rawLines
-          .slice(firstIsMemo ? 0 : 1, addrLineIdx)
-          .filter(l => memoKw.test(l))
-          .concat(rawLines.slice(addrLineIdx + 1).filter(l => memoKw.test(l) && !addrHint.test(l)));
-        if (memoLines.length) {
-          memo = cleanMemo(memoLines.join(" "));
-          memoLines.forEach(ml => { rest = rest.replace(ml, " "); });
+      // 1) 전화번호 먼저 정확히 뽑아낸다 (주소 안의 숫자·점·하이픈은 건드리지 않는다)
+      const fmtPhone = (d) => {
+        if (d.length === 11) return d.replace(/^(\d{3})(\d{4})(\d{4})$/, "$1-$2-$3");
+        if (d.length === 10) {
+          return d.startsWith("02")
+            ? d.replace(/^(\d{2})(\d{4})(\d{4})$/, "$1-$2-$3")
+            : d.replace(/^(\d{3})(\d{3})(\d{4})$/, "$1-$2-$3");
         }
-        const addrLine = rawLines[addrLineIdx];
-        const kwHit = addrLine.match(memoKw);
-        if (!memo && kwHit && kwHit.index > 0) {
-          const head = addrLine.slice(0, kwHit.index).trim();
-          if (head.length >= 6 && /[\d층호동번지리가,)]$/.test(head)) {
-            memo = cleanMemo(addrLine.slice(kwHit.index));
-            rest = rest.replace(addrLine, head);
+        if (d.length === 9) return d.replace(/^(\d{2})(\d{3})(\d{4})$/, "$1-$2-$3");
+        if (d.length === 8) return d.replace(/^(\d{4})(\d{4})$/, "$1-$2");
+        return d;
+      };
+      const phoneRe = /(?:\+?82[-\s.]?)?(?:01[016789]|02|0[3-6]\d|070|050\d)[-\s.]?\d{3,4}[-\s.]?\d{4}/g;
+      const phones = [];
+      text = text.replace(phoneRe, (m) => {
+        let d = m.replace(/\D/g, "");
+        if (d.startsWith("82") && d.length >= 12) d = "0" + d.slice(2);
+        if (d.length < 8 || d.length > 11) return m; // 전화번호가 아니면 그대로 둔다
+        phones.push(fmtPhone(d));
+        return "\n"; // 이름·주소를 나누는 구분자로 바꾼다
+      });
+      const phone = phones[0] || "";
+      const extraPhones = phones.slice(1);
+
+      // 2) 조각으로 나눈다: 줄바꿈, 점, 슬래시, 쉼표, 파이프, 세미콜론, 가운뎃점, 탭, 공백 2칸 이상
+      const chunks = [];
+      text.split("\n").forEach((line) => {
+        String(line).split(/\s*[.,|;·•/]+\s*|\t+|\s{2,}/).forEach((c) => {
+          const t = c.replace(/\s+/g, " ").trim();
+          if (t) chunks.push(t);
+        });
+      });
+
+      // 3) 주소 신호 검사 도구
+      const CITY_WORD = /^(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|경상|전라|충청|제주|경상북도|경상남도|전라북도|전라남도|충청북도|충청남도|제주도|제주특별자치도|서울특별시|부산광역시|대구광역시|인천광역시|광주광역시|대전광역시|울산광역시|세종특별자치시|경기도|강원도)$/;
+      const CITY_JOINED = /^(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|경상|전라|충청|제주)(?:북|남)?(?:특별시|광역시|특별자치시|특별자치도|도)?[가-힣]{1,7}(?:시|군|구)$/;
+      const GU_WORD = /^[가-힣]{2,6}(?:시|군|구)$/;
+      const DONG_WORD = /^[가-힣]{1,8}(?:동|읍|면|리)$/;
+      const ROAD_WORD = /^[가-힣A-Za-z0-9]{1,14}(?:대로|로|길)\d{0,4}$/;
+      const NUM_WORD = /^\d{1,5}(?:-\d{1,5})?(?:번지)?$/;
+      const UNIT_WORD = /^(?:지하\s*)?\d{1,4}(?:층|호|동|호수)$/;
+      const DONG_NUM = /^[가-힣]{1,8}(?:동|읍|면|리)\s*\d{1,5}(?:-\d{1,5})?(?:번지)?$/;
+      const ROAD_NUM = /[가-힣A-Za-z0-9]{1,14}(?:대로|로|길)\s*\d{1,5}(?:-\d{1,5})?/;
+      const BUNJI = /\d{1,5}(?:-\d{1,5})?\s*번지/;
+      const UNIT_ANY = /\d{1,4}\s*(?:층|호)(?![가-힣])|\d{1,4}\s*동(?![가-힣])/;
+      const CITY_ANY = /(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|경상|전라|충청|제주)(?:특별시|광역시|특별자치시|특별자치도|도|시)?/;
+      const GU_ANY = /[가-힣]{2,6}(?:시|군|구)(?![가-힣])/;
+      const DONG_NUM_ANY = /[가-힣]{1,8}(?:동|읍|면|리)\s*\d{1,5}(?:-\d{1,5})?/;
+      const DONG_ANY = /[가-힣]{1,8}(?:동|읍|면|리)(?![가-힣])/;
+      const ROAD_ANY = /[가-힣A-Za-z0-9]{1,14}(?:대로|로|길)(?![가-힣])/;
+
+      const hits = (s) => {
+        const t = String(s || "");
+        const out = [];
+        if (CITY_ANY.test(t)) out.push("city");
+        if (GU_ANY.test(t)) out.push("gu");
+        if (ROAD_NUM.test(t)) out.push("road");
+        else if (ROAD_ANY.test(t)) out.push("roadName");
+        if (DONG_NUM_ANY.test(t)) out.push("dongNum");
+        else if (DONG_ANY.test(t)) out.push("dongName");
+        if (BUNJI.test(t)) out.push("bunji");
+        if (UNIT_ANY.test(t)) out.push("unit");
+        return out;
+      };
+
+      const isAddrChunk = (s) => {
+        const h = hits(s);
+        const has = (x) => h.indexOf(x) >= 0;
+        if (has("road") || has("dongNum") || has("bunji")) return true;
+        if (has("city") && (has("gu") || has("dongName"))) return true;
+        if (has("gu") && (has("dongName") || has("unit"))) return true;
+        if (has("dongName") && has("unit")) return true;
+        if (has("city") && /\d/.test(s)) return true;
+        return false;
+      };
+
+      // 4) 배송 메모(비고) 문구
+      const MEMO_KW = /(문\s*앞|경비실|경비아저씨|카운터|부재\s*시|부재\s*중|배송\s*전\s*연락|배송전\s*전화|택배함|놓아\s*주|놔\s*주|맡겨\s*주|직접\s*수령|조심히|파손\s*주의|깨지지|공동\s*현관|도어락|비밀번호|엘리베이터|초인종|노크|벨\s*누르|관리사무소|관리실|무인\s*택배|택배\s*(?:는|좀|부탁)|편의점에|슈퍼에|전화\s*주|연락\s*주|문자\s*주|배송\s*메모|요청\s*사항|착불|선불|수령|부탁|주세요|주세용|해주세|주셔요|놓아|맡겨|계단)/;
+      const cleanMemo = (s) => {
+        let t = String(s || "").trim();
+        t = t.replace(/^[\s\[\(【]*(?:비고|배송\s*메모|메모|요청\s*사항?|요청)\s*[:：]?\s*[\]\)】]*/, "");
+        const wrapped = t.match(/^\(([^()]*)\)$/);
+        if (wrapped) t = wrapped[1];
+        return t.replace(/^[,.\/|·•\s\)\]】]+|[,.\/|·•\s\(\[【\)\]】]+$/g, "").trim();
+      };
+
+      const isMemoOnly = (s) => {
+        const t = String(s || "").trim();
+        if (!t) return false;
+        if (!MEMO_KW.test(t)) return false;
+        return !isAddrChunk(t);
+      };
+
+      // 주소 조각 끝에 붙은 메모를 떼어낸다
+      const extractMemoFromAddress = (s) => {
+        const str = String(s);
+        const m = str.search(MEMO_KW);
+        if (m <= 0) return { addr: str, memo: "" };
+        // 메모 문구가 낱말 경계에서 시작할 때만 자른다 (상호·주소 중간을 먹지 않도록)
+        if (!/[\s,(\[\/|·]/.test(str.charAt(m - 1))) return { addr: str, memo: "" };
+        const headRaw = str.slice(0, m).trim().replace(/[\s,(\[\/|·]+$/, "");
+        const tailRaw = str.slice(m).trim().replace(/^[\s,)\]\/|·]+/, "");
+        if (headRaw.length >= 4 && isAddrChunk(headRaw) && /[\d가-힣]$/.test(headRaw)) {
+          return { addr: headRaw, memo: cleanMemo(tailRaw) };
+        }
+        return { addr: str, memo: "" };
+      };
+
+      // 5) 조각 안에서 주소가 시작하는 토큰 위치를 찾는다
+      const tokensOf = (s) => {
+        const out = [];
+        const re = /\S+/g;
+        let m;
+        while ((m = re.exec(s))) out.push({ t: m[0], i: m.index });
+        return out;
+      };
+      const startsAddr = (toks, k) => {
+        const t = toks[k].t;
+        const rest = toks.slice(k + 1).map((x) => x.t);
+        const next = rest[0] || "";
+        const next2 = rest[1] || "";
+        if (CITY_WORD.test(t) || CITY_JOINED.test(t)) return true;
+        if (GU_WORD.test(t) && rest.some((x) => DONG_WORD.test(x) || ROAD_WORD.test(x) || NUM_WORD.test(x) || UNIT_WORD.test(x) || DONG_NUM.test(x))) return true;
+        if (ROAD_WORD.test(t)) {
+          if (/\d$/.test(t)) return true;
+          return NUM_WORD.test(next) || NUM_WORD.test(next2);
+        }
+        if (DONG_NUM.test(t)) return true;
+        if (DONG_WORD.test(t)) return NUM_WORD.test(next) || /\d/.test(next);
+        if (UNIT_WORD.test(t)) return true;
+        if (k > 0 && NUM_WORD.test(t)) return true;
+        return false;
+      };
+
+      const NAME_JUNK = /^(?:주식회사|\(주\)|㈜|주\)|\(사\)|사단법인|\(유\)|유\))$/;
+      const cleanName = (s) => String(s || "")
+        .replace(/^[\s\[\(【"'`]+|[\s\]\)】"'`]+$/g, "")
+        .replace(/^(?:주식회사|㈜|\(주\)|주\))\s*/, "")
+        .replace(/\(\s*(?:사장|대표|점주|실장|부장|과장|팀장|원장|사모|사장님|대표님|사모님|과장님|팀장님|원장님|부장님|실장님)\s*\)/g, "")
+        .replace(/\s*(?:님|씨|사장님|대표님|사모님|과장님|팀장님|원장님|부장님|실장님)$/, "")
+        .replace(/^[\-–—_.·•,]+|[\-–—_.·•,]+$/g, "")
+        .replace(/[\(\[]+$|^[\)\]]+/g, "")
+        .replace(/\(\s*\)/g, "")
+        .trim();
+
+      const isBusiness = (s) => /(?:몰|마트|상회|상사|철물|공구|가게|샵|스토어|은행|약국|카페|식당|분식|치킨|호프|노래방|부동산|세탁|세탁소|미용|편의점|슈퍼|문구|사무실|공장|창고|대리점|매장|타운|플라자|센터|빨래방|본점|지점|스튜디오|학원|병원|의원|판매|점)$/.test(String(s || ""));
+
+      const SURNAMES = "김이박최정강조윤장임한오서신권황안송류유홍전고문양손배백허남심노하곽성차주우구민진나지엄채원천방공현함변염여추도소석선설마길연위표명기반라왕금옥육인맹제모탁국어은편";
+      const looksPerson = (s) => /^[가-힣]{2,4}$/.test(s) && !isBusiness(s) && SURNAMES.indexOf(s.charAt(0)) >= 0;
+
+      const stripLabel = (s) => String(s || "").replace(/^(?:주소지?|배송지|도로명\s*주소|지번\s*주소|연락처|전화\s*번호|전화|휴대\s*폰|핸드\s*폰|휴대전화|이름|성명|상호\s*명?|받는\s*이|받는\s*분|받는\s*사람|수령인|고객명|닉네임|비고|배송\s*메모|메모|요청\s*사항?)\s*[:：]\s*/, "");
+
+      const splitNames = (s) => String(s || "")
+        .split(/[\s,]+/)
+        .map(cleanName)
+        .filter((x) => x && !NAME_JUNK.test(x) && !/^[\d\-]+$/.test(x));
+
+      const isAddrContinuation = (s) => {
+        const h = hits(s);
+        const has = (x) => h.indexOf(x) >= 0;
+        if (has("road") || has("dongNum") || has("bunji")) return false;
+        return has("unit") || has("dongName") || has("roadName") || UNIT_WORD.test(s) || NUM_WORD.test(s);
+      };
+
+      // 6) 조각 분류
+      const addrParts = [];
+      const nameCands = [];
+      const memos = [];
+      let addrOpen = false;
+
+      chunks.forEach((chunk) => {
+        const c = stripLabel(chunk.trim());
+        if (!c) return;
+
+        if (isMemoOnly(c)) {
+          const cm = cleanMemo(c);
+          if (cm) memos.push(cm);
+          return;
+        }
+
+        const toks = tokensOf(c);
+        let start = -1;
+        for (let k = 0; k < toks.length; k++) {
+          if (startsAddr(toks, k)) { start = k; break; }
+        }
+        if (start >= 0 && !isAddrChunk(c.slice(toks[start].i))) start = -1;
+
+        if (start >= 0) {
+          const prefix = c.slice(0, toks[start].i).trim();
+          if (prefix) {
+            if (isMemoOnly(prefix)) {
+              const cm = cleanMemo(prefix);
+              if (cm) memos.push(cm);
+            } else {
+              nameCands.push(...splitNames(prefix));
+            }
           }
+          const got = extractMemoFromAddress(c.slice(toks[start].i).trim());
+          if (got.memo) memos.push(got.memo);
+          if (got.addr) addrParts.push(got.addr);
+          addrOpen = true;
+          return;
+        }
+
+        if (addrOpen && isAddrContinuation(c)) {
+          addrParts.push(c);
+          return;
+        }
+
+        if (/^\d{5}$/.test(c)) return; // 우편번호
+
+        if (NAME_JUNK.test(c) || /^[\d\s\-]+$/.test(c)) return;
+
+        nameCands.push(...splitNames(c));
+      });
+
+      // 7) 이름이 없을 때: 주소 끝에 붙은 상호/이름을 조심스럽게 떼어낸다
+      let addr = addrParts.join(" ").replace(/\s+/g, " ").trim();
+      const ATYPE = /(아파트|빌라|오피스텔|원룸|투룸|쓰리룸|상가|빌딩|타워|맨션|하이츠|자이|래미안|푸르지오|힐스테이트|주공|편한|더샵|아이파크|캐슬|현대|삼성|한신|동아|대우|두산|대림|코오롱|부영|호반|휴먼시아|반도|서희|마을|단지)/i;
+      const NOT_NAME_TAIL = /(?:동|읍|면|리|가|로|길|층|호|번지|대로)$/;
+
+      if (addr && !nameCands.length) {
+        const toks = addr.split(" ").filter(Boolean);
+        const last = toks[toks.length - 1] || "";
+        let business = "";
+        const floorBiz = last.match(/^((?:지하\s*)?\d{1,3}층)([가-힣A-Za-z]{2,12})$/);
+        if (floorBiz && isBusiness(floorBiz[2])) {
+          business = floorBiz[2];
+          toks[toks.length - 1] = floorBiz[1];
+        } else if (
+          /^[가-힣A-Za-z]{2,12}$/.test(last) &&
+          !ATYPE.test(last) &&
+          !NOT_NAME_TAIL.test(last) &&
+          isBusiness(last)
+        ) {
+          business = last;
+          toks.pop();
+        } else if (
+          /^[가-힣]{3,4}$/.test(last) &&
+          !ATYPE.test(last) &&
+          !isBusiness(last) &&
+          toks.length >= 3 &&
+          hits(addr).length >= 2 &&
+          looksPerson(last) &&
+          (!NOT_NAME_TAIL.test(last) ||
+            toks.slice(0, -1).some((t) => DONG_WORD.test(t) || DONG_NUM.test(t) || ROAD_WORD.test(t)))
+        ) {
+          business = last;
+          toks.pop();
+        }
+        if (business) {
+          nameCands.push(cleanName(business));
+          addr = toks.join(" ").trim();
         }
       }
-      rest = rest.replace(/\n{2,}/g, "\n").trim();
 
-      // 3. 한국 주소 패턴 시작점 감지 (시/도/구/군/로/길/동/읍/면/리/번지)
-      const addrPattern = /(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주|[가-힣]+[시군구]|[가-힣]+(?:로|길|동|읍|면|리)\s*\d+)/;
-      const addrStart = rest.search(addrPattern);
+      // 8) 마무리
+      let nick = nameCands.length ? nameCands[0] : "";
+      let name = (nameCands.find(looksPerson) || nameCands.find((x) => /^[가-힣]{2,4}$/.test(x) && !isBusiness(x)) || nick || "").trim();
+      let memo = memos.filter(Boolean).join(" / ").trim();
+      if (extraPhones.length) memo = [memo, "추가 연락처 " + extraPhones.join(", ")].filter(Boolean).join(" / ");
 
-      let nick = "";
-      let name = "";
-      let addr = "";
-
-      if (addrStart >= 0) {
-        const beforeAddr = rest.slice(0, addrStart).trim();
-        const addrAndAfter = rest.slice(addrStart).trim();
-
-        addr = addrAndAfter;
-
-        if (beforeAddr) {
-          const parts = beforeAddr.split(/[\s,/]+/).filter(Boolean);
-          nick = parts[0] || "";
-          name = parts[1] || parts[0] || "";
-        }
-      } else {
-        // 주소 패턴이 딱 잡히지 않는 경우 (전체가 주소이거나 통문장)
-        addr = rest;
+      if (!addr || addr.replace(/[\s\d\-]/g, "").length < 2) {
+        addr = orig.replace(/\s+/g, " ").trim();
       }
-
-      // 4. 주소 뒤쪽에 붙은 상호명/이름 보완 (예: "인천 연수동196번지 3층빨래방" -> 상호 빨래방)
       if (!nick) {
-        const tailMatch = addr.match(/\s+([가-힣A-Za-z0-9()]{2,15})$/);
-        if (tailMatch && !/^(?:아파트|빌라|오피스텔|원룸|투룸|상가|빌딩|\d+층|\d+호|\d+동)$/.test(tailMatch[1])) {
-          nick = tailMatch[1];
-          name = nick;
-        } else {
-          // 이름이 전혀 안 나오면 주소 앞 2단어 또는 "고객"
-          const firstWords = addr.split(/\s+/).slice(0, 2).join(" ");
-          nick = firstWords || "배송지";
-          name = nick;
-        }
+        const toks = addr.split(" ").filter(Boolean);
+        const meaningful = toks.filter((t) => !UNIT_WORD.test(t) && !NUM_WORD.test(t));
+        nick = meaningful.slice(-2).join(" ") || toks.slice(0, 2).join(" ") || "배송지";
       }
       if (!name) name = nick;
 
-      // 5. 만약 주소가 비어있으면 원문 전체 할당
-      if (!addr) addr = text;
-
-      return { nick, name, phone, addr: String(addr || "").replace(/\s*\n\s*/g, " ").trim(), memo };
+      return {
+        nick: nick,
+        name: name,
+        phone: phone,
+        addr: addr,
+        memo: memo,
+      };
     }
+
 
 
     function parseBulkProduct(raw) {
