@@ -1721,6 +1721,22 @@
       let html = `
         <div class="card-box">
           <h2>📍 &lt;사업자별 배송지&gt; 15개까지 등록 가능 (${addrs.length}/${MAX_ADDR}개)</h2>
+          <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
+            <label>📋 주소+연락처 통째로 붙여넣기 (자동 분리)</label>
+            <textarea id="bulkAddrInput" rows="5" placeholder="예:&#10;홍길동&#10;01012345678&#10;서울강서구 국회대로 1234길 12&#10;&#10;카운터에 놔주세요"></textarea>
+            <div style="font-size:11.5px;color:#64748b;margin-top:6px;">붙여넣은 내용에서 받는 분·연락처·주소·비고를 자동으로 나눠 바로 등록합니다.</div>
+          </div>
+          <div class="field"><label>닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 1호점 홍대" /></div>
+          <button type="button" class="mini-btn" id="toggleAddrExtraBtn" style="width:100%;padding:9px;font-size:13px;background:#f8fafc;color:#334155;border-color:#cbd5e1;margin-top:4px;">🔽 직접 입력 (받는 분 · 연락처 · 주소 · 비고)</button>
+          <div id="addrExtraFields" style="display:none;margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px;">
+            <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
+            <div class="field"><label>연락처</label><input id="fPhone" placeholder="010-0000-0000" /></div>
+            <div class="field"><label>배송 주소 (상세주소 포함)</label><input id="fAddr" placeholder="서울시 ..." /></div>
+            <div class="field"><label>비고 (배송 메모)</label><input id="fMemo" placeholder="예: 카운터에 놔주세요" /></div>
+          </div>
+          <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;padding:13px;font-size:14.5px;" id="saveAddrBtn">⚡ ${authReady ? "배송지 등록하기" : "배송지 등록하기 (전화번호·PIN은 아래 칸)"}</button>
+          <div style="margin-top:14px;border-top:1px dashed #cbd5e1;padding-top:10px;">
+            <div style="font-size:12.5px;font-weight:900;color:#475569;margin-bottom:8px;">🔑 내 전화번호 · PIN <span style="font-weight:700;color:#94a3b8;font-size:11.5px;">(다른 기기 배송지 불러오기 · 시트 자동 백업)</span></div>
           ${authReady ? `
           <div id="custAuthSummary" style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;background:#ecfdf5;border:1.5px solid #86efac;border-radius:10px;padding:9px 11px;margin-bottom:10px;">
             <div style="font-size:12.5px;color:#065f46;line-height:1.45;min-width:0;">
@@ -1737,20 +1753,7 @@
             </div>
             <div style="font-size:11.5px;color:#9a3412;line-height:1.45;">이 폰에서는 다음부터 자동으로 기억되고, 다른 기기에서는 같은 번호+PIN으로 배송지를 불러옵니다. (구글 시트에도 자동 백업)</div>
           </div>
-          <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
-            <label>📋 주소+연락처 통째로 붙여넣기 (자동 분리)</label>
-            <textarea id="bulkAddrInput" rows="5" placeholder="예:&#10;홍길동&#10;01012345678&#10;서울강서구 국회대로 1234길 12&#10;&#10;카운터에 놔주세요"></textarea>
-            <div style="font-size:11.5px;color:#64748b;margin-top:6px;">붙여넣은 내용에서 받는 분·연락처·주소·비고를 자동으로 나눠 바로 등록합니다.</div>
           </div>
-          <div class="field"><label>닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 1호점 홍대" /></div>
-          <button type="button" class="mini-btn" id="toggleAddrExtraBtn" style="width:100%;padding:9px;font-size:13px;background:#f8fafc;color:#334155;border-color:#cbd5e1;margin-top:4px;">🔽 직접 입력 (받는 분 · 연락처 · 주소 · 비고)</button>
-          <div id="addrExtraFields" style="display:none;margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px;">
-            <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
-            <div class="field"><label>연락처</label><input id="fPhone" placeholder="010-0000-0000" /></div>
-            <div class="field"><label>배송 주소 (상세주소 포함)</label><input id="fAddr" placeholder="서울시 ..." /></div>
-            <div class="field"><label>비고 (배송 메모)</label><input id="fMemo" placeholder="예: 카운터에 놔주세요" /></div>
-          </div>
-          <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;padding:13px;font-size:14.5px;" id="saveAddrBtn">⚡ ${authReady ? "배송지 등록하기" : "전화번호·PIN 저장 + 배송지 등록하기"}</button>
         </div>
         <details style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:14px;padding:11px 14px;margin-bottom:12px;">
           <summary style="cursor:pointer;font-size:14px;font-weight:800;color:#0369a1;">🔄 다른 기기에서 불러오기 <span style="font-size:11.5px;font-weight:800;color:#64748b;">(전화번호 + 4자리 PIN)</span></summary>
@@ -1905,19 +1908,30 @@
         const needReg = !auth.phone || String(auth.pin || "").length !== 4;
         const regPhoneEl = document.getElementById("regPhoneIn");
         const regPinEl = document.getElementById("regPinIn");
+        if (needReg && regPhoneEl) {
+          // 주소에 적힌 연락처가 있으면 전화번호 칸을 미리 채워 둡니다 (PIN만 넣으면 저장)
+          const typed = (regPhoneEl.value || "").replace(/\D/g, "");
+          const fromAddr = String(phone || "").replace(/\D/g, "");
+          if (!typed && fromAddr.length >= 9 && fromAddr.length <= 11 && fromAddr !== "0100000000") {
+            regPhoneEl.value = formatAuthPhone(fromAddr);
+          }
+        }
         const regPhone = regPhoneEl ? (regPhoneEl.value || "").replace(/\D/g, "") : "";
         const regPin = regPinEl ? (regPinEl.value || "").trim() : "";
         if (needReg) {
           const authBox = document.getElementById("custAuthFields");
           if (authBox) authBox.style.display = "block";
+          const guideTo = (el, msg) => {
+            showToast(msg);
+            if (authBox) authBox.scrollIntoView({ behavior: "smooth", block: "center" });
+            if (el) setTimeout(() => { try { el.focus(); } catch (_) {} }, 260);
+          };
           if (!regPhone || regPhone.length < 9 || regPhone.length > 11) {
-            showToast("내 전화번호(주문자)를 정확히 입력해 주세요.");
-            if (regPhoneEl) regPhoneEl.focus();
+            guideTo(regPhoneEl, "전화번호 칸이 비어 있어요. 아래 ‘내 전화번호’를 넣고 다시 눌러 주세요.");
             return;
           }
           if (!/^\d{4}$/.test(regPin)) {
-            showToast("사용할 4자리 PIN(숫자 4개)을 입력해 주세요.");
-            if (regPinEl) regPinEl.focus();
+            guideTo(regPinEl, "아래 ‘사용할 4자리 PIN’을 넣고 다시 눌러 주세요.");
             return;
           }
           saveCustomerAuth(regPhone, regPin);
@@ -2456,8 +2470,7 @@
       document.querySelectorAll("[data-del-ord]").forEach(btn => {
         btn.onclick = () => {
           const id = btn.getAttribute("data-del-ord");
-          const o = allOrdersById[id];
-          openOrdDelConfirm("🗑️ 주문 삭제", o ? `${displayKst24(o.date)} · ${o.addr && o.addr.nick ? o.addr.nick : ""}` : "", [id]);
+          openOrdDelConfirm("🗑️ 주문 삭제", "", [id]);
         };
       });
 
