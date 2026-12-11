@@ -321,6 +321,26 @@
       font-size: 11px;
       min-height: 32px;
     }
+    /* 좁은 폭: 정렬·수정 버튼이 대분류 사진과 이름을 밀어내지 않도록 아랫줄로 내린다 */
+    @media (max-width: 430px) {
+      body.is-home .row-with-edit:has(> .cat-box) {
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      body.is-home .row-with-edit:has(> .cat-box) > .cat-box {
+        flex: 1 0 100%;
+        min-width: 0;
+      }
+      body.is-home .row-with-edit:has(> .cat-box) > .cat-box + .mini-move-btn {
+        margin-left: auto;
+      }
+      body.is-home .row-with-edit:has(> .cat-box) > .mini-move-btn,
+      body.is-home .row-with-edit:has(> .cat-box) > .mini-edit-btn {
+        min-height: 30px;
+        padding: 0 12px;
+        font-size: 12px;
+      }
+    }
     body.is-home .footer-shop-wrap {
       margin-top: 8px;
       padding-top: 6px;
