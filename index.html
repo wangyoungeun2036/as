@@ -2032,6 +2032,12 @@
         .replace(/"/g, "&quot;");
     }
 
+    // 목록·검색 썸네일은 작은 사본(media/thumb/)을 쓴다. 시트에서 온 base64 사진은 그대로 둔다.
+    function thumbSrc(src) {
+      const m = /^media\/img\/(.+)$/.exec(String(src || ""));
+      return m ? "media/thumb/" + m[1] : src;
+    }
+
     function openLightbox(src) {
       document.getElementById("lightboxImg").src = src;
       document.getElementById("lightbox").classList.add("open");
@@ -2116,7 +2122,7 @@
                   <div class="row-with-edit">
                     <div class="unified-item-box">
                       ${item.mediaType === "image" && item.mediaSrc
-                        ? `<img class="item-thumb" src="${item.mediaSrc}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" />`
+                        ? `<img class="item-thumb" src="${thumbSrc(item.mediaSrc)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" />`
                         : (item.mediaType === "video" && item.mediaSrc
                           ? `<a class="item-vid-thumb" href="?id=${escapeHtml(item.id)}"><span class="play-ico">▶</span><span>영상</span></a>`
                           : `<span class="item-doc-thumb"><span class="doc-ico">📄</span><span>안내</span></span>`)}
@@ -2327,7 +2333,7 @@
                 <div class="row-with-edit">
                   <div class="unified-item-box">
                     ${item.mediaType === "image" && item.mediaSrc
-                      ? `<img class="item-thumb" src="${item.mediaSrc}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" />`
+                      ? `<img class="item-thumb" src="${thumbSrc(item.mediaSrc)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" />`
                       : (item.mediaType === "video" && item.mediaSrc
                         ? `<a class="item-vid-thumb" href="?id=${escapeHtml(item.id)}"><span class="play-ico">▶</span><span>영상</span></a>`
                         : `<span class="item-doc-thumb"><span class="doc-ico">📄</span><span>안내</span></span>`)}
