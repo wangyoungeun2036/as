@@ -3323,8 +3323,8 @@
         <div class="card-box">
           <h2>📍 &lt;사업자별 배송지&gt; 15개까지 등록 가능 (${addrs.length}/${MAX_ADDR}개)</h2>
           <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
-            <label>📋 주소+연락처 통째로 붙여넣기 (자동 분리)</label>
-            <textarea id="bulkAddrInput" rows="5" placeholder="예:&#10;홍길동&#10;01012345678&#10;서울강서구 국회대로 1234길 12&#10;&#10;카운터에 놔주세요"></textarea>
+            <label>📋 주소+연락처 통째로 붙여넣기 <span style="font-size:17px;font-weight:900;color:#1d4ed8;">자동 분리</span></label>
+            <textarea id="bulkAddrInput" rows="5" placeholder=""></textarea>
             <div style="font-size:11.5px;color:#64748b;margin-top:6px;">붙여넣은 내용에서 받는 분·연락처·주소·비고를 자동으로 나눠 <b>등록 전에 우편번호로 주소를 확인</b>합니다.</div>
             <div id="bulkZipHint" style="display:none;font-size:11.5px;font-weight:800;color:#0e7490;background:#ecfeff;border:1px solid #a5f3fc;border-radius:8px;padding:4px 7px;margin-top:5px;"></div>
           </div>
@@ -5262,7 +5262,7 @@
       const inlineAddrHtml = addrs.length ? "" : `
         <div style="margin-top:9px;border:1.5px dashed #60a5fa;border-radius:11px;padding:10px;background:#f8fbff;">
           <div style="font-size:12.5px;font-weight:900;color:#1d4ed8;margin-bottom:6px;">📋 처음이세요? 주소+연락처를 통째로 붙여넣으면 바로 등록돼요</div>
-          <textarea id="ordBulkAddrInput" rows="4" placeholder="예:&#10;홍길동&#10;01012345678&#10;서울 강서구 국회대로 1234길 12" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #93c5fd;border-radius:9px;font-size:13px;background:#fff;resize:vertical;"></textarea>
+          <textarea id="ordBulkAddrInput" rows="4" placeholder="" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #93c5fd;border-radius:9px;font-size:13px;background:#fff;resize:vertical;"></textarea>
           <button type="button" class="btn btn-primary" id="ordInlineAddrSaveBtn" style="width:100%;margin-top:7px;padding:11px;font-size:14px;">⚡ 주소 확인 · 등록하기</button>
           <div style="font-size:11px;color:#64748b;margin-top:5px;line-height:1.45;">받는 분·연락처·주소를 자동으로 나눠 등록하고, 등록되면 바로 선택돼요. 우편번호도 함께 확인합니다.</div>
         </div>`;
