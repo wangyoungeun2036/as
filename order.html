@@ -579,8 +579,17 @@
     </div>
   </div>
 
-  
-  <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:90;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
+  <!-- 📍 배송지가 2개 이상일 때: 어디로 보낼까요? (주문 전에 고르는 창) -->
+  <div class="modal-bg" id="addrPickModal" style="z-index:95;">
+    <div class="modal-sheet" style="max-width:480px;max-height:88vh;overflow-y:auto;">
+      <h2 style="margin:0 0 4px;font-size:17.5px;font-weight:900;color:#0f172a;">📍 어디로 보낼까요?</h2>
+      <div id="addrPickSub" style="font-size:12px;color:#64748b;margin-bottom:10px;line-height:1.45;">보낼 배송지를 하나 골라 주세요</div>
+      <div id="addrPickList" style="display:flex;flex-direction:column;gap:7px;"></div>
+      <button type="button" class="btn" id="addrPickCancelBtn" style="width:100%;margin-top:12px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;padding:11px;">← 이전</button>
+    </div>
+  </div>
+
+ style="display:none;position:fixed;inset:0;z-index:90;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:10px;text-align:center;z-index:2;"></span>
     <img id="zoomImg" src="" alt="" style="max-width:100%;max-height:min(80vh, calc(100vh - 220px));border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;" />
     <span style="color:#94a3b8;font-size:12px;margin-top:10px;z-index:2;">두 손가락으로 벌리면 확대 · 한 번 누르면 돌아갑니다</span>
@@ -1296,7 +1305,7 @@
         const id = String(a.id || "");
         const key = addrDedupeKey(a);
         if ((id && seenId.has(id)) || seenKey.has(key)) return;
-        out.push({ id: id || ("a_" + Date.now() + "_" + out.length), nick: a.nick || "", name: a.name || "", phone: a.phone || "", addr: a.addr || "", memo: a.memo || "", zip: normalizeZip(a.zip) });
+        out.push({ id: id || ("a_" + Date.now() + "_" + out.length), nick: a.nick || "", name: a.name || "", phone: a.phone || "", addr: a.addr || "", memo: a.memo || "", zip: normalizeZip(a.zip), isDefault: !!a.isDefault });
         if (id) seenId.add(id);
         seenKey.add(key);
       });
@@ -2713,7 +2722,12 @@
       localStorage.setItem("ord_addrs", JSON.stringify(list.slice(0, MAX_ADDR)));
     }
     function getSelectedAddrId() {
-      return localStorage.getItem("ord_selected_addr_id") || "";
+      const stored = localStorage.getItem("ord_selected_addr_id") || "";
+      const list = loadAddrs();
+      if (stored && list.some(a => a.id === stored)) return stored;
+      // 아직 고른 배송지가 없으면 ⭐ 기본 배송지를 기본 선택으로 씁니다
+      const def = list.find(a => a && a.isDefault);
+      return def ? def.id : stored;
     }
     function setSelectedAddrId(id) {
       localStorage.setItem("ord_selected_addr_id", id);
@@ -3633,7 +3647,7 @@
     }
 
     function renderAddressTab() {
-      const addrs = loadAddrs();
+      const addrs = loadAddrs().slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
       const selId = getSelectedAddrId();
       const auth = loadCustomerAuth();
       const hasSheetApi = true; // Firestore 직접 연결 (연동 주소 입력 불필요)
@@ -3702,8 +3716,11 @@
           html += `
             <div class="addr-item ${a.id === selId ? 'active' : ''}">
               <div class="addr-item-top">
-                <span class="addr-nick">${escapeHtml(a.nick)} ${a.id === selId ? '✅ 선택됨' : ''}</span>
+                <span class="addr-nick">${a.isDefault ? '⭐ ' : ''}${escapeHtml(a.nick)} ${a.id === selId ? '✅ 선택됨' : ''}</span>
                 <div class="small-actions">
+                  ${a.isDefault
+                    ? `<span style="display:inline-block;padding:5px 8px;border-radius:8px;border:1px solid #fcd34d;background:#fef3c7;color:#92400e;font-size:11.5px;font-weight:900;white-space:nowrap;">⭐ 기본 배송지</span>`
+                    : `<button type="button" class="mini-btn" data-set-default-addr="${escapeHtml(a.id)}" style="background:#fffbeb;color:#b45309;border-color:#fcd34d;font-weight:900;">⭐ 기본 설정</button>`}
                   <button type="button" class="mini-btn" data-pick-addr="${escapeHtml(a.id)}">선택</button>
                   <button type="button" class="mini-btn" data-edit-addr="${escapeHtml(a.id)}">수정</button>
                   <button type="button" class="mini-btn" data-del-addr="${escapeHtml(a.id)}" style="color:#dc2626;">삭제</button>
@@ -3996,11 +4013,12 @@
         let mergedCount = 0;
         if (wasEditing) {
           const idx = list.findIndex(x => x.id === editingAddrId);
-          if (idx >= 0) list[idx] = { id: editingAddrId, nick, name, phone, addr, memo, zip };
+          // 수정해도 ⭐ 기본 배송지 표시는 그대로 둡니다
+          if (idx >= 0) list[idx] = Object.assign({}, list[idx], { id: editingAddrId, nick, name, phone, addr, memo, zip });
           editingAddrId = null;
         } else {
           const newId = "a_" + Date.now();
-          list.push({ id: newId, nick, name, phone, addr, memo, zip });
+          list.push({ id: newId, nick, name, phone, addr, memo, zip, isDefault: !list.some(a => a && a.isDefault) });
           setSelectedAddrId(newId);
           if (needReg) {
             // 같은 번호로 서버에 이미 저장된 배송지가 있으면 함께 불러와 덮어쓰기를 막습니다
@@ -4039,10 +4057,28 @@
           switchTab("order");
         };
       });
+      // ⭐ 기본 배송지 설정 (한 곳만 기본) — 이 폰과 서버(Firestore addresses)에 함께 저장
+      document.querySelectorAll("[data-set-default-addr]").forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute("data-set-default-addr");
+          const list = loadAddrs().map(a => Object.assign({}, a, { isDefault: a.id === id }));
+          saveAddrs(list);
+          setSelectedAddrId(id);
+          showToast("⭐ 기본 배송지로 설정했어요.");
+          render();
+          const auth = loadCustomerAuth();
+          if (auth.phone && String(auth.pin || "").length === 4) {
+            remoteSaveAddrs(auth.phone, auth.pin, list).catch(() => {});
+          }
+        };
+      });
       document.querySelectorAll("[data-del-addr]").forEach(btn => {
         btn.onclick = () => {
           const id = btn.getAttribute("data-del-addr");
-          saveAddrsAndSync(loadAddrs().filter(x => x.id !== id));
+          const rest = loadAddrs().filter(x => x.id !== id);
+          // ⭐ 기본 배송지를 지우면 남은 배송지 중 첫 곳을 기본으로 올립니다
+          if (rest.length && !rest.some(a => a && a.isDefault)) rest[0] = Object.assign({}, rest[0], { isDefault: true });
+          saveAddrsAndSync(rest);
           showToast("배송지를 삭제했어요.");
           render();
         };
@@ -5544,7 +5580,7 @@
         return null;
       }
 
-      const rec = { id: "a_" + Date.now(), nick, name, phone, addr, memo, zip };
+      const rec = { id: "a_" + Date.now(), nick, name, phone, addr, memo, zip, isDefault: !list.some(a => a && a.isDefault) };
       // 같은 배송지가 이미 있으면 새로 쌓지 않고 그걸 선택합니다
       const dup = list.find(a => a && addrDedupeKey(a) === addrDedupeKey(rec));
       if (dup) {
@@ -5586,7 +5622,7 @@
       } else {
         addrHtml += `<div class="chip-row">`;
         addrs.forEach(a => {
-          addrHtml += `<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-modal-addr="${escapeHtml(a.id)}">${escapeHtml(a.nick)}</button>`;
+          addrHtml += `<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-modal-addr="${escapeHtml(a.id)}">${a.isDefault ? "⭐" : ""}${escapeHtml(a.nick)}</button>`;
         });
         addrHtml += `</div>`;
         if (selAddr) {
@@ -5736,6 +5772,47 @@
       });
     }
 
+    // === 📍 어디로 보낼까요? (저장된 배송지가 2개 이상일 때 주문 전에 고르는 창) ===
+    function addrPickRowHtml(a, isSelected) {
+      const zip = zipOfAddr(a);
+      const badge = a.isDefault
+        ? `<span style="flex:0 0 auto;font-size:11px;font-weight:900;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;border-radius:999px;padding:2px 8px;">기본</span>`
+        : (isSelected ? `<span style="flex:0 0 auto;font-size:11px;font-weight:900;color:#1d4ed8;background:#eff6ff;border:1px solid #93c5fd;border-radius:999px;padding:2px 8px;">지난번 선택</span>` : "");
+      return `<button type="button" data-pick-and-order="${escapeHtml(a.id)}" style="display:block;width:100%;text-align:left;padding:11px 12px;border-radius:12px;border:2px solid ${a.isDefault ? "#fcd34d" : "#cbd5e1"};background:${a.isDefault ? "#fffbeb" : "#fff"};cursor:pointer;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span style="font-size:15.5px;font-weight:900;color:#0f172a;min-width:0;word-break:keep-all;">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick || "배송지")}</span>
+            ${badge}
+          </div>
+          <div style="margin-top:3px;font-size:12.5px;color:#475569;line-height:1.5;">${escapeHtml(a.name || "")}${a.phone ? " · " + escapeHtml(a.phone) : ""}</div>
+          <div style="margin-top:2px;font-size:12.5px;color:#1e293b;line-height:1.5;word-break:keep-all;">${zip ? `📮 [${zip}] ` : ""}${escapeHtml(a.addr || "")}</div>
+        </button>`;
+    }
+    function openAddrPickModal() {
+      const addrs = loadAddrs().slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
+      const listEl = document.getElementById("addrPickList");
+      const modal = document.getElementById("addrPickModal");
+      if (!listEl || !modal || addrs.length < 2) return false;
+      const selId = getSelectedAddrId();
+      const sub = document.getElementById("addrPickSub");
+      if (sub) sub.textContent = `저장된 배송지 ${addrs.length}개 · 보낼 곳을 누르면 바로 주문서로 넘어갑니다`;
+      listEl.innerHTML = addrs.map(a => addrPickRowHtml(a, a.id === selId)).join("");
+      listEl.querySelectorAll("[data-pick-and-order]").forEach(btn => {
+        btn.onclick = () => {
+          setSelectedAddrId(btn.getAttribute("data-pick-and-order"));
+          modal.classList.remove("open");
+          openOrderModalNow();
+        };
+      });
+      modal.classList.add("open");
+      return true;
+    }
+    function openOrderModalNow() {
+      window.__selectedDeliveryType = "택배";
+      renderOrderModalBody();
+      document.getElementById("orderModal").classList.add("open");
+    }
+    window.openOrderModalNow = openOrderModalNow;
+
     document.getElementById("openOrderModalBtn").onclick = () => {
       const prods = getMergedProducts();
       const picked = prods.filter(p => (cart[p.id] || 0) > 0);
@@ -5743,10 +5820,17 @@
         showToast("먼저 주문할 상품을 담아 주세요.");
         return;
       }
-      window.__selectedDeliveryType = "택배";
-      renderOrderModalBody();
-      document.getElementById("orderModal").classList.add("open");
+      // 📍 저장된 배송지가 2개 이상이면 “어디로 보낼까요?”를 먼저 띄웁니다
+      if (loadAddrs().length >= 2 && openAddrPickModal()) return;
+      openOrderModalNow();
     };
+    (function setupAddrPickModal() {
+      const modal = document.getElementById("addrPickModal");
+      if (!modal) return;
+      const cancel = document.getElementById("addrPickCancelBtn");
+      if (cancel) cancel.onclick = () => modal.classList.remove("open");
+      modal.onclick = (ev) => { if (ev.target === modal) modal.classList.remove("open"); };
+    })();
 
     document.getElementById("closeOrderModalBtn").onclick = () => {
       document.getElementById("orderModal").classList.remove("open");
