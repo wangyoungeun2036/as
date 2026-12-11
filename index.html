@@ -1250,6 +1250,11 @@
         <label for="addRelUrl">또는 외부 링크 주소 (선택)</label>
         <input type="text" id="addRelUrl" placeholder="https://..." />
       </div>
+      <div class="field">
+        <label for="addMallUrl">🛒 부품몰 상품 링크 (비우고 저장하면 상품링크가 사라집니다)</label>
+        <input type="text" id="addMallUrl" placeholder="https://leadmall.kr/shop/item.php?it_id=..." />
+        <button type="button" class="btn" id="clearMallUrlBtn" style="margin-top:6px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 상품링크 끊기</button>
+      </div>
       <button type="button" class="btn btn-danger" id="deleteInModalBtn" style="display:none;margin-bottom:8px;">🗑 이 항목 삭제</button>
       <button type="button" class="btn btn-primary" id="saveAddBtn">항목 저장</button>
       <button type="button" class="btn" id="closeAddBtn">취소</button>
@@ -2108,11 +2113,57 @@
           const ov = localStorage.getItem("override_item_" + it.id) || SYNCED_APP_STATE["override_item_" + it.id];
           if (!ov) return it;
           try {
-            const mergedObj = { ...it, ...JSON.parse(ov), id: it.id }; if (it.mediaType === "video" && it.mediaSrc) { mergedObj.mediaType = "video"; mergedObj.mediaSrc = it.mediaSrc; } return mergedObj;
+            const ovObj = JSON.parse(ov) || {};
+            const mergedObj = { ...it, ...ovObj, id: it.id };
+            // ❌ 링크 끊기: override에 빈 문자열("")로 저장된 링크는 기본 내장 ITEMS 값보다 항상 우선한다.
+            ["mallUrl", "relUrl", "relId", "relLabel"].forEach(f => {
+              if (Object.prototype.hasOwnProperty.call(ovObj, f)) mergedObj[f] = ovObj[f] == null ? "" : ovObj[f];
+            });
+            if (it.mediaType === "video" && it.mediaSrc) { mergedObj.mediaType = "video"; mergedObj.mediaSrc = it.mediaSrc; }
+            return mergedObj;
           } catch {
             return it;
           }
         });
+    }
+
+    // ❌ 링크 끊기: override_item_{id}(또는 custom_item_{id})에 빈 문자열을 저장해 내장 기본값을 덮어쓴다.
+    function disconnectItemLinks(id, fields, okMsg) {
+      if (!id || !fields || !fields.length) return;
+      const cleared = {};
+      fields.forEach(f => { cleared[f] = ""; });
+      try {
+        if (String(id).startsWith("c_")) {
+          const raw = localStorage.getItem("custom_item_" + id);
+          if (raw) {
+            const cur = JSON.parse(raw) || {};
+            localStorage.setItem("custom_item_" + id, JSON.stringify({ ...cur, ...cleared }));
+          }
+        } else {
+          let cur = {};
+          try { cur = JSON.parse(localStorage.getItem("override_item_" + id) || SYNCED_APP_STATE["override_item_" + id] || "{}") || {}; } catch (_) { cur = {}; }
+          localStorage.setItem("override_item_" + id, JSON.stringify({ ...cur, ...cleared }));
+        }
+      } catch (_) {}
+      render();
+      showToast(okMsg || "링크를 끊었어요.");
+    }
+
+    // 두 번 눌러 확인 (미니앱에는 confirm 창이 없어서 버튼 자체로 확인)
+    function armDisconnect(btn, kind, id) {
+      if (!btn) return;
+      if (btn.dataset.armed !== "1") {
+        btn.dataset.armed = "1";
+        btn.dataset.label = btn.textContent;
+        btn.textContent = "⚠️ 한 번 더 누르면 끊깁니다";
+        setTimeout(() => {
+          if (btn.dataset.armed === "1") { btn.dataset.armed = "0"; btn.textContent = btn.dataset.label; }
+        }, 4000);
+        return;
+      }
+      btn.dataset.armed = "0";
+      if (kind === "mall") disconnectItemLinks(id, ["mallUrl"], "부품몰 상품링크를 끊었어요.");
+      else disconnectItemLinks(id, ["relId", "relUrl", "relLabel"], "관련부품 링크를 끊었어요.");
     }
 
     let currentView = sessionStorage.getItem("as_view") || "home"; // home | list | detail
@@ -2293,10 +2344,14 @@
       });
     }
     function mountStaticMallLinks(mode) {
+      const allById = new Map(getAllItems().map(it => [it.id, it]));
       document.querySelectorAll(".mall-slot[data-mall-id]").forEach(slot => {
         const id = slot.getAttribute("data-mall-id");
         const a = document.getElementById("staticMall_" + id);
         if (!a) return;
+        const cur = allById.get(id);
+        // 관리자가 상품링크 주소를 바꿔 저장했으면 바뀐 주소로 연다.
+        if (cur && cur.mallUrl && a.getAttribute("href") !== cur.mallUrl) a.setAttribute("href", cur.mallUrl);
         if (mode === "detail") {
           a.className = "btn";
           a.style.cssText = "display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:12px;border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;font-weight:800;text-decoration:none;";
@@ -2771,14 +2826,20 @@
           <div style="margin:12px 0;padding:12px;border-radius:14px;border:1.5px solid #fed7aa;background:#fff7ed;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
               <div style="font-size:13.5px;font-weight:800;color:#9a3412;">${escapeHtml(item.relLabel || "🔗 관련 부품/영상")} · ${escapeHtml(relTarget.title)}</div>
-              <button type="button" id="detailRelJumpBtn" class="mini-btn" style="background:#ffffff;border-color:#fdba74;color:#c2410c;flex-shrink:0;">이동 →</button>
+              <div style="display:flex;gap:6px;flex-shrink:0;">
+                ${isAdmin ? `<button type="button" id="unlinkRelBtn" class="mini-btn" style="background:#fef2f2;border-color:#fecaca;color:#b91c1c;font-weight:800;">❌ 링크 끊기</button>` : ""}
+                <button type="button" id="detailRelJumpBtn" class="mini-btn" style="background:#ffffff;border-color:#fdba74;color:#c2410c;">이동 →</button>
+              </div>
             </div>
             ${relTarget.short ? `<div style="font-size:12.5px;color:#7c2d12;margin-bottom:4px;">${escapeHtml(relTarget.short)}</div>` : ""}
             ${relMedia}
           </div>
         `;
       } else if (item.relId) {
-        relPreviewHtml = `<button type="button" id="detailRelJumpBtn" class="btn" style="margin-bottom:12px;border-color:#fed7aa;background:#fff7ed;color:#c2410c;font-weight:800;">${escapeHtml(item.relLabel || "🔗 관련 부품/영상 보기")} →</button>`;
+        relPreviewHtml = `<div style="display:flex;gap:6px;margin-bottom:12px;">
+          <button type="button" id="detailRelJumpBtn" class="btn" style="margin:0;flex:1;min-width:0;border-color:#fed7aa;background:#fff7ed;color:#c2410c;font-weight:800;">${escapeHtml(item.relLabel || "🔗 관련 부품/영상 보기")} →</button>
+          ${isAdmin ? `<button type="button" id="unlinkRelBtn" class="btn" style="margin:0;width:auto;flex-shrink:0;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 링크 끊기</button>` : ""}
+        </div>`;
       }
       reverseTargets.forEach((rev, rIdx) => {
         let revMedia = "";
@@ -2827,7 +2888,8 @@
           ${mediaHtml}
           ${warnHtml}
           ${relPreviewHtml}
-          ${item.mallUrl ? `<div class="mall-slot" data-mall-id="${escapeHtml(item.id)}"></div>` : ""}
+          ${(item.mallUrl && document.getElementById("staticMall_" + item.id)) ? `<div class="mall-slot" data-mall-id="${escapeHtml(item.id)}"></div>` : ""}
+          ${(item.mallUrl && isAdmin) ? `<button type="button" id="unlinkMallBtn" class="btn" style="margin-top:-4px;margin-bottom:12px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 링크 끊기 (부품몰 상품링크)</button>` : ""}
 
           ${item.category === "필증" ? `
             <div class="section-label">비고</div>
@@ -2892,6 +2954,10 @@
         };
         if (seek) seek.oninput = () => { if (v.duration) v.currentTime = (Number(seek.value) / 100) * v.duration; };
       });
+      const unlinkMallEl = document.getElementById("unlinkMallBtn");
+      if (unlinkMallEl) unlinkMallEl.onclick = () => armDisconnect(unlinkMallEl, "mall", item.id);
+      const unlinkRelEl = document.getElementById("unlinkRelBtn");
+      if (unlinkRelEl) unlinkRelEl.onclick = () => armDisconnect(unlinkRelEl, "rel", item.id);
       const detailRelBtn = document.getElementById("detailRelJumpBtn");
       if (detailRelBtn && item.relId) {
         detailRelBtn.onclick = () => {
@@ -3168,10 +3234,20 @@
       document.getElementById("addRelLabel").value = item.relLabel || "";
       populateRelSelect(item.relId || "", id);
       document.getElementById("addRelUrl").value = item.relUrl || "";
+      const mallUrlInput = document.getElementById("addMallUrl");
+      if (mallUrlInput) mallUrlInput.value = item.mallUrl || "";
       addModal.classList.add("open");
     }
 
     document.getElementById("closeAddBtn").onclick = () => addModal.classList.remove("open");
+    const clearMallUrlBtnEl = document.getElementById("clearMallUrlBtn");
+    if (clearMallUrlBtnEl) {
+      clearMallUrlBtnEl.onclick = () => {
+        const el = document.getElementById("addMallUrl");
+        if (el) el.value = "";
+        showToast("상품링크를 비웠어요. 항목 저장을 누르면 사라집니다.");
+      };
+    }
     const delModalBtnEl = document.getElementById("deleteInModalBtn");
     if (delModalBtnEl) {
       delModalBtnEl.onclick = () => {
@@ -3210,6 +3286,8 @@
       const relLabel = document.getElementById("addRelLabel").value.trim();
       const relId = document.getElementById("addRelItem").value;
       const relUrl = document.getElementById("addRelUrl").value.trim();
+      const mallInputEl = document.getElementById("addMallUrl");
+      const mallUrl = mallInputEl ? mallInputEl.value.trim() : "";
 
       if (!title) {
         showToast("증상 제목을 입력해 주세요.");
@@ -3236,6 +3314,7 @@
           relLabel: relLabel || (relId ? "🔗 관련안내" : (relUrl ? "🔗 관련링크" : "")),
           relId,
           relUrl,
+          mallUrl,
           mediaType: existing.mediaType === "image" ? "image" : (existing.mediaType === "video" ? "video" : (mediaNote ? "note" : "")),
           steps,
           sms: smsRaw || `[${catLabel} AS - ${title}]\n` + steps.map((s, i) => `${i + 1}. ${s}`).join("\n")
@@ -3266,6 +3345,7 @@
         relLabel: relLabel || (relId ? "🔗 관련안내" : (relUrl ? "🔗 관련링크" : "")),
         relId,
         relUrl,
+        mallUrl,
         warning,
         mediaNote,
         mediaType: mediaNote ? "note" : "",
