@@ -4211,24 +4211,41 @@
         return { addr1: hint, addr2: full0.slice(hint.length).replace(/^[\s,·]+/, "").trim() };
       }
       const z = extractZipFromText(full0); // 주소 글자에 섞여 있는 우편번호는 떼어낸다
-      const full = String(z.text || "").replace(/\s+/g, " ").trim();
+      let full = String(z.text || "").replace(/\s+/g, " ").trim();
       if (!full) return { addr1: full0, addr2: "" };
-      const ROAD = /^[가-힣A-Za-z0-9]{1,14}(?:대로|로|길)\d{0,4}$/;
+      // 쉼표·괄호·마침표가 건물번호에 붙어 있으면 떨어지도록 띄운다 (강서로 39,1층 / 광장로 154(중동) / 성안로 10. 1층)
+      full = full
+        .replace(/\s*,\s*/g, " ")
+        .replace(/(\d)\s*\(/g, "$1 (")
+        .replace(/\)\s*(?=\S)/g, ") ")
+        .replace(/(\d)\s*\.\s*(?=\D)/g, "$1 ")
+        .replace(/(\d)\.(?=\d+층)/g, "$1 ")
+        .replace(/\s+/g, " ")
+        .trim();
+      const ROAD = /^[가-힣A-Za-z0-9]{1,16}(?:대로|로|길)\d{0,4}(?:-\d{1,4})?$/;
       const DONG = /^[가-힣]{1,8}(?:동|읍|면|리)\d{0,4}가?$/;
       const DONG_NUM = /^[가-힣]{1,8}(?:동|읍|면|리)\d{0,4}가?\s*\d{1,5}(?:-\d{1,5})?$/;
       const NUM = /^\d{1,5}(?:-\d{1,5})?(?:번지)?$/;
       const toks = full.split(" ").filter(Boolean);
+      // 기본 주소가 끝나는 자리: 도로명·동 뒤에 붙는 번길·지하·건물번호까지 포함
+      const extendBase = (i) => {
+        let end = i + 1;
+        if (/(?:읍|면)$/.test(toks[i]) && end < toks.length && /^[가-힣0-9]{1,8}리$/.test(toks[end])) end += 1; // 애월읍 하귀2리
+        if (end < toks.length && /^\d{1,4}(?:번)?길$/.test(toks[end])) end += 1; // 판교역로 4번길 · 천호대로 157길
+        if (end < toks.length && /^(?:지하|지상)\d{0,4}$/.test(toks[end])) end += 1; // 지하 20 · 지하50
+        if (end < toks.length && NUM.test(toks[end])) end += 1;              // 도로명 뒤 건물번호
+        return end;
+      };
       let cut = -1;
       for (let i = 0; i < toks.length; i++) {
         const t = toks[i];
-        if (DONG_NUM.test(t)) { cut = i + 1; break; } // 역삼동 123-4 처럼 붙여 쓴 지번
-        if (ROAD.test(t) || DONG.test(t)) {
-          let end = i + 1;
-          if (/(?:읍|면)$/.test(t) && end < toks.length && /^[가-힣0-9]{1,8}리$/.test(toks[end])) end += 1; // 애월읍 하귀2리
-          if (end < toks.length && /^\d{1,3}번길$/.test(toks[end])) end += 1; // 판교역로 4번길
-          if (end < toks.length && /^(?:지하|지상)$/.test(toks[end])) end += 1; // 지하 20
-          if (end < toks.length && NUM.test(toks[end])) end += 1;              // 도로명 뒤 건물번호
-          cut = end; break;
+        const nxt = toks[i + 1] || "";
+        if (DONG_NUM.test(t)) { cut = i + 1; break; } // 역삼동123-4 처럼 붙여 쓴 지번
+        if (ROAD.test(t)) { cut = extendBase(i); break; }
+        if (DONG.test(t)) {
+          if (ROAD.test(nxt)) continue;                                                                // 대흥동 + 중앙상가길 (지번·도로명 함께)
+          if (/(?:읍|면)$/.test(t) && !/^[가-힣0-9]{1,8}리$/.test(nxt) && !NUM.test(nxt)) continue;      // 향남읍 + 상신하길로 (도로명이 이어짐)
+          cut = extendBase(i); break;
         }
       }
       if (cut <= 0 || cut >= toks.length) return { addr1: full, addr2: "" };
@@ -4327,17 +4344,32 @@
       const orders = loadVisibleOrders();
       const prods = getMergedProducts();
 
-      // === 관리자 서브탭 (상품 올리기 / 접수 목록 / 장부·송장) ===
+      // 🗑️ 삭제된 주문(복구 대기) 목록 — 탭 이름의 건수와 '🗑️ 삭제 복구' 탭에서 함께 씁니다
+      const allOrdersById = {};
+      loadOrders().forEach(o => { if (o && o.id) allOrdersById[o.id] = o; });
+      const deletedRows = loadDeletedOrderInfos().filter(d => {
+        const o = allOrdersById[d.id];
+        return o ? isOrderFresh(o) : isOrderFresh({ date: d.at });
+      }).map(d => {
+        const o = allOrdersById[d.id];
+        const label = o
+          ? `${displayKst24(o.date)} · ${(o.addr && o.addr.nick) ? o.addr.nick : ""}`
+          : (d.at ? `${d.at} · ${d.id}` : d.id);
+        return { id: d.id, label: escapeHtml(label) };
+      }).reverse();
+
+      // === 관리자 서브탭 (상품 올리기 / 접수 목록 / 장부·송장 / 삭제 복구) ===
       const ADMIN_SUBS = [
         { key: "upload", label: "➕ 상품 올리기" },
         { key: "orders", label: "📦 접수 목록" },
-        { key: "ledger", label: "📥 장부변환·송장등록" }
+        { key: "ledger", label: "📥 장부·송장" },
+        { key: "trash", label: `🗑️ 삭제 복구 (${deletedRows.length})` }
       ];
       const subWrap = document.getElementById("adminSubTabs");
       if (subWrap) {
         subWrap.style.display = "block";
-        subWrap.innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
-          ADMIN_SUBS.map(t => `<button type="button" class="mini-btn" data-admin-sub="${t.key}" style="padding:9px 3px;font-size:11.5px;font-weight:800;white-space:normal;word-break:keep-all;line-height:1.3;${adminSubTab === t.key ? "background:#1d4ed8;color:#fff;border-color:#1d4ed8;" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;"}">${t.label}</button>`).join("") +
+        subWrap.innerHTML = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
+          ADMIN_SUBS.map(t => `<button type="button" class="mini-btn" data-admin-sub="${t.key}" style="padding:9px 2px;font-size:10.5px;font-weight:800;white-space:normal;word-break:keep-all;line-height:1.3;${adminSubTab === t.key ? "background:#1d4ed8;color:#fff;border-color:#1d4ed8;" : (t.key === "trash" ? "background:#fff1f2;color:#be123c;border-color:#fecaca;" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;")}">${t.label}</button>`).join("") +
           `</div>` +
           `<div style="display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:6px;">` + alertBadgeHtml() +
           `</div>` +
@@ -4395,7 +4427,7 @@
               <button type="button" class="mini-btn" data-bulk-del="filtered" style="background:#fff;color:#b91c1c;border-color:#fca5a5;opacity:${filteredOrders.length ? '1' : '.45'};" ${filteredOrders.length ? "" : "disabled"}>🗑️ 이 목록 일괄 삭제 (${filteredOrders.length})</button>
               <button type="button" class="mini-btn" data-bulk-del="done" style="background:#fff;color:#b91c1c;border-color:#fca5a5;opacity:${doneOrders.length ? '1' : '.45'};" ${doneOrders.length ? "" : "disabled"}>🗑️ 처리완료 일괄 삭제 (${doneOrders.length})</button>
             </div>
-            <div style="margin-top:6px;font-size:11.5px;color:#9f1239;line-height:1.5;">삭제한 주문은 이 화면·CSV에서만 빠지고, 손님 주문내역에는 그대로 남습니다. 되살리기는 목록 아래 <b>🗑️ 삭제된 주문 복구</b>에서.</div>
+            <div style="margin-top:6px;font-size:11.5px;color:#9f1239;line-height:1.5;">삭제한 주문은 이 화면·CSV에서만 빠지고, 손님 주문내역에는 그대로 남습니다. 되살리기는 <b>🗑️ 삭제 복구</b> 탭에서.</div>
           </div>
       `;
       if (!filteredOrders.length) {
@@ -4452,31 +4484,6 @@
         });
       }
       ordersHtml += `</div>`;
-
-      // 🗑️ 삭제된 주문 복구
-      const allOrdersById = {};
-      loadOrders().forEach(o => { if (o && o.id) allOrdersById[o.id] = o; });
-      const deletedRows = loadDeletedOrderInfos().filter(d => {
-        const o = allOrdersById[d.id];
-        return o ? isOrderFresh(o) : isOrderFresh({ date: d.at });
-      }).map(d => {
-        const o = allOrdersById[d.id];
-        const label = o
-          ? `${displayKst24(o.date)} · ${(o.addr && o.addr.nick) ? o.addr.nick : ""}`
-          : (d.at ? `${d.at} · ${d.id}` : d.id);
-        return { id: d.id, label: escapeHtml(label) };
-      }).reverse();
-      if (deletedRows.length) {
-        ordersHtml += `
-          <div class="card-box" style="border-color:#fecaca;background:#fff1f2;">
-            <h2 style="margin-top:0;color:#991b1b;">🗑️ 삭제된 주문 복구 (${deletedRows.length}건)</h2>
-            <div style="font-size:12px;color:#9f1239;margin-bottom:8px;">누르면 접수 목록에 다시 나타납니다. 손님 주문내역은 그대로예요.</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-              ${deletedRows.map(r => `<button type="button" class="mini-btn" data-restore-ord="${escapeHtml(r.id)}" style="background:#fff;color:#1d4ed8;border-color:#93c5fd;">↩️ ${r.label}</button>`).join("")}
-            </div>
-            <button type="button" class="mini-btn" id="ordRestoreAllBtn" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;">↩️ 전체 복구 (${deletedRows.length}건)</button>
-          </div>`;
-      }
 
       // ➕ 상품 올리기 (기존 상품 가격·재고 관리)
       let uploadHtml = `
@@ -4582,7 +4589,25 @@
           <div id="fbCheckOut" style="font-size:12px;color:#475569;margin-top:8px;line-height:1.5;"></div>
         </div>`;
 
-      const html = (adminSubTab === "ledger") ? ledgerHtml : (adminSubTab === "upload" ? uploadHtml : ordersHtml);
+      // 🗑️ 삭제 복구 탭 (접수 목록에서 뺀 카드 · 삭제한 주문만 모아서 보여 줍니다)
+      const trashHtml = `
+        <div class="card-box" style="border-color:#fecaca;background:#fff1f2;">
+          <h2 style="margin-top:0;color:#991b1b;">🗑️ 삭제 복구 (${deletedRows.length}건)</h2>
+          ${deletedRows.length ? `
+            <div style="font-size:12px;color:#9f1239;line-height:1.5;margin-bottom:8px;">주문을 누르면 <b>접수 목록</b>에 다시 나타납니다. 손님 주문내역은 그대로예요.</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              ${deletedRows.map(r => `<button type="button" class="mini-btn" data-restore-ord="${escapeHtml(r.id)}" style="background:#fff;color:#1d4ed8;border-color:#93c5fd;text-align:left;">↩️ ${r.label}</button>`).join("")}
+            </div>
+            <button type="button" class="mini-btn" id="ordRestoreAllBtn" style="width:100%;background:#1d4ed8;color:#fff;border-color:#1d4ed8;padding:10px;">↩️ 전체 복구 (${deletedRows.length}건)</button>
+          ` : `
+            <div style="font-size:13px;font-weight:700;color:#64748b;background:#fff;border:1px dashed #fca5a5;border-radius:10px;padding:16px;text-align:center;">삭제된 주문이 없습니다.</div>
+          `}
+        </div>
+        <div class="card-box" style="background:#fff7ed;border-color:#fdba74;">
+          <div style="font-size:12px;color:#9a3412;line-height:1.6;">· 🗑️ 삭제는 주문을 <b>이 관리자 화면과 CSV에서만</b> 숨깁니다(손님 주문내역은 그대로).<br>· 숨긴 주문은 여기 모이고, 누르면 바로 되살아납니다.<br>· 최근 7일이 지난 주문은 자동으로 정리되어 이 목록에서도 빠집니다.</div>
+        </div>`;
+
+      const html = (adminSubTab === "ledger") ? ledgerHtml : (adminSubTab === "trash" ? trashHtml : (adminSubTab === "upload" ? uploadHtml : ordersHtml));
       document.getElementById("mainRoot").innerHTML = html;
 
       const fbCheckEl = document.getElementById("fbCheckBtn");
@@ -4838,7 +4863,7 @@
           `<div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-bottom:6px;">주문 <span style="color:#dc2626;">${list.length}건</span>을 접수 목록에서 삭제할까요?</div>` +
           (pendingDelLabel ? `<div style="font-size:12px;color:#64748b;margin-bottom:6px;">${escapeHtml(pendingDelLabel)}</div>` : "") +
           `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;margin-bottom:9px;font-size:12.5px;color:#475569;line-height:1.6;">${preview.join("<br>")}${list.length > preview.length ? `<br>… 외 ${list.length - preview.length}건` : ""}</div>` +
-          `<div style="font-size:12.5px;line-height:1.7;">· <b>손님 주문내역</b>은 그대로 남아요.<br>· 이 관리자 화면과 <b>CSV 내보내기</b>에서만 빠집니다.<br>· 실수로 지웠다면 목록 아래 <b>🗑️ 삭제된 주문 복구</b>에서 되살릴 수 있어요.</div>` +
+          `<div style="font-size:12.5px;line-height:1.7;">· <b>손님 주문내역</b>은 그대로 남아요.<br>· 이 관리자 화면과 <b>CSV 내보내기</b>에서만 빠집니다.<br>· 실수로 지웠다면 <b>🗑️ 삭제 복구</b> 탭에서 되살릴 수 있어요.</div>` +
           `<div class="field" style="margin-top:11px;margin-bottom:0;">
              <label>🔒 관리자 비밀번호</label>
              <input id="ordDelPwIn" type="password" autocomplete="off" placeholder="비밀번호를 입력해 주세요" />
