@@ -752,29 +752,6 @@
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-    .done-popup {
-      position: fixed;
-      left: 50%;
-      top: 50%;
-      width: min(300px, calc(100vw - 48px));
-      transform: translate(-50%, -46%) scale(0.96);
-      background: var(--surface);
-      color: var(--ink);
-      border: 1.5px solid var(--line);
-      border-radius: 18px;
-      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.3);
-      padding: 22px 18px 16px;
-      text-align: center;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.18s ease;
-      z-index: 90;
-    }
-    .done-popup.show { opacity: 1; transform: translate(-50%, -50%) scale(1); pointer-events: auto; }
-    .done-popup-icon { font-size: 36px; line-height: 1; margin-bottom: 10px; }
-    .done-popup-msg { font-size: 16px; font-weight: 800; letter-spacing: -0.2px; }
-    .done-popup-btn { margin-top: 16px; width: 100%; border: 0; border-radius: 12px; background: #4f46e5; color: #fff; font-family: inherit; font-size: 15px; font-weight: 800; padding: 12px 0; cursor: pointer; }
-
     .row-with-edit {
       display: flex;
       align-items: center;
@@ -1291,10 +1268,10 @@
         <input type="text" id="addRelUrl" placeholder="https://..." />
       </div>
       <div class="field">
-        <label for="addMallUrl">🛒 부품몰 링크 (비우고 저장하면 부품몰 링크가 사라집니다)</label>
+        <label for="addMallUrl">🛒 부품몰 상품 링크 (비우고 저장하면 상품링크가 사라집니다)</label>
         <input type="text" id="addMallUrl" placeholder="https://leadmall.kr/shop/item.php?it_id=..." />
         <div id="mallUrlNote" style="display:none;margin-top:6px;font-size:12px;line-height:1.45;color:#b45309;"></div>
-        <button type="button" class="btn" id="clearMallUrlBtn" style="margin-top:6px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 부품몰 링크 끊기</button>
+        <button type="button" class="btn" id="clearMallUrlBtn" style="margin-top:6px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 상품링크 끊기</button>
       </div>
       <button type="button" class="btn btn-danger" id="deleteInModalBtn" style="display:none;margin-bottom:8px;">🗑 이 항목 삭제</button>
       <button type="button" class="btn btn-primary" id="saveAddBtn">항목 저장</button>
@@ -1308,11 +1285,6 @@
   </div>
   <button type="button" class="scroll-top-btn" id="scrollTopBtn">⬆ 맨위로</button>
   <div class="toast" id="toast"></div>
-  <div class="done-popup" id="donePopup" role="alertdialog" aria-live="assertive">
-    <div class="done-popup-icon">🗑️</div>
-    <div class="done-popup-msg" id="donePopupMsg">삭제 완료되었습니다.</div>
-    <button type="button" class="done-popup-btn" id="donePopupBtn">확인</button>
-  </div>
 
   <script>
     const CAT_IMAGES = {
@@ -2174,7 +2146,7 @@
         return;
       }
       btn.dataset.armed = "0";
-      if (kind === "mall") disconnectItemLinks(id, ["mallUrl"], "부품몰 링크를 끊었어요.");
+      if (kind === "mall") disconnectItemLinks(id, ["mallUrl"], "부품몰 상품링크를 끊었어요.");
       else disconnectItemLinks(id, ["relId", "relUrl", "relLabel"], "관련부품 링크를 끊었어요.");
     }
 
@@ -2294,29 +2266,6 @@
       setTimeout(() => t.classList.remove("show"), 1800);
     }
 
-    // 삭제 완료처럼 꼭 보여야 하는 안내는 토스트 대신 화면 가운데 팝업으로 띄운다.
-    let donePopupTimer = null;
-    function hideDonePopup() {
-      const pop = document.getElementById("donePopup");
-      if (pop) pop.classList.remove("show");
-      if (donePopupTimer) { clearTimeout(donePopupTimer); donePopupTimer = null; }
-    }
-    function showDonePopup(msg) {
-      const pop = document.getElementById("donePopup");
-      if (!pop) return;
-      const msgEl = document.getElementById("donePopupMsg");
-      if (msgEl) msgEl.textContent = msg || "삭제 완료되었습니다.";
-      pop.classList.add("show");
-      if (donePopupTimer) clearTimeout(donePopupTimer);
-      donePopupTimer = setTimeout(hideDonePopup, 1800);
-    }
-    (function () {
-      const popBtn = document.getElementById("donePopupBtn");
-      if (popBtn) popBtn.addEventListener("click", hideDonePopup);
-      const pop = document.getElementById("donePopup");
-      if (pop) pop.addEventListener("click", (e) => { if (e.target === pop) hideDonePopup(); });
-    })();
-
     function copyText(text, okMsg) {
       const fallbackCopy = () => {
         try {
@@ -2385,16 +2334,16 @@
         const a = document.getElementById("staticMall_" + id);
         if (!a) return;
         const cur = allById.get(id);
-        // 관리자가 부품몰 링크 주소를 바꿔 저장했으면 바뀐 주소로 연다.
+        // 관리자가 상품링크 주소를 바꿔 저장했으면 바뀐 주소로 연다.
         if (cur && cur.mallUrl && a.getAttribute("href") !== cur.mallUrl) a.setAttribute("href", cur.mallUrl);
         if (mode === "detail") {
           a.className = "btn";
           a.style.cssText = "display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:12px;border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;font-weight:800;text-decoration:none;";
-          a.textContent = "🛒 부품몰 링크";
+          a.textContent = "🛒 부품몰 상품 바로가기";
         } else {
           a.className = "mini-rel-btn";
           a.style.cssText = "border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;text-decoration:none;";
-          a.textContent = "🛒 부품몰 링크";
+          a.textContent = "🛒 상품링크";
         }
         slot.replaceWith(a);
       });
@@ -2875,7 +2824,7 @@
           ${warnHtml}
           ${relPreviewHtml}
           ${(item.mallUrl && document.getElementById("staticMall_" + item.id)) ? `<div class="mall-slot" data-mall-id="${escapeHtml(item.id)}"></div>` : ""}
-          ${(item.mallUrl && isAdmin) ? `<button type="button" id="unlinkMallBtn" class="btn" style="margin-top:-4px;margin-bottom:12px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 부품몰 링크 끊기</button>` : ""}
+          ${(item.mallUrl && isAdmin) ? `<button type="button" id="unlinkMallBtn" class="btn" style="margin-top:-4px;margin-bottom:12px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 링크 끊기 (부품몰 상품링크)</button>` : ""}
 
           ${item.category === "필증" ? `
             <div class="section-label">비고</div>
@@ -3040,17 +2989,13 @@
           }
           if (isCustom) {
             localStorage.removeItem("custom_item_" + item.id);
-            localStorage.removeItem("override_item_" + item.id);
           } else {
             localStorage.setItem("deleted_item_" + item.id, "1");
           }
-          const detailAddModalEl = document.getElementById("addModal");
-          if (detailAddModalEl) detailAddModalEl.classList.remove("open");
           currentView = "list";
-          currentId = "";
           saveNav(false);
           render();
-          showDonePopup("삭제 완료되었습니다.");
+          showToast("항목을 삭제했어요.");
         };
       }
     }
@@ -3456,7 +3401,7 @@
         if (hasAnchor) { mallNoteEl.style.display = "none"; mallNoteEl.textContent = ""; }
         else {
           mallNoteEl.style.display = "block";
-          mallNoteEl.textContent = "이 항목은 앱에서 열 부품몰 링크 자리를 미리 만들어 두지 않아, 새 주소를 넣어도 앱에서는 열리지 않아요. 새 링크가 필요하면 이실장에게 말씀해 주세요.";
+          mallNoteEl.textContent = "이 항목은 앱에서 열 상품링크 자리를 미리 만들어 두지 않아, 새 주소를 넣어도 앱에서는 열리지 않아요. 새 링크가 필요하면 이실장에게 말씀해 주세요.";
         }
       }
       addModal.classList.add("open");
@@ -3468,7 +3413,7 @@
       clearMallUrlBtnEl.onclick = () => {
         const el = document.getElementById("addMallUrl");
         if (el) el.value = "";
-        showToast("부품몰 링크를 비웠어요. 항목 저장을 누르면 사라집니다.");
+        showToast("상품링크를 비웠어요. 항목 저장을 누르면 사라집니다.");
       };
     }
     const delModalBtnEl = document.getElementById("deleteInModalBtn");
@@ -3482,18 +3427,18 @@
         }
         if (editingItemId.startsWith("c_")) {
           localStorage.removeItem("custom_item_" + editingItemId);
-          localStorage.removeItem("override_item_" + editingItemId);
         } else {
           localStorage.setItem("deleted_item_" + editingItemId, "1");
         }
-        const addModalEl = document.getElementById("addModal");
-        if (addModalEl) addModalEl.classList.remove("open");
+        document.getElementById("itemModal").classList.remove("open");
+        if (currentView === "detail" && currentId === editingItemId) {
+          currentView = "list";
+          currentId = "";
+          saveNav(true);
+        }
         editingItemId = null;
-        currentView = "list";
-        currentId = "";
-        saveNav(false);
+        showToast("항목을 삭제했어요.");
         render();
-        showDonePopup("삭제 완료되었습니다.");
       };
     }
 
