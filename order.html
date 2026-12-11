@@ -381,7 +381,7 @@
   <nav class="tabs">
     <button type="button" class="tab-btn active" data-tab="order">🛒 주문하기</button>
     <button type="button" class="tab-btn" data-tab="address">📍 배송지 (<span id="addrCountBadge">0</span>/15)</button>
-    <button type="button" class="tab-btn" data-tab="admin">📋 사장님·파일</button>
+    <button type="button" class="tab-btn" data-tab="admin">📋 관리자</button>
   </nav>
 
   <div id="adminUploadWrap" style="display:none;max-width:640px;margin:12px auto 0;padding:0 12px;">
@@ -1846,7 +1846,7 @@
       if (!adminUnlocked) {
         document.getElementById("mainRoot").innerHTML = `
           <div class="card-box">
-            <h2>🔒 사장님 관리 · 파일 생성</h2>
+            <h2>🔒 관리자 · 파일 생성</h2>
             <div class="field">
               <label>관리자 비밀번호</label>
               <input type="password" id="adminPwIn" placeholder="비밀번호 입력" />
