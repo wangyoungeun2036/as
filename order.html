@@ -3000,7 +3000,22 @@
       ctx.fillStyle = "#111827";
       ctx.font = "18px 'Pretendard', sans-serif";
       ctx.fillText("일    시: " + displayKst24(orderObj.date), pad, y); y += 26;
-      ctx.fillText("주문번호: " + seqLabel, pad, y); y += 30;
+      ctx.fillText("주문번호: " + seqLabel, pad, y);
+      // 🖨️ 인쇄 횟수 — 주문번호 줄 오른쪽 끝에 표시합니다 (손님 미리보기·제출창에서는 숨김)
+      //   · 1회 이상: 「인쇄 N회」 (관리자 화면에서 뽑은 영수증)
+      //   · 0회: 관리자가 연 명세서에서만 「미출력」, 손님 화면에서는 아예 그리지 않음
+      {
+        const pc = printCountOf(orderObj);
+        if (pc > 0 || orderObj.__adminPrintView) {
+          ctx.save();
+          ctx.textAlign = "right";
+          ctx.font = "bold 18px 'Pretendard', sans-serif";
+          ctx.fillStyle = pc > 0 ? "#1d4ed8" : "#94a3b8";
+          ctx.fillText(pc > 0 ? "인쇄 " + pc + "회" : "미출력", W - pad, y);
+          ctx.restore();
+        }
+      }
+      y += 30;
 
       // ── 거래처 정보 ──
       drawRule();
@@ -3194,9 +3209,11 @@
 
     // 영수증 그림 + 저장 링크만 다시 그립니다 (제출 후 확정된 주문번호로 새로 그릴 때 사용)
     function renderReceiptImage(orderObj, viewOnly) {
-      const src = (!orderObj.orderSeqNo && !viewOnly)
+      let src = (!orderObj.orderSeqNo && !viewOnly)
         ? Object.assign({}, orderObj, { __seqPending: true })
         : orderObj;
+      // 관리자가 접수 목록에서 연 명세서만 인쇄 횟수(0회면 「미출력」)를 그림에 넣습니다
+      if (_receiptPrintOrderId) src = Object.assign({}, src, { __adminPrintView: true });
       const jpgUrl = generatePosReceiptJpg(src);
       const img = document.getElementById("receiptPreviewImg");
       const dl = document.getElementById("receiptDlLink");
@@ -5154,43 +5171,63 @@
 
       const printPendingBtn = document.getElementById("printPendingAllBtn");
       if (printPendingBtn) {
-        printPendingBtn.onclick = () => {
+        printPendingBtn.onclick = async () => {
+          if (printPendingBtn.disabled) return;
           const pending = loadVisibleOrders().filter(x => !x.done);
           if (!pending.length) { showToast("인쇄할 미처리 주문이 없어요."); return; }
+          printPendingBtn.disabled = true;
+          // 팝업 차단을 피하려고 클릭 즉시 빈 인쇄 창을 열어 둡니다
+          let w = null;
+          try { w = window.open("", "_blank", "width=520,height=760"); } catch (_) {}
+          // 🖨️ 먼저 주문마다 출력 횟수를 +1 로 저장한 뒤, 그 늘어난 횟수로 영수증을 그립니다
+          let failed = 0;
+          const counts = await Promise.all(pending.map(async ord => {
+            const res = await bumpOrderPrintCount(ord.id);
+            if (res && res.ok) return res.printCount;
+            failed++;
+            return printCountOf(ord) + 1;
+          }));
           const imgsHtml = pending.map((ord, idx) => {
-            const src = generatePosReceiptJpg(ord);
+            const src = generatePosReceiptJpg(Object.assign({}, ord, { printCount: counts[idx], __adminPrintView: true }));
             return `<div style="${idx < pending.length - 1 ? 'page-break-after:always;' : ''}padding:12px 0;text-align:center;"><img src="${src}" style="width:100%;max-width:420px;height:auto;" /></div>`;
           }).join("");
-          // 🖨️ 인쇄한 주문마다 출력 횟수 +1 (서버에 저장 → 폰에서도 같은 숫자)
-          pending.forEach(ord => { bumpOrderPrintCount(ord.id); });
+          printPendingBtn.disabled = false;
+          if (failed) showToast(failed + "건은 인쇄 횟수를 서버에 저장하지 못했어요 · 이 기기에서만 +1 로 표시돼요");
           try {
-            const w = window.open("", "_blank", "width=520,height=760");
             if (w) {
               w.document.write(`<!DOCTYPE html><html><head><title>미처리 주문 일괄 인쇄 (${pending.length}건)</title><style>body{margin:0;background:#fff;}</style></head><body>${imgsHtml}<script>window.onload=function(){setTimeout(function(){window.focus();window.print();},250);};<\/script></body></html>`);
               w.document.close();
               return;
             }
           } catch (_) {}
-          openReceiptModal(pending[0], true);
+          openReceiptModal(Object.assign({}, pending[0], { printCount: counts[0] }), true);
           setTimeout(() => window.print(), 200);
         };
       }
       document.querySelectorAll("[data-print-ord]").forEach(btn => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
+          if (btn.disabled) return;
           const oid = btn.getAttribute("data-print-ord");
           const ord = loadOrders().find(x => x.id === oid);
           if (!ord) return;
-          const src = generatePosReceiptJpg(ord);
-          bumpOrderPrintCount(oid); // 🖨️ 출력 횟수 +1 (서버 저장)
+          btn.disabled = true;
+          // 팝업 차단을 피하려고 클릭 즉시 빈 인쇄 창을 열어 둡니다
+          let w = null;
+          try { w = window.open("", "_blank", "width=480,height=720"); } catch (_) {}
+          // 🖨️ 먼저 출력 횟수를 +1 저장한 뒤, 늘어난 횟수(1회·2회…)로 영수증을 그려 인쇄합니다
+          const res = await bumpOrderPrintCount(oid);
+          const n = (res && res.ok) ? res.printCount : printCountOf(ord) + 1;
+          const src = generatePosReceiptJpg(Object.assign({}, ord, { printCount: n, __adminPrintView: true }));
+          btn.disabled = false;
+          if (!(res && res.ok)) showToast("인쇄 횟수를 서버에 저장하지 못했어요 · 이 기기에서만 " + n + "회로 표시돼요");
           try {
-            const w = window.open("", "_blank", "width=480,height=720");
             if (w) {
               w.document.write(`<!DOCTYPE html><html><head><title>주문서 인쇄</title><style>body{margin:0;text-align:center;background:#fff;}img{width:100%;max-width:420px;height:auto;}</style></head><body><img src="${src}" onload="setTimeout(function(){window.focus();window.print();},150);" /></body></html>`);
               w.document.close();
               return;
             }
           } catch (_) {}
-          openReceiptModal(ord, true);
+          openReceiptModal(Object.assign({}, ord, { printCount: n }), true);
           setTimeout(() => window.print(), 200);
         };
       });
@@ -6127,12 +6164,29 @@
     const _receiptSubmitBtn = document.getElementById("receiptSubmitBtn");
     if (_receiptSubmitBtn) _receiptSubmitBtn.onclick = submitPendingOrder;
 
-    document.getElementById("receiptPrintBtn").onclick = () => {
-      const src = document.getElementById("receiptPreviewImg")?.src;
+    document.getElementById("receiptPrintBtn").onclick = async () => {
+      const btn = document.getElementById("receiptPrintBtn");
+      const imgEl = document.getElementById("receiptPreviewImg");
+      let src = imgEl ? imgEl.src : "";
       if (!src) return;
-      if (_receiptPrintOrderId) bumpOrderPrintCount(_receiptPrintOrderId); // 🖨️ 출력 횟수 +1
+      if (btn && btn.disabled) return;
+      if (btn) btn.disabled = true;
+      // 팝업 차단을 피하려고 클릭 즉시 빈 인쇄 창을 열어 둡니다
+      let w = null;
+      try { w = window.open("", "_blank", "width=480,height=720"); } catch (_) {}
+      // 🖨️ 관리자가 연 명세서라면 먼저 +1 저장하고, 늘어난 횟수로 영수증을 다시 그려 인쇄합니다
+      const oid = _receiptPrintOrderId;
+      if (oid) {
+        const res = await bumpOrderPrintCount(oid);
+        const ord = loadOrders().find(x => x.id === oid);
+        if (ord) {
+          ord.printCount = (res && res.ok) ? res.printCount : printCountOf(ord) + 1;
+          if (!(res && res.ok)) showToast("인쇄 횟수를 서버에 저장하지 못했어요 · 이 기기에서만 " + ord.printCount + "회로 표시돼요");
+          try { src = renderReceiptImage(ord, true) || src; } catch (_) {}
+        }
+      }
+      if (btn) btn.disabled = false;
       try {
-        const w = window.open("", "_blank", "width=480,height=720");
         if (w) {
           w.document.write(`<!DOCTYPE html><html><head><title>주문서 인쇄</title><style>body{margin:0;text-align:center;background:#fff;}img{width:100%;max-width:420px;height:auto;}@media print{body{margin:0;}}</style></head><body><img src="${src}" onload="setTimeout(function(){window.focus();window.print();},150);" /></body></html>`);
           w.document.close();
