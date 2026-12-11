@@ -4145,11 +4145,6 @@
     //  · 관리자가 추가·수정·삭제한 변경분만 가벼운 settings/clients_extra 에 따로 저장해 합칩니다.
     //  · 정적 파일을 못 받은 때만 이 기기 캐시(localStorage)를 씁니다.
     const CLIENT_DB_EXTRA_PATH = "settings/clients_extra";     // 관리자 변경분만(작은 문서)
-    const CLIENT_DB_STATIC_URLS = [
-      "./clients.json",
-      "api/clients",                                        // 앱 화면(미니앱)에서는 백엔드가 대신 받아 옵니다
-      "https://wangyoungeun2036.github.io/as/clients.json"
-    ];
     const CLIENT_CACHE_KEY = "ord_clients_cache";
     const CLIENT_CACHE_AT_KEY = "ord_clients_cache_at";
     const CLIENT_DB = {
@@ -4220,23 +4215,45 @@
       } catch (_) {}
     }
 
-    // 기본 거래처: clients.json (상대경로 → 미니앱 백엔드 api/clients → GitHub Pages 주소 → 이 기기 캐시)
+    // 기본 거래처: clients.json (상대경로 → 앱 백엔드(조각) → GitHub Pages 주소 → 이 기기 캐시)
     async function loadStaticClients() {
-      for (let i = 0; i < CLIENT_DB_STATIC_URLS.length; i++) {
-        try {
-          const res = await fetch(CLIENT_DB_STATIC_URLS[i], { cache: "force-cache" });
-          if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : "?"));
+      // 1) 웹: 페이지 옆 정적 파일
+      try {
+        const res = await fetch("./clients.json", { cache: "force-cache" });
+        if (res && res.ok) {
           const arr = await res.json();
-          if (Array.isArray(arr) && arr.length) {
-            writeClientCache(arr);
-            CLIENT_DB.source = i === 0 ? "clients.json" : (CLIENT_DB_STATIC_URLS[i] === "api/clients" ? "clients.json(앱)" : "clients.json(웹)");
-            return arr;
-          }
-        } catch (_) {}
-      }
+          if (Array.isArray(arr) && arr.length) { writeClientCache(arr); CLIENT_DB.source = "clients.json"; return arr; }
+        }
+      } catch (_) {}
+      // 2) 앱 화면: 백엔드가 400건씩 조각으로 내려 줍니다 (한 번에 192KB 제한)
+      try {
+        const arr = await fetchClientsFromBackend();
+        if (arr && arr.length) { writeClientCache(arr); CLIENT_DB.source = "clients.json(앱)"; return arr; }
+      } catch (_) {}
+      // 3) 웹: GitHub Pages 주소로 한 번 더
+      try {
+        const res = await fetch("https://wangyoungeun2036.github.io/as/clients.json", { cache: "force-cache" });
+        if (res && res.ok) {
+          const arr = await res.json();
+          if (Array.isArray(arr) && arr.length) { writeClientCache(arr); CLIENT_DB.source = "clients.json(웹)"; return arr; }
+        }
+      } catch (_) {}
+      // 4) 이 기기 캐시
       const cached = readClientCache();
       if (cached) { CLIENT_DB.source = "cache"; return cached; }
       return null;
+    }
+    async function fetchClientsFromBackend() {
+      const out = [];
+      for (let i = 0; i < 30; i++) {
+        const res = await fetch("api/clients?part=" + i, { cache: "force-cache" });
+        if (!res || !res.ok) break;
+        const arr = await res.json();
+        if (!Array.isArray(arr) || !arr.length) break;
+        for (let j = 0; j < arr.length; j++) out.push(arr[j]);
+        if (arr.length < 400) break; // 마지막 조각
+      }
+      return out;
     }
 
     // 관리자 변경분(settings/clients_extra) 읽기 — { upserts: {코드: {...}}, deleted: [코드...] }
