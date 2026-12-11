@@ -1253,6 +1253,7 @@
       <div class="field">
         <label for="addMallUrl">🛒 부품몰 상품 링크 (비우고 저장하면 상품링크가 사라집니다)</label>
         <input type="text" id="addMallUrl" placeholder="https://leadmall.kr/shop/item.php?it_id=..." />
+        <div id="mallUrlNote" style="display:none;margin-top:6px;font-size:12px;line-height:1.45;color:#b45309;"></div>
         <button type="button" class="btn" id="clearMallUrlBtn" style="margin-top:6px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 상품링크 끊기</button>
       </div>
       <button type="button" class="btn btn-danger" id="deleteInModalBtn" style="display:none;margin-bottom:8px;">🗑 이 항목 삭제</button>
@@ -2158,7 +2159,7 @@
         btn.textContent = "⚠️ 한 번 더 누르면 끊깁니다";
         setTimeout(() => {
           if (btn.dataset.armed === "1") { btn.dataset.armed = "0"; btn.textContent = btn.dataset.label; }
-        }, 4000);
+        }, 15000);
         return;
       }
       btn.dataset.armed = "0";
@@ -3236,6 +3237,15 @@
       document.getElementById("addRelUrl").value = item.relUrl || "";
       const mallUrlInput = document.getElementById("addMallUrl");
       if (mallUrlInput) mallUrlInput.value = item.mallUrl || "";
+      const mallNoteEl = document.getElementById("mallUrlNote");
+      if (mallNoteEl) {
+        const hasAnchor = !!document.getElementById("staticMall_" + id);
+        if (hasAnchor) { mallNoteEl.style.display = "none"; mallNoteEl.textContent = ""; }
+        else {
+          mallNoteEl.style.display = "block";
+          mallNoteEl.textContent = "이 항목은 앱에서 열 상품링크 자리를 미리 만들어 두지 않아, 새 주소를 넣어도 앱에서는 열리지 않아요. 새 링크가 필요하면 이실장에게 말씀해 주세요.";
+        }
+      }
       addModal.classList.add("open");
     }
 
