@@ -1939,37 +1939,31 @@
           </div>
           <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;padding:13px;font-size:14.5px;" id="saveAddrBtn">⚡ ${authReady ? "배송지 등록하기" : "배송지 등록하기 (전화번호·PIN은 아래 칸)"}</button>
           <div style="margin-top:14px;border-top:1px dashed #cbd5e1;padding-top:10px;">
-            <div style="font-size:12.5px;font-weight:900;color:#475569;margin-bottom:8px;">🔑 내 전화번호 · PIN <span style="font-weight:700;color:#94a3b8;font-size:11.5px;">(다른 기기 배송지 불러오기 · 시트 자동 백업)</span></div>
-          ${authReady ? `
-          <div id="custAuthSummary" style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;background:#ecfdf5;border:1.5px solid #86efac;border-radius:10px;padding:9px 11px;margin-bottom:10px;">
-            <div style="font-size:12.5px;color:#065f46;line-height:1.45;min-width:0;">
-              ✅ <b>내 전화번호 ${escapeHtml(authPhoneText)}</b> · PIN ●●●● <span style="font-weight:800;">(이 폰에서 자동 기억)</span><br/>
-              <span style="font-size:11.5px;color:#047857;">다른 기기는 아래 ‘🔄 다른 기기에서 불러오기’에서 같은 전화번호+PIN을 넣으면 됩니다.</span>
+            <div style="background:${authReady ? "#ecfdf5" : "#fff7ed"};border:1.5px solid ${authReady ? "#86efac" : "#fdba74"};border-radius:10px;padding:9px 11px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div style="font-size:12.5px;color:${authReady ? "#065f46" : "#9a3412"};line-height:1.4;min-width:0;">
+                  ${authReady
+                    ? `✅ <b>내 전화번호 ${escapeHtml(authPhoneText)}</b> · PIN ●●●● <span style="font-weight:700;font-size:11.5px;color:#047857;">(자동 기억)</span>`
+                    : `🔑 <b>내 전화번호 + 4자리 PIN</b> <span style="font-weight:700;font-size:11.5px;">(처음 한 번만 · 시트 자동 백업)</span>`}
+                </div>
+                ${authReady ? `<button type="button" class="mini-btn" id="custAuthToggleBtn" style="flex-shrink:0;font-size:11.5px;padding:5px 9px;">다른 번호·기기 불러오기</button>` : ""}
+              </div>
+              <div id="custAuthFields" style="display:${authReady ? "none" : "block"};margin-top:0;">
+                <div class="grid-2" style="margin-top:8px;">
+                  <div class="field" style="margin-bottom:6px;"><label>내 전화번호</label><input id="regPhoneIn" type="tel" inputmode="numeric" value="${escapeHtml(auth.phone)}" placeholder="01012345678" /></div>
+                  <div class="field" style="margin-bottom:6px;"><label>4자리 PIN</label><input id="regPinIn" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(auth.pin)}" placeholder="숫자 4자리" /></div>
+                </div>
+                <button type="button" class="btn btn-primary" style="width:100%;padding:9px;font-size:13px;" id="pinLoadBtn">기존 배송지 불러오기</button>
+                <div style="font-size:11.5px;color:${authReady ? "#047857" : "#9a3412"};line-height:1.45;margin-top:6px;">
+                  ${authReady
+                    ? "다른 폰·다른 번호의 배송지를 불러오려면 그 번호와 PIN을 넣으세요. 이 폰에 기억된 번호도 함께 바뀝니다."
+                    : "이 폰에서는 다음부터 자동으로 기억돼요. 처음이면 위 <b>⚡ 배송지 등록하기</b>를 누를 때 이 번호·PIN이 함께 저장됩니다."}
+                </div>
+                ${!hasSheetApi ? `<div style="font-size:11.5px;color:#64748b;margin-top:4px;">※ 구글 시트 웹앱 연동 후 불러오기가 작동합니다.</div>` : ""}
+              </div>
             </div>
-            <button type="button" class="mini-btn" id="custAuthEditBtn" style="flex-shrink:0;">번호·PIN 변경</button>
-          </div>` : ""}
-          <div id="custAuthFields" style="display:${authReady ? "none" : "block"};background:#fff7ed;border:1.5px solid #fdba74;border-radius:10px;padding:10px;margin-bottom:10px;">
-            <div style="font-size:12.5px;font-weight:900;color:#9a3412;margin-bottom:6px;">🔑 처음 한 번만 — 내 전화번호와 사용할 4자리 PIN</div>
-            <div class="grid-2">
-              <div class="field" style="margin-bottom:6px;"><label>내 전화번호(주문자)</label><input id="regPhoneIn" type="tel" inputmode="numeric" value="${escapeHtml(auth.phone)}" placeholder="01012345678" /></div>
-              <div class="field" style="margin-bottom:6px;"><label>사용할 4자리 PIN</label><input id="regPinIn" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(auth.pin)}" placeholder="숫자 4자리" /></div>
-            </div>
-            <div style="font-size:11.5px;color:#9a3412;line-height:1.45;">이 폰에서는 다음부터 자동으로 기억되고, 다른 기기에서는 같은 번호+PIN으로 배송지를 불러옵니다. (구글 시트에도 자동 백업)</div>
-          </div>
           </div>
         </div>
-        <details style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:14px;padding:11px 14px;margin-bottom:12px;">
-          <summary style="cursor:pointer;font-size:14px;font-weight:800;color:#0369a1;">🔄 다른 기기에서 불러오기 <span style="font-size:11.5px;font-weight:800;color:#64748b;">(전화번호 + 4자리 PIN)</span></summary>
-          <div style="font-size:12px;color:#334155;margin:9px 0;">카톡·인터넷 앱을 바꿔 열어도 <b>전화번호 + 4자리 PIN</b>만 넣으면 내 배송지를 그대로 불러옵니다. 다른 계정 배송지를 불러올 때도 여기서 번호·PIN을 바꿔 넣으세요.</div>
-          <div class="grid-2">
-            <div class="field" style="margin-bottom:6px;"><label>내 전화번호</label><input id="pinPhoneIn" type="tel" value="${escapeHtml(auth.phone)}" placeholder="01012345678" /></div>
-            <div class="field" style="margin-bottom:6px;"><label>4자리 PIN</label><input id="pinCodeIn" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(auth.pin)}" placeholder="숫자 4자리" /></div>
-          </div>
-          <div style="display:flex;gap:6px;">
-            <button type="button" class="btn btn-primary" style="flex:1;padding:9px;font-size:13px;" id="pinLoadBtn">내 배송지 불러오기</button>
-          </div>
-          ${!hasSheetApi ? `<div style="font-size:11.5px;color:#64748b;margin-top:6px;">※ 구글 시트 웹앱 연동 후 바로 작동합니다.</div>` : ""}
-        </details>
         <div class="card-box">
           <h2>저장된 배송지 목록</h2>
       `;
@@ -2000,18 +1994,23 @@
         saveAddrs(list);
         return syncAddrsToSheet(list);
       };
-      const custAuthEditBtn = document.getElementById("custAuthEditBtn");
-      if (custAuthEditBtn) custAuthEditBtn.onclick = () => {
+      const custAuthToggleBtn = document.getElementById("custAuthToggleBtn");
+      if (custAuthToggleBtn) custAuthToggleBtn.onclick = () => {
         const f = document.getElementById("custAuthFields");
         if (!f) return;
-        f.style.display = "block";
-        const el = document.getElementById("regPhoneIn");
-        if (el) el.focus();
+        const open = f.style.display === "none";
+        f.style.display = open ? "block" : "none";
+        f.style.marginTop = open ? "9px" : "0";
+        custAuthToggleBtn.textContent = open ? "접기" : "다른 번호·기기 불러오기";
+        if (open) {
+          const el = document.getElementById("regPhoneIn");
+          if (el) { try { el.focus(); } catch (_) {} }
+        }
       };
       const pinLoadBtn = document.getElementById("pinLoadBtn");
       if (pinLoadBtn) pinLoadBtn.onclick = async () => {
-        const phone = (document.getElementById("pinPhoneIn").value || "").replace(/\D/g, "");
-        const pin = (document.getElementById("pinCodeIn").value || "").trim();
+        const phone = (document.getElementById("regPhoneIn").value || "").replace(/\D/g, "");
+        const pin = (document.getElementById("regPinIn").value || "").trim();
         if (!phone || pin.length !== 4) {
           showToast("전화번호와 4자리 PIN을 입력해 주세요.");
           return;
