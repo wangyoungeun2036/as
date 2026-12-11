@@ -418,7 +418,7 @@
       <textarea id="copyNoticeArea" rows="9" readonly style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;font-size:12.5px;line-height:1.45;color:#0f172a;user-select:text;-webkit-user-select:text;"></textarea>
       <div style="display:flex;gap:8px;margin-top:10px;">
         <a id="copyNoticeShareImg" download="product.jpg" href="#" class="btn" style="flex:1.4;padding:10px;background:#16a34a;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;">📤 사진 공유</a>
-        <button type="button" onclick="document.getElementById('copyNoticeModal').style.display='none'" class="btn" style="flex:1;padding:10px;background:#e2e8f0;color:#0f172a;">닫기</button>
+        <button type="button" onclick="document.getElementById('copyNoticeModal').style.display='none'" class="btn" style="flex:1;padding:10px;background:#e2e8f0;color:#0f172a;">← 이전</button>
       </div>
       <a id="openExternalBtn" href="#" style="display:none;margin-top:8px;padding:10px;border-radius:10px;background:#fee500;color:#191919;font-size:13px;font-weight:900;text-align:center;text-decoration:none;">🌐 외부 브라우저(크롬)로 열어 카톡방 선택하기</a>
     </div>
@@ -497,6 +497,9 @@
         <button type="button" class="btn" id="receiptBackEditBtn" style="flex:0.85;padding:11px 10px;font-size:13.5px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전</button>
         <button type="button" class="btn btn-accent" onclick="document.getElementById('receiptModal').classList.remove('open');showToast('주문서가 정상 접수되었습니다!');" style="flex:2;padding:13px;font-size:15.5px;">주문서 제출</button>
       </div>
+      <div id="receiptViewFooter" style="display:none;gap:8px;margin-top:12px;">
+        <button type="button" class="btn" id="receiptBackViewBtn" style="flex:1;padding:12px 10px;font-size:14px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전</button>
+      </div>
     </div>
   </div>
   <div class="modal-bg" id="orderModal">
@@ -504,7 +507,7 @@
       <h2 style="margin:0 0 10px;font-size:17px;">📦 주문서 확인 및 접수</h2>
       <div id="orderModalBody"></div>
       <div style="display:flex;gap:8px;margin-top:12px;">
-        <button type="button" class="btn" style="flex:1;" id="closeOrderModalBtn">닫기</button>
+        <button type="button" class="btn" style="flex:1;" id="closeOrderModalBtn">← 이전</button>
         <button type="button" class="btn btn-accent" style="flex:2;" id="submitOrderBtn">주문서 넘기기</button>
       </div>
     </div>
@@ -526,6 +529,7 @@
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:10px;text-align:center;z-index:2;"></span>
     <img id="zoomImg" src="" alt="" style="max-width:100%;max-height:80vh;border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;" />
     <span style="color:#94a3b8;font-size:12px;margin-top:10px;z-index:2;">두 손가락으로 벌리면 확대 · 한 번 누르면 돌아갑니다</span>
+    <button type="button" id="zoomBackBtn" style="margin-top:12px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">← 이전</button>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -1443,6 +1447,8 @@
     function openReceiptModal(orderObj, viewOnly = false) {
       const footer = document.getElementById("receiptActionFooter");
       if (footer) footer.style.display = viewOnly ? "none" : "flex";
+      const viewFooter = document.getElementById("receiptViewFooter");
+      if (viewFooter) viewFooter.style.display = viewOnly ? "flex" : "none";
       const bank = loadBank();
       const bankBox = document.getElementById("receiptBankBox");
       const bankTxt = document.getElementById("receiptBankText");
@@ -3105,6 +3111,11 @@
       window.print();
     };
 
+    const _receiptBackViewBtn = document.getElementById("receiptBackViewBtn");
+    if (_receiptBackViewBtn) _receiptBackViewBtn.onclick = () => {
+      document.getElementById("receiptModal").classList.remove("open");
+    };
+
     document.getElementById("receiptBackEditBtn").onclick = () => {
       const last = window.__lastSubmittedOrder;
       document.getElementById("receiptModal").classList.remove("open");
@@ -3134,6 +3145,9 @@
         return op && myPhones.has(op);
       });
       let html = `
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          <button type="button" class="btn" id="historyBackBtn" style="flex:0 0 auto;padding:10px 14px;font-size:13.5px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전 (주문하기)</button>
+        </div>
         <div class="card-box">
           <h2>🧾 내 주문 내역 (${myOrders.length}건)</h2>
           <div style="font-size:12px;color:#64748b;margin-bottom:10px;">주문하신 내역과 주문서(결제 전) 이미지를 언제든 다시 확인할 수 있어요.</div>
@@ -3168,6 +3182,9 @@
       }
       html += `</div>`;
       document.getElementById("mainRoot").innerHTML = html;
+
+      const histBackBtn = document.getElementById("historyBackBtn");
+      if (histBackBtn) histBackBtn.onclick = () => { switchTab("order"); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
       document.querySelectorAll("[data-cust-receipt]").forEach(btn => {
         btn.onclick = () => {
@@ -3262,6 +3279,12 @@
           modal.style.display = "none";
           resetZoom();
         }
+      });
+      const zoomBackBtn = document.getElementById("zoomBackBtn");
+      if (zoomBackBtn) zoomBackBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        modal.style.display = "none";
+        resetZoom();
       });
     })();
     render();
