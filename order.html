@@ -356,9 +356,58 @@
       #receiptActionFooter { display: none !important; }
       #receiptPreviewImg { max-width: 100% !important; box-shadow: none !important; }
     }
+    /* === 테스트버전 안내 팝업 === */
+    #testNoticeModal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(15, 23, 42, 0.58);
+      -webkit-backdrop-filter: blur(2px);
+      backdrop-filter: blur(2px);
+    }
+    #testNoticeModal .notice-card {
+      width: 100%;
+      max-width: 360px;
+      background: #fff;
+      border-radius: 18px;
+      padding: 20px 18px 16px;
+      box-shadow: 0 18px 44px rgba(15, 23, 42, 0.32);
+      text-align: center;
+    }
+    #testNoticeModal .notice-badge { font-size: 30px; line-height: 1; margin-bottom: 10px; }
+    #testNoticeModal .notice-title { font-size: 17px; font-weight: 900; letter-spacing: -0.2px; margin-bottom: 8px; color: #0f172a; }
+    #testNoticeModal .notice-desc { font-size: 14px; font-weight: 700; line-height: 1.5; color: #334155; padding: 10px 8px 14px; border-radius: 10px; background: #f1f5f9; }
+    #testNoticeModal .notice-actions { display: flex; gap: 8px; margin-top: 14px; }
+    #testNoticeModal .notice-actions button {
+      flex: 1;
+      padding: 11px 8px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    #testNoticeModal #testNoticeHideBtn { background: #e2e8f0; color: #0f172a; }
+    #testNoticeModal #testNoticeOkBtn { background: var(--primary); color: #fff; }
   </style>
 </head>
 <body>
+  <div id="testNoticeModal" role="dialog" aria-modal="true" aria-labelledby="testNoticeTitle">
+    <div class="notice-card">
+      <div class="notice-badge">📢</div>
+      <div class="notice-title" id="testNoticeTitle">테스트버전 입니다</div>
+      <div class="notice-desc">주소만 미리 입력해 놓으실수있습니다</div>
+      <div class="notice-actions">
+        <button type="button" id="testNoticeHideBtn">오늘 하루 안 보기</button>
+        <button type="button" id="testNoticeOkBtn">확인</button>
+      </div>
+    </div>
+  </div>
   <div id="copyNoticeModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:95;align-items:center;justify-content:center;padding:18px;">
     <div style="width:100%;max-width:380px;background:#fff;border-radius:16px;padding:16px;box-shadow:0 16px 40px rgba(0,0,0,0.3);">
       <div style="font-size:15px;font-weight:900;margin-bottom:6px;">📋 오픈톡방 안내 문구</div>
@@ -2659,6 +2708,30 @@
         }
       }
     } catch (_) {}
+  </script>
+  <script>
+    // === 테스트버전 안내 팝업 (오늘 하루 안 보기) ===
+    (function setupTestNotice() {
+      const KEY = "ord_test_notice_hidden_date";
+      const modal = document.getElementById("testNoticeModal");
+      if (!modal) return;
+      const params = new URLSearchParams(location.search);
+      // 사진 공유(?share=) · 영수증 저장(?r=) 링크로 바로 열린 경우에는 방해되지 않도록 띄우지 않음
+      if ((params.get("share") || "").trim() || (params.get("r") || "").trim()) return;
+      const kstToday = () => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      let hiddenDate = "";
+      try { hiddenDate = localStorage.getItem(KEY) || ""; } catch (_) {}
+      if (hiddenDate === kstToday()) return;
+      const close = () => { modal.style.display = "none"; };
+      const hideBtn = document.getElementById("testNoticeHideBtn");
+      const okBtn = document.getElementById("testNoticeOkBtn");
+      if (hideBtn) hideBtn.addEventListener("click", () => {
+        try { localStorage.setItem(KEY, kstToday()); } catch (_) {}
+        close();
+      });
+      if (okBtn) okBtn.addEventListener("click", close);
+      modal.style.display = "flex";
+    })();
   </script>
   <div style="position:fixed;right:14px;bottom:86px;z-index:70;display:flex;gap:8px;align-items:center;">
     <button type="button" id="floatingHistoryBtn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});" style="padding:14px 20px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:16px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;backdrop-filter:blur(4px);">🧾 주문내역</button>
