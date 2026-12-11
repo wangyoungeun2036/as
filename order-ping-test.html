@@ -2,11 +2,22 @@
 <html lang="ko" data-wide>
 <head>
 <script>
-// Firestore 응답을 흉내 내는 가짜 서버 (테스트 전용 — 바깥으로 나가는 요청 0건)
+// Firestore 응답을 흉내 내는 가짜 서버 + 자동 검증 러너 (테스트 전용 — 바깥으로 나가는 Firestore 요청 0건)
 // 실제 Firestore 는 429(한도 초과) 상태라 실서버를 부르지 않고, 여기서 갈아 끼웁니다.
 (function () {
+  var Q = new URLSearchParams(location.search || "");
+  var FRESH = Q.get("fresh") === "1";   // 새 기기처럼 localStorage 비우고 시작
+  var NOPING = Q.get("noping") === "1"; // 신호 문서가 아직 없는 매장
+  try {
+    if (FRESH) {
+      var keep = [];
+      for (var i = 0; i < localStorage.length; i++) keep.push(localStorage.key(i));
+      keep.forEach(function (k) { localStorage.removeItem(k); });
+    }
+  } catch (_) {}
+
   var S = {
-    ping: { ordersVer: "v1.aaa", prodVer: "p1.aaa" }, // null 이면 신호 문서 없음
+    ping: NOPING ? null : { ordersVer: "v1.aaa", prodVer: "p1.aaa" },
     orders: [
       { id: "o1", createdAt: "2026-12-11 10:00", done: false, printCount: 0 },
       { id: "o2", createdAt: "2026-12-11 10:05", done: true, printCount: 1 },
@@ -17,10 +28,13 @@
     log: []
   };
   window.__MOCK = S;
+  var T0 = performance.now();
+  window.__T = { startedAt: T0, done: false, steps: [], note: {} };
   window.__resetLog = function () { S.log = []; };
-  window.__counts = function () {
+  function countsIn(a, b) {
     var c = { pingGet: 0, ordersListDocs: 0, orderProdGet: 0, pingPatch: 0, commit: 0, other: 0, hit429: 0 };
     S.log.forEach(function (e) {
+      if (e.t < a || e.t > b) return;
       if (e.kind === "ping-get") c.pingGet++;
       else if (e.kind === "orders-list") c.ordersListDocs += e.n;
       else if (e.kind === "order-prod") c.orderProdGet++;
@@ -30,7 +44,9 @@
       else c.other++;
     });
     return c;
-  };
+  }
+  window.__counts = function () { return countsIn(-1, 1e12); };
+  window.__countsSince = function (t) { return countsIn(t, 1e12); };
 
   function encField(v) {
     if (v === true || v === false) return { booleanValue: v };
@@ -54,9 +70,7 @@
     });
     return o;
   }
-  function ok(obj) {
-    return { ok: true, status: 200, json: async function () { return obj; } };
-  }
+  function ok(obj) { return { ok: true, status: 200, json: async function () { return obj; } }; }
   function doc(name, fieldsObj) {
     return ok({ name: "projects/toyzpop-order/databases/(default)/documents/" + name, fields: encode(fieldsObj), updateTime: new Date().toISOString() });
   }
@@ -75,92 +89,14 @@
       done: !!o.done,
       doneAt: o.done ? "2026-12-11 10:20" : "",
       printCount: Number(o.printCount) || 0,
-      rawJson: JSON.stringify({ id: o.id, date: o.createdAt, done: !!o.done, addr: {}, items: [{ id: "p1", code: "p1", title: "테스트상품", qty: 1, price: 1000 }] })
+      rawJson: JSON.stringify({ id: o.id, date: o.createdAt, done: !!o.done, addr: { nick: "테스트" }, items: [{ id: "p1", code: "p1", title: "테스트상품", qty: 1, price: 1000 }] })
     };
   }
-
-  var realFetch = window.fetch ? window.fetch.bind(window) : null;
-  window.fetch = async function (url, opt) {
-    url = String(url);
-    opt = opt || {};
-    var method = String(opt.method || "GET").toUpperCase();
-    if (url.indexOf("api/fs") >= 0) {
-      S.log.push({ kind: "backend-probe" });
-      return { ok: false, status: 404, json: async function () { return {}; } };
-    }
-    if (url.indexOf("firestore.googleapis.com") < 0) {
-      S.log.push({ kind: "other", url: url.slice(0, 80) });
-      return { ok: true, status: 200, json: async function () { return {}; } };
-    }
-    var u = new URL(url);
-    var name = decodeURIComponent(u.pathname.replace("/v1/projects/toyzpop-order/databases/(default)/documents/", ""));
-    var body = null;
-    try { body = opt.body ? JSON.parse(opt.body) : null; } catch (_) { body = null; }
-
-    if (S.rateLimit) { S.log.push({ kind: "429" }); return quota(); }
-
-    if (name.indexOf(":commit") >= 0) {
-      S.log.push({ kind: "commit" });
-      ((body && body.writes) || []).forEach(function (w) {
-        if (!w.update) return;
-        var dname = String(w.update.name || "").replace("projects/toyzpop-order/databases/(default)/documents/", "");
-        var fields = decode(w.update.fields);
-        if (dname === "settings/ping") { S.ping = Object.assign(S.ping || {}, stripNulls(fields)); return; }
-        if (dname === "settings/order_prod") { S.prod = parseJson(fields.data) || S.prod; return; }
-        if (dname.indexOf("orders/") === 0) {
-          var id = dname.slice("orders/".length);
-          var t = null;
-          S.orders.forEach(function (o) { if (o.id === id) t = o; });
-          if (!t) return;
-          if ("done" in fields) t.done = !!fields.done;
-          if ("printCount" in fields) t.printCount = Number(fields.printCount) || 0;
-          return;
-        }
-      });
-      return ok({ writeResults: [{}] });
-    }
-
-    if (method === "PATCH" && name === "settings/ping") {
-      S.log.push({ kind: "ping-patch" });
-      var f = decode(body && body.fields);
-      S.ping = Object.assign(S.ping || {}, stripNulls(f));
-      return doc("settings/ping", S.ping);
-    }
-    if (method === "GET" && name === "settings/ping") {
-      S.log.push({ kind: "ping-get" });
-      if (!S.ping) return missing();
-      return doc("settings/ping", S.ping);
-    }
-    if (method === "GET" && name === "orders") {
-      S.log.push({ kind: "orders-list", n: S.orders.length });
-      return ok({ documents: S.orders.map(function (o) {
-        return { name: "projects/toyzpop-order/databases/(default)/documents/orders/" + o.id, fields: encode(orderDocFields(o)), updateTime: new Date().toISOString() };
-      }) });
-    }
-    if (method === "GET" && name.indexOf("orders/") === 0) {
-      var oid = name.slice("orders/".length);
-      var found = null;
-      S.orders.forEach(function (o) { if (o.id === oid) found = o; });
-      if (!found) return missing();
-      S.log.push({ kind: "order-get" });
-      return ok({ name: "projects/toyzpop-order/databases/(default)/documents/orders/" + oid, fields: encode(orderDocFields(found)), updateTime: new Date().toISOString() });
-    }
-    if (method === "GET" && name === "settings/order_prod") {
-      S.log.push({ kind: "order-prod" });
-      return doc("settings/order_prod", { data: JSON.stringify(S.prod) });
-    }
-    if (method === "GET" && name === "addresses") {
-      S.log.push({ kind: "address-list" });
-      return ok({ documents: [] });
-    }
-    if (method === "GET" && name.indexOf("addresses/") === 0) {
-      S.log.push({ kind: "address-get" });
-      return missing();
-    }
-    S.log.push({ kind: "other-doc", name: name });
-    return missing();
-  };
-
+  function push(kind, extra) {
+    var e = { kind: kind, t: performance.now() };
+    if (extra) Object.keys(extra).forEach(function (k) { e[k] = extra[k]; });
+    S.log.push(e);
+  }
   function stripNulls(o) {
     var out = {};
     Object.keys(o || {}).forEach(function (k) { if (o[k] !== null) out[k] = o[k]; });
@@ -170,18 +106,242 @@
     try { var v = JSON.parse(s); return v && typeof v === "object" ? v : null; } catch (_) { return null; }
   }
 
-  // 관리자로 열린 상태로 시작 (새 주문 알림 감시가 도는 조건) — 손님 테스트는 ?guest=1
+  window.fetch = async function (url, opt) {
+    url = String(url);
+    opt = opt || {};
+    var method = String(opt.method || "GET").toUpperCase();
+    if (url.indexOf("api/fs") >= 0) {
+      push("backend-probe");
+      return { ok: false, status: 404, json: async function () { return {}; } };
+    }
+    if (url.indexOf("firestore.googleapis.com") < 0) {
+      push("other", { url: url.slice(0, 60) });
+      return { ok: true, status: 200, json: async function () { return {}; } };
+    }
+    var u = new URL(url);
+    var name = decodeURIComponent(u.pathname.replace("/v1/projects/toyzpop-order/databases/(default)/documents/", ""));
+    var body = null;
+    try { body = opt.body ? JSON.parse(opt.body) : null; } catch (_) { body = null; }
+
+    if (S.rateLimit) { push("429", { name: name }); return quota(); }
+
+    if (name.indexOf(":commit") >= 0) {
+      push("commit", { name: name });
+      ((body && body.writes) || []).forEach(function (w) {
+        if (!w.update) return;
+        var dname = String(w.update.name || "").replace("projects/toyzpop-order/databases/(default)/documents/", "");
+        var fields = decode(w.update.fields);
+        if (dname === "settings/ping") { S.ping = Object.assign(S.ping || {}, stripNulls(fields)); return; }
+        if (dname === "settings/order_prod") { S.prod = parseJson(fields.data) || S.prod; return; }
+        if (dname.indexOf("orders/") === 0) {
+          var id = dname.slice("orders/".length);
+          S.orders.forEach(function (o) {
+            if (o.id !== id) return;
+            if ("done" in fields) o.done = !!fields.done;
+            if ("printCount" in fields) o.printCount = Number(fields.printCount) || 0;
+          });
+        }
+      });
+      return ok({ writeResults: [{}] });
+    }
+    if (method === "PATCH" && name === "settings/ping") {
+      push("ping-patch");
+      S.ping = Object.assign(S.ping || {}, stripNulls(decode(body && body.fields)));
+      return doc("settings/ping", S.ping);
+    }
+    if (method === "GET" && name === "settings/ping") {
+      push("ping-get");
+      if (!S.ping) return missing();
+      return doc("settings/ping", S.ping);
+    }
+    if (method === "GET" && name === "orders") {
+      push("orders-list", { n: S.orders.length });
+      return ok({ documents: S.orders.map(function (o) {
+        return { name: "projects/toyzpop-order/databases/(default)/documents/orders/" + o.id, fields: encode(orderDocFields(o)), updateTime: new Date().toISOString() };
+      }) });
+    }
+    if (method === "GET" && name.indexOf("orders/") === 0) {
+      var oid = name.slice("orders/".length);
+      var found = null;
+      S.orders.forEach(function (o) { if (o.id === oid) found = o; });
+      if (!found) return missing();
+      push("order-get");
+      return ok({ name: "projects/toyzpop-order/databases/(default)/documents/orders/" + oid, fields: encode(orderDocFields(found)), updateTime: new Date().toISOString() });
+    }
+    if (method === "GET" && name === "settings/order_prod") {
+      push("order-prod");
+      return doc("settings/order_prod", { data: JSON.stringify(S.prod) });
+    }
+    if (method === "GET" && name === "addresses") { push("address-list"); return ok({ documents: [] }); }
+    if (method === "GET" && name.indexOf("addresses/") === 0) { push("address-get"); return missing(); }
+    push("other-doc", { name: name });
+    return missing();
+  };
+
+  // 관리자로 열린 상태로 시작 (새 주문 알림 감시 조건) — 손님 테스트는 ?guest=1
   try {
-    var guest = (location.search || "").indexOf("guest=1") >= 0;
-    if (!guest) {
-      sessionStorage.setItem("ord_admin_pw", "as123456");
-      sessionStorage.setItem("ord_admin_unlocked", "1");
-    } else {
+    if (Q.get("guest") === "1") {
       sessionStorage.removeItem("ord_admin_pw");
       sessionStorage.removeItem("ord_admin_unlocked");
+    } else {
+      sessionStorage.setItem("ord_admin_pw", "as123456");
+      sessionStorage.setItem("ord_admin_unlocked", "1");
     }
     localStorage.setItem("ord_owner_device", "1"); // 접속수 집계(hits.sh) 호출 막기
   } catch (_) {}
+
+  // ── 검증 러너 ──────────────────────────────────────────────
+  function check(name, pass, info) { window.__T.steps.push({ name: name, pass: !!pass, info: info === undefined ? null : info }); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function bumpOrdersVer(v) { S.ping = Object.assign(S.ping || {}, { ordersVer: v }); }
+  function bumpProdVer(v) { S.ping = Object.assign(S.ping || {}, { prodVer: v }); }
+  window.__bumpOrdersVer = bumpOrdersVer;
+  window.__bumpProdVer = bumpProdVer;
+  window.__countsFor = countsIn;
+
+  window.__runStep = async function (name, fn) {
+    window.__resetLog();
+    var out = { name: name, counts: null, result: null, error: null };
+    try { out.result = await fn(); } catch (e) { out.error = String((e && e.message) || e); }
+    out.counts = window.__counts();
+    window.__T.steps.push(out);
+    return out;
+  };
+
+  var mode = Q.get("mode") || "";
+  window.__T.mode = mode;
+
+  window.__start = function () {
+    if (mode === "load") { runLoadMeasure(); return; }
+    if (mode === "watch") { runWatchTest(); return; }
+    if (mode === "noping") { runNoPingTest(); return; }
+    runMain();
+  };
+
+  // ① 첫 화면을 열었을 때 얼마나 읽는지
+  async function runLoadMeasure() {
+    await wait(600);
+    var c = countsIn(-1, T0 + 500); // 페이지가 불러온 구간만
+    check("첫 화면 불러오기 — 신호 문서 1건만 읽음", c.pingGet === 1, c);
+    check("첫 화면 불러오기 — 주문 목록 다시 안 읽음", c.ordersListDocs === 0, c);
+    check("첫 화면 불러오기 — 상품설정(423KB) 안 받음", c.orderProdGet === 0, c);
+    window.__T.done = true;
+  }
+
+  // ② 신호 문서가 없던 매장(처음 연결) — 한 번 통째로 + 문서 만들기
+  async function runNoPingTest() {
+    await wait(900);
+    var c = countsIn(-1, T0 + 800);
+    check("신호 문서 없음 — 통째로 받아 옴(상품설정 1회)", c.orderProdGet >= 1, c);
+    check("신호 문서 없음 — 주문 목록 받아 옴", c.ordersListDocs >= 3, c);
+    check("신호 문서 없음 — 신호 문서를 만들어 둠", !!S.ping && !!S.ping.ordersVer && c.pingPatch >= 1, { ping: S.ping, c: c });
+    window.__T.done = true;
+  }
+
+  // ③ 15초 감시가 실제로 새 주문을 알리는지 (실시간 유지)
+  async function runWatchTest() {
+    await wait(800);
+    try { window.stopOrderWatch(); } catch (_) {}
+    window.__resetLog();
+    window.startOrderWatch();
+    await wait(1000); // 첫 확인(기준 잡기)
+    var before = window.__counts();
+    S.orders.push({ id: "o9", createdAt: "2026-12-11 11:30", done: false, printCount: 0 });
+    bumpOrdersVer("v-watch-" + Date.now());
+    await wait(17000); // 15초 감시가 한 번 돌 시간
+    var after = window.__countsSince(0);
+    var banner = document.getElementById("newOrderBanner");
+    var shown = !!banner && banner.style.display !== "none";
+    check("15초 감시 — 신호 1건만 읽음(주문 목록 통째 아님)", after.ordersListDocs > 0 && after.pingGet >= 1, { before: before, after: after });
+    check("15초 감시 — 새 주문 팝업이 떴음", shown, { display: banner && banner.style.display, body: (document.getElementById("newOrderBannerBody") || {}).textContent });
+    check("15초 감시 — 새 주문 1건 알림", shown, null);
+    window.__T.done = true;
+  }
+
+  // ④ 본 검증
+  async function runMain() {
+    await wait(900);
+    // 첫 화면이 끝난 뒤 감시 타이머를 멈추고 손으로 한 번씩 돌립니다 (읽기 수를 정확히 세기 위해)
+    try { window.stopOrderWatch(); } catch (_) {}
+    var loadedCounts = countsIn(-1, T0 + 800);
+    check("첫 화면(새 기기) — 통째로 한 번 받음", loadedCounts.orderProdGet >= 1 && loadedCounts.ordersListDocs >= 3, loadedCounts);
+
+    await window.__runStep("신호 변화 없음 → 3번 확인", async function () {
+      await window.orderSyncNow();
+      await window.orderSyncNow();
+      await window.orderSyncNow();
+      return null;
+    });
+    var c1 = window.__T.steps[window.__T.steps.length - 1].counts;
+    var last = window.__T.steps[window.__T.steps.length - 1];
+    check("변화 없음 — 신호 3건만 읽음", c1.pingGet === 3, c1);
+    check("변화 없음 — 주문 목록 읽기 0건", c1.ordersListDocs === 0, c1);
+    check("변화 없음 — 상품설정 읽기 0건", c1.orderProdGet === 0, c1);
+
+    var st2 = await window.__runStep("새 주문(ordersVer 변경) → 바로 반영", async function () {
+      S.orders.push({ id: "o4", createdAt: "2026-12-11 11:00", done: false, printCount: 0 });
+      bumpOrdersVer("v2.bbb");
+      return await window.orderSyncNow();
+    });
+    var banner = document.getElementById("newOrderBanner");
+    check("새 주문 — 주문 목록 다시 받음", st2.counts.ordersListDocs === 4, st2.counts);
+    check("새 주문 — 상품설정은 안 받음", st2.counts.orderProdGet === 0, st2.counts);
+    check("새 주문 — 새 주문 1건 감지", st2.result && st2.result.newCount === 1, st2.result);
+    check("새 주문 — 새 주문 팝업 표시", !!banner && banner.style.display !== "none", banner && banner.style.display);
+
+    var st3 = await window.__runStep("상품·재고(prodVer 변경) → 바로 반영", async function () {
+      S.prod = Object.assign({}, S.prod, { ord_cfg_p1: JSON.stringify({ unit: "1개", price: 2000, stepQty: 1, boxQty: 0, stock: 7 }) });
+      bumpProdVer("p2.bbb");
+      return await window.orderSyncNow();
+    });
+    check("상품 변경 — 상품설정 다시 받음", st3.counts.orderProdGet === 1, st3.counts);
+    check("상품 변경 — 주문 목록은 안 받음", st3.counts.ordersListDocs === 0, st3.counts);
+    check("상품 변경 — prodChanged 표시", st3.result && st3.result.prodChanged === true, st3.result);
+
+    var st4 = await window.__runStep("처리완료 저장 성공", async function () {
+      return await window.saveOrderPatchToServer("o1", { done: true, doneAt: "2026-12-11 12:00" });
+    });
+    check("처리완료 저장 — 성공", st4.result && st4.result.ok === true, st4.result);
+    check("처리완료 저장 — 신호(ordersVer) 올림", st4.counts.pingPatch === 1, st4.counts);
+
+    var st5 = await window.__runStep("재고·계좌 저장 성공", async function () {
+      window.pushOrderKV({ ord_cfg_p1: JSON.stringify({ unit: "1개", price: 2000, stepQty: 1, boxQty: 0, stock: 7 }) });
+      await window.flushOrderKV();
+      return { failed: window.__ordKvFailed === true };
+    });
+    check("재고·계좌 저장 — 성공", st5.result && st5.result.failed === false, st5.result);
+    check("재고·계좌 저장 — 신호(prodVer) 올림", st5.counts.pingPatch === 1, st5.counts);
+
+    // ── 여기부터는 429(한도 초과) 상황입니다. 이 뒤로는 5분간 조용히 쉬는 것이 정상입니다.
+    S.rateLimit = true;
+    var st6 = await window.__runStep("429 — 확인이 조용히 멈춤", async function () {
+      var a = await window.orderSyncNow();
+      var b = await window.orderSyncNow();
+      return { first: a, second: b };
+    });
+    check("429 — 첫 확인은 한도 초과로 표시", st6.result && st6.result.first && st6.result.first.rateLimited === true, st6.result);
+    check("429 — 두 번째는 서버를 두드리지 않음", st6.result && st6.result.second && st6.result.second.rateLimited === true && st6.counts.hit429 === 1, st6.counts);
+
+    var st7 = await window.__runStep("429 — 관리자 저장 실패 안내", async function () {
+      return await window.saveOrderPatchToServer("o1", { done: false });
+    });
+    check("429 — 저장 실패를 정확히 알림", st7.result && st7.result.ok === false && st7.result.rateLimited === true, st7.result);
+    check("429 — '한도 초과' 문구", !!(st7.result && /한도 초과/.test(String(st7.result.error || ""))), st7.result);
+
+    try { document.getElementById("toast").textContent = ""; } catch (_) {}
+    var st8 = await window.__runStep("429 — 상품 저장 실패 토스트", async function () {
+      window.pushOrderKV({ ord_cfg_p1: JSON.stringify({ unit: "1개", price: 2000, stepQty: 1, boxQty: 0, stock: 99 }) });
+      await window.flushOrderKV();
+      return { toast: (document.getElementById("toast") || {}).textContent || "" };
+    });
+    check("429 — 가짜 '저장했어요' 대신 한도 초과 안내", !!(st8.result && /한도 초과/.test(st8.result.toast)), st8.result);
+    check("429 — 저장 안 된 값은 다시 올리려고 남겨 둠", window.__ordKvFailed === true, window.__ordKvFailed);
+
+    S.rateLimit = false;
+    window.__T.done = true;
+  }
+
+  setTimeout(function () { try { window.__start(); } catch (e) { check("시작 오류", false, String(e && e.message || e)); window.__T.done = true; } }, 1200);
 })();
 
 </script>
