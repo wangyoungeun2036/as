@@ -546,9 +546,9 @@
   </div>
 
   
-  <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:90;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:16px;overflow:hidden;touch-action:none;">
+  <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:90;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:10px;text-align:center;z-index:2;"></span>
-    <img id="zoomImg" src="" alt="" style="max-width:100%;max-height:80vh;border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;" />
+    <img id="zoomImg" src="" alt="" style="max-width:100%;max-height:min(80vh, calc(100vh - 220px));border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;" />
     <span style="color:#94a3b8;font-size:12px;margin-top:10px;z-index:2;">두 손가락으로 벌리면 확대 · 한 번 누르면 돌아갑니다</span>
     <button type="button" id="zoomBackBtn" style="margin-top:12px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">← 이전</button>
   </div>
