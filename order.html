@@ -540,6 +540,18 @@
     </div>
   </div>
 
+  <div class="modal-bg" id="addrPreviewModal" style="z-index:99;">
+    <div class="modal-sheet" style="max-width:440px;">
+      <h2 style="margin:0 0 4px;font-size:17px;font-weight:900;color:#0e7490;">📮 이 내용으로 등록할까요?</h2>
+      <div style="font-size:12px;color:#64748b;margin-bottom:8px;line-height:1.45;">붙여넣은 내용을 자동으로 나누었습니다. 맞는지 확인해 주세요.</div>
+      <div id="addrPreviewBody" style="border-top:1px solid #e2e8f0;"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button type="button" class="btn" id="addrPreviewEditBtn" style="flex:1;padding:12px 10px;font-size:14px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">✏️ 수정하기</button>
+        <button type="button" class="btn btn-accent" id="addrPreviewOkBtn" style="flex:1.6;padding:12px 10px;font-size:14.5px;">✅ 네, 맞아요 · 등록</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-bg" id="ordDelConfirmModal" style="z-index:98;">
     <div class="modal-sheet" style="max-width:440px;">
       <h2 id="ordDelConfirmTitle" style="margin:0 0 8px;font-size:16.5px;font-weight:900;color:#991b1b;">🗑️ 주문 삭제</h2>
@@ -1882,6 +1894,46 @@
       const fn = _addrConfirmDone;
       _addrConfirmDone = null;
       if (fn) fn(result || { action: "cancel" });
+    }
+
+    // ✅ 배송지 등록 전 최종 확인 창 (자동으로 나눈 닉네임·받는분·연락처·우편번호·주소·비고)
+    let _addrPreviewDone = null;
+    function closeAddrPreview(ok) {
+      const m = document.getElementById("addrPreviewModal");
+      if (m) m.classList.remove("open");
+      const fn = _addrPreviewDone;
+      _addrPreviewDone = null;
+      if (fn) fn(!!ok);
+    }
+    function openAddrPreview(info) {
+      return new Promise((resolve) => {
+        _addrPreviewDone = resolve;
+        const i = info || {};
+        const rows = [
+          ["닉네임", String(i.nick || "")],
+          ["받는 분", String(i.name || "")],
+          ["연락처", String(i.phone || "")],
+          ["우편번호", i.zip ? "📮 " + String(i.zip) : ""],
+          ["주소", String(i.addr || "")],
+          ["비고", String(i.memo || "")]
+        ];
+        const bodyEl = document.getElementById("addrPreviewBody");
+        if (bodyEl) {
+          bodyEl.innerHTML = rows.map(function (r) {
+            const has = !!r[1];
+            return '<div style="display:flex;gap:8px;padding:8px 0;border-bottom:1px solid #e2e8f0;align-items:flex-start;">' +
+              '<span style="flex:0 0 58px;font-size:12px;font-weight:800;color:#64748b;line-height:1.5;">' + r[0] + '</span>' +
+              '<span style="flex:1;min-width:0;font-size:13.5px;font-weight:' + (has ? '900' : '700') + ';color:' + (has ? '#0f172a' : '#94a3b8') + ';word-break:keep-all;line-height:1.45;">' + (has ? escapeHtml(r[1]) : '없음') + '</span>' +
+              '</div>';
+          }).join("");
+        }
+        const okBtn = document.getElementById("addrPreviewOkBtn");
+        if (okBtn) okBtn.onclick = () => closeAddrPreview(true);
+        const editBtn = document.getElementById("addrPreviewEditBtn");
+        if (editBtn) editBtn.onclick = () => closeAddrPreview(false);
+        const modalEl = document.getElementById("addrPreviewModal");
+        if (modalEl) modalEl.classList.add("open");
+      });
     }
 
     // 카카오(다음) 우편번호 서비스 — t1.daumcdn.net 은 2026-12-20 종료 예정이라 kakaocdn 을 먼저 씁니다
@@ -3308,7 +3360,7 @@
                   <div class="field" style="margin-bottom:6px;"><label>내 전화번호</label><input id="regPhoneIn" type="tel" inputmode="numeric" value="${escapeHtml(auth.phone)}" placeholder="01012345678" /></div>
                   <div class="field" style="margin-bottom:6px;"><label>4자리 PIN</label><input id="regPinIn" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(auth.pin)}" placeholder="숫자 4자리" /></div>
                 </div>
-                <button type="button" class="btn btn-primary" style="width:100%;padding:9px;font-size:13px;" id="pinLoadBtn">기존 배송지 불러오기</button>
+                <button type="button" class="btn btn-primary" style="width:auto;min-width:104px;max-width:40%;padding:8px 14px;font-size:12.5px;" id="pinLoadBtn">기존 배송지 불러오기</button>
                 <div style="font-size:11.5px;color:${authReady ? "#047857" : "#9a3412"};line-height:1.45;margin-top:6px;">
                   ${authReady
                     ? "다른 폰·다른 번호의 배송지를 불러오려면 그 번호와 PIN을 넣으세요. 이 폰에 기억된 번호도 함께 바뀝니다."
@@ -3597,6 +3649,16 @@
             return;
           }
           saveCustomerAuth(regPhone, regPin);
+        }
+
+        // ✅ 등록 전 최종 확인: 자동으로 나눈 내용이 맞는지 보고 등록 (수정하기를 누르면 직접 입력칸을 펼칩니다)
+        const previewOk = await openAddrPreview({ nick, name, phone, addr, memo, zip });
+        if (!previewOk) {
+          setAddrExtraOpen(true);
+          const fNickEl = document.getElementById("fNick");
+          showToast("내용을 고친 뒤 다시 ‘배송지 등록하기’를 눌러 주세요.");
+          if (fNickEl) setTimeout(() => { try { fNickEl.focus(); } catch (_) {} }, 260);
+          return;
         }
 
         if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "등록 중..."; }
@@ -4981,6 +5043,13 @@
         else if (v.skipped) showToast("우편번호 없이 등록합니다 · 송장 CSV 만들 때 다시 채웁니다");
         else if (zip) showToast(`📮 주소 확인됨 · [${zip}]`);
         if (!zip) zipMiss = true;
+      }
+
+      // ✅ 등록 전 최종 확인 (배송지 탭과 같은 확인 창)
+      const previewOk = await openAddrPreview({ nick, name, phone, addr, memo, zip });
+      if (!previewOk) {
+        showToast("내용을 고친 뒤 다시 등록을 눌러 주세요.");
+        return null;
       }
 
       const rec = { id: "a_" + Date.now(), nick, name, phone, addr, memo, zip };
