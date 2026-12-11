@@ -1030,7 +1030,7 @@
           const ymd = (String(createdAt || "").replace(/\D/g, "").slice(0, 8)) || formatKstDate().replace(/\D/g, "");
           const seqKey = "ord_seq_" + ymd;
           const seqNum = (Number(kv[seqKey]) || 0) + 1;
-          const orderSeqNo = ymd + "." + seqNum;
+          const orderSeqNo = ymd + "." + String(seqNum).padStart(3, "0");
           kv[seqKey] = String(seqNum);
           changed = true;
           items.forEach(function (it) {
@@ -2646,7 +2646,7 @@
 
       const receiptZip = zipOfAddr(orderObj.addr);
       const addrLines = wrapLines("주소: " + (receiptZip ? "[" + receiptZip + "] " : "") + (orderObj.addr.addr || ""), innerW, "bold 24px 'Pretendard', sans-serif");
-      const memoLines = orderObj.memo ? wrapLines("메모: " + orderObj.memo, innerW, "18px 'Pretendard', sans-serif") : [];
+      const memoLines = orderObj.memo ? wrapLines("비고: " + orderObj.memo, innerW, "18px 'Pretendard', sans-serif") : [];
       const clientCode = getClientCodeForAddr(orderObj.addr);
       const isQuick = orderObj.deliveryType === "퀵";
       const ordererPhone = (orderObj.ordererPhone || "").trim();
@@ -2658,11 +2658,16 @@
         return { it, nameLines };
       });
 
-      let H = 322 + (ordererPhone ? 30 : 0) + (isQuick ? 36 : 0) + addrLines.length * 32 + 44;
+      let H = 106;                                        // 제목 · (결제 전)
+      H += 16 + 26 + 30;                                  // 구분선 · 일시 · 주문번호
+      H += 16 + 32 + (ordererPhone ? 32 : 0);             // 구분선 · 거래처코드 · 주문자 전화번호
+      H += 16;                                            // 구분선
+      H += 34 + 34 + (isQuick ? 36 : 0);                  // 받는분 · 연락처 · (퀵)
+      H += addrLines.length * 32 + memoLines.length * 24; // 주소 · 비고
+      H += 10 + 16 + 30 + 16;                             // 여백 · 구분선 · 상품 헤더 · 구분선
       itemBlocks.forEach(b => { H += b.nameLines.length * 26 + 34; });
-      H += 110;
-      if (memoLines.length) H += memoLines.length * 24 + 24;
-      H += 80;
+      H += 16 + 34 + 44 + 16 + 44;                        // 구분선 · 총수량 · 합계 · 구분선 · 감사문구
+      H += 12;
 
       const canvas = document.createElement("canvas");
       canvas.width = W;
@@ -2683,32 +2688,44 @@
       ctx.fillText("(결 제 전)", W / 2, y);
       y += 32;
 
-      const drawDash = () => {
+      // 구분선(실선): 일시·주문번호 / 거래처 정보 / 받는분·주소 / 상품 / 합계 구간을 나눕니다
+      const drawRule = () => {
         ctx.strokeStyle = "#334155";
         ctx.lineWidth = 2;
-        ctx.setLineDash([6, 5]);
         ctx.beginPath();
         ctx.moveTo(pad, y);
         ctx.lineTo(W - pad, y);
         ctx.stroke();
-        ctx.setLineDash([]);
         y += 16;
       };
 
-      drawDash();
+      drawRule();
       ctx.textAlign = "left";
       ctx.fillStyle = "#111827";
       ctx.font = "18px 'Pretendard', sans-serif";
       ctx.fillText("일    시: " + displayKst24(orderObj.date), pad, y); y += 26;
       ctx.fillText("주문번호: " + seqLabel, pad, y); y += 30;
+
+      // ── 거래처 정보 ──
+      drawRule();
       ctx.font = "bold 22px 'Pretendard', sans-serif";
       ctx.fillStyle = clientCode ? "#1d4ed8" : "#64748b";
       ctx.fillText("거래처코드: " + (clientCode || "미등록"), pad, y); y += 32;
       ctx.fillStyle = "#111827";
       if (ordererPhone) {
         ctx.font = "bold 21px 'Pretendard', sans-serif";
-        ctx.fillText("주문자 전화: " + ordererPhone, pad, y); y += 30;
+        ctx.fillText("주문자 전화번호: " + ordererPhone, pad, y); y += 32;
       }
+
+      // ── 받는분 · 주소 (받는분은 배송지 닉네임, 없으면 받는분 이름) ──
+      drawRule();
+      const receiverLabel = String((orderObj.addr && orderObj.addr.nick) || "").trim()
+        || String((orderObj.addr && orderObj.addr.name) || "").trim() || "-";
+      ctx.fillStyle = "#111827";
+      ctx.font = "bold 24px 'Pretendard', sans-serif";
+      ctx.fillText("받는  분: " + receiverLabel, pad, y); y += 34;
+      ctx.font = "bold 25px 'Pretendard', sans-serif";
+      ctx.fillText("연 락 처: " + orderObj.addr.phone, pad, y); y += 34;
       if (isQuick) {
         ctx.font = "bold 25px 'Pretendard', sans-serif";
         ctx.fillStyle = "#dc2626";
@@ -2716,21 +2733,23 @@
         ctx.fillStyle = "#111827";
       }
       ctx.font = "bold 24px 'Pretendard', sans-serif";
-      ctx.fillText("받는  분: " + orderObj.addr.nick + " (" + orderObj.addr.name + ")", pad, y); y += 34;
-      ctx.font = "bold 25px 'Pretendard', sans-serif";
-      ctx.fillText("연 락 처: " + orderObj.addr.phone, pad, y); y += 34;
-      ctx.font = "bold 24px 'Pretendard', sans-serif";
       addrLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 32; });
+      if (memoLines.length) {
+        ctx.font = "18px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#334155";
+        memoLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 24; });
+        ctx.fillStyle = "#111827";
+      }
       y += 10;
 
-      drawDash();
+      drawRule();
       ctx.font = "bold 18px 'Pretendard', sans-serif";
       ctx.fillText("상품명", pad, y);
       ctx.textAlign = "right";
       ctx.fillText("단가      수량        금액", W - pad, y);
       ctx.textAlign = "left";
       y += 30;
-      drawDash();
+      drawRule();
 
       let totalQty = 0;
       let totalAmt = 0;
@@ -2754,7 +2773,7 @@
         y += 34;
       });
 
-      drawDash();
+      drawRule();
       ctx.font = "bold 22px 'Pretendard', sans-serif";
       ctx.fillStyle = "#111827";
       ctx.fillText("총 수 량", pad, y);
@@ -2772,15 +2791,7 @@
 
       // (입금 계좌 안내는 영수증에서 표시하지 않습니다)
 
-      if (memoLines.length) {
-        drawDash();
-        ctx.font = "18px 'Pretendard', sans-serif";
-        ctx.fillStyle = "#334155";
-        memoLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 24; });
-        y += 8;
-      }
-
-      drawDash();
+      drawRule();
       ctx.textAlign = "center";
       ctx.fillStyle = "#475569";
       ctx.font = "18px 'Pretendard', sans-serif";
