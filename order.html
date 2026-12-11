@@ -4139,16 +4139,19 @@
       }
       localStorage.setItem("ord_client_codes", JSON.stringify(map));
     }
-    // ===== 📒 거래처 DB (settings/clients · 3,947건) — 전화번호 자동 매칭 =====
-    // 손님 주문 화면이 느려지지 않도록, 관리자 잠금을 풀 때 한 번 불러와
-    // 메모리에 phone -> [거래처...] 로 인덱싱해 둡니다. (앱 화면은 api/fs 를 거쳐 같은 방식)
-    //  · 데이터는 Firebase(settings/clients) 한 곳에만 보관합니다.
-    //  · 다만 이 문서는 552KB라서, 이 기기에 24시간 캐시를 두고 캐시가 없거나 24시간 지났거나
-    //    관리자가 🔄 를 직접 눌렀을 때만 Firestore에서 읽어 읽기 한도를 아낍니다.
-    const CLIENT_DB_PATH = "settings/clients";
+    // ===== 📒 거래처 DB (3,947건) — 전화번호 자동 매칭 =====
+    //  · 기본 3,947건은 이 페이지 옆 **clients.json** (GitHub Pages 정적 파일 · Firestore 읽기 0건)
+    //    주문·상품·배송지 등 나머지 데이터는 그대로 Firebase 한 곳에 둡니다.
+    //  · 관리자가 추가·수정·삭제한 변경분만 가벼운 settings/clients_extra 에 따로 저장해 합칩니다.
+    //  · 정적 파일을 못 받은 때만 이 기기 캐시(localStorage)를 씁니다.
+    const CLIENT_DB_EXTRA_PATH = "settings/clients_extra";     // 관리자 변경분만(작은 문서)
+    const CLIENT_DB_STATIC_URLS = [
+      "./clients.json",
+      "api/clients",                                        // 앱 화면(미니앱)에서는 백엔드가 대신 받아 옵니다
+      "https://wangyoungeun2036.github.io/as/clients.json"
+    ];
     const CLIENT_CACHE_KEY = "ord_clients_cache";
     const CLIENT_CACHE_AT_KEY = "ord_clients_cache_at";
-    const CLIENT_CACHE_MS = 24 * 60 * 60 * 1000;
     const CLIENT_DB = {
       list: [], byPhone: Object.create(null), byCode: Object.create(null),
       loaded: false, loading: null, tried: false, error: "", count: 0, updatedAt: "", source: ""
@@ -4201,15 +4204,13 @@
       CLIENT_DB.byCode = byCode;
     }
 
-    // 이 기기에 거래처 목록을 캐시로 두기 (24시간)
-    function readClientCache(maxAgeMs) {
+    // 이 기기에 거래처 목록을 캐시로 두기 (정적 파일을 못 받았을 때만 사용)
+    function readClientCache() {
       try {
         const raw = localStorage.getItem(CLIENT_CACHE_KEY);
-        const at = Number(localStorage.getItem(CLIENT_CACHE_AT_KEY) || 0) || 0;
-        if (!raw || !at) return null;
-        if (maxAgeMs && Date.now() - at > maxAgeMs) return null;
+        if (!raw) return null;
         const arr = JSON.parse(raw);
-        return Array.isArray(arr) && arr.length ? { arr: arr, at: at } : null;
+        return Array.isArray(arr) && arr.length ? arr : null;
       } catch (_) { return null; }
     }
     function writeClientCache(arr) {
@@ -4217,6 +4218,58 @@
         localStorage.setItem(CLIENT_CACHE_KEY, JSON.stringify(arr));
         localStorage.setItem(CLIENT_CACHE_AT_KEY, String(Date.now()));
       } catch (_) {}
+    }
+
+    // 기본 거래처: clients.json (상대경로 → 미니앱 백엔드 api/clients → GitHub Pages 주소 → 이 기기 캐시)
+    async function loadStaticClients() {
+      for (let i = 0; i < CLIENT_DB_STATIC_URLS.length; i++) {
+        try {
+          const res = await fetch(CLIENT_DB_STATIC_URLS[i], { cache: "force-cache" });
+          if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : "?"));
+          const arr = await res.json();
+          if (Array.isArray(arr) && arr.length) {
+            writeClientCache(arr);
+            CLIENT_DB.source = i === 0 ? "clients.json" : (CLIENT_DB_STATIC_URLS[i] === "api/clients" ? "clients.json(앱)" : "clients.json(웹)");
+            return arr;
+          }
+        } catch (_) {}
+      }
+      const cached = readClientCache();
+      if (cached) { CLIENT_DB.source = "cache"; return cached; }
+      return null;
+    }
+
+    // 관리자 변경분(settings/clients_extra) 읽기 — { upserts: {코드: {...}}, deleted: [코드...] }
+    async function loadClientExtra() {
+      const doc = await FS.getDoc(CLIENT_DB_EXTRA_PATH);
+      if (!doc || !doc.data) return { upserts: {}, deleted: [] };
+      let v = null;
+      try { v = JSON.parse(doc.data); } catch (_) { v = null; }
+      if (!v || typeof v !== "object") return { upserts: {}, deleted: [] };
+      return {
+        upserts: (v.upserts && typeof v.upserts === "object") ? v.upserts : {},
+        deleted: Array.isArray(v.deleted) ? v.deleted : []
+      };
+    }
+    function applyClientExtra(list, extra) {
+      const ex = extra || {};
+      const upserts = ex.upserts || {};
+      const deleted = new Set((ex.deleted || []).map(function (x) { return String(x).trim(); }));
+      const map = new Map();
+      (Array.isArray(list) ? list : []).forEach(function (c) {
+        if (!c || typeof c !== "object") return;
+        const code = String(c.c == null ? "" : c.c).trim();
+        if (!code) return;
+        map.set(code, c);
+      });
+      Object.keys(upserts).forEach(function (code) {
+        const key = String(code).trim();
+        if (!key) return;
+        map.set(key, Object.assign({}, map.get(key) || {}, upserts[key] || {}));
+      });
+      const out = [];
+      map.forEach(function (c, code) { if (!deleted.has(code)) out.push(c); });
+      return out;
     }
 
     // 관리자 잠금 해제 때 부릅니다. (force = 🔄 거래처 DB 불러오기 버튼)
@@ -4227,37 +4280,20 @@
       CLIENT_DB.tried = true;
       CLIENT_DB.error = "";
       CLIENT_DB.loading = (async function () {
-        const apply = function (arr, source, atText) {
-          CLIENT_DB.list = (Array.isArray(arr) ? arr : []).filter(function (c) { return c && typeof c === "object"; });
+        try {
+          const staticList = await loadStaticClients();
+          let list = staticList || [];
+          if (!staticList) CLIENT_DB.error = "거래처 목록(clients.json)을 불러오지 못했어요";
+          // 변경분은 가벼운 문서 1건 — 못 읽어도(429 등) 기본 목록은 그대로 씁니다
+          let extra = { upserts: {}, deleted: [] };
+          try { extra = await loadClientExtra(); } catch (_) {}
+          list = applyClientExtra(list, extra);
+          CLIENT_DB.list = list.filter(function (c) { return c && typeof c === "object"; });
           CLIENT_DB.count = CLIENT_DB.list.length;
-          CLIENT_DB.source = source;
-          CLIENT_DB.updatedAt = atText || "";
           rebuildClientPhoneIndex();
           CLIENT_DB.loaded = true;
-        };
-        try {
-          // 1) 이 기기 캐시(24시간)가 있으면 Firestore를 읽지 않습니다
-          const cached = force ? null : readClientCache(CLIENT_CACHE_MS);
-          if (cached) {
-            apply(cached.arr, "cache", new Date(cached.at).toISOString());
-            CLIENT_DB.loading = null;
-            return CLIENT_DB;
-          }
-          // 2) 없거나 오래됐으면 settings/clients 한 문서를 읽습니다 (문서 1건 = 읽기 1회)
-          const doc = await FS.getDoc(CLIENT_DB_PATH);
-          let arr = [];
-          if (doc && doc.data) { try { arr = JSON.parse(doc.data); } catch (_) { arr = []; } }
-          if (!Array.isArray(arr)) arr = [];
-          apply(arr, "firestore", (doc && (doc._updateTime || doc.updatedAt)) || "");
-          if (CLIENT_DB.list.length) writeClientCache(CLIENT_DB.list);
         } catch (e) {
-          // 읽기 한도 초과(429) 등 — 기한이 지난 캐시라도 있으면 그걸로 계속 씁니다
-          const cached = readClientCache(0);
-          if (cached) {
-            apply(cached.arr, "cache", new Date(cached.at).toISOString());
-          } else {
-            CLIENT_DB.error = (e && (e.userMessage || e.message)) || "거래처 DB를 불러오지 못했어요.";
-          }
+          CLIENT_DB.error = (e && (e.userMessage || e.message)) || "거래처 DB를 불러오지 못했어요.";
         } finally {
           CLIENT_DB.loading = null;
         }
@@ -4532,7 +4568,8 @@
       });
     }
 
-    // Firestore settings/clients 에 한 건 추가/수정 (읽고→검사→쓰기 한 번에) · 저장 후 이 기기 캐시도 갱신
+    // 거래처 한 건 추가/수정 → **변경분만** settings/clients_extra 에 저장
+    //  (clients.json 3,947건은 GitHub 정적 파일이므로 Firestore를 건드리지 않습니다)
     async function saveClientToFirestore(rec) {
       const code = String((rec && rec.c) || "").trim();
       const next = {
@@ -4544,38 +4581,41 @@
         p: clientPhones({ p: rec && rec.p })
       };
       const res = await FS.atomic(async function (io) {
-        const doc = await io.get(CLIENT_DB_PATH);
-        let arr = [];
-        if (doc && doc.data) { try { const v = JSON.parse(doc.data); if (Array.isArray(v)) arr = v; } catch (_) {} }
-        let idx = -1;
-        for (let i = 0; i < arr.length; i++) {
-          if (arr[i] && String(arr[i].c == null ? "" : arr[i].c).trim() === code) { idx = i; break; }
+        const doc = await io.get(CLIENT_DB_EXTRA_PATH);
+        let extra = { upserts: {}, deleted: [] };
+        if (doc && doc.data) {
+          try {
+            const v = JSON.parse(doc.data);
+            if (v && typeof v === "object") {
+              extra = {
+                upserts: (v.upserts && typeof v.upserts === "object") ? v.upserts : {},
+                deleted: Array.isArray(v.deleted) ? v.deleted : []
+              };
+            }
+          } catch (_) {}
         }
-        if (idx >= 0) {
-          const prev = Object.assign({}, arr[idx]);
-          const merged = Object.assign(prev, next);
-          // 약칭을 비우면 표시명은 상호명으로, 상호명이 바뀌면 자동 표시명도 따라갑니다
-          const prevAuto = !String(prev.l || "").trim() && (!prev.d || prev.d === prev.n);
-          merged.l = String(next.l || "").trim();
-          merged.d = merged.l || (prevAuto ? merged.n : (String(prev.d || "").trim() || merged.n));
-          arr[idx] = merged;
-        } else {
-          next.l = String(next.l || "").trim();
-          next.d = next.l || next.n;
-          arr.push(next);
-        }
-        const payload = JSON.stringify(arr);
-        if (payload.length > 950000) throw new Error("거래처가 너무 많아 한 문서 저장 한도(1MB)를 넘습니다.");
-        io.update(CLIENT_DB_PATH, { data: payload, count: arr.length }, { fieldPaths: ["data", "count"] });
-        return { added: idx < 0, count: arr.length, arr: arr, updateTime: "" };
+        const prev = Object.assign({}, extra.upserts[code] || {});
+        const base = CLIENT_DB.byCode[code] || {};
+        const merged = Object.assign({}, base, prev, next);
+        // 약칭을 비우면 표시명은 상호명으로, 상호명이 바뀌면 자동 표시명도 따라갑니다
+        const prevAuto = !String(prev.l != null ? prev.l : (base.l || "")).trim() && (!prev.d || prev.d === (prev.n || base.n));
+        merged.l = String(next.l || "").trim();
+        merged.d = merged.l || (prevAuto ? merged.n : (String(prev.d || base.d || "").trim() || merged.n));
+        extra.upserts[code] = merged;
+        extra.deleted = (extra.deleted || []).filter(function (x) { return String(x).trim() !== code; });
+        io.update(CLIENT_DB_EXTRA_PATH, { data: JSON.stringify(extra) }, { fieldPaths: ["data"] });
+        return { merged: merged };
       });
-      CLIENT_DB.list = res.arr;
-      CLIENT_DB.count = res.count;
-      CLIENT_DB.source = "firestore";
+      // 메모리 목록도 바로 반영 (다른 기기는 다음 불러오기 때 반영)
+      const list = (CLIENT_DB.list || []).slice();
+      const idx = list.findIndex(function (x) { return x && String(x.c == null ? "" : x.c).trim() === code; });
+      const added = idx < 0;
+      if (added) list.push(res.merged); else list[idx] = Object.assign({}, list[idx], res.merged);
+      CLIENT_DB.list = list;
+      CLIENT_DB.count = list.length;
       rebuildClientPhoneIndex();
       CLIENT_DB.loaded = true;
-      writeClientCache(res.arr); // 이 기기 캐시도 같은 내용으로 (24시간)
-      return res;
+      return { added: added, count: list.length };
     }
 
     function exportLedgerCsv(orders) {
@@ -4968,7 +5008,7 @@
       // 📒 거래처 DB (한곳에서 검색·추가·수정 → settings/clients 에 바로 저장)
       const ccDbHead = !CLIENT_DB.loaded
         ? (CLIENT_DB.loading ? "⏳ 불러오는 중…" : (CLIENT_DB.error ? "⚠️ " + escapeHtml(CLIENT_DB.error) : "⏳ 거래처 DB를 아직 불러오지 않았어요"))
-        : `☁️ Firebase <b>settings/clients</b> 연결됨${CLIENT_DB.source === "cache" ? " · 이 기기 캐시" : ""} · 메모리 ${CLIENT_DB.list.length.toLocaleString("ko-KR")}건`;
+        : `📄 <b>clients.json</b> ${CLIENT_DB.source === "cache" ? "(이 기기 캐시)" : "정적 파일"} + 변경분(settings/clients_extra) · 메모리 ${CLIENT_DB.list.length.toLocaleString("ko-KR")}건`;
       ledgerHtml += `
         <div class="card-box" style="border-color:#fcd34d;background:#fffbeb;">
           <h2 style="margin-top:0;color:#92400e;">📒 거래처 DB (${(CLIENT_DB.count || CLIENT_DB.list.length || 0).toLocaleString("ko-KR")}건)</h2>
@@ -4992,7 +5032,7 @@
             <input type="text" id="clientDbAddr" value="${escapeHtml(CLIENT_FORM.a)}" placeholder="주소" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;margin-bottom:5px;" />
             <input type="text" id="clientDbPhones" value="${escapeHtml(CLIENT_FORM.p)}" placeholder="전화번호 (여러 개는 쉼표로)" style="width:100%;padding:6px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;margin-bottom:6px;background:#f0f9ff;" />
             <div style="display:flex;gap:5px;flex-wrap:wrap;">
-              <button type="button" class="mini-btn" id="clientDbSaveBtn" style="flex:1;background:#92400e;color:#fff;border-color:#92400e;">💾 거래처 저장 (Firestore)</button>
+              <button type="button" class="mini-btn" id="clientDbSaveBtn" style="flex:1;background:#92400e;color:#fff;border-color:#92400e;">💾 거래처 저장</button>
               ${CLIENT_EDIT_CODE ? `<button type="button" class="mini-btn" id="clientDbCancelBtn" style="flex:0 0 auto;background:#fff;color:#92400e;border-color:#fcd34d;">취소</button>` : ""}
             </div>
             <div style="font-size:11px;color:#a16207;line-height:1.5;margin-top:5px;">저장하면 다른 기기·미니앱에도 같은 목록으로 퍼집니다. (엑셀 없이 여기서 관리)</div>
@@ -5300,7 +5340,7 @@
         } catch (e) {
           showToast("저장하지 못했어요: " + ((e && (e.userMessage || e.message)) || e));
           ccDbSaveEl.disabled = false;
-          ccDbSaveEl.textContent = "💾 거래처 저장 (Firestore)";
+          ccDbSaveEl.textContent = "💾 거래처 저장";
         }
       };
       const ccDbCancelEl = document.getElementById("clientDbCancelBtn");
