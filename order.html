@@ -5621,7 +5621,7 @@
       } else {
         addrHtml += `<div class="chip-row">`;
         addrs.forEach(a => {
-          addrHtml += `<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-modal-addr="${escapeHtml(a.id)}">${a.isDefault ? "⭐" : ""}${escapeHtml(a.nick)}</button>`;
+          addrHtml += `<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-modal-addr="${escapeHtml(a.id)}">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`;
         });
         addrHtml += `</div>`;
         if (selAddr) {
