@@ -1835,13 +1835,56 @@
       async function rest(path) { return await request("GET", "/rest/v1/" + path); }
 
       // ───────── 안내 값(KV): AS안내 ─────────
-      async function getKV(ns) {
-        const r = await rest("kv_store?ns=eq." + encodeURIComponent(ns || "AS") + "&select=k,v");
-        if (r.status !== 200 || !Array.isArray(r.json)) throw new Error(errorText(r));
-        const out = {};
-        r.json.forEach(function (row) {
+      // 앱(미니앱) 안에서는 백엔드가 대신 받아 오는데, 한 번의 응답이 192KB를 넘으면 통째로 버려집니다.
+      // 그래서 작은 값(설정·순서·삭제표시)은 한 번에 받고, 사진이 들어 커질 수 있는 항목 키는
+      // 몇 개씩 묶어 받되 실패하면 하나씩 다시 받아, 사진이 커도 화면이 멈추지 않게 합니다.
+      function isBigKvKey(k) {
+        const s = String(k || "");
+        return s.indexOf("custom_item_") === 0 || s.indexOf("override_item_") === 0;
+      }
+      function putKvRows(out, rows) {
+        (rows || []).forEach(function (row) {
           if (row && row.k !== undefined && row.k !== null) out[String(row.k)] = String(row.v == null ? "" : row.v);
         });
+        return out;
+      }
+      async function fetchKvChunk(nsv, group, out) {
+        if (!group || !group.length) return;
+        const list = group.map(function (k) { return encodeURIComponent('"' + k + '"'); }).join(",");
+        const r = await rest("kv_store?ns=eq." + nsv + "&select=k,v&k=in.(" + list + ")");
+        if (r.status === 200 && Array.isArray(r.json)) { putKvRows(out, r.json); return; }
+        if (group.length === 1) { window.__asKvIncomplete = true; return; }
+        const mid = Math.ceil(group.length / 2);
+        await fetchKvChunk(nsv, group.slice(0, mid), out);
+        await fetchKvChunk(nsv, group.slice(mid), out);
+      }
+      async function getKV(ns) {
+        const nsv = encodeURIComponent(ns || "AS");
+        const mode = await pickMode();
+        if (mode === "proxy") {
+          // 한 항목을 못 받았으면(너무 큼) 삭제 키 정리에서 이 기기 값을 지우지 않습니다.
+          window.__asKvIncomplete = false;
+          const out = {};
+          const keyRes = await rest("kv_store?ns=eq." + nsv + "&select=k");
+          if (keyRes.status !== 200 || !Array.isArray(keyRes.json)) throw new Error(errorText(keyRes));
+          const keys = keyRes.json
+            .map(function (row) { return row && row.k != null ? String(row.k) : ""; })
+            .filter(Boolean);
+          const bigKeys = keys.filter(isBigKvKey);
+          const smallRes = await rest("kv_store?ns=eq." + nsv + "&select=k,v&k=not.like.custom_item_*&k=not.like.override_item_*");
+          if (smallRes.status === 200 && Array.isArray(smallRes.json)) putKvRows(out, smallRes.json);
+          else window.__asKvIncomplete = true;
+          const groups = [];
+          for (let i = 0; i < bigKeys.length; i += 4) groups.push(bigKeys.slice(i, i + 4));
+          for (let i = 0; i < groups.length; i += 3) {
+            await Promise.all(groups.slice(i, i + 3).map(function (g) { return fetchKvChunk(nsv, g, out); }));
+          }
+          return out;
+        }
+        const r = await rest("kv_store?ns=eq." + nsv + "&select=k,v");
+        if (r.status !== 200 || !Array.isArray(r.json)) throw new Error(errorText(r));
+        const out = {};
+        putKvRows(out, r.json);
         return out;
       }
       async function setKV(ns, entries) {
@@ -2015,8 +2058,24 @@
               Object.keys(remote).forEach(k => {
                 const v = String(remote[k]);
                 if (typeof SYNCED_APP_STATE === "object") SYNCED_APP_STATE[k] = v;
-                origSet.call(localStorage, k, v);
+                // 한 항목이 너무 커서 이 기기에 저장이 안 돼도 나머지 항목·화면은 계속 나옵니다.
+                try { origSet.call(localStorage, k, v); } catch (_) {}
               });
+              // 서버에 없는 옛 키(지운 항목 등)는 이 기기에서도 지웁니다.
+              // · 한 항목을 못 받았거나(__asKvIncomplete) 올릴 값이 남아 있으면(방금 고진 값) 지우지 않습니다.
+              if (!window.__asKvIncomplete && !pending && !flushTimer) {
+                try {
+                  const dropKeys = [];
+                  for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (k && isAsKey(k) && !Object.prototype.hasOwnProperty.call(remote, k)) dropKeys.push(k);
+                  }
+                  dropKeys.forEach(function (k) {
+                    if (typeof SYNCED_APP_STATE === "object") delete SYNCED_APP_STATE[k];
+                    try { origRem.call(localStorage, k); } catch (_) {}
+                  });
+                } catch (_) {}
+              }
             } finally {
               window.__asSyncingFromRemote = false;
             }
