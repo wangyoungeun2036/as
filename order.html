@@ -713,6 +713,7 @@
         });
         out._updateTime = doc.updateTime || "";
         out._name = doc.name || "";
+        if (!out._id) out._id = String(doc.name || "").split("/").pop();
         return out;
       }
 

@@ -1766,9 +1766,11 @@
         return out;
       }
 
-      function decodeFields(fields) {
+      function decodeDoc(doc) {
+        if (!doc) return null;
         const out = {};
-        Object.keys(fields || {}).forEach(function (k) {
+        const fields = doc.fields || {};
+        Object.keys(fields).forEach(function (k) {
           const v = fields[k] || {};
           if ("stringValue" in v) out[k] = v.stringValue;
           else if ("integerValue" in v) out[k] = Number(v.integerValue);
@@ -1777,6 +1779,9 @@
           else if ("timestampValue" in v) out[k] = v.timestampValue;
           else out[k] = null;
         });
+        out._updateTime = doc.updateTime || "";
+        out._name = doc.name || "";
+        if (!out._id) out._id = String(doc.name || "").split("/").pop();
         return out;
       }
 
@@ -1787,37 +1792,35 @@
         return "서버 오류 (" + (r ? r.status : "?") + ")";
       }
 
-      function isRetryable(r) {
+      function isConflict(r) {
         const st = r && r.json && r.json.error && r.json.error.status;
         return Boolean(
           (r && (r.status === 409 || r.status === 429 || r.status === 503)) ||
-          st === "ABORTED" || st === "UNAVAILABLE" || st === "DEADLINE_EXCEEDED" || st === "RESOURCE_EXHAUSTED"
+          st === "ABORTED" || st === "UNAVAILABLE" || st === "DEADLINE_EXCEEDED" ||
+          st === "RESOURCE_EXHAUSTED" || st === "ALREADY_EXISTS" || st === "FAILED_PRECONDITION"
         );
       }
 
-      async function getDoc(path, opts) {
-        const q = {};
-        if (opts && opts.transaction) q.transaction = opts.transaction;
-        const r = await raw("GET", docName(path), q, undefined);
+      async function getDoc(path) {
+        const r = await raw("GET", docName(path), undefined, undefined);
         if (r.status === 404) return null;
         if (r.status !== 200) throw new Error(errorText(r));
-        const o = decodeFields(r.json && r.json.fields);
-        o._name = (r.json && r.json.name) || "";
-        return o;
+        return decodeDoc(r.json);
       }
 
-      async function listDocs(collection, pageSize) {
+      async function listDocs(collection, pageSize, maskFields) {
         const out = [];
         let token = "";
         for (let i = 0; i < 20; i++) {
           const q = { pageSize: pageSize || 300 };
+          if (maskFields && maskFields.length) q["mask.fieldPaths"] = maskFields;
           if (token) q.pageToken = token;
           const r = await raw("GET", docName(collection), q, undefined);
           if (r.status === 404) break;
           if (r.status !== 200) throw new Error(errorText(r));
           const docs = (r.json && r.json.documents) || [];
           docs.forEach(function (d) {
-            const o = decodeFields(d.fields);
+            const o = decodeDoc(d);
             o._id = String(d.name || "").split("/").pop();
             out.push(o);
           });
@@ -1827,53 +1830,51 @@
         return out;
       }
 
-      async function beginTransaction() {
-        const r = await raw("POST", ROOT + ":beginTransaction", undefined, { options: { readWrite: {} } });
-        if (r.status !== 200 || !r.json || !r.json.transaction) throw new Error(errorText(r));
-        return r.json.transaction;
-      }
-
-      async function rollback(tx) {
-        try { await raw("POST", ROOT + ":rollback", undefined, { transaction: tx }); } catch (_) {}
-      }
-
-      // 여러 사람이 동시에 주문해도 겹치지 않게, 읽고→검사→쓰기를 한 묶음(트랜잭션)으로 처리합니다.
-      async function runTransaction(worker, opts) {
-        const tries = (opts && opts.retries) || 5;
+      // 읽고 → 검사하고 → 쓰기: 한 번에 묶어 커밋합니다.
+      // 읽은 문서를 다시 쓸 때는 '읽었던 시점 그대로일 때만' 쓰도록 조건을 붙입니다(compare-and-set).
+      // 그래서 300명이 동시에 주문해도 재고가 초과 판매되지 않고, 같은 주문이 두 번 들어가지 않습니다.
+      async function atomic(worker, opts) {
+        const tries = (opts && opts.retries) || 12;
+        let last = null;
         for (let i = 0; i < tries; i++) {
-          const tx = await beginTransaction();
-          const ctx = {
-            writes: [],
-            get: function (path) { return getDoc(path, { transaction: tx }); },
+          const reads = {};
+          const writes = [];
+          const io = {
+            get: async function (path) {
+              const d = await getDoc(path);
+              reads[path] = d;
+              return d;
+            },
+            getMany: async function (paths) {
+              const list = await Promise.all(paths.map(getDoc));
+              paths.forEach(function (p, idx) { reads[p] = list[idx]; });
+              return list;
+            },
             update: function (path, fields, o) {
               const w = { update: { name: docName(path), fields: encodeFields(fields) } };
               if (o && o.fieldPaths) w.updateMask = { fieldPaths: o.fieldPaths };
-              if (o && o.mustNotExist) w.currentDocument = { exists: false };
-              if (o && o.mustExist) w.currentDocument = { exists: true };
-              ctx.writes.push(w);
-              return w;
+              const seen = reads[path];
+              if (seen === undefined) w.currentDocument = { exists: false };
+              else if (seen && seen._updateTime) w.currentDocument = { updateTime: seen._updateTime };
+              else w.currentDocument = { exists: false };
+              writes.push(w);
             }
           };
-          let result;
-          try {
-            result = await worker(ctx);
-          } catch (err) {
-            await rollback(tx);
-            throw err;
-          }
-          if (!ctx.writes.length) { await rollback(tx); return result; }
-          const r = await raw("POST", ROOT + ":commit", undefined, { transaction: tx, writes: ctx.writes });
+          const result = await worker(io);
+          if (!writes.length) return result;
+          const r = await raw("POST", ROOT + ":commit", undefined, { writes: writes });
           if (r.status === 200) return result;
-          await rollback(tx);
-          if (!isRetryable(r)) throw new Error(errorText(r));
-          await sleep(50 + Math.random() * (90 + i * 120));
+          if (!isConflict(r)) throw new Error(errorText(r));
+          last = r;
+          await sleep(30 + Math.random() * (60 + Math.min(i, 6) * 45));
         }
         const busy = new Error("지금 주문이 몰려 잠깐 밀렸어요. 몇 초 뒤 다시 눌러 주세요.");
         busy.busy = true;
+        busy.last = last;
         throw busy;
       }
 
-      // settings 문서의 JSON 문자열 필드(data)를 읽습니다.
+      // settings 문서의 JSON 문자열 필드를 읽습니다.
       async function readJsonField(path, field) {
         const doc = await getDoc(path);
         if (!doc || !doc[field]) return {};
@@ -1881,10 +1882,10 @@
         catch (_) { return {}; }
       }
 
-      // settings 문서의 JSON 문자열 필드를 트랜잭션으로 안전하게 합칩니다. (null = 키 삭제)
+      // settings 문서의 JSON 문자열 필드를 안전하게 합칩니다. (null = 키 삭제)
       async function mergeJsonField(path, field, entries) {
-        return runTransaction(async function (ctx) {
-          const doc = await ctx.get(path);
+        return atomic(async function (io) {
+          const doc = await io.get(path);
           let data = {};
           if (doc && doc[field]) {
             try { const v = JSON.parse(doc[field]); if (v && typeof v === "object") data = v; } catch (_) {}
@@ -1902,7 +1903,7 @@
           if (!touched) return data;
           const fields = {};
           fields[field] = JSON.stringify(data);
-          ctx.update(path, fields, { fieldPaths: [field] });
+          io.update(path, fields, { fieldPaths: [field] });
           return data;
         });
       }
@@ -1910,7 +1911,7 @@
       return {
         getDoc: getDoc,
         listDocs: listDocs,
-        runTransaction: runTransaction,
+        atomic: atomic,
         readJsonField: readJsonField,
         mergeJsonField: mergeJsonField,
         errorText: errorText,
