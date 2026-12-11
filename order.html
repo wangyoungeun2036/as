@@ -37,8 +37,28 @@
       justify-content: space-between;
       gap: 8px;
     }
-    .topbar h1 { margin: 0; font-size: 17px; font-weight: 800; }
-    .topbar .sub { font-size: 11px; color: #94a3b8; }
+    .topbar > div { min-width: 0; flex: 1 1 auto; }
+    .topbar h1 { margin: 0; font-size: 17px; font-weight: 800; white-space: nowrap; }
+    .topbar .sub { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .history-top-btn {
+      flex: 0 0 auto;
+      white-space: nowrap;
+      padding: 8px 12px;
+      border-radius: 999px;
+      border: 2px solid #eab308;
+      background: #fef08a;
+      color: #713f12;
+      font-size: 13.5px;
+      font-weight: 800;
+      line-height: 1.1;
+      box-shadow: 0 3px 10px rgba(0,0,0,.28);
+      cursor: pointer;
+    }
+    @media (max-width: 400px) {
+      .topbar { padding: 10px 12px; gap: 6px; }
+      .topbar h1 { font-size: 16px; }
+      .history-top-btn { padding: 7px 10px; font-size: 12.5px; }
+    }
     .tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -428,6 +448,7 @@
       <h1>🛒 상품 주문서</h1>
       <div class="sub">배송지 최대 15개 저장 · 장부/송장 파일 자동 생성</div>
     </div>
+    <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});">🧾 주문내역</button>
   </header>
 
   <nav class="tabs">
@@ -3354,9 +3375,6 @@
       } catch (_) {}
     })();
   </script>
-  <div style="position:fixed;left:14px;bottom:86px;z-index:70;">
-    <button type="button" id="floatingHistoryBtn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});" style="padding:14px 20px;border-radius:999px;border:2px solid #eab308;background:#fef08a;color:#713f12;font-size:16px;font-weight:800;box-shadow:0 4px 12px rgba(234,179,8,.35);cursor:pointer;backdrop-filter:blur(4px);">🧾 주문내역</button>
-  </div>
   <div style="position:fixed;right:14px;bottom:86px;z-index:70;">
     <button type="button" onclick="location.reload()" style="padding:14px 20px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:16px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;backdrop-filter:blur(4px);">↻ 새로고침</button>
   </div>
