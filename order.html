@@ -1036,20 +1036,63 @@
       }
     }
 
+    // 미니앱 화면은 바깥 인터넷이 막혀 있어서, 앱 안에서는 백엔드(api/zip)가 대신 조회합니다.
+    // 백엔드가 없으면(웹페이지) null 을 돌려주어 아래 직접 조회로 넘어갑니다.
+    async function fetchZipCandidatesFromBackend(q, timeoutMs) {
+      try {
+        const ms = timeoutMs || 4000;
+        const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+        const timer = setTimeout(() => { try { if (ctrl) ctrl.abort(); } catch (_) {} }, ms);
+        const res = await Promise.race([
+          fetch("api/zip?q=" + encodeURIComponent(q), ctrl ? { signal: ctrl.signal } : undefined),
+          new Promise((resolve) => setTimeout(() => resolve(null), ms + 400))
+        ]);
+        clearTimeout(timer);
+        if (!res || !res.ok) return null;
+        const data = await res.json();
+        if (!data || typeof data !== "object" || !Array.isArray(data.candidates)) return null;
+        const out = [];
+        data.candidates.forEach(c => {
+          const zip = normalizeZip(c && c.zip);
+          if (!zip) return;
+          out.push({ zip: zip, std: String((c && c.std) || ""), road: String((c && c.road) || ""), hn: String((c && c.hn) || ""), label: String((c && c.label) || "") });
+        });
+        return out;
+      } catch (_) {
+        return null;
+      }
+    }
+
     // 주소 → 후보 목록 (serviceOk=false 이면 '주소가 틀렸다'가 아니라 '확인 서비스에 못 닿았다')
     async function lookupAddressCandidates(addr, opts) {
       const queries = buildZipQueries(addr);
-      let serviceOk = false;
+      const ms = (opts && opts.timeoutMs) || 4000;
       const out = [];
+      const addAll = (list) => {
+        list.forEach(c => {
+          const k = c.zip + "|" + c.std;
+          if (!out.some(x => (x.zip + "|" + x.std) === k)) out.push(c);
+        });
+      };
+
+      // ① 앱 안: 백엔드가 조회
+      let backendAlive = false;
       for (let i = 0; i < queries.length; i++) {
-        const r = await nominatimQuery(queries[i], (opts && opts.timeoutMs) || 4000);
+        const viaBackend = await fetchZipCandidatesFromBackend(queries[i], ms);
+        if (viaBackend === null) break;      // 백엔드 없음 → ②로
+        backendAlive = true;
+        addAll(viaBackend);
+        if (out.some(c => c.hn)) break;
+        if (out.length && i >= 1) break;
+      }
+      if (backendAlive) return { candidates: out, serviceOk: true };
+
+      // ② 웹페이지: 브라우저에서 직접 조회
+      let serviceOk = false;
+      for (let i = 0; i < queries.length; i++) {
+        const r = await nominatimQuery(queries[i], ms);
         if (r.ok) serviceOk = true;
-        if (r.ok && r.list.length) {
-          candidatesFromNominatim(r.list, addr).forEach(c => {
-            const k = c.zip + "|" + c.std;
-            if (!out.some(x => (x.zip + "|" + x.std) === k)) out.push(c);
-          });
-        }
+        if (r.ok && r.list.length) addAll(candidatesFromNominatim(r.list, addr));
         if (out.some(c => c.hn)) break;      // 건물까지 정확히 나온 주소
         if (out.length && i >= 1) break;     // 두 번째 질의에서 후보가 나왔으면 충분
       }
