@@ -3654,10 +3654,18 @@
         // ✅ 등록 전 최종 확인: 자동으로 나눈 내용이 맞는지 보고 등록 (수정하기를 누르면 직접 입력칸을 펼칩니다)
         const previewOk = await openAddrPreview({ nick, name, phone, addr, memo, zip });
         if (!previewOk) {
+          // ✏️ 수정하기: 방금 나눈 값을 직접 입력칸에 그대로 채워 두고 펼칩니다 (고쳐서 다시 누르면 등록)
           setAddrExtraOpen(true);
-          const fNickEl = document.getElementById("fNick");
+          const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ""; };
+          setVal("fNick", nick);
+          setVal("fName", name);
+          setVal("fPhone", phone === "010-0000-0000" ? "" : phone);
+          setVal("fAddr", addr);
+          setVal("fMemo", memo);
+          if (zip) setVal("fZip", zip);
           showToast("내용을 고친 뒤 다시 ‘배송지 등록하기’를 눌러 주세요.");
-          if (fNickEl) setTimeout(() => { try { fNickEl.focus(); } catch (_) {} }, 260);
+          const fNameEl = document.getElementById("fName");
+          if (fNameEl) setTimeout(() => { try { fNameEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {} }, 120);
           return;
         }
 
