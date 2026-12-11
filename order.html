@@ -4068,6 +4068,8 @@
     function getClientCodeForAddr(addr) {
       if (!addr) return "";
       if (addr.clientCode) return addr.clientCode;
+      // ❌ 매칭 끊기(clientUnlinked)가 켜진 주문은 전화번호·주소로 저장된 코드도 다시 붙이지 않습니다
+      if (addr.clientUnlinked) return "";
       const map = loadClientCodeMap();
       const k1 = `${(addr.nick || "").trim()}|${(addr.addr || "").trim()}`;
       const k2 = (addr.addr || "").trim();
@@ -4295,12 +4297,15 @@
     }
 
     // 직원이 저장해 둔 코드(ord_client_codes)가 있으면 그것이 우선입니다.
+    // 주문에 clientUnlinked 가 켜져 있으면(❌ 끊기) 전화번호 자동매칭을 다시 붙이지 않습니다.
     function resolveClientMatch(o) {
-      const manual = (o && o.addr ? (getClientCodeForAddr(o.addr) || "") : "").trim();
-      const matches = findClientsForOrder(o);
+      const addr = (o && o.addr) || {};
+      const manual = (getClientCodeForAddr(addr) || "").trim();
+      const unlinked = !!addr.clientUnlinked && !manual;
+      const matches = unlinked ? [] : findClientsForOrder(o);
       let code = manual, auto = false;
-      if (!manual && matches.length === 1) { code = String(matches[0].c == null ? "" : matches[0].c).trim(); auto = !!code; }
-      return { manual: manual, code: code, auto: auto, matches: matches };
+      if (!manual && !unlinked && matches.length === 1) { code = String(matches[0].c == null ? "" : matches[0].c).trim(); auto = !!code; }
+      return { manual: manual, code: code, auto: auto, unlinked: unlinked, matches: matches };
     }
     // 장부변환용 CSV 에 들어갈 거래처코드 (수동 저장 → 1건 자동매칭 순)
     function effectiveClientCode(o) {
@@ -4309,13 +4314,27 @@
     }
 
     // 주문 1건을 접수 목록·장부 탭에서 고칠 때 쓰는 코드 입력/확정 묶음
+    //  · 코드를 넣으면 clientUnlinked=false 로 풀어 새 코드를 저장합니다.
+    //  · 코드를 비우면 clientUnlinked=true 로 이 주문만 자동매칭을 끊습니다.
     function applyClientCodeToOrder(oid, code) {
       const list = loadOrders();
       const target = list.find(function (x) { return x && x.id === oid; });
       if (!target) return false;
       const clean = String(code == null ? "" : code).trim();
-      target.addr = Object.assign({}, target.addr, { clientCode: clean });
+      target.addr = Object.assign({}, target.addr, { clientCode: clean, clientUnlinked: !clean });
       saveClientCodeForAddr(target.addr, clean);
+      saveOrders(list);
+      saveOrderPatchToServer(oid, { addr: target.addr });
+      return true;
+    }
+
+    // ❌ 끊기 / 🔄 자동매칭 다시 — 이 주문 1건의 자동매칭만 껐다 켰다 합니다 (서버 orders/{id}.addr 에 같이 저장)
+    function setOrderClientUnlinked(oid, on) {
+      const list = loadOrders();
+      const target = list.find(function (x) { return x && x.id === oid; });
+      if (!target) return false;
+      target.addr = Object.assign({}, target.addr, { clientCode: "", clientUnlinked: !!on });
+      if (on) saveClientCodeForAddr(target.addr, "");
       saveOrders(list);
       saveOrderPatchToServer(oid, { addr: target.addr });
       return true;
@@ -4346,6 +4365,7 @@
       }
       const badge = clientCodeBadgeHtml(m);
       if (badge) out += `<div style="margin-bottom:5px;">${badge}</div>`;
+      if (m.unlinked) out += `<div style="margin-bottom:5px;"><span style="font-size:11.5px;font-weight:800;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:1px 6px;line-height:1.6;">🚫 매칭 끊김 · 자동매칭 안 함</span></div>`;
       if (!m.manual && m.matches.length >= 2) {
         out += `<div style="background:#fff7ed;border:1.5px solid #fdba74;border-radius:8px;padding:6px 7px;margin-bottom:6px;">
           <div style="font-size:12px;font-weight:900;color:#c2410c;line-height:1.4;">⚠️ 동일 번호 사업자 ${m.matches.length}곳 — 선택해 주세요</div>
@@ -4363,7 +4383,9 @@
         <input type="text" data-cc-input="${escapeHtml(oid)}" value="${escapeHtml(m.code)}" placeholder="거래처코드" style="width:104px;padding:5px 8px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;background:#fff;" />
         <button type="button" class="mini-btn" data-cc-save="${escapeHtml(oid)}" style="background:#0f172a;color:#fff;border-color:#0f172a;">코드 저장</button>
         <button type="button" class="mini-btn" data-cc-find="${escapeHtml(oid)}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🔍 거래처 찾기</button>
-        ${m.manual ? `<button type="button" class="mini-btn" data-cc-clear="${escapeHtml(oid)}" title="저장된 코드를 지우고 자동매칭으로" style="background:#fff;color:#64748b;border-color:#cbd5e1;">✖</button>` : ""}
+        ${(m.manual || m.auto || (!m.unlinked && m.matches.length >= 2))
+          ? `<button type="button" class="mini-btn" data-cc-unlink="${escapeHtml(oid)}" title="이 주문만 전화번호 자동매칭을 끊습니다 (다른 주문은 그대로)" style="background:#fff;color:#b91c1c;border-color:#fca5a5;">❌ 끊기</button>`
+          : (m.unlinked ? `<button type="button" class="mini-btn" data-cc-relink="${escapeHtml(oid)}" title="전화번호 자동매칭을 다시 켭니다" style="background:#fff;color:#64748b;border-color:#cbd5e1;">🔄 자동매칭 다시</button>` : "")}
       </div>
       <div data-cc-panel="${escapeHtml(oid)}" style="display:none;margin-top:6px;">
         <input type="text" data-cc-q="${escapeHtml(oid)}" placeholder="상호 · 대표자 · 코드 · 전화번호로 검색" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
@@ -4437,17 +4459,27 @@
           const inp = qsData("data-cc-input", oid);
           const code = ((inp && inp.value) || "").trim();
           if (!applyClientCodeToOrder(oid, code)) return;
-          showToast(code ? `거래처코드(${code}) 저장! 다음 주문에도 자동 입력됩니다.` : "거래처코드를 비웠어요.");
+          showToast(code ? `거래처코드(${code}) 저장! 다음 주문에도 자동 입력됩니다.` : "매칭을 끊었어요 · 이 주문은 자동매칭하지 않아요");
           render();
         };
       });
-      Array.prototype.forEach.call(scope.querySelectorAll("[data-cc-clear]"), function (btn) {
+      Array.prototype.forEach.call(scope.querySelectorAll("[data-cc-unlink]"), function (btn) {
         if (btn.__ccBound) return;
         btn.__ccBound = 1;
         btn.onclick = function () {
-          const oid = btn.getAttribute("data-cc-clear");
-          applyClientCodeToOrder(oid, "");
-          showToast("저장된 거래처코드를 지우고 자동매칭으로 돌렸어요.");
+          const oid = btn.getAttribute("data-cc-unlink");
+          if (!setOrderClientUnlinked(oid, true)) return;
+          showToast("매칭을 끊었어요 · 이 주문은 전화번호 자동매칭을 다시 붙이지 않아요");
+          render();
+        };
+      });
+      Array.prototype.forEach.call(scope.querySelectorAll("[data-cc-relink]"), function (btn) {
+        if (btn.__ccBound) return;
+        btn.__ccBound = 1;
+        btn.onclick = function () {
+          const oid = btn.getAttribute("data-cc-relink");
+          if (!setOrderClientUnlinked(oid, false)) return;
+          showToast("자동매칭을 다시 켰어요.");
           render();
         };
       });
@@ -4951,11 +4983,12 @@
         </div>`;
 
       // 📒 거래처 자동 매칭 현황 (접수된 주문 기준: 수동 저장 → 1건 자동 → 중복 선택 → 미매칭)
-      let ccAuto = 0, ccManual = 0, ccDup = 0, ccNone = 0;
+      let ccAuto = 0, ccManual = 0, ccDup = 0, ccNone = 0, ccUnlinked = 0;
       const ccRows = orders.map(function (o) {
         const m = resolveClientMatch(o);
         if (m.manual) ccManual++;
         else if (m.auto) ccAuto++;
+        else if (m.unlinked) ccUnlinked++;
         else if (m.matches.length >= 2) ccDup++;
         else ccNone++;
         return { o: o, m: m };
@@ -4968,6 +5001,7 @@
             <span style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:6px;padding:2px 7px;">📌 저장된 코드 ${ccManual}</span>
             <span style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;border-radius:6px;padding:2px 7px;">⚠️ 중복 선택 ${ccDup}</span>
             <span style="background:#f8fafc;color:#64748b;border:1px solid #e2e8f0;border-radius:6px;padding:2px 7px;">❓ 미매칭 ${ccNone}</span>
+            ${ccUnlinked ? `<span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:6px;padding:2px 7px;">🚫 끊김 ${ccUnlinked}</span>` : ""}
           </div>
           <div style="font-size:11.5px;color:#475569;line-height:1.5;margin-bottom:4px;">받는분·주문자 전화번호로 <b>거래처 DB ${CLIENT_DB.count || 0}건</b>과 비교합니다. 여기서 고른 코드는 <b>장부변환용 CSV</b>에 그대로 들어갑니다.</div>
           ${orders.length ? ccRows.map(function (r) { return ledgerMatchRowHtml(r.o, r.m); }).join("") : `<div style="font-size:12px;color:#64748b;">접수된 주문이 없어요.</div>`}
@@ -5226,7 +5260,7 @@
           const list = loadOrders();
           const target = list.find(x => x.id === oid);
           if (target) {
-            target.addr = { ...target.addr, clientCode: code };
+            target.addr = { ...target.addr, clientCode: code, clientUnlinked: !code };
             saveClientCodeForAddr(target.addr, code);
             saveOrders(list);
             saveOrderPatchToServer(oid, { addr: target.addr });
@@ -5241,15 +5275,23 @@
           const list = loadOrders();
           const target = list.find(x => x.id === oid);
           if (target) {
+            const prev = target.addr || {};
             const cc = (document.getElementById("oeClientCode_" + oid)?.value || "").trim();
+            const nextNick = document.getElementById("oeNick_" + oid).value.trim();
+            const nextName = document.getElementById("oeName_" + oid).value.trim();
+            const nextPhone = document.getElementById("oePhone_" + oid).value.trim();
+            const nextAddr = document.getElementById("oeAddr_" + oid).value.trim();
+            // 전화번호·주소를 고쳤으면 ❌ 끊김을 풀어 자동매칭을 다시 시도하게 합니다 (코드를 넣으면 그 코드로 연결).
+            const rearm = String(prev.phone || "") !== nextPhone || String(prev.addr || "") !== nextAddr;
             target.addr = {
-              ...target.addr,
-              nick: document.getElementById("oeNick_" + oid).value.trim(),
-              name: document.getElementById("oeName_" + oid).value.trim(),
-              phone: document.getElementById("oePhone_" + oid).value.trim(),
-              addr: document.getElementById("oeAddr_" + oid).value.trim(),
+              ...prev,
+              nick: nextNick,
+              name: nextName,
+              phone: nextPhone,
+              addr: nextAddr,
               zip: normalizeZip(document.getElementById("oeZip_" + oid)?.value || ""),
-              clientCode: cc
+              clientCode: cc,
+              clientUnlinked: cc ? false : (rearm ? false : !!prev.clientUnlinked)
             };
             saveClientCodeForAddr(target.addr, cc);
             saveOrders(list);
