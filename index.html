@@ -1851,8 +1851,10 @@
       async function fetchKvChunk(nsv, group, out) {
         if (!group || !group.length) return;
         const list = group.map(function (k) { return encodeURIComponent('"' + k + '"'); }).join(",");
-        const r = await rest("kv_store?ns=eq." + nsv + "&select=k,v&k=in.(" + list + ")");
-        if (r.status === 200 && Array.isArray(r.json)) { putKvRows(out, r.json); return; }
+        let r = null;
+        // 응답이 너무 크면 백엔드가 오류로 돌려주므로, 실패는 예외로 터뜨리지 않고 받아 둡니다.
+        try { r = await rest("kv_store?ns=eq." + nsv + "&select=k,v&k=in.(" + list + ")"); } catch (_) { r = null; }
+        if (r && r.status === 200 && Array.isArray(r.json)) { putKvRows(out, r.json); return; }
         if (group.length === 1) { window.__asKvIncomplete = true; return; }
         const mid = Math.ceil(group.length / 2);
         await fetchKvChunk(nsv, group.slice(0, mid), out);
@@ -1871,8 +1873,9 @@
             .map(function (row) { return row && row.k != null ? String(row.k) : ""; })
             .filter(Boolean);
           const bigKeys = keys.filter(isBigKvKey);
-          const smallRes = await rest("kv_store?ns=eq." + nsv + "&select=k,v&k=not.like.custom_item_*&k=not.like.override_item_*");
-          if (smallRes.status === 200 && Array.isArray(smallRes.json)) putKvRows(out, smallRes.json);
+          let smallRes = null;
+          try { smallRes = await rest("kv_store?ns=eq." + nsv + "&select=k,v&k=not.like.custom_item_*&k=not.like.override_item_*"); } catch (_) { smallRes = null; }
+          if (smallRes && smallRes.status === 200 && Array.isArray(smallRes.json)) putKvRows(out, smallRes.json);
           else window.__asKvIncomplete = true;
           const groups = [];
           for (let i = 0; i < bigKeys.length; i += 4) groups.push(bigKeys.slice(i, i + 4));
