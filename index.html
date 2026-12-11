@@ -3191,7 +3191,6 @@
       const pageId = (item && item.id) ? String(item.id) : "";
       const pageUrl = "https://wangyoungeun2036.github.io/as/" + (pageId ? "?id=" + encodeURIComponent(pageId) : "");
       const onWeb = typeof location !== "undefined" && /(^|\.)github\.io$/i.test(String(location.hostname || ""));
-      const openLink = `<a class="btn" href="${pageUrl}" target="_blank" rel="noopener" style="text-decoration:none;margin-top:8px;background:#f8fafc;border-color:#cbd5e1;font-weight:700;font-size:12.5px;">🌐 영상이 안 보이면 웹페이지에서 보기</a>`;
       if (!onWeb) {
         // 앱 화면에서는 영상을 직접 재생할 수 없어(바깥 인터넷 차단) 재생 대신 웹페이지 안내로 보냅니다
         return `
@@ -3205,6 +3204,8 @@
           </div>
         `;
       }
+      // 웹에서는 영상이 바로 재생되므로 '영상이 안 보이면…' 안내 링크는 두지 않습니다
+      const openLink = "";
       if (embed) {
         return `
           <div class="media-box" oncontextmenu="return false;" style="margin:0 0 12px;user-select:none;-webkit-user-select:none;">
