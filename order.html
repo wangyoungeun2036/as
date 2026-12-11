@@ -742,6 +742,13 @@
         return decodeDoc(r.json);
       }
 
+      // 문서 삭제 (7일 지난 주문 정리 등)
+      async function deleteDoc(path) {
+        const r = await raw("DELETE", docName(path), undefined, undefined);
+        if (r.status === 200 || r.status === 204 || r.status === 404) return true;
+        throw new Error(errorText(r));
+      }
+
       async function listDocs(collection, pageSize, maskFields) {
         const out = [];
         let token = "";
@@ -848,6 +855,7 @@
         atomic: atomic,
         readJsonField: readJsonField,
         mergeJsonField: mergeJsonField,
+        deleteDoc: deleteDoc,
         errorText: errorText,
         mode: function () { return mode; }
       };
@@ -1415,10 +1423,35 @@
       else if (st === "default") showToast("🔔 소리·화면 팝업은 켰어요 · 바탕화면 알림은 위에 뜬 [허용]을 눌러 주세요");
       else showToast("🔔 알림 소리를 켰어요 (화면 팝업으로도 알려 드려요)");
       startOrderWatch();
-      try { if (typeof render === "function" && adminUnlocked) render(); } catch (_) {}
+      try { if (document.getElementById("orderAlertBtn")) refreshAlertBadge(); } catch (_) {}
       return { permission: st, desktop: desktop, audio: orderAlertStatus().audioOk };
     }
     window.enableOrderAlerts = enableOrderAlerts;
+
+    // 배지 새로고침 (관리자 화면 전체를 다시 그리지 않고 배지만 바꿉니다)
+    function refreshAlertBadge() {
+      const cur = document.getElementById("orderAlertBtn");
+      if (!cur) return;
+      cur.outerHTML = alertBadgeHtml();
+      const nb = document.getElementById("orderAlertBtn");
+      if (nb) nb.onclick = () => { enableOrderAlerts(); };
+    }
+
+    // 페이지를 열기만 하고 아무것도 누르지 않으면 브라우저가 소리를 잠그고 있습니다.
+    // 첫 터치·키 입력에서 소리를 한 번 열어 두면, 이후 새 주문 소리가 그대로 울립니다.
+    (function setupAlertAudioUnlock() {
+      const unlock = () => {
+        ensureAudioCtx();
+        try { if (_audioCtx && _audioCtx.state === "suspended") _audioCtx.resume(); } catch (_) {}
+        try { refreshAlertBadge(); } catch (_) {}
+        document.removeEventListener("pointerdown", unlock, true);
+        document.removeEventListener("keydown", unlock, true);
+        document.removeEventListener("touchstart", unlock, true);
+      };
+      document.addEventListener("pointerdown", unlock, true);
+      document.addEventListener("keydown", unlock, true);
+      document.addEventListener("touchstart", unlock, true);
+    })();
 
     async function watchNewOrdersOnce() {
       if (!sessionStorage.getItem("ord_admin_pw")) return;
@@ -1450,6 +1483,8 @@
       _orderWatchSeen = null;
       watchNewOrdersOnce();
       _orderWatchTimer = setInterval(watchNewOrdersOnce, ORDER_WATCH_MS);
+      // 관리자 화면이 열릴 때 7일 지난 주문을 서버에서도 조용히 정리합니다
+      setTimeout(function () { try { purgeOldOrdersOnce(); } catch (_) {} }, 1500);
     }
     function stopOrderWatch() {
       if (_orderWatchTimer) { clearInterval(_orderWatchTimer); _orderWatchTimer = null; }
@@ -1457,6 +1492,39 @@
     }
     window.startOrderWatch = startOrderWatch;
     window.stopOrderWatch = stopOrderWatch;
+
+    // 7일 지난 주문 정리 (관리자 화면이 열릴 때 한 번, 조용히)
+    let _oldOrderPurgeDone = false;
+    async function purgeOldOrdersOnce() {
+      if (_oldOrderPurgeDone) return 0;
+      _oldOrderPurgeDone = true;
+      let removedRemote = 0;
+      try {
+        const docs = await FS.listDocs("orders", 300, ["id", "createdAt"]);
+        const olds = docs
+          .map(d => ({ id: String(d.id || d._id || ""), createdAt: d.createdAt }))
+          .filter(d => d.id && !isOrderFresh(d));
+        for (const d of olds) {
+          try { await FS.deleteDoc("orders/" + d.id); removedRemote++; } catch (_) {}
+          try { localStorage.removeItem(ORDER_DEL_PREFIX + d.id); } catch (_) {}
+          try {
+            const myIds = JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]");
+            if (myIds.includes(d.id)) {
+              localStorage.setItem("ord_my_order_ids", JSON.stringify(myIds.filter(x => x !== d.id)));
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+      // 이 기기에 남아 있는 7일 지난 주문도 정리
+      try {
+        const list = loadOrders();
+        const kept = list.filter(isOrderFresh);
+        if (kept.length !== list.length) saveOrders(kept);
+      } catch (_) {}
+      if (removedRemote) { try { if (typeof render === "function") render(); } catch (_) {} }
+      return removedRemote;
+    }
+    window.purgeOldOrdersOnce = purgeOldOrdersOnce;
 
     (function setupNewOrderBanner() {
       const ok = document.getElementById("newOrderBannerOk");
@@ -2470,6 +2538,31 @@
       localStorage.setItem("ord_orders", JSON.stringify(list));
     }
 
+    // === 🗓️ 주문 보관 기간: 7일 ===
+    // 7일이 지난 주문은 손님 주문내역·관리자 접수 목록에 나오지 않고,
+    // 관리자 화면이 열릴 때 서버(Firestore)에서도 조용히 정리합니다.
+    const ORDER_KEEP_DAYS = 7;
+    const ORDER_KEEP_MS = ORDER_KEEP_DAYS * 24 * 60 * 60 * 1000;
+    function orderTimeMs(o) {
+      if (!o) return 0;
+      const m = /^o_(\d{10,})$/.exec(String(o.id || ""));
+      if (m) {
+        const t = Number(m[1]);
+        if (t > 1e12) return t;          // 13자리 = 밀리초
+        if (t > 1e9) return t * 1000;    // 10자리 = 초
+      }
+      const s = String(o.createdAt || o.date || "").trim();
+      if (!s) return 0;
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return Date.parse(/(Z|[+-]\d{2}:?\d{2})$/.test(s) ? s : s + "+09:00") || 0;
+      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(s)) return Date.parse(s.replace(" ", "T") + "+09:00") || 0;
+      return Date.parse(s) || 0;
+    }
+    function isOrderFresh(o) {
+      const t = orderTimeMs(o);
+      if (!t) return true; // 시각을 못 읽는 주문은 지우지 않고 남깁니다
+      return (Date.now() - t) < ORDER_KEEP_MS;
+    }
+
     // === 주문 삭제(숨김) ===
     // 주문 원본은 건드리지 않고, 삭제 표시만 남겨 관리자 화면·CSV에서 숨깁니다. 복구 = 표시 삭제.
     const ORDER_DEL_PREFIX = "ord_orddel_";
@@ -2477,7 +2570,7 @@
       return !!id && !!localStorage.getItem(ORDER_DEL_PREFIX + id);
     }
     function loadVisibleOrders() {
-      return loadOrders().filter(o => o && !isOrderDeleted(o.id));
+      return loadOrders().filter(o => o && !isOrderDeleted(o.id) && isOrderFresh(o));
     }
     function ordBulkWrite(pairs, removes) {
       const doSet = window.__ordOrigSet || function (k, v) { localStorage.setItem(k, v); };
@@ -3754,6 +3847,7 @@
               <button type="button" class="mini-btn" data-ord-filter="done" style="${orderFilter==='done' ? 'background:#059669;color:#fff;border-color:#059669;' : ''}">완료 (${doneOrders.length})</button>
             </div>
           </div>
+          <div style="font-size:11.5px;color:#94a3b8;margin:-4px 0 8px;text-align:right;line-height:1.4;">※ 최근 7일 주문만 보관·표시됩니다 (지난 주문은 자동 정리)</div>
           <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:10px;padding:8px 9px;margin-bottom:8px;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:900;color:#991b1b;cursor:pointer;">
@@ -3828,7 +3922,10 @@
       // 🗑️ 삭제된 주문 복구
       const allOrdersById = {};
       loadOrders().forEach(o => { if (o && o.id) allOrdersById[o.id] = o; });
-      const deletedRows = loadDeletedOrderInfos().map(d => {
+      const deletedRows = loadDeletedOrderInfos().filter(d => {
+        const o = allOrdersById[d.id];
+        return o ? isOrderFresh(o) : isOrderFresh({ date: d.at });
+      }).map(d => {
         const o = allOrdersById[d.id];
         const label = o
           ? `${displayKst24(o.date)} · ${(o.addr && o.addr.nick) ? o.addr.nick : ""}`
@@ -4319,6 +4416,73 @@
       btn.onclick = () => switchTab(btn.getAttribute("data-tab"));
     });
 
+    // 배송지 등록 공통 로직 (배송지 탭·주문서 창에서 같이 씁니다)
+    // 붙여넣은 글에서 받는 분·연락처·주소를 나누고, 등록 전에 우편번호로 주소를 확인합니다.
+    async function registerAddressInline(opts) {
+      const o = opts || {};
+      const list = loadAddrs();
+      if (list.length >= MAX_ADDR) {
+        showToast("배송지는 최대 15개까지 등록할 수 있어요.");
+        return null;
+      }
+      let nick = String(o.nick || "").trim();
+      let name = String(o.name || "").trim();
+      let phone = String(o.phone || "").trim();
+      let addr = String(o.addr || "").trim();
+      let memo = String(o.memo || "").trim();
+      let zip = normalizeZip(o.zip || "");
+      const bulkRaw = String(o.bulkRaw || "").trim();
+      if (!addr && bulkRaw) {
+        const p = parseBulkAddress(bulkRaw);
+        nick = nick || p.nick || "";
+        name = name || p.name || "";
+        phone = phone || p.phone || "";
+        addr = p.addr || bulkRaw;
+        memo = memo || p.memo || "";
+        if (!zip && p.zip) zip = p.zip;
+      }
+      if (!addr) { showToast("주소를 입력해 주세요."); return null; }
+      if (!nick) nick = addr.split(/\s+/).slice(0, 2).join(" ") || "배송지";
+      if (!name) name = nick;
+      if (!phone) phone = "010-0000-0000";
+
+      // 📮 등록 전 주소 확인 (배송지 탭과 같은 로직)
+      if (!zip) zip = extractZipFromText(addr).zip;
+      let zipMiss = false;
+      if (!zip) {
+        let v = null;
+        try { v = await verifyAddrZip(addr); } catch (_) { v = null; }
+        if (!v || !v.proceed) {
+          if (v && v.edited) showToast("주소를 고친 뒤 다시 등록을 눌러 주세요.");
+          return null;
+        }
+        addr = v.addr || addr;
+        zip = v.zip || "";
+        if (v.serviceDown) showToast("우편번호 확인 서버에 연결하지 못했어요 · 등록 후 송장 CSV 만들 때 다시 채웁니다");
+        else if (v.skipped) showToast("우편번호 없이 등록합니다 · 송장 CSV 만들 때 다시 채웁니다");
+        else if (zip) showToast(`📮 주소 확인됨 · [${zip}]`);
+        if (!zip) zipMiss = true;
+      }
+
+      const rec = { id: "a_" + Date.now(), nick, name, phone, addr, memo, zip };
+      // 같은 배송지가 이미 있으면 새로 쌓지 않고 그걸 선택합니다
+      const dup = list.find(a => a && addrDedupeKey(a) === addrDedupeKey(rec));
+      if (dup) {
+        setSelectedAddrId(dup.id);
+        showToast(`이미 등록된 배송지 '${dup.nick}'를 선택했어요.`);
+        return dup;
+      }
+      list.push(rec);
+      saveAddrs(list);
+      setSelectedAddrId(rec.id);
+      const auth = loadCustomerAuth();
+      if (auth.phone && String(auth.pin || "").length === 4) {
+        try { await remoteSaveAddrs(auth.phone, auth.pin, list); } catch (_) {}
+      }
+      if (!zipMiss) showToast(`'${nick}' 배송지 등록 완료${phone ? " · " + phone : ""}${zip ? " · 📮 " + zip : ""}`);
+      return rec;
+    }
+
     function renderOrderModalBody() {
       const prods = getMergedProducts();
       const picked = prods.filter(p => (cart[p.id] || 0) > 0);
@@ -4385,18 +4549,28 @@
       const ordererPhoneVal = prevOrdererPhone !== undefined ? prevOrdererPhone : (savedOrdererPhone || selAddr?.phone || "");
       const delivType = window.__selectedDeliveryType || "택배";
 
+      // 처음 온 손님(저장된 배송지 0개): 탭을 옮기지 않고 이 자리에서 바로 주소를 등록합니다
+      const inlineAddrHtml = addrs.length ? "" : `
+        <div style="margin-top:9px;border:1.5px dashed #60a5fa;border-radius:11px;padding:10px;background:#f8fbff;">
+          <div style="font-size:12.5px;font-weight:900;color:#1d4ed8;margin-bottom:6px;">📋 처음이세요? 주소+연락처를 통째로 붙여넣으면 바로 등록돼요</div>
+          <textarea id="ordBulkAddrInput" rows="4" placeholder="예:&#10;홍길동&#10;01012345678&#10;서울 강서구 국회대로 1234길 12" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #93c5fd;border-radius:9px;font-size:13px;background:#fff;resize:vertical;"></textarea>
+          <button type="button" class="btn btn-primary" id="ordInlineAddrSaveBtn" style="width:100%;margin-top:7px;padding:11px;font-size:14px;">⚡ 주소 확인 · 등록하기</button>
+          <div style="font-size:11px;color:#64748b;margin-top:5px;line-height:1.45;">받는 분·연락처·주소를 자동으로 나눠 등록하고, 등록되면 바로 선택돼요. 우편번호도 함께 확인합니다.</div>
+        </div>`;
+
       document.getElementById("orderModalBody").innerHTML = `
+        <div style="font-size:13px;font-weight:900;color:#334155;margin:2px 0 4px;">🛒 장바구니 선택 목록 (${picked.length}종)</div>
+        <div style="max-height:240px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
+          ${rowsHtml || '<div style="padding:14px 0;text-align:center;color:#64748b;font-size:13px;">장바구니가 비었어요.</div>'}
+        </div>
+        <div style="text-align:right;margin:10px 0 12px;font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
         ${addrHtml}
+        ${inlineAddrHtml}
         <div style="display:flex;gap:8px;margin-bottom:10px;">
           <button type="button" class="btn" data-deliv-type="택배" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '택배' ? '#1d4ed8' : '#cbd5e1'};background:${delivType === '택배' ? '#eff6ff' : '#fff'};color:${delivType === '택배' ? '#1d4ed8' : '#475569'};">📦 택배 (기본)</button>
           <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>
         </div>
-        <div style="font-size:13px;font-weight:900;color:#334155;margin:6px 0 4px;">🛒 장바구니 선택 목록 (${picked.length}종)</div>
-        <div style="max-height:240px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
-          ${rowsHtml || '<div style="padding:14px 0;text-align:center;color:#64748b;font-size:13px;">장바구니가 비었어요.</div>'}
-        </div>
-        <div style="text-align:right;margin-top:10px;font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
-        <div class="field" style="margin-top:10px;">
+        <div class="field" style="margin-top:2px;">
           <label>주문자 전화번호 (영수증 표시 · 자동저장)</label>
           <input id="ordererPhoneInput" value="${escapeHtml(ordererPhoneVal)}" placeholder="예: 010-1234-5678" />
         </div>
@@ -4405,6 +4579,26 @@
           <input id="orderMemoInput" value="${escapeHtml(memoVal)}" placeholder="예: 카운터에 놔주세요, 2호점 먼저 발송..." />
         </div>
       `;
+
+      // 처음 손님: 그 자리에서 주소 확인·등록 (배송지 탭과 같은 로직)
+      const inlineAddrSave = document.getElementById("ordInlineAddrSaveBtn");
+      if (inlineAddrSave) inlineAddrSave.onclick = async () => {
+        const bulkEl = document.getElementById("ordBulkAddrInput");
+        const bulkRaw = (bulkEl && bulkEl.value ? bulkEl.value : "").trim();
+        if (!bulkRaw) { showToast("주소와 연락처를 붙여넣어 주세요."); if (bulkEl) bulkEl.focus(); return; }
+        if (inlineAddrSave.disabled) return;
+        const label = inlineAddrSave.textContent;
+        inlineAddrSave.disabled = true;
+        inlineAddrSave.textContent = "📮 주소 확인 중...";
+        let rec = null;
+        try {
+          rec = await registerAddressInline({ bulkRaw });
+        } finally {
+          inlineAddrSave.disabled = false;
+          inlineAddrSave.textContent = label;
+        }
+        if (rec) { renderOrderModalBody(); render(); }
+      };
 
       const syncAfterCartEdit = () => {
         const hasAny = getMergedProducts().some(p => (cart[p.id] || 0) > 0);
@@ -4659,7 +4853,7 @@
       const myPhones = new Set(addrs.map(a => String(a.phone || "").replace(/\D/g, "")).filter(Boolean));
       let myIds = new Set();
       try { myIds = new Set(JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]")); } catch (_) {}
-      const allOrders = loadOrders().slice().reverse();
+      const allOrders = loadOrders().filter(isOrderFresh).slice().reverse();
       const myOrders = allOrders.filter(o => {
         if (myIds.has(o.id)) return true;
         const op = String(o.addr?.phone || "").replace(/\D/g, "");
@@ -4671,7 +4865,7 @@
         </div>
         <div class="card-box">
           <h2>🧾 내 주문 내역 (${myOrders.length}건)</h2>
-          <div style="font-size:12px;color:#64748b;margin-bottom:10px;">주문하신 내역과 주문서(결제 전) 이미지를 언제든 다시 확인할 수 있어요.</div>
+          <div style="font-size:12px;color:#64748b;margin-bottom:10px;">주문하신 내역과 주문서(결제 전) 이미지를 언제든 다시 확인할 수 있어요.<br/><span style="color:#94a3b8;">※ 주문내역은 최근 7일간만 보관됩니다.</span></div>
       `;
       if (!myOrders.length) {
         html += `<div style="padding:20px 0;text-align:center;color:#64748b;font-size:13.5px;">아직 주문한 내역이 없어요.<br/><b>🛒 주문하기</b>에서 상품을 담아 주문해 보세요!</div>`;
