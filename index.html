@@ -3258,7 +3258,7 @@
         const img = new Image();
         img.onerror = function () { cb("", "사진 형식을 확인해 주세요"); };
         img.onload = function () {
-          const steps = [[1200, 0.82], [1000, 0.72], [900, 0.62], [760, 0.55], [620, 0.5]];
+          const steps = [[1000, 0.72], [900, 0.62], [800, 0.52], [700, 0.45], [600, 0.4]];
           let best = "";
           for (let i = 0; i < steps.length; i++) {
             const maxSide = steps[i][0];
@@ -3274,7 +3274,7 @@
             ctx.fillRect(0, 0, w, h);
             ctx.drawImage(img, 0, 0, w, h);
             best = cv.toDataURL("image/jpeg", q);
-            if (best.length * 0.75 < 140 * 1024) break;
+            if (best.length * 0.75 < 90 * 1024) break;
           }
           cb(best, "");
         };
@@ -3478,12 +3478,18 @@
           steps,
           sms: smsRaw || `[${catLabel} AS - ${title}]\n` + steps.map((s, i) => `${i + 1}. ${s}`).join("\n")
         };
-        if (isCustom) {
-          localStorage.setItem("custom_item_" + editingItemId, JSON.stringify(updated));
-        } else {
-          // Do not duplicate base64 image in localStorage override
-          const { mediaSrc, ...rest } = updated;
-          localStorage.setItem("override_item_" + editingItemId, JSON.stringify(rest));
+        // 사진이 쌓여 이 기기 저장 공간이 부족할 수 있어, 실패하면 알려 줍니다 (조용히 사라지지 않게)
+        try {
+          if (isCustom) {
+            localStorage.setItem("custom_item_" + editingItemId, JSON.stringify(updated));
+          } else {
+            // Do not duplicate base64 image in localStorage override
+            const { mediaSrc, ...rest } = updated;
+            localStorage.setItem("override_item_" + editingItemId, JSON.stringify(rest));
+          }
+        } catch (e) {
+          showToast("이 기기 저장 공간이 부족해요 · 사진을 조금 줄이거나 다른 항목 사진을 지운 뒤 다시 저장해 주세요");
+          return;
         }
         currentCat = category;
         currentId = editingItemId;
@@ -3514,7 +3520,12 @@
         sms: smsRaw || `[${catLabel} AS - ${title}]\n` + steps.map((s, i) => `${i + 1}. ${s}`).join("\n")
       };
 
-      localStorage.setItem("custom_item_" + id, JSON.stringify(newItem));
+      try {
+        localStorage.setItem("custom_item_" + id, JSON.stringify(newItem));
+      } catch (e) {
+        showToast("이 기기 저장 공간이 부족해요 · 사진을 조금 줄인 뒤 다시 저장해 주세요");
+        return;
+      }
       currentCat = category;
       currentId = id;
       currentView = "detail";
