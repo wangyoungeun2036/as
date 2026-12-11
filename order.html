@@ -373,7 +373,8 @@
     /* 🖨️ 80mm 영수증 프린터 인쇄: 여백 0 → 크롬/엣지 머리글·바닥글(about:blank · 1/2 · 날짜) 자동 제거, 좌우 여백으로 인한 축소 없음 */
     @page { size: 80mm auto; margin: 0 !important; }
     @media print {
-      html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; background: #fff !important; }
+      html { margin: 0 !important; padding: 0 !important; width: 100% !important; height: auto !important; min-height: 0 !important; background: #fff !important; }
+      body { margin: 0 !important; padding: 0 0 0 2.5mm !important; width: 100% !important; box-sizing: border-box !important; height: auto !important; min-height: 0 !important; background: #fff !important; }
       body > * { display: none !important; }
       #receiptModal { display: block !important; position: static !important; background: #fff !important; padding: 0 !important; }
       #receiptModal .modal-sheet { box-shadow: none !important; max-height: none !important; height: auto !important; overflow: visible !important; padding: 0 !important; }
@@ -3128,8 +3129,8 @@
         H += b.nameLines.length * 26 + 34;
         if (b.barValue && barModW) H += BARCODE_BLOCK_H;  // 🏷️ 상품코드 바코드 자리도 높이에 더합니다
       });
-      H += 16 + 34 + 44 + 16 + 44;                        // 구분선 · 총수량 · 합계 · 구분선 · 감사문구
-      H += 12;
+      H += 16 + 34 + 44 + 16 + 24;                        // 구분선 · 총수량 · 합계 · 구분선 · 감사문구(아래 여백 최소)
+      H += 12;                                            // 바닥 여백 12px — 종이가 불필요하게 길어지지 않게
 
       const canvas = document.createElement("canvas");
       canvas.width = W;
@@ -5419,8 +5420,8 @@
       // 🖨️ 80mm 영수증 인쇄 팝업 공통 CSS — 여백 0(머리글·바닥글 자동 제거 · 좌우 축소 없음) · 가로 꽉 참 · 영수증 중간 잘림 방지
       const RECEIPT_PRINT_CSS = `
         @page { size: 80mm auto; margin: 0 !important; }
-        html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: none !important; background: #fff !important; }
-        body { text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        html { margin: 0 !important; padding: 0 !important; width: 100% !important; height: auto !important; min-height: 0 !important; background: #fff !important; }
+        body { margin: 0 !important; padding: 0 0 0 2.5mm !important; width: 100% !important; max-width: none !important; box-sizing: border-box !important; height: auto !important; min-height: 0 !important; text-align: center; background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         img { display: block !important; width: 100% !important; max-width: none !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; page-break-inside: avoid; break-inside: avoid; }
         .receipt-page { width: 100% !important; margin: 0 !important; padding: 0 !important; page-break-inside: avoid; break-inside: avoid; }
       `;
