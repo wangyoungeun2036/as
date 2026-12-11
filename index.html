@@ -920,9 +920,81 @@
       font-weight: 700;
       color: rgba(255, 255, 255, 0.9);
     }
+
+    /* === 첫 로딩 안내 (1~2초만 기다리세요) === */
+    #pageLoader {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 24px;
+      text-align: center;
+      background: var(--bg, #F6F4EF);
+      opacity: 1;
+      transition: opacity 0.35s ease;
+    }
+    #pageLoader.pl-hiding {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #pageLoader .pl-spin {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 4px solid rgba(232, 93, 4, 0.22);
+      border-top-color: var(--accent, #E85D04);
+      animation: plSpin 0.8s linear infinite;
+    }
+    #pageLoader .pl-text {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      color: var(--ink, #17191C);
+    }
+    #pageLoader .pl-sub {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-muted, #5F646D);
+    }
+    @keyframes plSpin {
+      to { transform: rotate(360deg); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #pageLoader .pl-spin { animation-duration: 1.6s; }
+    }
   </style>
 </head>
 <body>
+  <!-- 첫 로딩 안내: 무거운 스크립트보다 먼저 그려지고, 첫 화면이 준비되면 사라집니다 -->
+  <div id="pageLoader" role="status" aria-live="polite">
+    <div class="pl-spin"></div>
+    <div class="pl-text">&#9203; 1~2초만 기다리세요...</div>
+    <div class="pl-sub">AS 안내를 불러오는 중입니다</div>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById("pageLoader");
+      var shownAt = Date.now();
+      var done = false;
+      window.__hidePageLoader = function () {
+        if (done || !el) return;
+        done = true;
+        var wait = Math.max(0, 500 - (Date.now() - shownAt));
+        setTimeout(function () {
+          el.classList.add("pl-hiding");
+          el.setAttribute("aria-hidden", "true");
+          el.style.pointerEvents = "none";
+          setTimeout(function () { el.style.display = "none"; }, 400);
+        }, wait);
+      };
+      // 안전장치: 시트 동기화가 늦거나 오류가 나도 3초 뒤에는 무조건 닫는다
+      setTimeout(window.__hidePageLoader, 3000);
+    })();
+  </script>
   <div class="wrap">
     <header class="topbar">
       <h1 id="storeTitle">AS 안내</h1>
@@ -1645,7 +1717,10 @@
             if (typeof renderHeader === "function") renderHeader();
             if (typeof render === "function") render();
           }
-        } catch (_) {}
+        } catch (_) {
+        } finally {
+          if (typeof window.__hidePageLoader === "function") window.__hidePageLoader();
+        }
       };
       setTimeout(() => { window.pullAsFromSheet(); }, 50);
     })();
