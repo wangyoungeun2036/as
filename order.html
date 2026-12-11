@@ -502,7 +502,7 @@
         <div style="display:flex;gap:6px;align-items:center;">
           <button type="button" class="mini-btn" id="receiptPrintBtn" style="background:#f8fafc;color:#0f172a;border-color:#cbd5e1;font-size:11.5px;">🖨️ 인쇄</button>
           <a id="receiptDlLink" download="주문서.jpg" href="#" class="mini-btn" style="text-decoration:none;background:#f8fafc;color:#475569;border-color:#cbd5e1;font-size:11.5px;">📥 저장</a>
-          <button type="button" class="mini-btn" onclick="document.getElementById('receiptModal').classList.remove('open')">닫기</button>
+          <button type="button" class="mini-btn" id="receiptCloseBtn">닫기</button>
         </div>
       </div>
       <div style="background:#f1f5f9;padding:10px;border-radius:12px;text-align:center;max-height:58vh;overflow-y:auto;border:1px solid #cbd5e1;">
@@ -514,10 +514,12 @@
         </div>
         <button type="button" class="mini-btn" id="receiptCopyBankBtn" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;white-space:nowrap;padding:8px 11px;font-size:12px;">📋 계좌번호 복사</button>
       </div>
+      <div id="receiptStatusBox" style="display:none;margin:10px 0 0;padding:11px 12px;background:#ecfdf5;border:1.5px solid #6ee7b7;border-radius:10px;font-size:13.5px;color:#065f46;line-height:1.5;text-align:center;font-weight:900;"></div>
       <div id="receiptActionFooter" style="display:flex;gap:8px;margin-top:12px;">
         <button type="button" class="btn" id="receiptBackEditBtn" style="flex:0.85;padding:11px 10px;font-size:13.5px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전</button>
-        <button type="button" class="btn btn-accent" onclick="document.getElementById('receiptModal').classList.remove('open');showToast('주문서가 정상 접수되었습니다!');" style="flex:2;padding:13px;font-size:15.5px;">주문서 제출</button>
+        <button type="button" class="btn btn-accent" id="receiptSubmitBtn" style="flex:2;padding:13px;font-size:15.5px;">주문서 제출</button>
       </div>
+      <div id="receiptSubmitHint" style="margin-top:8px;font-size:11.5px;color:#64748b;text-align:center;line-height:1.5;">[주문서 제출]을 누르면 주문이 접수됩니다 · 접수 전에는 [← 이전]으로 고칠 수 있어요</div>
       <div id="receiptViewFooter" style="display:none;gap:8px;margin-top:12px;">
         <button type="button" class="btn" id="receiptBackViewBtn" style="flex:1;padding:12px 10px;font-size:14px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전</button>
       </div>
@@ -1349,8 +1351,55 @@
       if (_bannerTimer) { clearTimeout(_bannerTimer); _bannerTimer = null; }
     }
 
+    // 테스트 알림: 이 컴퓨터에서 알림 권한·소리·팝업이 실제로 되는지 바로 확인합니다.
+    function notifyDesktopTest() {
+      try {
+        if (!("Notification" in window) || Notification.permission !== "granted") return false;
+        const n = new Notification("🔔 새 주문 알림 테스트", {
+          body: "이 알림이 보이면 새 주문 알림이 정상 작동합니다. (소리도 함께 울려요)",
+          tag: "ord-alert-test",
+          renotify: true
+        });
+        n.onclick = function () { try { window.focus(); } catch (_) {} try { n.close(); } catch (_) {} };
+        return true;
+      } catch (_) { return false; }
+    }
+
+    function showTestBanner() {
+      const el = document.getElementById("newOrderBanner");
+      const body = document.getElementById("newOrderBannerBody");
+      if (!el || !body) return false;
+      body.innerHTML = `<div style="font-weight:900;color:#fff;font-size:14px;">🔔 알림 테스트</div>
+        <div style="margin-top:2px;">이 팝업이 보이고 소리가 났다면 정상입니다. 새 주문이 들어오면 이렇게 알려 드려요.</div>`;
+      el.style.display = "block";
+      if (_bannerTimer) clearTimeout(_bannerTimer);
+      _bannerTimer = setTimeout(function () { el.style.display = "none"; }, 12000);
+      return true;
+    }
+
+    // 지금 이 컴퓨터에서 알림이 준비됐는지 상태 (초록 배지/주황 배지 표시용)
+    function orderAlertStatus() {
+      let perm = "unsupported";
+      try { if ("Notification" in window) perm = Notification.permission; } catch (_) {}
+      let audioOk = false;
+      try { audioOk = !!(_audioCtx && _audioCtx.state === "running"); } catch (_) {}
+      return { perm: perm, audioOk: audioOk, watching: !!_orderWatchTimer, ready: perm === "granted" && audioOk };
+    }
+    window.orderAlertStatus = orderAlertStatus;
+
+    // 관리자 화면 상단 배지: 준비됐으면 초록, 아니면 주황(눌러서 허용)
+    function alertBadgeHtml() {
+      const s = orderAlertStatus();
+      if (s.ready) {
+        return `<button type="button" class="mini-btn" id="orderAlertBtn" style="font-size:12px;padding:8px 12px;background:#dcfce7;border-color:#22c55e;color:#15803d;font-weight:900;">🔔 알림 대기중 (테스트)</button>`;
+      }
+      const why = s.perm === "denied" ? "브라우저에서 알림 차단됨" : (s.perm === "granted" ? "소리 꺼짐 · 눌러서 켜기" : "알림 미허용");
+      return `<button type="button" class="mini-btn" id="orderAlertBtn" style="font-size:12px;padding:8px 12px;background:#fff7ed;border-color:#f97316;color:#c2410c;font-weight:900;box-shadow:0 0 0 2px #ffedd5;">🔕 알림 켜기 (여기를 눌러 허용) · ${why}</button>`;
+    }
+
     async function enableOrderAlerts() {
       ensureAudioCtx();
+      try { if (_audioCtx && _audioCtx.state === "suspended") await _audioCtx.resume(); } catch (_) {}
       playNewOrderSound();
       let st = "unsupported";
       try {
@@ -1359,10 +1408,15 @@
           if (st === "default") st = await Notification.requestPermission();
         }
       } catch (_) {}
-      if (st === "granted") showToast("🔔 알림 켰어요 — 새 주문이 오면 소리와 바탕화면 알림이 뜹니다");
+      const desktop = st === "granted" ? notifyDesktopTest() : false;
+      showTestBanner();
+      if (st === "granted") showToast("🔔 알림 켰어요 — 방금 테스트 알림을 보낸습니다 · 새 주문이 오면 소리·팝업으로 알려 드려요");
       else if (st === "denied") showToast("⚠️ 바탕화면 알림이 차단돼 있어요 — 주소창 옆 자물쇠에서 '알림 허용'으로 바꿔 주세요");
+      else if (st === "default") showToast("🔔 소리·화면 팝업은 켰어요 · 바탕화면 알림은 위에 뜬 [허용]을 눌러 주세요");
       else showToast("🔔 알림 소리를 켰어요 (화면 팝업으로도 알려 드려요)");
       startOrderWatch();
+      try { if (typeof render === "function" && adminUnlocked) render(); } catch (_) {}
+      return { permission: st, desktop: desktop, audio: orderAlertStatus().audioOk };
     }
     window.enableOrderAlerts = enableOrderAlerts;
 
@@ -1373,7 +1427,10 @@
       const ids = new Set(rows.map(function (d) { return String(d.id || d._id); }));
       if (_orderWatchSeen === null) { _orderWatchSeen = ids; return; }
       const fresh = [];
-      ids.forEach(function (id) { if (!_orderWatchSeen.has(id)) fresh.push(id); });
+      ids.forEach(function (id) {
+        // 이미 삭제(숨김)한 주문은 알림에서 빼놓습니다
+        if (!_orderWatchSeen.has(id) && id && !isOrderDeleted(id)) fresh.push(id);
+      });
       _orderWatchSeen = new Set(Array.from(_orderWatchSeen).concat(Array.from(ids)));
       if (!fresh.length) return;
       const orders = [];
@@ -2652,8 +2709,11 @@
 
     let _lastReceiptBlobUrl = "";
     function openReceiptModal(orderObj, viewOnly = false) {
+      try { if (typeof resetReceiptFooter === "function") resetReceiptFooter(); } catch (_) {}
       const footer = document.getElementById("receiptActionFooter");
       if (footer) footer.style.display = viewOnly ? "none" : "flex";
+      const hintEl = document.getElementById("receiptSubmitHint");
+      if (hintEl) hintEl.style.display = viewOnly ? "none" : "";
       const viewFooter = document.getElementById("receiptViewFooter");
       if (viewFooter) viewFooter.style.display = viewOnly ? "flex" : "none";
       const bank = loadBank();
@@ -3651,9 +3711,8 @@
         subWrap.innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
           ADMIN_SUBS.map(t => `<button type="button" class="mini-btn" data-admin-sub="${t.key}" style="padding:9px 3px;font-size:11.5px;font-weight:800;white-space:normal;word-break:keep-all;line-height:1.3;${adminSubTab === t.key ? "background:#1d4ed8;color:#fff;border-color:#1d4ed8;" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;"}">${t.label}</button>`).join("") +
           `</div>` +
-          `<div style="display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:6px;">
-             <button type="button" class="mini-btn" id="orderAlertBtn" style="font-size:11.5px;padding:6px 10px;background:#fffbeb;border-color:#fbbf24;color:#92400e;font-weight:900;">🔔 알림 소리 켜기/테스트</button>
-           </div>` +
+          `<div style="display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:6px;">` + alertBadgeHtml() +
+          `</div>` +
           `<div style="font-size:10.5px;color:#94a3b8;text-align:right;margin-top:4px;line-height:1.4;">이 화면을 띄워 두면 새 주문이 오는 즉시 알려 드려요 · 다른 탭에 두면 조금 늦을 수 있어요</div>`;
         subWrap.querySelectorAll("[data-admin-sub]").forEach(btn => {
           btn.onclick = () => { adminSubTab = btn.getAttribute("data-admin-sub"); render(); };
@@ -4419,6 +4478,119 @@
       document.getElementById("orderModal").classList.remove("open");
     };
 
+    // ===== 주문서 2단계 =====
+    // 1) [주문서 넘기기] : 서버(Firestore)에 아무것도 저장하지 않고 영수증 미리보기만 만듭니다 → 관리자 알림 없음
+    // 2) [주문서 제출]   : 이때 실제로 접수(재고 확인·차감 + orders 저장)되어 관리자 컴퓨터에 알림이 울립니다
+    let _pendingOrder = null;      // 미리보기 상태의 주문 (아직 서버에 없음)
+    let _orderSubmitting = false;  // 중복 클릭 방지
+    let _receiptDone = false;      // 이번 영수증이 이미 접수 완료됐는지
+
+    function resetReceiptFooter() {
+      _receiptDone = false;
+      const sb = document.getElementById("receiptStatusBox");
+      if (sb) { sb.style.display = "none"; sb.innerHTML = ""; }
+      const hint = document.getElementById("receiptSubmitHint");
+      if (hint) hint.style.display = "";
+      const back = document.getElementById("receiptBackEditBtn");
+      if (back) { back.disabled = false; back.style.display = ""; }
+      const sub = document.getElementById("receiptSubmitBtn");
+      if (sub) { sub.disabled = false; sub.style.opacity = ""; sub.textContent = "주문서 제출"; }
+    }
+
+    function closeReceiptModal() {
+      document.getElementById("receiptModal").classList.remove("open");
+    }
+
+    // [← 이전] : 아직 서버에 저장하지 않았으므로 되돌릴 것이 없습니다. 장바구니 그대로 수정 화면으로.
+    function backToEditFromReceipt(stockIssue) {
+      closeReceiptModal();
+      if (!_pendingOrder) return;
+      renderOrderModalBody();
+      document.getElementById("orderModal").classList.add("open");
+      showToast(stockIssue ? "수량을 줄인 뒤 [주문서 넘기기]를 다시 눌러 주세요" : "수정할 내용을 바꾼 뒤 [주문서 넘기기]를 다시 눌러 주세요");
+    }
+
+    // 접수 성공 후 처리: 이 기기 기록 · 내 주문내역 반영 · 영수증은 그대로 두고 완료 표시
+    function finishSubmittedOrder(orderObj, res) {
+      const orders = loadOrders();
+      if (!orders.some(o => o && o.id === orderObj.id)) orders.push(orderObj);
+      saveOrders(orders);
+      try {
+        const myIds = JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]");
+        if (!myIds.includes(orderObj.id)) {
+          myIds.push(orderObj.id);
+          localStorage.setItem("ord_my_order_ids", JSON.stringify(myIds));
+        }
+      } catch (_) {}
+
+      const textLines = [
+        `[상품 주문서] ${orderObj.date}`,
+        `배송지: ${orderObj.addr.nick} / ${orderObj.addr.name} (${orderObj.addr.phone})`,
+        `주소: ${orderObj.addr.addr}`,
+        ...orderObj.items.map(it => `- ${it.title} [${it.unit}] × ${it.qty} = ${it.price > 0 ? (it.qty * it.price).toLocaleString("ko-KR") + "원" : "가격문의"}`),
+        orderObj.memo ? `메모: ${orderObj.memo}` : ""
+      ].filter(Boolean).join("\n");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(textLines).catch(() => {});
+      }
+
+      cart = {};
+      window.__lastSubmittedOrder = orderObj;
+      _pendingOrder = null;
+      _receiptDone = true;
+
+      const back = document.getElementById("receiptBackEditBtn");
+      if (back) { back.disabled = false; back.style.display = "none"; }
+      const hint = document.getElementById("receiptSubmitHint");
+      if (hint) hint.style.display = "none";
+      const sb = document.getElementById("receiptStatusBox");
+      if (sb) {
+        sb.style.display = "block";
+        sb.innerHTML = `✅ 주문서가 정상 접수되었습니다!<div style="margin-top:3px;font-weight:700;font-size:12px;color:#047857;">필요하시면 위의 📥 저장 · 🖨️ 인쇄로 주문서를 남겨 두세요.</div>`;
+      }
+      const sub = document.getElementById("receiptSubmitBtn");
+      if (sub) { sub.disabled = false; sub.style.opacity = ""; sub.textContent = "확인 · 닫기"; }
+
+      showToast(res && res.duplicate ? "이미 접수된 주문이에요" : "주문서가 정상 접수되었습니다!");
+      render();
+      try { window.pullOrderMeta(); } catch (_) {}
+    }
+
+    // [주문서 제출] : 여기서 처음으로 서버에 접수됩니다 (관리자 알림은 이 순간에만 울립니다)
+    async function submitPendingOrder() {
+      if (_receiptDone) { closeReceiptModal(); return; }
+      const orderObj = _pendingOrder;
+      if (!orderObj) {
+        showToast("접수할 주문서가 없어요 · 장바구니에서 다시 [주문서 넘기기]를 눌러 주세요");
+        return;
+      }
+      if (_orderSubmitting) return;
+      _orderSubmitting = true;
+      const btn = document.getElementById("receiptSubmitBtn");
+      const back = document.getElementById("receiptBackEditBtn");
+      if (btn) { btn.disabled = true; btn.style.opacity = "0.7"; btn.textContent = "접수 중..."; }
+      if (back) back.disabled = true;
+      let res = null;
+      try {
+        res = await submitOrder(orderObj);
+      } catch (err) {
+        if (err && err.userMessage) {
+          // 재고 부족 등 → 접수되지 않았습니다. 수정 화면으로 돌려보냅니다.
+          showToast(err.userMessage);
+          backToEditFromReceipt(true);
+          return;
+        }
+        // 연결 실패 → 저장하지 않았으니 알림도 울리지 않았습니다. 장바구니는 그대로 두고 다시 시도할 수 있게 합니다.
+        if (btn) { btn.disabled = false; btn.style.opacity = ""; btn.textContent = "주문서 제출"; }
+        if (back) back.disabled = false;
+        showToast("연결이 잠시 끊겼어요 · [주문서 제출]을 다시 눌러 주세요");
+        return;
+      } finally {
+        _orderSubmitting = false;
+      }
+      finishSubmittedOrder(orderObj, res);
+    }
+
     document.getElementById("submitOrderBtn").onclick = () => {
       const prods = getMergedProducts();
       const picked = prods.filter(p => (cart[p.id] || 0) > 0);
@@ -4442,52 +4614,15 @@
         memo,
         items: picked.map(p => ({ id: p.id, code: p.code || p.id, title: p.title, unit: p.unit, qty: cart[p.id], price: p.price }))
       };
-      // 서버(Firestore)에 먼저 접수합니다. 재고 확인·차감까지 한 번에 끝나야 주문서가 만들어집니다.
-      const finishOrder = (offline) => {
-        const orders = loadOrders();
-        orders.push(orderObj);
-        saveOrders(orders);
-        try {
-          const myIds = JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]");
-          if (!myIds.includes(orderObj.id)) {
-            myIds.push(orderObj.id);
-            localStorage.setItem("ord_my_order_ids", JSON.stringify(myIds));
-          }
-        } catch (_) {}
-
-        const textLines = [
-          `[상품 주문서] ${dateStr}`,
-          `배송지: ${selAddr.nick} / ${selAddr.name} (${selAddr.phone})`,
-          `주소: ${selAddr.addr}`,
-          ...orderObj.items.map(it => `- ${it.title} [${it.unit}] × ${it.qty} = ${it.price > 0 ? (it.qty * it.price).toLocaleString("ko-KR") + "원" : "가격문의"}`),
-          memo ? `메모: ${memo}` : ""
-        ].filter(Boolean).join("\n");
-
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(textLines).catch(() => {});
-        }
-        cart = {};
-        window.__lastSubmittedOrder = orderObj;
-        document.getElementById("orderModal").classList.remove("open");
-        showToast(offline ? "주문서는 저장했어요. 연결되면 자동으로 다시 보내집니다." : "주문 확정! 주문서가 생성되었어요.");
-        render();
-        openReceiptModal(orderObj);
-      };
-
-      const submitBtn = document.getElementById("submitOrderBtn");
-      if (submitBtn) submitBtn.disabled = true;
-      submitOrder(orderObj).then((res) => {
-        if (submitBtn) submitBtn.disabled = false;
-        if (res && res.duplicate) showToast("이미 접수된 주문이에요.");
-        finishOrder(false);
-        // 재고는 서버가 확인·차감했으므로 상품설정을 다시 받아 옵니다
-        try { window.pullOrderMeta(); } catch (_) {}
-      }).catch((err) => {
-        if (submitBtn) submitBtn.disabled = false;
-        if (err && err.userMessage) { showToast(err.userMessage); return; }
-        finishOrder(true);
-      });
+      // 여기서는 서버에 저장하지 않습니다. 영수증 미리보기만 띄웁니다(관리자 알림 없음).
+      _pendingOrder = orderObj;
+      document.getElementById("orderModal").classList.remove("open");
+      openReceiptModal(orderObj);
+      showToast("주문서를 확인해 주세요 · [주문서 제출]을 누르면 접수됩니다");
     };
+
+    const _receiptSubmitBtn = document.getElementById("receiptSubmitBtn");
+    if (_receiptSubmitBtn) _receiptSubmitBtn.onclick = submitPendingOrder;
 
     document.getElementById("receiptPrintBtn").onclick = () => {
       const src = document.getElementById("receiptPreviewImg")?.src;
@@ -4509,20 +4644,14 @@
     };
 
     document.getElementById("receiptBackEditBtn").onclick = () => {
-      const last = window.__lastSubmittedOrder;
-      document.getElementById("receiptModal").classList.remove("open");
-      if (last && Array.isArray(last.items)) {
-        cart = {};
-        last.items.forEach(it => { if (it && it.id && it.qty > 0) cart[it.id] = it.qty; });
-        const orders = loadOrders().filter(o => o.id !== last.id);
-        saveOrders(orders);
-        window.__lastSubmittedOrder = null;
-        updateCartBar();
-        render();
-        renderOrderModalBody();
-        document.getElementById("orderModal").classList.add("open");
-        showToast("수정할 내용을 바꾼 뒤 다시 주문 확정을 눌러 주세요.");
-      }
+      backToEditFromReceipt(false);
+    };
+
+    const _receiptCloseBtn = document.getElementById("receiptCloseBtn");
+    if (_receiptCloseBtn) _receiptCloseBtn.onclick = () => {
+      const notYet = !!_pendingOrder && !_receiptDone;
+      closeReceiptModal();
+      if (notYet) showToast("아직 접수 전이에요 · 장바구니에서 다시 [주문서 넘기기]를 눌러 주세요");
     };
 
     function renderHistoryTab() {
@@ -4709,7 +4838,7 @@
       if (rParam) {
         const decodedOrder = JSON.parse(decodeURIComponent(escape(atob(rParam))));
         if (decodedOrder && Array.isArray(decodedOrder.items)) {
-          openReceiptModal(decodedOrder);
+          openReceiptModal(decodedOrder, true); // 받은 링크는 보기 전용(접수 버튼 없음)
         }
       }
     } catch (_) {}
