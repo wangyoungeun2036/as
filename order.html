@@ -1051,6 +1051,14 @@
       return { candidates: out, serviceOk: serviceOk };
     }
 
+    // 두 주소에서 같은 도로명+번호를 찾아, 손님이 덧붙인 상세만 남긴다
+    function extraDetailAfter(typed, chosen) {
+      const c = String(chosen || "");
+      const m = c.match(/([가-힣A-Za-z0-9]{1,20}(?:대로|로|길))\s*(\d{1,5}(?:-\d{1,5})?)/);
+      if (!m) return "";
+      return typedDetailAfter(typed, { road: m[1], hn: m[2] });
+    }
+
     // 도로명+번호 뒤에 손님이 적은 상세(층·호·상호)만 뽑아 표준 주소에 붙인다
     function typedDetailAfter(typed, cand) {
       const t = String(typed || "");
@@ -1145,24 +1153,25 @@
       if (fn) fn(result || { action: "cancel" });
     }
 
+    // 카카오(다음) 우편번호 서비스 — t1.daumcdn.net 은 2026-12-20 종료 예정이라 kakaocdn 을 먼저 씁니다
+    const DAUM_POSTCODE_SRCS = [
+      "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js",
+      "https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"
+    ];
     function loadDaumPostcodeScript(cb) {
       if (window.daum && window.daum.Postcode) { cb(true); return; }
-      let sc = document.getElementById("daumPostcodeScript");
-      if (sc && sc.getAttribute("data-state") === "loading") {
-        sc.addEventListener("load", () => cb(true), { once: true });
-        sc.addEventListener("error", () => cb(false), { once: true });
-        return;
-      }
-      sc = document.createElement("script");
-      sc.id = "daumPostcodeScript";
-      sc.setAttribute("data-state", "loading");
-      sc.src = "https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
-      sc.onload = () => {
-        sc.setAttribute("data-state", "ok");
-        cb(!!(window.daum && window.daum.Postcode));
+      let idx = 0;
+      const tryNext = () => {
+        if (window.daum && window.daum.Postcode) { cb(true); return; }
+        if (idx >= DAUM_POSTCODE_SRCS.length) { cb(false); return; }
+        const sc = document.createElement("script");
+        sc.src = DAUM_POSTCODE_SRCS[idx++];
+        sc.async = true;
+        sc.onload = () => { if (window.daum && window.daum.Postcode) cb(true); else tryNext(); };
+        sc.onerror = () => tryNext();
+        document.head.appendChild(sc);
       };
-      sc.onerror = () => { sc.setAttribute("data-state", "err"); cb(false); };
-      document.head.appendChild(sc);
+      tryNext();
     }
 
     function openAddrConfirmModal(info) {
@@ -1303,7 +1312,10 @@
       }
       if (r.action === "search") {
         if (r.zip) out.zip = r.zip;
-        if (r.addr) out.addr = r.addr;
+        if (r.addr) {
+          const extra = extraDetailAfter(out.addr, r.addr);
+          out.addr = (r.addr + (extra ? " " + extra : "")).trim();
+        }
         out.checked = !!out.zip;
         if (out.zip) writeZipCache(out.addr, out.zip);
         return out;
