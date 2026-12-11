@@ -1268,10 +1268,10 @@
         <input type="text" id="addRelUrl" placeholder="https://..." />
       </div>
       <div class="field">
-        <label for="addMallUrl">🛒 부품몰 상품 링크 (비우고 저장하면 상품링크가 사라집니다)</label>
+        <label for="addMallUrl">🛒 부품몰 링크 (비우고 저장하면 부품몰 링크가 사라집니다)</label>
         <input type="text" id="addMallUrl" placeholder="https://leadmall.kr/shop/item.php?it_id=..." />
         <div id="mallUrlNote" style="display:none;margin-top:6px;font-size:12px;line-height:1.45;color:#b45309;"></div>
-        <button type="button" class="btn" id="clearMallUrlBtn" style="margin-top:6px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 상품링크 끊기</button>
+        <button type="button" class="btn" id="clearMallUrlBtn" style="margin-top:6px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 부품몰 링크 끊기</button>
       </div>
       <button type="button" class="btn btn-danger" id="deleteInModalBtn" style="display:none;margin-bottom:8px;">🗑 이 항목 삭제</button>
       <button type="button" class="btn btn-primary" id="saveAddBtn">항목 저장</button>
@@ -2146,7 +2146,7 @@
         return;
       }
       btn.dataset.armed = "0";
-      if (kind === "mall") disconnectItemLinks(id, ["mallUrl"], "부품몰 상품링크를 끊었어요.");
+      if (kind === "mall") disconnectItemLinks(id, ["mallUrl"], "부품몰 링크를 끊었어요.");
       else disconnectItemLinks(id, ["relId", "relUrl", "relLabel"], "관련부품 링크를 끊었어요.");
     }
 
@@ -2334,16 +2334,16 @@
         const a = document.getElementById("staticMall_" + id);
         if (!a) return;
         const cur = allById.get(id);
-        // 관리자가 상품링크 주소를 바꿔 저장했으면 바뀐 주소로 연다.
+        // 관리자가 부품몰 링크 주소를 바꿔 저장했으면 바뀐 주소로 연다.
         if (cur && cur.mallUrl && a.getAttribute("href") !== cur.mallUrl) a.setAttribute("href", cur.mallUrl);
         if (mode === "detail") {
           a.className = "btn";
           a.style.cssText = "display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:12px;border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;font-weight:800;text-decoration:none;";
-          a.textContent = "🛒 부품몰 상품 바로가기";
+          a.textContent = "🛒 부품몰 링크";
         } else {
           a.className = "mini-rel-btn";
           a.style.cssText = "border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;text-decoration:none;";
-          a.textContent = "🛒 상품링크";
+          a.textContent = "🛒 부품몰 링크";
         }
         slot.replaceWith(a);
       });
@@ -2824,7 +2824,7 @@
           ${warnHtml}
           ${relPreviewHtml}
           ${(item.mallUrl && document.getElementById("staticMall_" + item.id)) ? `<div class="mall-slot" data-mall-id="${escapeHtml(item.id)}"></div>` : ""}
-          ${(item.mallUrl && isAdmin) ? `<button type="button" id="unlinkMallBtn" class="btn" style="margin-top:-4px;margin-bottom:12px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 링크 끊기 (부품몰 상품링크)</button>` : ""}
+          ${(item.mallUrl && isAdmin) ? `<button type="button" id="unlinkMallBtn" class="btn" style="margin-top:-4px;margin-bottom:12px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 부품몰 링크 끊기</button>` : ""}
 
           ${item.category === "필증" ? `
             <div class="section-label">비고</div>
@@ -3401,7 +3401,7 @@
         if (hasAnchor) { mallNoteEl.style.display = "none"; mallNoteEl.textContent = ""; }
         else {
           mallNoteEl.style.display = "block";
-          mallNoteEl.textContent = "이 항목은 앱에서 열 상품링크 자리를 미리 만들어 두지 않아, 새 주소를 넣어도 앱에서는 열리지 않아요. 새 링크가 필요하면 이실장에게 말씀해 주세요.";
+          mallNoteEl.textContent = "이 항목은 앱에서 열 부품몰 링크 자리를 미리 만들어 두지 않아, 새 주소를 넣어도 앱에서는 열리지 않아요. 새 링크가 필요하면 이실장에게 말씀해 주세요.";
         }
       }
       addModal.classList.add("open");
@@ -3413,7 +3413,7 @@
       clearMallUrlBtnEl.onclick = () => {
         const el = document.getElementById("addMallUrl");
         if (el) el.value = "";
-        showToast("상품링크를 비웠어요. 항목 저장을 누르면 사라집니다.");
+        showToast("부품몰 링크를 비웠어요. 항목 저장을 누르면 사라집니다.");
       };
     }
     const delModalBtnEl = document.getElementById("deleteInModalBtn");
