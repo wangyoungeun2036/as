@@ -3147,6 +3147,9 @@
       const direct = String(item.video || "").trim();
       if (direct) return direct;
       if (item.mediaType === "video" && item.mediaSrc) return String(item.mediaSrc);
+      // 예전에 '안내 메모'로 바뀌면서 영상이 숨은 항목(4·5·8·9·10·11·16·17·58)도
+      // 영상 파일이 남아 있으면 다시 재생되게 합니다 (메모의 '영상 열기' 안내와 맞춤)
+      if (item.mediaSrc && /\.(mp4|webm|m4v|mov)(\?|#|$)/i.test(String(item.mediaSrc))) return String(item.mediaSrc);
       return "";
     }
     function absoluteMediaUrl(src) {
