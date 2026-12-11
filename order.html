@@ -3103,15 +3103,19 @@
         return { it, nameLines, barValue: barcodeValueOf(it.code || it.id) };
       });
       // 🏷️ 상품코드 바코드: 영수증 안 모든 품목이 같은 굵기(모듈 폭)가 되도록 가장 긴 코드 기준으로 한 번만 계산합니다
-      const BARCODE_H = 40;                       // 바 높이(px) — 리더기 인식에 충분한 36~40px
+      const BARCODE_H = 20;                       // 바 높이(px) — 가로 모듈 폭은 그대로 두고 높이만 절반으로
       const BARCODE_TOP_GAP = 4;                  // 상품 금액 줄과의 간격
       const BARCODE_BOTTOM_GAP = 10;              // 다음 품목과의 간격
       const BARCODE_BLOCK_H = BARCODE_TOP_GAP + BARCODE_H + BARCODE_BOTTOM_GAP;
       const barModW = code128ModuleWidth(itemBlocks.map(b => b.barValue).filter(Boolean), innerW);
+      // 🏷️ 거래처코드 바코드: 거래처코드가 매칭된 경우(미등록이 아님)에만 코드 바로 아래에 그립니다
+      const clientBarValue = clientCode ? barcodeValueOf(clientCode) : "";
+      const clientBarModW = clientBarValue ? code128ModuleWidth([clientBarValue], innerW) : 0;
+      const clientBarBlockH = (clientBarValue && clientBarModW) ? (BARCODE_TOP_GAP + BARCODE_H + BARCODE_BOTTOM_GAP) : 0;
 
       let H = 106;                                        // 제목 · (결제 전)
       H += 16 + 26 + 30;                                  // 구분선 · 일시 · 주문번호
-      H += 16 + codeLines.length * 32 + aliasLines.length * 32 + (ordererPhone ? 32 : 0); // 구분선 · 거래처코드 · 약칭(줄바꿈 포함) · 주문자 전화번호
+      H += 16 + codeLines.length * 32 + aliasLines.length * 32 + clientBarBlockH + (ordererPhone ? 32 : 0); // 구분선 · 거래처코드 · 약칭(줄바꿈 포함) · 거래처코드 바코드 · 주문자 전화번호
       H += 16;                                            // 구분선
       H += 34 + 34 + (isQuick ? 52 : 0);                  // (퀵: 1.5배 배송방법) · 받는분 · 연락처
       H += addrLines.length * 32 + memoLines.length * 24; // 주소 · 비고
@@ -3184,6 +3188,13 @@
       if (aliasLines.length) {
         ctx.fillStyle = "#111827";
         aliasLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 32; });
+      }
+      // 🏷️ 약칭 아래에 거래처코드 바코드 (실제 리더기에서 읽히는 Code 128 · 엔터 미포함)
+      if (clientBarValue && clientBarModW) {
+        y += BARCODE_TOP_GAP;
+        drawCode128(ctx, clientBarValue, pad, y, clientBarModW, BARCODE_H);
+        y += BARCODE_H + BARCODE_BOTTOM_GAP;
+        ctx.fillStyle = "#111827";
       }
       ctx.fillStyle = "#111827";
       if (ordererPhone) {
