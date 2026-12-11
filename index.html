@@ -979,20 +979,37 @@
     (function () {
       var el = document.getElementById("pageLoader");
       var shownAt = Date.now();
-      var done = false;
-      window.__hidePageLoader = function () {
-        if (done || !el) return;
-        done = true;
-        var wait = Math.max(0, 500 - (Date.now() - shownAt));
+      var rendered = false;   // 첫 화면 그리기 끝
+      var synced = false;     // 구글 시트 최신 값 반영 끝(성공·실패 모두)
+      var waited = false;     // 시트 응답을 기다린 시간(2.5초) 지남
+      var softTimer = null;
+      var closed = false;
+      function close() {
+        if (closed || !el) return;
+        if (!rendered) return;            // 화면이 준비되기 전에는 닫지 않는다
+        if (!synced && !waited) return;   // 시트 값 반영을 잠깐 기다린다
+        closed = true;
+        var wait = Math.max(0, 500 - (Date.now() - shownAt)); // 화면이 깜빡이지 않게 최소 0.5초
         setTimeout(function () {
           el.classList.add("pl-hiding");
           el.setAttribute("aria-hidden", "true");
           el.style.pointerEvents = "none";
           setTimeout(function () { el.style.display = "none"; }, 400);
         }, wait);
+      }
+      window.__pageLoaderRenderDone = function () {
+        rendered = true;
+        if (!softTimer) {
+          softTimer = setTimeout(function () { waited = true; close(); }, 2500);
+        }
+        close();
       };
-      // 안전장치: 시트 동기화가 늦거나 오류가 나도 3초 뒤에는 무조건 닫는다
-      setTimeout(window.__hidePageLoader, 3000);
+      window.__pageLoaderSyncDone = function () {
+        synced = true;
+        close();
+      };
+      // 안전장치: 스크립트 오류 등으로 화면이 끝내 준비되지 않아도 15초 뒤에는 닫는다
+      setTimeout(function () { rendered = true; waited = true; close(); }, 15000);
     })();
   </script>
   <div class="wrap">
@@ -1719,7 +1736,7 @@
           }
         } catch (_) {
         } finally {
-          if (typeof window.__hidePageLoader === "function") window.__hidePageLoader();
+          if (typeof window.__pageLoaderSyncDone === "function") window.__pageLoaderSyncDone();
         }
       };
       setTimeout(() => { window.pullAsFromSheet(); }, 50);
@@ -2989,6 +3006,7 @@
 
     renderHeader();
     render();
+    if (typeof window.__pageLoaderRenderDone === "function") window.__pageLoaderRenderDone();
     (function trackVisit() {
       try {
         const params = new URLSearchParams(window.location.search);
