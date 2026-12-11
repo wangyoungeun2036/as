@@ -2942,7 +2942,8 @@
       const receiptZip = zipOfAddr(orderObj.addr);
       const addrLines = wrapLines("주소: " + (receiptZip ? "[" + receiptZip + "] " : "") + (orderObj.addr.addr || ""), innerW, "bold 24px 'Pretendard', sans-serif");
       const memoLines = orderObj.memo ? wrapLines("비고: " + orderObj.memo, innerW, "18px 'Pretendard', sans-serif") : [];
-      const clientCode = getClientCodeForAddr(orderObj.addr);
+      // 거래처코드: 저장된 코드 → 전화번호 1건 자동매칭 순 (❌ 끊기면 빈칸 = 미등록)
+      const clientCode = effectiveClientCode(orderObj);
       const isQuick = orderObj.deliveryType === "퀵";
       const ordererPhone = (orderObj.ordererPhone || "").trim();
       // 주문번호 = 날짜별 순번(YYYYMMDD.N). 제출 전 미리보기에서는 '접수 시 자동 부여'
@@ -3005,7 +3006,30 @@
       drawRule();
       ctx.font = "bold 22px 'Pretendard', sans-serif";
       ctx.fillStyle = clientCode ? "#1d4ed8" : "#64748b";
-      ctx.fillText("거래처코드: " + (clientCode || "미등록"), pad, y); y += 32;
+      // 코드 옆에 거래처 약칭(약칭 → 상호)을 괄호로 함께 적습니다. 폭을 넘으면 …로 줄입니다(잘림 없이).
+      let codeLine = "거래처코드: " + (clientCode || "미등록");
+      const clientRec = clientCode ? CLIENT_DB.byCode[clientCode] : null;
+      let clientLabel = clientRec
+        ? String(clientDisplay(clientRec) || "").trim()
+        : String((orderObj.addr && orderObj.addr.clientName) || "").trim();
+      if (clientCode && clientLabel) {
+        const baseCode = "거래처코드: " + clientCode;
+        codeLine = baseCode + " (" + clientLabel + ")";
+        if (ctx.measureText(codeLine).width > innerW) {
+          while (clientLabel.length > 1 && ctx.measureText(baseCode + " (" + clientLabel + "…)").width > innerW) {
+            clientLabel = clientLabel.slice(0, -1);
+          }
+          codeLine = clientLabel ? baseCode + " (" + clientLabel + "…)" : baseCode;
+        }
+        if (ctx.measureText(codeLine).width > innerW) {
+          // 그래도 넘치면 글자를 한 단계씩 줄입니다
+          for (const fs of [20, 19, 18, 17, 16]) {
+            ctx.font = "bold " + fs + "px 'Pretendard', sans-serif";
+            if (ctx.measureText(codeLine).width <= innerW) break;
+          }
+        }
+      }
+      ctx.fillText(codeLine, pad, y); y += 32;
       ctx.fillStyle = "#111827";
       if (ordererPhone) {
         ctx.font = "bold 21px 'Pretendard', sans-serif";
