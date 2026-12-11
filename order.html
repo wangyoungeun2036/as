@@ -2402,15 +2402,17 @@
           return;
         }
 
-        const toks = tokensOf(c);
+        // 붙여 쓴 주소('서울강서구국회대로7길126리드몰')는 먼저 띄어 써서 주소 조각인지 알아본다
+        const cAddr = spaceKoreanAddress(c);
+        const toks = tokensOf(cAddr);
         let start = -1;
         for (let k = 0; k < toks.length; k++) {
           if (startsAddr(toks, k)) { start = k; break; }
         }
-        if (start >= 0 && !isAddrChunk(c.slice(toks[start].i))) start = -1;
+        if (start >= 0 && !isAddrChunk(cAddr.slice(toks[start].i))) start = -1;
 
         if (start >= 0) {
-          const prefix = c.slice(0, toks[start].i).trim();
+          const prefix = cAddr.slice(0, toks[start].i).trim();
           if (prefix) {
             if (isMemoOnly(prefix)) {
               const cm = cleanMemo(prefix);
@@ -2419,15 +2421,15 @@
               nameCands.push(...splitNames(prefix));
             }
           }
-          const got = extractMemoFromAddress(c.slice(toks[start].i).trim());
+          const got = extractMemoFromAddress(cAddr.slice(toks[start].i).trim());
           if (got.memo) memos.push(got.memo);
           if (got.addr) addrParts.push(got.addr);
           addrOpen = true;
           return;
         }
 
-        if (addrOpen && isAddrContinuation(c)) {
-          addrParts.push(c);
+        if (addrOpen && isAddrContinuation(cAddr)) {
+          addrParts.push(cAddr);
           return;
         }
 
