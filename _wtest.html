@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>width test (temporary)</title>
+<style>
+  html, body { margin: 0; background: #0f172a; font-family: sans-serif; }
+  .stage { transform: scale(0.62); transform-origin: top left; display: flex; gap: 24px; padding: 10px; }
+  .lbl { font-size: 18px; font-weight: 800; color: #fbbf24; margin: 0 0 6px 2px; }
+  iframe { height: 1250px; border: 2px solid #475569; border-radius: 10px; background: #fff; display: block; }
+  .a iframe { width: 360px; }
+  .b iframe { width: 390px; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="col a"><div class="lbl">360px</div><iframe src="./index.html?wtest=360"></iframe></div>
+    <div class="col b"><div class="lbl">390px</div><iframe src="./index.html?wtest=390"></iframe></div>
+  </div>
+</body>
+</html>
