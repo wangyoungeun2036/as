@@ -3909,11 +3909,11 @@
       const bankInfo = loadBank();
       uploadHtml += `</div></div>`;
 
-      // 📦 접수 목록: 입금 계좌
+      // 📦 접수 목록: 입금 계좌 (지금은 영수증에 표시하지 않습니다)
       ordersHtml += `
         <div class="card-box">
-          <h2>🏦 입금 계좌번호 등록 · 수정</h2>
-          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">주문서(결제 전) 하단에 자동으로 표시됩니다.</div>
+          <h2>🏦 입금 계좌번호 (영수증에는 표시 안 함)</h2>
+          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">참고용으로만 저장해 둡니다. 주문 영수증(주문서)에는 계좌 안내가 들어가지 않습니다.</div>
           <div class="grid-2">
             <div class="field"><label>은행명</label><input id="bankNameIn" value="${escapeHtml(bankInfo.bank || "")}" placeholder="예: 국민은행" /></div>
             <div class="field"><label>예금주</label><input id="bankHolderIn" value="${escapeHtml(bankInfo.holder || "")}" placeholder="예: 왕영은" /></div>
