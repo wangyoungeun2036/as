@@ -526,6 +526,18 @@
     </div>
   </div>
 
+  <!-- 🖨️ 인쇄 후 처리완료 전환 확인 (예 / 아니오) -->
+  <div class="modal-bg" id="printDoneAskModal" style="z-index:101;">
+    <div class="modal-sheet" style="max-width:430px;">
+      <h2 id="printDoneAskTitle" style="margin:0 0 8px;font-size:16.5px;font-weight:900;color:#0f172a;">🖨️ 인쇄가 완료됐나요?</h2>
+      <div id="printDoneAskBody" style="font-size:13.5px;color:#334155;line-height:1.6;"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button type="button" class="btn" id="printDoneAskNoBtn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">아니오</button>
+        <button type="button" class="btn" id="printDoneAskYesBtn" style="flex:1.5;background:#059669;color:#fff;border:0;">예 · 처리완료</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-bg" id="adminPwConfirmModal" style="z-index:99;">
     <div class="modal-sheet" style="max-width:440px;">
       <h2 id="adminPwConfirmTitle" style="margin:0 0 8px;font-size:16.5px;font-weight:900;color:#1e3a8a;">🔒 관리자 비밀번호 확인</h2>
@@ -5425,6 +5437,116 @@
         img { display: block !important; width: 100% !important; max-width: none !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; page-break-inside: avoid; break-inside: avoid; }
         .receipt-page { width: 100% !important; margin: 0 !important; padding: 0 !important; page-break-inside: avoid; break-inside: avoid; }
       `;
+      // === 🖨️ 인쇄 후 → 처리완료 전환 확인창 (예 / 아니오) ===
+      // 방금 인쇄한 주문 중 「아직 미처리(!done)」가 1건 이상 있을 때만 띄웁니다.
+      //  · 예  → 그 주문들을 done=true, doneAt=formatKst24() 로 서버(Firestore)와 이 기기에 저장
+      //  · 아니오 → 미처리 그대로 두고 창만 닫기
+      // 손님 주문내역 인쇄(관리자가 연 명세서가 아닌 경우)에는 띄우지 않습니다.
+      const printDoneAskModal = document.getElementById("printDoneAskModal");
+      let _printDoneAskIds = [];
+      let _printDoneAskBusy = false;
+
+      function printDoneAskTargets(ids) {
+        const want = (ids || []).map(String).filter(Boolean);
+        if (!want.length) return [];
+        const list = loadOrders();
+        return want.map(id => list.find(x => x && x.id === id)).filter(o => o && !o.done);
+      }
+
+      function closePrintDoneAsk() {
+        _printDoneAskIds = [];
+        if (printDoneAskModal) printDoneAskModal.classList.remove("open");
+      }
+
+      function openPrintDoneAsk(ids) {
+        const targets = printDoneAskTargets(ids);
+        if (!targets.length) return; // 이미 처리완료된 주문만 인쇄했다면 띄우지 않습니다
+        _printDoneAskIds = targets.map(o => o.id);
+        const titleEl = document.getElementById("printDoneAskTitle");
+        const bodyEl = document.getElementById("printDoneAskBody");
+        let html = "";
+        if (targets.length === 1) {
+          const o = targets[0];
+          if (titleEl) titleEl.textContent = "🖨️ 인쇄가 완료됐나요?";
+          html += `<div style="font-size:14.5px;font-weight:900;color:#0f172a;line-height:1.5;">이 주문을 <span style="color:#059669;">[처리완료]</span>로 전환할까요?</div>`;
+          html += `<div style="margin-top:8px;background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:8px 10px;font-size:13px;color:#7c2d12;line-height:1.6;">` +
+            `<b style="font-size:14.5px;">${escapeHtml((o.addr && o.addr.nick) || "")}</b>` +
+            (o.addr && o.addr.name ? ` <span style="color:#64748b;">${escapeHtml(o.addr.name)}</span>` : "") +
+            (o.orderSeqNo ? ` <span style="font-weight:900;">No.${escapeHtml(o.orderSeqNo)}</span>` : "") +
+            `<br>${escapeHtml(displayKst24(o.date))}</div>`;
+        } else {
+          if (titleEl) titleEl.textContent = "🖨️ 인쇄가 완료됐나요? (" + targets.length + "건)";
+          html += `<div style="font-size:14.5px;font-weight:900;color:#0f172a;line-height:1.5;">미처리 <span style="color:#dc2626;">${targets.length}건</span> 인쇄 후 모두 <span style="color:#059669;">[처리완료]</span>로 전환할까요?</div>`;
+          const preview = targets.slice(0, 6).map(o => `${escapeHtml(displayKst24(o.date))} · ${escapeHtml((o.addr && o.addr.nick) || "")}${o.orderSeqNo ? " (No." + escapeHtml(o.orderSeqNo) + ")" : ""}`);
+          html += `<div style="margin-top:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;font-size:12.5px;color:#475569;line-height:1.6;">${preview.join("<br>")}${targets.length > preview.length ? `<br>… 외 ${targets.length - preview.length}건` : ""}</div>`;
+        }
+        html += `<div style="margin-top:9px;font-size:12px;color:#64748b;line-height:1.55;">· <b>예</b>를 누르면 위 주문이 <b>처리완료</b>로 바뀌고 다른 기기에도 똑같이 보여요.<br>· <b>아니오</b>를 누르면 <b>미처리</b> 그대로 남아요.</div>`;
+        if (bodyEl) bodyEl.innerHTML = html;
+        if (printDoneAskModal) printDoneAskModal.classList.add("open");
+      }
+
+      // 인쇄 창이 열린 뒤(또는 인쇄창에서 돌아온 뒤) 확인창을 띄웁니다 — 한 번만
+      function schedulePrintDoneAsk(ids, opts) {
+        const list = (ids || []).filter(Boolean);
+        if (!list.length) return;
+        if (!printDoneAskTargets(list).length) return; // 미처리가 없으면 예약도 하지 않음
+        let fired = false;
+        const fire = () => {
+          if (fired) return;
+          fired = true;
+          setTimeout(() => { try { openPrintDoneAsk(list); } catch (_) {} }, 60);
+        };
+        const w = opts && opts.win;
+        if (w) {
+          try { w.addEventListener("afterprint", fire, { once: true }); } catch (_) {}
+          try { w.addEventListener("pagehide", fire, { once: true }); } catch (_) {}
+        } else {
+          try { window.addEventListener("afterprint", fire, { once: true }); } catch (_) {}
+        }
+        // 인쇄 대화상자가 떠 있는 동안에는 부모 창을 볼 수 없으므로, 돌아왔을 때 이미 떠 있게 넉넉히 기다렸다가도 한 번 띄웁니다
+        setTimeout(fire, (opts && opts.delayMs) || 400);
+      }
+
+      const printDoneNoBtn = document.getElementById("printDoneAskNoBtn");
+      if (printDoneNoBtn) printDoneNoBtn.onclick = () => { closePrintDoneAsk(); };
+      if (printDoneAskModal) printDoneAskModal.onclick = (ev) => { if (ev.target === printDoneAskModal) closePrintDoneAsk(); };
+      const printDoneYesBtn = document.getElementById("printDoneAskYesBtn");
+      if (printDoneYesBtn) printDoneYesBtn.onclick = async () => {
+        if (_printDoneAskBusy) return;
+        const ids = _printDoneAskIds.slice();
+        if (!ids.length) { closePrintDoneAsk(); return; }
+        _printDoneAskBusy = true;
+        printDoneYesBtn.disabled = true;
+        const doneAt = formatKst24();
+        const list = loadOrders();
+        let changed = 0;
+        ids.forEach(id => {
+          const o = list.find(x => x && x.id === id);
+          if (o && !o.done) { o.done = true; o.doneAt = doneAt; changed++; }
+        });
+        closePrintDoneAsk();
+        printDoneYesBtn.disabled = false;
+        _printDoneAskBusy = false;
+        if (!changed) { showToast("이미 처리완료된 주문이에요."); return; }
+        // 화면·배지는 바로 바뀌게 하고, 서버 저장 결과에 따라 확정/되돌림
+        saveOrders(list);
+        try { render(); } catch (_) {}
+        try { refreshPendingBadge(); } catch (_) {}
+        let failed = 0;
+        for (const id of ids) {
+          const res = await saveOrderPatchToServer(id, { done: true, doneAt: doneAt });
+          if (!(res && res.ok)) failed++;
+        }
+        if (failed) {
+          showToast(failed + "건은 서버에 저장하지 못했어요 · 서버 기준으로 다시 맞출게요");
+          try { await window.pullOrders(); } catch (_) {}
+          try { render(); } catch (_) {}
+          try { refreshPendingBadge(); } catch (_) {}
+          return;
+        }
+        showToast(ids.length > 1 ? `미처리 ${ids.length}건을 처리완료로 전환했어요 · 다른 기기에도 똑같이 보여요` : "처리완료로 전환했어요 · 다른 기기에도 똑같이 보여요");
+      };
+
       const printPendingBtn = document.getElementById("printPendingAllBtn");
       if (printPendingBtn) {
         printPendingBtn.onclick = async () => {
@@ -5454,11 +5576,14 @@
             if (w) {
               w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>미처리 주문 일괄 인쇄 (${pending.length}건)</title><style>${RECEIPT_PRINT_CSS}</style></head><body>${imgsHtml}<script>window.onload=function(){setTimeout(function(){window.focus();window.print();},250);};<\/script></body></html>`);
               w.document.close();
+              // 🖨️ 인쇄된 뒤 미처리 주문이 처리완료로 바뀔지 물어봅니다
+              schedulePrintDoneAsk(pending.map(o => o.id), { win: w, delayMs: 500 });
               return;
             }
           } catch (_) {}
           openReceiptModal(Object.assign({}, pending[0], { printCount: counts[0] }), true);
           setTimeout(() => window.print(), 200);
+          schedulePrintDoneAsk(pending.map(o => o.id), { delayMs: 700 });
         };
       }
       document.querySelectorAll("[data-print-ord]").forEach(btn => {
@@ -5481,11 +5606,14 @@
             if (w) {
               w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>주문서 인쇄</title><style>${RECEIPT_PRINT_CSS}</style></head><body><img src="${src}" alt="주문서" onload="setTimeout(function(){window.focus();window.print();},150);" /></body></html>`);
               w.document.close();
+              // 🖨️ 인쇄된 뒤 이 주문을 처리완료로 바꿀지 물어봅니다(이미 완료면 띄우지 않음)
+              schedulePrintDoneAsk([oid], { win: w, delayMs: 500 });
               return;
             }
           } catch (_) {}
           openReceiptModal(Object.assign({}, ord, { printCount: n }), true);
           setTimeout(() => window.print(), 200);
+          schedulePrintDoneAsk([oid], { delayMs: 700 });
         };
       });
       document.querySelectorAll("[data-open-receipt]").forEach(btn => {
@@ -6447,10 +6575,13 @@
         if (w) {
           w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>주문서 인쇄</title><style>${RECEIPT_PRINT_CSS}</style></head><body><img src="${src}" alt="주문서" onload="setTimeout(function(){window.focus();window.print();},150);" /></body></html>`);
           w.document.close();
+          // 🖨️ 관리자가 연 이 주문이 미처리라면, 인쇄된 뒤 처리완료로 바꿀지 물어봅니다
+          if (oid) schedulePrintDoneAsk([oid], { win: w, delayMs: 500 });
           return;
         }
       } catch (_) {}
       window.print();
+      if (oid) schedulePrintDoneAsk([oid], { delayMs: 700 }); // 🖨️ 인쇄 후 처리완료 전환 확인(손님 인쇄에는 없음)
     };
 
     const _receiptBackViewBtn = document.getElementById("receiptBackViewBtn");
