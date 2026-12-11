@@ -278,6 +278,9 @@
     check("변화 없음 — 주문 목록 읽기 0건", c1.ordersListDocs === 0, c1);
     check("변화 없음 — 상품설정 읽기 0건", c1.orderProdGet === 0, c1);
 
+    // 기준 잡기: 지금 있는 주문은 '새 주문'이 아닙니다
+    await window.__runStep("기준 잡기", async function () { return await window.orderSyncAll(); });
+
     var st2 = await window.__runStep("새 주문(ordersVer 변경) → 바로 반영", async function () {
       S.orders.push({ id: "o4", createdAt: "2026-12-11 11:00", done: false, printCount: 0 });
       bumpOrdersVer("v2.bbb");
@@ -336,6 +339,19 @@
     });
     check("429 — 가짜 '저장했어요' 대신 한도 초과 안내", !!(st8.result && /한도 초과/.test(st8.result.toast)), st8.result);
     check("429 — 저장 안 된 값은 다시 올리려고 남겨 둠", window.__ordKvFailed === true, window.__ordKvFailed);
+
+    // 실제 관리자 화면 버튼으로도 확인 (토스트 문구)
+    var st9 = await window.__runStep("429 — 관리자 체크 버튼 토스트", async function () {
+      try { switchTab("admin"); } catch (_) {}
+      await wait(300);
+      var btn = document.querySelector("[data-toggle-done]");
+      if (!btn) return { noButton: true };
+      try { document.getElementById("toast").textContent = ""; } catch (_) {}
+      btn.click();
+      await wait(600);
+      return { toast: (document.getElementById("toast") || {}).textContent || "" };
+    });
+    check("429 — 관리자 버튼도 '한도 초과'로 안내", !!(st9.result && /한도 초과/.test(String(st9.result.toast || ""))), st9.result);
 
     S.rateLimit = false;
     window.__T.done = true;
@@ -1123,6 +1139,7 @@
       async function getDoc(path) {
         const r = await raw("GET", docName(path), undefined, undefined);
         if (r.status === 404) return null;
+        if (isRateLimitStatus(r)) throw rateLimitError(); // 한도 초과는 '저장 실패'로 정확히 알립니다
         if (r.status !== 200) throw new Error(errorText(r));
         return decodeDoc(r.json);
       }
@@ -1143,6 +1160,7 @@
           if (token) q.pageToken = token;
           const r = await raw("GET", docName(collection), q, undefined);
           if (r.status === 404) break;
+          if (isRateLimitStatus(r)) throw rateLimitError(); // 한도 초과는 조용히 재시도하지 않습니다
           if (r.status !== 200) throw new Error(errorText(r));
           const docs = (r.json && r.json.documents) || [];
           docs.forEach(function (d) {
@@ -2177,10 +2195,10 @@
     }
 
     // 통째로 받기 (신호 문서가 없거나, 30분 안전망, 강제 새로고침)
-    async function pullAll(isAdmin) {
+    async function pullAll(isAdmin, knownPing) {
       const admin = (isAdmin === undefined) ? Boolean(sessionStorage.getItem("ord_admin_pw")) : Boolean(isAdmin);
-      let ping = null;
-      try { ping = await FS.readPing(); } catch (_) {}
+      let ping = knownPing || null;
+      if (!ping) { try { ping = await FS.readPing(); } catch (_) {} }
       try { await window.pullOrderMeta(); } catch (_) {}
       const newCount = await pullOrdersAndDetectNew(admin);
       if (ping) savePingSeen(ping);
@@ -2205,7 +2223,7 @@
       try { ping = await FS.readPing(); } catch (_) { failed = true; }
       if (failed || !prev || !ping) {
         if (failed || !ping) _lastFullPullAt = 0;
-        return await pullAll(isAdmin); // 처음 여는 기기·신호 없음·읽기 실패 → 통째로
+        return await pullAll(isAdmin, ping); // 처음 여는 기기·신호 없음·읽기 실패 → 통째로
       }
       const ordersChanged = prev.ordersVer !== ping.ordersVer;
       const prodChanged = prev.prodVer !== ping.prodVer;
@@ -5768,7 +5786,9 @@
         if (!(res && res.ok)) failed++;
       }
       if (failed) {
-        showToast(failed + "건은 서버에 저장하지 못했어요 · 서버 기준으로 다시 맞출게요");
+        showToast(FS.isRateLimited()
+          ? failed + "건은 서버 연결 한도 초과로 저장이 안 됐어요 · 잠시(5분) 뒤 다시 시도해 주세요"
+          : failed + "건은 서버에 저장하지 못했어요 · 서버 기준으로 다시 맞출게요");
         try { await window.pullOrders(); } catch (_) {}
         try { render(); } catch (_) {}
         try { refreshPendingBadge(); } catch (_) {}
@@ -6266,7 +6286,9 @@
           if (res && res.ok) {
             showToast(next ? "처리완료로 체크했어요 · 다른 기기에도 똑같이 보여요" : "미처리로 되돌렸어요 · 다른 기기에도 똑같이 보여요");
           } else {
-            showToast(((res && res.error) || "서버에 저장하지 못했어요") + " · 서버 기준으로 다시 맞출게요");
+            showToast(res && res.rateLimited
+              ? ((res && res.error) || "서버 연결 한도 초과로 저장이 안 됐어요")
+              : (((res && res.error) || "서버에 저장하지 못했어요") + " · 서버 기준으로 다시 맞출게요"));
             try { await window.pullOrders(); } catch (_) {}
             render();
             refreshPendingBadge();
