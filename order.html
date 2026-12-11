@@ -510,6 +510,17 @@
     </div>
   </div>
 
+  <div class="modal-bg" id="ordDelConfirmModal" style="z-index:98;">
+    <div class="modal-sheet" style="max-width:440px;">
+      <h2 id="ordDelConfirmTitle" style="margin:0 0 8px;font-size:16.5px;font-weight:900;color:#991b1b;">🗑️ 주문 삭제</h2>
+      <div id="ordDelConfirmBody" style="font-size:13.5px;color:#334155;line-height:1.6;"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button type="button" class="btn" id="ordDelCancelBtn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">취소</button>
+        <button type="button" class="btn" id="ordDelOkBtn" style="flex:1.5;background:#dc2626;color:#fff;border:0;">🗑️ 삭제</button>
+      </div>
+    </div>
+  </div>
+
   
   <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:90;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:16px;overflow:hidden;touch-action:none;">
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:10px;text-align:center;z-index:2;"></span>
@@ -531,6 +542,7 @@
     let adminUnlocked = Boolean(sessionStorage.getItem("ord_admin_pw"));
     let orderFilter = "all"; // all | pending | done
     let adminSubTab = "orders"; // upload | orders | ledger
+    let selectedOrdIds = new Set(); // 접수 목록에서 체크한 주문 id
 
     const DEFAULT_SHEET_API_URL = "https://script.google.com/macros/s/AKfycbzwNStxmKe_47fRj6naKOJGyqJ1Nl8s4ppLkAopa3hnbh_5yXEbkkDz8KzW58G7DvC_/exec";
     function getSheetApiUrl() {
@@ -632,10 +644,13 @@
 
     // === Web-First Google Sheet Real-Time Sync ===
     (function setupOrderSheetSync() {
-      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_bank", "ord_notice", "ord_client_codes"];
+      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_bank", "ord_notice", "ord_client_codes"];
       const isSyncKey = (k) => typeof k === "string" && SYNC_PREFIXES.some(p => k.startsWith(p));
       const origSet = Storage.prototype.setItem;
       const origRem = Storage.prototype.removeItem;
+      // 주문 삭제 표시를 여러 건 묶어 한 번에 시트로 올리기 위한 통로
+      window.__ordOrigSet = origSet;
+      window.__ordOrigRem = origRem;
       function pushKV(entries) {
         const api = getSheetApiUrl();
         const adminPw = sessionStorage.getItem("ord_admin_pw") || "";
@@ -646,6 +661,7 @@
           body: JSON.stringify({ action: "setKV", ns: "ORDER_PROD", adminPw, entries })
         }).catch(() => {});
       }
+      window.pushOrderKV = pushKV;
       Storage.prototype.setItem = function(k, v) {
         origSet.call(this, k, v);
         if (this === localStorage && !window.__ordSyncingFromRemote && isSyncKey(k)) {
@@ -982,6 +998,46 @@
     }
     function saveOrders(list) {
       localStorage.setItem("ord_orders", JSON.stringify(list));
+    }
+
+    // === 주문 삭제(숨김) ===
+    // 구글 시트 '주문내역' 원본 행은 건드리지 않고, 삭제 표시만 남겨 관리자 화면·CSV에서 숨깁니다. 복구 = 표시 삭제.
+    const ORDER_DEL_PREFIX = "ord_orddel_";
+    function isOrderDeleted(id) {
+      return !!id && !!localStorage.getItem(ORDER_DEL_PREFIX + id);
+    }
+    function loadVisibleOrders() {
+      return loadOrders().filter(o => o && !isOrderDeleted(o.id));
+    }
+    function ordBulkWrite(pairs, removes) {
+      const doSet = window.__ordOrigSet || function (k, v) { localStorage.setItem(k, v); };
+      const doRem = window.__ordOrigRem || function (k) { localStorage.removeItem(k); };
+      const entries = {};
+      (pairs || []).forEach(p => { doSet.call(localStorage, p[0], p[1]); entries[p[0]] = String(p[1]); });
+      (removes || []).forEach(k => { doRem.call(localStorage, k); entries[k] = null; });
+      if (typeof window.pushOrderKV === "function" && Object.keys(entries).length) window.pushOrderKV(entries);
+    }
+    function markOrdersDeleted(ids) {
+      const list = (Array.isArray(ids) ? ids : []).filter(Boolean);
+      const at = formatKst24();
+      ordBulkWrite(list.map(id => [ORDER_DEL_PREFIX + id, JSON.stringify({ id, at })]), []);
+      return list.length;
+    }
+    function restoreOrders(ids) {
+      const list = (Array.isArray(ids) ? ids : []).filter(Boolean);
+      ordBulkWrite([], list.map(id => ORDER_DEL_PREFIX + id));
+      return list.length;
+    }
+    function loadDeletedOrderInfos() {
+      const out = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || !k.startsWith(ORDER_DEL_PREFIX)) continue;
+        let at = "";
+        try { at = (JSON.parse(localStorage.getItem(k) || "{}") || {}).at || ""; } catch (_) {}
+        out.push({ id: k.slice(ORDER_DEL_PREFIX.length), at });
+      }
+      return out;
     }
 
     function loadBank() {
@@ -2030,7 +2086,7 @@
         return;
       }
 
-      const orders = loadOrders();
+      const orders = loadVisibleOrders();
       const prods = getMergedProducts();
 
       // === 관리자 서브탭 (상품 올리기 / 접수 목록 / 장부·송장) ===
@@ -2063,6 +2119,14 @@
       `;
 
       // 📦 접수 목록
+      const filteredOrders = orders.slice().reverse().filter(o => {
+        if (orderFilter === "pending") return !o.done;
+        if (orderFilter === "done") return !!o.done;
+        return true;
+      });
+      const doneOrders = orders.filter(o => !!o.done);
+      selectedOrdIds = new Set(Array.from(selectedOrdIds).filter(id => orders.some(o => o.id === id)));
+      const allFilteredSelected = filteredOrders.length > 0 && filteredOrders.every(o => selectedOrdIds.has(o.id));
       let ordersHtml = `
         <div class="card-box">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
@@ -2071,15 +2135,24 @@
               <button type="button" class="mini-btn" id="printPendingAllBtn" style="background:#0f172a;color:#fff;border-color:#0f172a;">🖨️ 미처리 일괄 인쇄</button>
               <button type="button" class="mini-btn" data-ord-filter="all" style="${orderFilter==='all' ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : ''}">전체 (${orders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="pending" style="${orderFilter==='pending' ? 'background:#dc2626;color:#fff;border-color:#dc2626;' : ''}">미처리 (${orders.filter(x => !x.done).length})</button>
-              <button type="button" class="mini-btn" data-ord-filter="done" style="${orderFilter==='done' ? 'background:#059669;color:#fff;border-color:#059669;' : ''}">완료 (${orders.filter(x => x.done).length})</button>
+              <button type="button" class="mini-btn" data-ord-filter="done" style="${orderFilter==='done' ? 'background:#059669;color:#fff;border-color:#059669;' : ''}">완료 (${doneOrders.length})</button>
             </div>
           </div>
+          <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:10px;padding:8px 9px;margin-bottom:8px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:900;color:#991b1b;cursor:pointer;">
+                <input type="checkbox" id="ordSelectAll" ${allFilteredSelected ? "checked" : ""} style="width:19px;height:19px;accent-color:#dc2626;cursor:pointer;" />전체 선택
+              </label>
+              <span id="ordSelCount" style="font-size:12px;font-weight:900;color:#991b1b;">${selectedOrdIds.size}건 선택</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+              <button type="button" class="mini-btn" data-bulk-del="selected" style="background:#dc2626;color:#fff;border-color:#dc2626;opacity:${selectedOrdIds.size ? '1' : '.45'};" ${selectedOrdIds.size ? "" : "disabled"}>🗑️ 선택 삭제</button>
+              <button type="button" class="mini-btn" data-bulk-del="filtered" style="background:#fff;color:#b91c1c;border-color:#fca5a5;opacity:${filteredOrders.length ? '1' : '.45'};" ${filteredOrders.length ? "" : "disabled"}>🗑️ 이 목록 일괄 삭제 (${filteredOrders.length})</button>
+              <button type="button" class="mini-btn" data-bulk-del="done" style="background:#fff;color:#b91c1c;border-color:#fca5a5;opacity:${doneOrders.length ? '1' : '.45'};" ${doneOrders.length ? "" : "disabled"}>🗑️ 처리완료 일괄 삭제 (${doneOrders.length})</button>
+            </div>
+            <div style="margin-top:6px;font-size:11.5px;color:#9f1239;line-height:1.5;">구글 시트 원본과 손님 주문내역은 그대로 남고, <b>이 화면·CSV에서만</b> 빠집니다. 되살리기는 목록 아래 <b>🗑️ 삭제된 주문 복구</b>에서.</div>
+          </div>
       `;
-      const filteredOrders = orders.slice().reverse().filter(o => {
-        if (orderFilter === "pending") return !o.done;
-        if (orderFilter === "done") return !!o.done;
-        return true;
-      });
       if (!filteredOrders.length) {
         ordersHtml += `<div style="font-size:13px;color:#64748b;">표시할 주문이 없어요.</div>`;
       } else {
@@ -2088,7 +2161,10 @@
           ordersHtml += `
             <div class="order-row" style="${o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#fff7ed;border-color:#fdba74;'}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <div><b>${escapeHtml(displayKst24(o.date))}</b> · <b>${escapeHtml(o.addr.nick)}</b> (${escapeHtml(o.addr.name)} / ${escapeHtml(o.addr.phone)}) ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}</div>
+                <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+                  <input type="checkbox" class="ord-sel" data-ord-sel="${escapeHtml(o.id)}" ${selectedOrdIds.has(o.id) ? "checked" : ""} title="선택" style="width:19px;height:19px;flex:0 0 auto;accent-color:#dc2626;cursor:pointer;" />
+                  <div><b>${escapeHtml(displayKst24(o.date))}</b> · <b>${escapeHtml(o.addr.nick)}</b> (${escapeHtml(o.addr.name)} / ${escapeHtml(o.addr.phone)}) ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}</div>
+                </div>
                 <button type="button" class="mini-btn" data-toggle-done="${escapeHtml(o.id)}" style="${o.done ? 'background:#059669;color:#fff;border-color:#059669;' : 'background:#fff;color:#c2410c;border-color:#fb923c;'}">
                   ${o.done ? '✅ 처리완료' : '⏳ 미처리 (체크)'}
                 </button>
@@ -2102,6 +2178,7 @@
                 <button type="button" class="mini-btn" data-edit-ord-addr="${escapeHtml(o.id)}">✏️ 배송지 수정</button>
                 <button type="button" class="mini-btn" data-open-receipt="${escapeHtml(o.id)}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🧾 명세서 JPG</button>
                 <button type="button" class="mini-btn" data-print-ord="${escapeHtml(o.id)}" style="background:#f8fafc;color:#0f172a;border-color:#cbd5e1;">🖨️ 인쇄</button>
+                <button type="button" class="mini-btn" data-del-ord="${escapeHtml(o.id)}" title="이 주문을 접수 목록에서 삭제 (복구 가능)" style="background:#fff;color:#dc2626;border-color:#fca5a5;">🗑️ 삭제</button>
               </div>
               <div id="ordEditBox_${escapeHtml(o.id)}" style="display:none;margin-top:8px;padding:8px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;">
                 <div class="grid-2" style="margin-bottom:4px;">
@@ -2118,9 +2195,30 @@
             </div>
           `;
         });
-        ordersHtml += `<button type="button" class="mini-btn" id="clearOrdersBtn" style="color:#dc2626;">주문 내역 비우기</button>`;
       }
       ordersHtml += `</div>`;
+
+      // 🗑️ 삭제된 주문 복구
+      const allOrdersById = {};
+      loadOrders().forEach(o => { if (o && o.id) allOrdersById[o.id] = o; });
+      const deletedRows = loadDeletedOrderInfos().map(d => {
+        const o = allOrdersById[d.id];
+        const label = o
+          ? `${displayKst24(o.date)} · ${(o.addr && o.addr.nick) ? o.addr.nick : ""}`
+          : (d.at ? `${d.at} · ${d.id}` : d.id);
+        return { id: d.id, label: escapeHtml(label) };
+      }).reverse();
+      if (deletedRows.length) {
+        ordersHtml += `
+          <div class="card-box" style="border-color:#fecaca;background:#fff1f2;">
+            <h2 style="margin-top:0;color:#991b1b;">🗑️ 삭제된 주문 복구 (${deletedRows.length}건)</h2>
+            <div style="font-size:12px;color:#9f1239;margin-bottom:8px;">누르면 접수 목록에 다시 나타납니다. 구글 시트 원본은 그대로예요.</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              ${deletedRows.map(r => `<button type="button" class="mini-btn" data-restore-ord="${escapeHtml(r.id)}" style="background:#fff;color:#1d4ed8;border-color:#93c5fd;">↩️ ${r.label}</button>`).join("")}
+            </div>
+            <button type="button" class="mini-btn" id="ordRestoreAllBtn" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;">↩️ 전체 복구 (${deletedRows.length}건)</button>
+          </div>`;
+      }
 
       // ➕ 상품 올리기 (기존 상품 가격·재고 관리)
       let uploadHtml = `
@@ -2190,7 +2288,7 @@
       const printPendingBtn = document.getElementById("printPendingAllBtn");
       if (printPendingBtn) {
         printPendingBtn.onclick = () => {
-          const pending = loadOrders().filter(x => !x.done);
+          const pending = loadVisibleOrders().filter(x => !x.done);
           if (!pending.length) { showToast("인쇄할 미처리 주문이 없어요."); return; }
           const imgsHtml = pending.map((ord, idx) => {
             const src = generatePosReceiptJpg(ord);
@@ -2308,8 +2406,104 @@
           }
         };
       });
-      const clr = document.getElementById("clearOrdersBtn");
-      if (clr) clr.onclick = () => { saveOrders([]); render(); showToast("주문 내역을 비웠습니다."); };
+      // === 🗑️ 주문 개별 삭제 · 일괄 삭제 · 복구 ===
+      const delConfirmModal = document.getElementById("ordDelConfirmModal");
+      let pendingDelIds = [];
+      let pendingDelLabel = "";
+      const openOrdDelConfirm = (title, label, ids) => {
+        const list = (ids || []).filter(Boolean);
+        if (!list.length) { showToast("삭제할 주문이 없어요."); return; }
+        pendingDelIds = list;
+        pendingDelLabel = label || "";
+        const preview = list.slice(0, 5).map(id => {
+          const o = allOrdersById[id];
+          return o ? `${displayKst24(o.date)} · ${o.addr && o.addr.nick ? escapeHtml(o.addr.nick) : ""}` : escapeHtml(id);
+        });
+        document.getElementById("ordDelConfirmTitle").textContent = title || "🗑️ 주문 삭제";
+        document.getElementById("ordDelConfirmBody").innerHTML =
+          `<div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-bottom:6px;">주문 <span style="color:#dc2626;">${list.length}건</span>을 접수 목록에서 삭제할까요?</div>` +
+          (pendingDelLabel ? `<div style="font-size:12px;color:#64748b;margin-bottom:6px;">${escapeHtml(pendingDelLabel)}</div>` : "") +
+          `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;margin-bottom:9px;font-size:12.5px;color:#475569;line-height:1.6;">${preview.join("<br>")}${list.length > preview.length ? `<br>… 외 ${list.length - preview.length}건` : ""}</div>` +
+          `<div style="font-size:12.5px;line-height:1.7;">· 구글 시트 <b>주문내역 원본</b>과 <b>손님 주문내역</b>은 그대로 남아요.<br>· 이 관리자 화면과 <b>CSV 내보내기</b>에서만 빠집니다.<br>· 실수로 지웠다면 목록 아래 <b>🗑️ 삭제된 주문 복구</b>에서 되살릴 수 있어요.</div>`;
+        document.getElementById("ordDelOkBtn").textContent = `🗑️ ${list.length}건 삭제`;
+        if (delConfirmModal) delConfirmModal.classList.add("open");
+      };
+      const closeOrdDelConfirm = () => {
+        pendingDelIds = [];
+        pendingDelLabel = "";
+        if (delConfirmModal) delConfirmModal.classList.remove("open");
+      };
+      const delCancelBtn = document.getElementById("ordDelCancelBtn");
+      if (delCancelBtn) delCancelBtn.onclick = closeOrdDelConfirm;
+      const delOkBtn = document.getElementById("ordDelOkBtn");
+      if (delOkBtn) delOkBtn.onclick = () => {
+        const ids = pendingDelIds.slice();
+        const n = markOrdersDeleted(ids);
+        selectedOrdIds = new Set(Array.from(selectedOrdIds).filter(id => ids.indexOf(id) === -1));
+        closeOrdDelConfirm();
+        showToast(`주문 ${n}건을 삭제했어요. (복구 가능)`);
+        render();
+      };
+      if (delConfirmModal) delConfirmModal.onclick = (ev) => { if (ev.target === delConfirmModal) closeOrdDelConfirm(); };
+
+      document.querySelectorAll("[data-del-ord]").forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute("data-del-ord");
+          const o = allOrdersById[id];
+          openOrdDelConfirm("🗑️ 주문 삭제", o ? `${displayKst24(o.date)} · ${o.addr && o.addr.nick ? o.addr.nick : ""}`, [id]);
+        };
+      });
+
+      const selAllBox = document.getElementById("ordSelectAll");
+      const selCountEl = document.getElementById("ordSelCount");
+      const delSelBtn = document.querySelector('[data-bulk-del="selected"]');
+      const refreshSelUI = () => {
+        if (selCountEl) selCountEl.textContent = `${selectedOrdIds.size}건 선택`;
+        if (selAllBox) selAllBox.checked = filteredOrders.length > 0 && filteredOrders.every(o => selectedOrdIds.has(o.id));
+        if (delSelBtn) {
+          delSelBtn.disabled = selectedOrdIds.size === 0;
+          delSelBtn.style.opacity = selectedOrdIds.size ? "1" : ".45";
+        }
+      };
+      document.querySelectorAll("[data-ord-sel]").forEach(cb => {
+        cb.onchange = () => {
+          const id = cb.getAttribute("data-ord-sel");
+          if (cb.checked) selectedOrdIds.add(id); else selectedOrdIds.delete(id);
+          refreshSelUI();
+        };
+      });
+      if (selAllBox) selAllBox.onchange = () => {
+        if (selAllBox.checked) filteredOrders.forEach(o => selectedOrdIds.add(o.id));
+        else selectedOrdIds.clear();
+        document.querySelectorAll("[data-ord-sel]").forEach(cb => { cb.checked = selectedOrdIds.has(cb.getAttribute("data-ord-sel")); });
+        refreshSelUI();
+      };
+      document.querySelectorAll("[data-bulk-del]").forEach(btn => {
+        btn.onclick = () => {
+          const mode = btn.getAttribute("data-bulk-del");
+          if (mode === "selected") {
+            openOrdDelConfirm("🗑️ 선택한 주문 삭제", "체크한 주문만 삭제합니다.", Array.from(selectedOrdIds));
+          } else if (mode === "done") {
+            openOrdDelConfirm("🗑️ 처리완료 주문 일괄 삭제", "처리완료(✅)로 체크된 주문을 모두 삭제합니다.", doneOrders.map(o => o.id));
+          } else {
+            openOrdDelConfirm("🗑️ 현재 목록 일괄 삭제", orderFilter === "all" ? "접수된 주문 전체를 삭제합니다." : (orderFilter === "done" ? "처리완료 주문을 삭제합니다." : "미처리 주문을 삭제합니다."), filteredOrders.map(o => o.id));
+          }
+        };
+      });
+      document.querySelectorAll("[data-restore-ord]").forEach(btn => {
+        btn.onclick = () => {
+          restoreOrders([btn.getAttribute("data-restore-ord")]);
+          showToast("주문을 되살렸어요.");
+          render();
+        };
+      });
+      const restoreAllBtn = document.getElementById("ordRestoreAllBtn");
+      if (restoreAllBtn) restoreAllBtn.onclick = () => {
+        const n = restoreOrders(loadDeletedOrderInfos().map(d => d.id));
+        showToast(`${n}건을 모두 되살렸어요.`);
+        render();
+      };
+
 
       
       let newProdImgData = "";
