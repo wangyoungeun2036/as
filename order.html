@@ -433,6 +433,7 @@
     <button type="button" class="tab-btn" data-tab="admin">📋 관리자</button>
   </nav>
 
+  <div id="adminSubTabs" style="display:none;max-width:640px;margin:12px auto 0;padding:0 12px;"></div>
   <div id="adminUploadWrap" style="display:none;max-width:640px;margin:12px auto 0;padding:0 12px;">
     <div class="card-box">
       <h2>➕ 새 상품 올리기</h2>
@@ -526,6 +527,7 @@
     let cart = {}; // id -> qty
     let adminUnlocked = Boolean(sessionStorage.getItem("ord_admin_pw"));
     let orderFilter = "all"; // all | pending | done
+    let adminSubTab = "orders"; // upload | orders | ledger
 
     const DEFAULT_SHEET_API_URL = "https://script.google.com/macros/s/AKfycbzwNStxmKe_47fRj6naKOJGyqJ1Nl8s4ppLkAopa3hnbh_5yXEbkkDz8KzW58G7DvC_/exec";
     function getSheetApiUrl() {
@@ -1905,7 +1907,26 @@
 
       const orders = loadOrders();
       const prods = getMergedProducts();
-      let html = `
+
+      // === 관리자 서브탭 (상품 올리기 / 접수 목록 / 장부·송장) ===
+      const ADMIN_SUBS = [
+        { key: "upload", label: "➕ 상품 올리기" },
+        { key: "orders", label: "📦 접수 목록" },
+        { key: "ledger", label: "📥 장부변환·송장등록" }
+      ];
+      const subWrap = document.getElementById("adminSubTabs");
+      if (subWrap) {
+        subWrap.style.display = "block";
+        subWrap.innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
+          ADMIN_SUBS.map(t => `<button type="button" class="mini-btn" data-admin-sub="${t.key}" style="padding:9px 3px;font-size:11.5px;font-weight:800;white-space:normal;word-break:keep-all;line-height:1.3;${adminSubTab === t.key ? "background:#1d4ed8;color:#fff;border-color:#1d4ed8;" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;"}">${t.label}</button>`).join("") +
+          `</div>`;
+        subWrap.querySelectorAll("[data-admin-sub]").forEach(btn => {
+          btn.onclick = () => { adminSubTab = btn.getAttribute("data-admin-sub"); render(); };
+        });
+      }
+
+      // 📥 장부변환 · 송장등록
+      let ledgerHtml = `
         <div class="card-box">
           <h2>📥 장부변환 · 송장등록 파일 자동 생성 (${orders.length}건)</h2>
           <div class="grid-2">
@@ -1914,6 +1935,10 @@
           </div>
           <div style="margin-top:8px;font-size:12px;color:#64748b;">엑셀에서 바로 열리도록 한글 깨짐 방지(UTF-8 BOM)로 저장됩니다.</div>
         </div>
+      `;
+
+      // 📦 접수 목록
+      let ordersHtml = `
         <div class="card-box">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
             <h2 style="margin:0;">🧾 접수된 주문 내역</h2>
@@ -1931,11 +1956,11 @@
         return true;
       });
       if (!filteredOrders.length) {
-        html += `<div style="font-size:13px;color:#64748b;">표시할 주문이 없어요.</div>`;
+        ordersHtml += `<div style="font-size:13px;color:#64748b;">표시할 주문이 없어요.</div>`;
       } else {
         filteredOrders.forEach(o => {
           const itemsTxt = o.items.map(it => `${it.title} (${it.unit} × ${it.qty})`).join(", ");
-          html += `
+          ordersHtml += `
             <div class="order-row" style="${o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#fff7ed;border-color:#fdba74;'}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
                 <div><b>${escapeHtml(displayKst24(o.date))}</b> · <b>${escapeHtml(o.addr.nick)}</b> (${escapeHtml(o.addr.name)} / ${escapeHtml(o.addr.phone)}) ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}</div>
@@ -1968,16 +1993,19 @@
             </div>
           `;
         });
-        html += `<button type="button" class="mini-btn" id="clearOrdersBtn" style="color:#dc2626;">주문 내역 비우기</button>`;
+        ordersHtml += `<button type="button" class="mini-btn" id="clearOrdersBtn" style="color:#dc2626;">주문 내역 비우기</button>`;
       }
-      html += `</div>
+      ordersHtml += `</div>`;
+
+      // ➕ 상품 올리기 (기존 상품 가격·재고 관리)
+      let uploadHtml = `
         <div class="card-box">
           <h2>💰 상품별 묶음단위 · 개당가격 설정</h2>
           <div style="font-size:12px;color:#64748b;margin-bottom:8px;">입력 후 '저장'을 누르면 손님 주문 화면에 바로 적용됩니다.</div>
           <div id="priceList">
       `;
       prods.forEach(p => {
-        html += `
+        uploadHtml += `
           <div style="border-bottom:1px solid #e2e8f0;padding:8px 0;">
             <div style="font-size:13px;font-weight:800;margin-bottom:4px;">[${escapeHtml(p.code)}] ${escapeHtml(p.title)}</div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -1991,7 +2019,10 @@
         `;
       });
       const bankInfo = loadBank();
-      html += `</div></div>
+      uploadHtml += `</div></div>`;
+
+      // 📦 접수 목록: 입금 계좌
+      ordersHtml += `
         <div class="card-box">
           <h2>🏦 입금 계좌번호 등록 · 수정</h2>
           <div style="font-size:12px;color:#64748b;margin-bottom:8px;">주문서(결제 전) 하단에 자동으로 표시됩니다.</div>
@@ -2001,21 +2032,28 @@
           </div>
           <div class="field"><label>계좌번호</label><input id="bankAccIn" value="${escapeHtml(bankInfo.account || "")}" placeholder="예: 123-456-789012" /></div>
           <button type="button" class="btn btn-primary" style="width:100%;" id="saveBankBtn">계좌번호 저장</button>
-        </div>
+        </div>`;
+
+      // 📥 장부변환 · 송장등록: 구글 시트 연동
+      ledgerHtml += `
         <div class="card-box">
           <h2>🔄 구글 시트 실시간 연동 (PIN · 주문 수집)</h2>
           <div style="font-size:12px;color:#64748b;margin-bottom:8px;">Apps Script 웹 앱 URL을 넣으면 손님 배송지(PIN)와 주문 내역이 구글 시트에 자동 저장됩니다.</div>
           <div class="field"><label>구글 시트 웹 앱 URL</label><input id="sheetApiUrlIn" value="${escapeHtml(getSheetApiUrl())}" placeholder="https://script.google.com/macros/s/.../exec" /></div>
           <button type="button" class="btn" style="width:100%;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;" id="saveSheetApiBtn">연동 주소 저장</button>
         </div>`;
+
+      const html = (adminSubTab === "ledger") ? ledgerHtml : (adminSubTab === "upload" ? uploadHtml : ordersHtml);
       document.getElementById("mainRoot").innerHTML = html;
 
-      document.getElementById("saveSheetApiBtn").onclick = () => {
+      const saveSheetApiEl = document.getElementById("saveSheetApiBtn");
+      if (saveSheetApiEl) saveSheetApiEl.onclick = () => {
         localStorage.setItem("ord_sheet_api_url", document.getElementById("sheetApiUrlIn").value.trim());
         showToast("구글 시트 연동 주소를 저장했어요!");
       };
 
-      document.getElementById("saveBankBtn").onclick = () => {
+      const saveBankEl = document.getElementById("saveBankBtn");
+      if (saveBankEl) saveBankEl.onclick = () => {
         saveBank({
           bank: document.getElementById("bankNameIn").value.trim(),
           holder: document.getElementById("bankHolderIn").value.trim(),
@@ -2071,11 +2109,13 @@
         };
       });
 
-      document.getElementById("dlLedgerBtn").onclick = () => {
+      const dlLedgerEl = document.getElementById("dlLedgerBtn");
+      if (dlLedgerEl) dlLedgerEl.onclick = () => {
         if (!orders.length) return showToast("다운로드할 주문이 없어요.");
         exportLedgerCsv(orders);
       };
-      document.getElementById("dlInvoiceBtn").onclick = () => {
+      const dlInvoiceEl = document.getElementById("dlInvoiceBtn");
+      if (dlInvoiceEl) dlInvoiceEl.onclick = () => {
         if (!orders.length) return showToast("다운로드할 주문이 없어요.");
         exportInvoiceCsv(orders);
       };
@@ -2592,7 +2632,12 @@
 
     function render() {
       const upWrap = document.getElementById("adminUploadWrap");
-      if (upWrap) upWrap.style.display = (activeTab === "admin" && adminUnlocked) ? "block" : "none";
+      if (upWrap) upWrap.style.display = (activeTab === "admin" && adminUnlocked && adminSubTab === "upload") ? "block" : "none";
+      const subWrapEl = document.getElementById("adminSubTabs");
+      if (subWrapEl && !(activeTab === "admin" && adminUnlocked)) {
+        subWrapEl.style.display = "none";
+        subWrapEl.innerHTML = "";
+      }
       if (activeTab === "order") renderOrderTab();
       else if (activeTab === "address") renderAddressTab();
       else if (activeTab === "history") renderHistoryTab();
