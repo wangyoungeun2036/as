@@ -4357,7 +4357,7 @@
             <button type="button" class="btn btn-primary" id="dlLedgerBtn">📊 장부변환용 CSV</button>
             <button type="button" class="btn btn-accent" id="dlInvoiceBtn">📦 송장등록용 CSV</button>
           </div>
-          <div style="margin-top:8px;font-size:12px;color:#64748b;">엑셀에서 바로 열리도록 한글 깨짐 방지(UTF-8 BOM)로 저장됩니다.</div>
+          <div style="margin-top:6px;font-size:12px;color:#64748b;">엑셀에서 바로 열리도록 한글 깨짐 방지(UTF-8 BOM)로 저장됩니다. 엑셀에서 열 때 우편번호·전화번호의 앞자리 <b>0</b>이 사라지면 <b>[데이터 → 텍스트/CSV]</b>로 가져와 해당 열을 <b>텍스트</b>로 지정해 주세요(택배사 송장등록에 파일을 그대로 올릴 때는 그대로 올리면 됩니다).</div>
           <div style="margin-top:6px;font-size:12px;color:#0e7490;background:#ecfeff;border:1px solid #a5f3fc;border-radius:8px;padding:6px 8px;line-height:1.5;">📮 <b>송장등록용 CSV</b>는 <b>송장변환 예시.xls</b>와 같은 <b>13열</b>(주문번호·주문자명·배송지명·배송지주소1·주소2·배송시요청사항·상품명·상품수량·배송지전화번호·주문자HP·주문자번화번호·배송지우편번호1·2)로 만들어지고, <b>상품이 여러 개면 상품마다 한 줄씩</b> 늘어납니다. 우편번호는 <b>앞 3자리 / 뒤 2자리</b>로 나뉘어 들어가고, 비어 있는 우편번호는 <b>주소로 자동 조회</b>해 채우며 못 찾은 건은 빈칸으로 두고 다운로드돼요.</div>
         </div>
       `;
