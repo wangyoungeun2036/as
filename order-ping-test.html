@@ -16,8 +16,16 @@
     }
   } catch (_) {}
 
+  var SAME_AS_LAST = Q.get("mode") === "load";
+  var lastSeen = null;
+  if (SAME_AS_LAST) {
+    try { lastSeen = JSON.parse(localStorage.getItem("ord_ping_seen") || "null"); } catch (_) { lastSeen = null; }
+  }
   var S = {
-    ping: NOPING ? null : { ordersVer: "v1.aaa", prodVer: "p1.aaa" },
+    ping: NOPING ? null
+      : (SAME_AS_LAST && lastSeen && lastSeen.ordersVer
+          ? { ordersVer: lastSeen.ordersVer, prodVer: lastSeen.prodVer || "p1.aaa" }
+          : { ordersVer: "v1.aaa", prodVer: "p1.aaa" }),
     orders: [
       { id: "o1", createdAt: "2026-12-11 10:00", done: false, printCount: 0 },
       { id: "o2", createdAt: "2026-12-11 10:05", done: true, printCount: 1 },
@@ -220,8 +228,8 @@
 
   // ① 첫 화면을 열었을 때 얼마나 읽는지
   async function runLoadMeasure() {
-    await wait(600);
-    var c = countsIn(-1, T0 + 500); // 페이지가 불러온 구간만
+    await wait(200);
+    var c = countsIn(-1, window.__T.readyAt + 500); // 이 페이지가 불러온 구간만 (감시 타이머 이전)
     check("첫 화면 불러오기 — 신호 문서 1건만 읽음", c.pingGet === 1, c);
     check("첫 화면 불러오기 — 주문 목록 다시 안 읽음", c.ordersListDocs === 0, c);
     check("첫 화면 불러오기 — 상품설정(423KB) 안 받음", c.orderProdGet === 0, c);
@@ -230,8 +238,8 @@
 
   // ② 신호 문서가 없던 매장(처음 연결) — 한 번 통째로 + 문서 만들기
   async function runNoPingTest() {
-    await wait(900);
-    var c = countsIn(-1, T0 + 800);
+    await wait(300);
+    var c = countsIn(-1, window.__T.readyAt + 500);
     check("신호 문서 없음 — 통째로 받아 옴(상품설정 1회)", c.orderProdGet >= 1, c);
     check("신호 문서 없음 — 주문 목록 받아 옴", c.ordersListDocs >= 3, c);
     check("신호 문서 없음 — 신호 문서를 만들어 둠", !!S.ping && !!S.ping.ordersVer && c.pingPatch >= 1, { ping: S.ping, c: c });
@@ -240,7 +248,7 @@
 
   // ③ 15초 감시가 실제로 새 주문을 알리는지 (실시간 유지)
   async function runWatchTest() {
-    await wait(800);
+    await wait(300);
     try { window.stopOrderWatch(); } catch (_) {}
     window.__resetLog();
     window.startOrderWatch();
@@ -260,10 +268,10 @@
 
   // ④ 본 검증
   async function runMain() {
-    await wait(900);
+    await wait(300);
     // 첫 화면이 끝난 뒤 감시 타이머를 멈추고 손으로 한 번씩 돌립니다 (읽기 수를 정확히 세기 위해)
     try { window.stopOrderWatch(); } catch (_) {}
-    var loadedCounts = countsIn(-1, T0 + 800);
+    var loadedCounts = countsIn(-1, window.__T.readyAt + 500);
     check("첫 화면(새 기기) — 통째로 한 번 받음", loadedCounts.orderProdGet >= 1 && loadedCounts.ordersListDocs >= 3, loadedCounts);
 
     await window.__runStep("신호 변화 없음 → 3번 확인", async function () {
@@ -357,7 +365,20 @@
     window.__T.done = true;
   }
 
-  setTimeout(function () { try { window.__start(); } catch (e) { check("시작 오류", false, String(e && e.message || e)); window.__T.done = true; } }, 1200);
+  var __tries = 0;
+  (function whenPageReady() {
+    __tries++;
+    var ready = document.readyState === "complete" &&
+      typeof window.orderSyncNow === "function" &&
+      typeof window.pullOrders === "function" &&
+      typeof window.saveOrderPatchToServer === "function";
+    if (!ready && __tries < 400) { setTimeout(whenPageReady, 100); return; }
+    window.__T.readyAt = performance.now();
+    setTimeout(function () {
+      try { window.__start(); }
+      catch (e) { check("시작 오류", false, String((e && e.message) || e)); window.__T.done = true; }
+    }, 500);
+  })();
 })();
 
 </script>
