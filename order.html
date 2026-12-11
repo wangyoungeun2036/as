@@ -1656,7 +1656,7 @@
     // 붙여 쓴 한국 주소를 띄어 쓴다 — '서울강서구국회대로7길126' → '서울 강서구 국회대로7길 126'
     // (무료 지도(Nominatim)는 띄어 쓴 주소만 찾아서, 붙여 쓴 주소는 검색 전에 이 함수를 거칩니다)
     function spaceKoreanAddress(raw) {
-      const norm = String(raw == null ? "" : raw).replace(/[()\[\]{}]/g, " ").replace(/\s+/g, " ").trim();
+      const norm = String(raw == null ? "" : raw).replace(/\s+/g, " ").trim();
       if (!norm) return "";
       return norm.split(" ").map(spaceKoreanToken).filter(Boolean).join(" ");
     }
@@ -1666,6 +1666,7 @@
       const orig = String(tok == null ? "" : tok).trim();
       let rest = orig;
       if (!rest || rest.indexOf(" ") >= 0) return rest;
+      if (/[()\[\]{}]/.test(rest)) return rest;                // (주)·(3층) 같은 괄호는 건드리지 않는다
       if (!/[가-힣]/.test(rest)) return rest;                  // 한글이 없으면(전화번호·영문) 그대로
       if (/^\+?\d[\d-]{6,}$/.test(rest)) return rest;         // 전화번호 모양은 그대로
       if (/^(?:지하|B)?\d{1,4}(?:층|호|호수|동)$/i.test(rest)) return rest; // 3층·101동 같은 단위
