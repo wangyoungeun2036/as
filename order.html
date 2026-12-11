@@ -512,7 +512,6 @@
       <div id="receiptBankBox" style="display:none;margin:10px 0 0;padding:11px 12px;background:#eff6ff;border:1.5px solid #93c5fd;border-radius:10px;">
         <div id="receiptBankText" style="text-align:center;line-height:1.5;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;"></div>
         <button type="button" class="mini-btn" id="receiptBankCopyBtn" style="width:100%;margin-top:8px;padding:12px;font-size:15px;font-weight:900;background:#1d4ed8;color:#fff;border-color:#1d4ed8;">📋 계좌번호 복사</button>
-        <div style="font-size:11px;color:#1d4ed8;text-align:center;margin-top:6px;font-weight:700;">버튼을 누르면 하이픈·은행명 없이 <b>숫자만</b> 복사돼요</div>
       </div>
       <div id="receiptActionFooter" style="display:flex;gap:8px;margin-top:12px;">
         <button type="button" class="btn" id="receiptBackEditBtn" style="flex:0.85;padding:11px 10px;font-size:13.5px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전</button>
@@ -3173,7 +3172,7 @@
       if (viewOnly || !digits) { box.style.display = "none"; return; }
       box.style.display = "block";
       if (txt) {
-        const head = [info.bank, info.holder ? "예금주 " + info.holder : ""].filter(Boolean).join(" · ");
+        const head = [info.bank, info.holder].filter(Boolean).join(" ");
         txt.innerHTML = (head ? `<div style="font-size:13.5px;font-weight:900;color:#1d4ed8;">${escapeHtml(head)}</div>` : "") +
           `<div style="font-size:19px;font-weight:900;letter-spacing:0.3px;color:#0f172a;margin-top:2px;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;">${escapeHtml(info.account)}</div>`;
       }
