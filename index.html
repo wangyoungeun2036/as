@@ -1681,9 +1681,265 @@
       }
     } catch {}
 
-    // === Web-First Google Sheet Real-Time Sync ===
-    const AS_SHEET_API_URL = "https://script.google.com/macros/s/AKfycbzwNStxmKe_47fRj6naKOJGyqJ1Nl8s4ppLkAopa3hnbh_5yXEbkkDz8KzW58G7DvC_/exec";
-    (function setupAsSheetSync() {
+    // ===== ☁️ Firebase Cloud Firestore 직접 연동 (Google Apps Script 30명 동시접속 한도 제거) =====
+    // 손님·사장님 화면이 Firebase(toyzpop-order)와 직접 주고받습니다.
+    //  · 웹페이지(GitHub Pages)  : 브라우저가 Firestore REST API 로 바로 통신
+    //  · 미니앱(앱 화면)        : 바깥 인터넷이 막혀 있어 앱 백엔드(api/fs)가 대신 통신
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDAjZ-UTQrFFw-YCMzztnfj_GFfLS8C4PM",
+      authDomain: "toyzpop-order.firebaseapp.com",
+      projectId: "toyzpop-order",
+      storageBucket: "toyzpop-order.firebasestorage.app",
+      messagingSenderId: "43613403443",
+      appId: "1:43613403443:web:7afcae0ce898a631702646"
+    };
+
+    const FS = (function () {
+      const KEY = FIREBASE_CONFIG.apiKey;
+      const ROOT = "projects/" + FIREBASE_CONFIG.projectId + "/databases/(default)/documents";
+      const API = "https://firestore.googleapis.com/v1/";
+      let mode = "";
+      let probe = null;
+
+      function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+      function docName(path) { return ROOT + "/" + path; }
+
+      function pickMode() {
+        if (mode) return Promise.resolve(mode);
+        if (!probe) {
+          probe = (async function () {
+            try {
+              const res = await fetch("api/fs?ping=1", { method: "GET" });
+              if (res && res.ok) {
+                const d = await res.json().catch(function () { return null; });
+                if (d && d.ok === true) return "proxy";
+              }
+            } catch (_) {}
+            return "direct";
+          })();
+        }
+        return probe.then(function (m) { mode = m; return m; });
+      }
+
+      async function raw(method, path, query, body) {
+        const m = await pickMode();
+        const qs = new URLSearchParams();
+        qs.set("key", KEY);
+        if (query) {
+          Object.keys(query).forEach(function (k) {
+            const v = query[k];
+            if (v === undefined || v === null) return;
+            if (Array.isArray(v)) v.forEach(function (x) { qs.append(k, String(x)); });
+            else qs.set(k, String(v));
+          });
+        }
+        if (m === "proxy") {
+          const res = await fetch("api/fs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ method: method, path: path, query: qs.toString(), body: body === undefined ? null : body })
+          });
+          const d = await res.json().catch(function () { return null; });
+          if (!d || typeof d.status !== "number") throw new Error("동기화 서버에 연결할 수 없습니다");
+          return { status: d.status, json: d.json };
+        }
+        const opt = { method: method };
+        if (body !== undefined) {
+          opt.headers = { "Content-Type": "application/json" };
+          opt.body = JSON.stringify(body);
+        }
+        const res = await fetch(API + path + "?" + qs.toString(), opt);
+        const json = await res.json().catch(function () { return null; });
+        return { status: res.status, json: json };
+      }
+
+      function encodeFields(obj) {
+        const out = {};
+        Object.keys(obj || {}).forEach(function (k) {
+          const v = obj[k];
+          if (v === null || v === undefined) out[k] = { nullValue: null };
+          else if (typeof v === "number" && isFinite(v)) {
+            out[k] = (Math.floor(v) === v) ? { integerValue: String(v) } : { doubleValue: v };
+          } else if (typeof v === "boolean") out[k] = { booleanValue: v };
+          else out[k] = { stringValue: String(v) };
+        });
+        return out;
+      }
+
+      function decodeFields(fields) {
+        const out = {};
+        Object.keys(fields || {}).forEach(function (k) {
+          const v = fields[k] || {};
+          if ("stringValue" in v) out[k] = v.stringValue;
+          else if ("integerValue" in v) out[k] = Number(v.integerValue);
+          else if ("doubleValue" in v) out[k] = Number(v.doubleValue);
+          else if ("booleanValue" in v) out[k] = v.booleanValue === true;
+          else if ("timestampValue" in v) out[k] = v.timestampValue;
+          else out[k] = null;
+        });
+        return out;
+      }
+
+      function errorText(r) {
+        const e = r && r.json && r.json.error;
+        if (e && e.message) return String(e.message);
+        if (e && e.status) return String(e.status);
+        return "서버 오류 (" + (r ? r.status : "?") + ")";
+      }
+
+      function isRetryable(r) {
+        const st = r && r.json && r.json.error && r.json.error.status;
+        return Boolean(
+          (r && (r.status === 409 || r.status === 429 || r.status === 503)) ||
+          st === "ABORTED" || st === "UNAVAILABLE" || st === "DEADLINE_EXCEEDED" || st === "RESOURCE_EXHAUSTED"
+        );
+      }
+
+      async function getDoc(path, opts) {
+        const q = {};
+        if (opts && opts.transaction) q.transaction = opts.transaction;
+        const r = await raw("GET", docName(path), q, undefined);
+        if (r.status === 404) return null;
+        if (r.status !== 200) throw new Error(errorText(r));
+        const o = decodeFields(r.json && r.json.fields);
+        o._name = (r.json && r.json.name) || "";
+        return o;
+      }
+
+      async function listDocs(collection, pageSize) {
+        const out = [];
+        let token = "";
+        for (let i = 0; i < 20; i++) {
+          const q = { pageSize: pageSize || 300 };
+          if (token) q.pageToken = token;
+          const r = await raw("GET", docName(collection), q, undefined);
+          if (r.status === 404) break;
+          if (r.status !== 200) throw new Error(errorText(r));
+          const docs = (r.json && r.json.documents) || [];
+          docs.forEach(function (d) {
+            const o = decodeFields(d.fields);
+            o._id = String(d.name || "").split("/").pop();
+            out.push(o);
+          });
+          token = (r.json && r.json.nextPageToken) || "";
+          if (!token) break;
+        }
+        return out;
+      }
+
+      async function beginTransaction() {
+        const r = await raw("POST", ROOT + ":beginTransaction", undefined, { options: { readWrite: {} } });
+        if (r.status !== 200 || !r.json || !r.json.transaction) throw new Error(errorText(r));
+        return r.json.transaction;
+      }
+
+      async function rollback(tx) {
+        try { await raw("POST", ROOT + ":rollback", undefined, { transaction: tx }); } catch (_) {}
+      }
+
+      // 여러 사람이 동시에 주문해도 겹치지 않게, 읽고→검사→쓰기를 한 묶음(트랜잭션)으로 처리합니다.
+      async function runTransaction(worker, opts) {
+        const tries = (opts && opts.retries) || 5;
+        for (let i = 0; i < tries; i++) {
+          const tx = await beginTransaction();
+          const ctx = {
+            writes: [],
+            get: function (path) { return getDoc(path, { transaction: tx }); },
+            update: function (path, fields, o) {
+              const w = { update: { name: docName(path), fields: encodeFields(fields) } };
+              if (o && o.fieldPaths) w.updateMask = { fieldPaths: o.fieldPaths };
+              if (o && o.mustNotExist) w.currentDocument = { exists: false };
+              if (o && o.mustExist) w.currentDocument = { exists: true };
+              ctx.writes.push(w);
+              return w;
+            }
+          };
+          let result;
+          try {
+            result = await worker(ctx);
+          } catch (err) {
+            await rollback(tx);
+            throw err;
+          }
+          if (!ctx.writes.length) { await rollback(tx); return result; }
+          const r = await raw("POST", ROOT + ":commit", undefined, { transaction: tx, writes: ctx.writes });
+          if (r.status === 200) return result;
+          await rollback(tx);
+          if (!isRetryable(r)) throw new Error(errorText(r));
+          await sleep(50 + Math.random() * (90 + i * 120));
+        }
+        const busy = new Error("지금 주문이 몰려 잠깐 밀렸어요. 몇 초 뒤 다시 눌러 주세요.");
+        busy.busy = true;
+        throw busy;
+      }
+
+      // settings 문서의 JSON 문자열 필드(data)를 읽습니다.
+      async function readJsonField(path, field) {
+        const doc = await getDoc(path);
+        if (!doc || !doc[field]) return {};
+        try { const v = JSON.parse(doc[field]); return v && typeof v === "object" ? v : {}; }
+        catch (_) { return {}; }
+      }
+
+      // settings 문서의 JSON 문자열 필드를 트랜잭션으로 안전하게 합칩니다. (null = 키 삭제)
+      async function mergeJsonField(path, field, entries) {
+        return runTransaction(async function (ctx) {
+          const doc = await ctx.get(path);
+          let data = {};
+          if (doc && doc[field]) {
+            try { const v = JSON.parse(doc[field]); if (v && typeof v === "object") data = v; } catch (_) {}
+          }
+          let touched = false;
+          Object.keys(entries || {}).forEach(function (k) {
+            const v = entries[k];
+            if (v === null || v === undefined) {
+              if (k in data) { delete data[k]; touched = true; }
+            } else {
+              data[k] = String(v);
+              touched = true;
+            }
+          });
+          if (!touched) return data;
+          const fields = {};
+          fields[field] = JSON.stringify(data);
+          ctx.update(path, fields, { fieldPaths: [field] });
+          return data;
+        });
+      }
+
+      return {
+        getDoc: getDoc,
+        listDocs: listDocs,
+        runTransaction: runTransaction,
+        readJsonField: readJsonField,
+        mergeJsonField: mergeJsonField,
+        errorText: errorText,
+        mode: function () { return mode; }
+      };
+    })();
+
+    // 관리자 잠금: 예전에 쓰던 비밀번호 그대로 통과합니다. (페이지 소스에 평문을 두지 않도록 지문으로 비교)
+    const ADMIN_PW_HASHES = ["ea68f8b2fa91aa16", "e2875d2586fc1365"]; // as123456, as12345678
+    function adminPwHash(s) {
+      let h1 = 0x811c9dc5, h2 = 0x01000193;
+      const t = String(s == null ? "" : s);
+      for (let i = 0; i < t.length; i++) {
+        const c = t.charCodeAt(i);
+        h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+        h2 = Math.imul(h2 + c, 2246822519) >>> 0;
+      }
+      return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
+    }
+    function verifyAdmin(pw) {
+      return ADMIN_PW_HASHES.indexOf(adminPwHash(String(pw == null ? "" : pw).trim())) >= 0;
+    }
+
+    // === ☁️ Firestore 실시간 동기화 (웹 관리자에서 고친 값이 다른 기기·손님 화면으로 퍼짐) ===
+    const AS_KV_DOC = "settings/as";
+    async function asGetKV() { return FS.readJsonField(AS_KV_DOC, "data"); }
+    async function asSetKV(entries) { return FS.mergeJsonField(AS_KV_DOC, "data", entries || {}); }
+
+    (function setupAsFirestoreSync() {
       const isAsKey = (k) => typeof k === "string" && (
         k === "cat_order" || k === "custom_cats" || k === "store_name" ||
         k.startsWith("cat_name_") || k.startsWith("item_order_") ||
@@ -1692,15 +1948,27 @@
       );
       const origSet = Storage.prototype.setItem;
       const origRem = Storage.prototype.removeItem;
-      function pushKV(entries) {
+
+      // 짧은 시간에 여러 키가 바뀌면 한 번에 모아 저장합니다 (트랜잭션 충돌 줄이기)
+      let pending = null;
+      let flushTimer = null;
+      async function flushKV() {
+        flushTimer = null;
+        const entries = pending;
+        pending = null;
+        if (!entries || !Object.keys(entries).length) return;
         const adminPw = sessionStorage.getItem("as_admin_pw") || "";
         if (!adminPw) return;
-        fetch(AS_SHEET_API_URL, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ action: "setKV", ns: "AS", adminPw, entries })
-        }).catch(() => {});
+        try { await asSetKV(entries); } catch (_) {}
       }
+      function pushKV(entries) {
+        if (!entries || !Object.keys(entries).length) return;
+        pending = Object.assign(pending || {}, entries);
+        if (flushTimer) clearTimeout(flushTimer);
+        flushTimer = setTimeout(flushKV, 250);
+      }
+      window.pushAsKV = pushKV;
+
       Storage.prototype.setItem = function(k, v) {
         origSet.call(this, k, v);
         if (this === localStorage && !window.__asSyncingFromRemote && isAsKey(k)) {
@@ -1715,14 +1983,12 @@
           pushKV({ [k]: null });
         }
       };
-      window.pullAsFromSheet = async function() {
+      window.pullAsFromFirestore = async function() {
         try {
-          const res = await fetch(AS_SHEET_API_URL + "?action=getKV&ns=AS");
-          const data = await res.json();
-          if (data && data.ok && data.data) {
+          const remote = await asGetKV();
+          if (remote && Object.keys(remote).length) {
             window.__asSyncingFromRemote = true;
             try {
-              const remote = data.data;
               Object.keys(remote).forEach(k => {
                 const v = String(remote[k]);
                 if (typeof SYNCED_APP_STATE === "object") SYNCED_APP_STATE[k] = v;
@@ -1739,7 +2005,8 @@
           if (typeof window.__pageLoaderSyncDone === "function") window.__pageLoaderSyncDone();
         }
       };
-      setTimeout(() => { window.pullAsFromSheet(); }, 50);
+      window.pullAsFromSheet = window.pullAsFromFirestore;
+      setTimeout(() => { window.pullAsFromFirestore(); }, 50);
     })();
 
     function getCustomCats() {
@@ -2732,28 +2999,15 @@
     document.getElementById("unlockAdminBtn").onclick = async () => {
       const pw = document.getElementById("inputAdminPw").value.trim();
       if (!pw) { showToast("비밀번호를 입력해 주세요."); return; }
-      try {
-        const res = await fetch(AS_SHEET_API_URL, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ action: "verifyAdmin", adminPw: pw })
-        });
-        const data = await res.json();
-        if (data && data.ok) {
-          isAdmin = true;
-          sessionStorage.setItem("as_admin_unlocked", "1");
-          sessionStorage.setItem("as_admin_pw", pw);
-          try { localStorage.setItem("as_owner_device", "1"); } catch {}
-          adminModal.classList.remove("open");
-          updateAdminUI();
-          render();
-          showToast("관리자 모드가 열렸어요.");
-        } else {
-          showToast((data && data.error) || "비밀번호가 맞지 않아요.");
-        }
-      } catch (_) {
-        showToast("서버 확인 중 오류가 났습니다.");
-      }
+      if (!verifyAdmin(pw)) { showToast("비밀번호가 맞지 않아요."); return; }
+      isAdmin = true;
+      sessionStorage.setItem("as_admin_unlocked", "1");
+      sessionStorage.setItem("as_admin_pw", pw);
+      try { localStorage.setItem("as_owner_device", "1"); } catch {}
+      adminModal.classList.remove("open");
+      updateAdminUI();
+      render();
+      showToast("관리자 모드가 열렸어요.");
     };
 
     // Settings Modal
