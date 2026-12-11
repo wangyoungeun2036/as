@@ -2318,6 +2318,12 @@
     async function purgeOldOrdersOnce() {
       if (_oldOrderPurgeDone) return 0;
       _oldOrderPurgeDone = true;
+      // 🪶 7일 지난 주문 정리는 6시간에 한 번만 — 화면을 열 때마다 orders 컬렉션을 통째로 읽지 않게 합니다
+      try {
+        const last = Number(localStorage.getItem("ord_purge_at") || 0) || 0;
+        if (Date.now() - last < 6 * 3600 * 1000) return 0;
+        localStorage.setItem("ord_purge_at", String(Date.now()));
+      } catch (_) {}
       let removedRemote = 0;
       try {
         const docs = await FS.listDocs("orders", 300, ["id", "createdAt"]);
