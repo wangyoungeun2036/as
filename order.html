@@ -1909,6 +1909,8 @@
 
     function startOrderWatch() {
       if (_pingSeen === null) { const p = loadPingSeen(); if (p) _pingSeen = p; }
+      // 관리자로 바뀌었으면 손님용 60초 확인은 끕니다 (같은 신호를 두 번 읽지 않게)
+      if (_orderMetaTimer) { clearInterval(_orderMetaTimer); _orderMetaTimer = null; }
       if (_orderWatchTimer) return;
       seedWatchSeen(); // 이미 받아 둔 주문은 '새 주문'으로 알리지 않습니다
       watchNewOrdersOnce(); // 첫 확인도 신호 1건만 (주문 목록은 첫 화면에서 이미 받았습니다)
@@ -1921,6 +1923,11 @@
       if (_orderMetaTimer) return;
       if (sessionStorage.getItem("ord_admin_pw")) return;
       _orderMetaTimer = setInterval(function () {
+        // 관리자로 잠금이 풀렸으면 주문 감시(15초)가 대신하므로 이 확인은 접습니다
+        if (sessionStorage.getItem("ord_admin_pw")) {
+          if (_orderMetaTimer) { clearInterval(_orderMetaTimer); _orderMetaTimer = null; }
+          return;
+        }
         try { syncTick({ guest: true }); } catch (_) {}
       }, ORDER_META_PULL_MS);
     }
