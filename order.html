@@ -5076,6 +5076,23 @@
       return rep && disp.indexOf(rep) < 0 ? disp + " · " + rep : disp;
     }
 
+    // 📇 거래처코드의 약칭 — 거래처 DB(CLIENT_DB)가 없는 손님 기기에서도 영수증에 약칭이 찍히도록
+    //    코드를 확정할 때 주문(addr.clientName)에 약칭을 함께 저장합니다.
+    function clientNameForCode(code) {
+      const clean = String(code == null ? "" : code).trim();
+      if (!clean) return "";
+      try { return String(clientDisplay(CLIENT_DB.byCode[clean]) || "").trim(); } catch (_) { return ""; }
+    }
+    // 코드가 바뀌었는데 이 기기에 거래처 DB가 없어 이름을 모르면, 예전 코드의 약칭이 남지 않게 비웁니다
+    function clientNameForOrderSave(prevAddr, code) {
+      const clean = String(code == null ? "" : code).trim();
+      if (!clean) return "";
+      const prevCode = String((prevAddr && prevAddr.clientCode) || "").trim();
+      const nm = clientNameForCode(clean);
+      if (nm) return nm;
+      return clean === prevCode ? String((prevAddr && prevAddr.clientName) || "").trim() : "";
+    }
+
     function rebuildClientPhoneIndex() {
       const idx = Object.create(null);
       const byCode = Object.create(null);
@@ -5281,7 +5298,8 @@
       const target = list.find(function (x) { return x && x.id === oid; });
       if (!target) return false;
       const clean = String(code == null ? "" : code).trim();
-      target.addr = Object.assign({}, target.addr, { clientCode: clean, clientUnlinked: !clean });
+      const clientName = clientNameForOrderSave(target.addr, clean);
+      target.addr = Object.assign({}, target.addr, { clientCode: clean, clientUnlinked: !clean, clientName: clientName });
       saveClientCodeForAddr(target.addr, clean);
       saveOrders(list);
       saveOrderPatchToServer(oid, { addr: target.addr });
@@ -5293,7 +5311,7 @@
       const list = loadOrders();
       const target = list.find(function (x) { return x && x.id === oid; });
       if (!target) return false;
-      target.addr = Object.assign({}, target.addr, { clientCode: "", clientUnlinked: !!on });
+      target.addr = Object.assign({}, target.addr, { clientCode: "", clientUnlinked: !!on, clientName: "" });
       if (on) saveClientCodeForAddr(target.addr, "");
       saveOrders(list);
       saveOrderPatchToServer(oid, { addr: target.addr });
@@ -6404,7 +6422,7 @@
           const list = loadOrders();
           const target = list.find(x => x.id === oid);
           if (target) {
-            target.addr = { ...target.addr, clientCode: code, clientUnlinked: !code };
+            target.addr = { ...target.addr, clientCode: code, clientUnlinked: !code, clientName: clientNameForOrderSave(target.addr, code) };
             saveClientCodeForAddr(target.addr, code);
             saveOrders(list);
             saveOrderPatchToServer(oid, { addr: target.addr });
@@ -6435,6 +6453,7 @@
               addr: nextAddr,
               zip: normalizeZip(document.getElementById("oeZip_" + oid)?.value || ""),
               clientCode: cc,
+              clientName: clientNameForOrderSave(prev, cc),
               clientUnlinked: cc ? false : (rearm ? false : !!prev.clientUnlinked)
             };
             saveClientCodeForAddr(target.addr, cc);
