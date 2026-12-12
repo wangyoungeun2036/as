@@ -6144,8 +6144,7 @@
       // 📦 접수 목록: 입금 계좌 (영수증 그림에는 안 들어가고, 주문서 아래 복사 버튼에 쓰입니다)
       ordersHtml += `
         <div class="card-box">
-          <h2>🏦 입금 계좌번호 (영수증 아래 ‘계좌번호 복사’용)</h2>
-          <div style="font-size:12px;color:#64748b;margin-bottom:8px;font-weight:800;">(최종 주문서 제출을 마친 주문서에만 표시됩니다) · 영수증 그림 자체에는 계좌번호가 들어가지 않아요.</div>
+          <h2>🏦 입금 계좌번호</h2>
           <div class="grid-2">
             <div class="field"><label>은행명</label><input id="bankNameIn" value="${escapeHtml(bankInfo.bank || "")}" placeholder="예: 국민은행" /></div>
             <div class="field"><label>예금주</label><input id="bankHolderIn" value="${escapeHtml(bankInfo.holder || "")}" placeholder="예: 왕영은" /></div>
