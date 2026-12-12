@@ -746,6 +746,7 @@
     let pendingDelIds = [];
     let pendingDelLabel = "";
     let pendingPermMode = false; // true = 🗑️ 영구삭제 확인창 (비밀번호 없이 바로 지움)
+    let _lastZipFixAt = 0;       // 📮 우편번호 자동 교정 마지막 시각
     let myOrdSel = new Set(); // 🧾 손님 주문내역에서 체크한 주문 id (선택 삭제용)
 
     // ===== ☁️ Supabase 연동 (Firestore 하루 읽기 한도(429) 문제 해결 · RLS/RPC 보안) =====
@@ -6373,6 +6374,15 @@
       }
 
       const orders = loadVisibleOrders();
+      // 📮 주소와 안 맞는 우편번호(예: 인천 주소에 01040)는 주소로 다시 찾아 조용히 바로잡습니다 (5분에 한 번)
+      try {
+        if (adminUnlocked && orders.some(function (o) { return o && o.addr && zipNeedsFix(o.addr); }) && (Date.now() - _lastZipFixAt > 5 * 60 * 1000)) {
+          _lastZipFixAt = Date.now();
+          setTimeout(function () {
+            fillMissingZips(loadOrders()).then(function () { if (adminUnlocked) render(); }).catch(function () {});
+          }, 400);
+        }
+      } catch (_) {}
       // 🚫 취소된 주문은 "미처리·완료" 계산에서 빠지고, 🚫취소 필터에서만 모아 봅니다
       const activeOrders = orders.filter(o => !o.canceled);
       const canceledOrders = orders.filter(o => !!o.canceled);
