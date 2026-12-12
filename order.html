@@ -394,6 +394,7 @@
       #receiptModal .modal-sheet { box-shadow: none !important; max-height: none !important; height: auto !important; overflow: visible !important; padding: 0 !important; }
       #receiptModal .modal-sheet > div { max-height: none !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; background: #fff !important; border: 0 !important; border-radius: 0 !important; }
       #receiptModal .modal-sheet > div:first-child,
+      #receiptCancelBanner,
       #receiptStatusBox,
       #receiptBankBox,
       #receiptActionFooter,
@@ -472,13 +473,14 @@
   <div class="modal-bg" id="receiptModal" style="z-index:96;">
     <div class="modal-sheet" style="max-height:92vh;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h2 style="margin:0;font-size:16px;font-weight:900;">🧾 주문서 (결제 전)</h2>
+        <h2 id="receiptModalTitle" style="margin:0;font-size:16px;font-weight:900;">🧾 주문서 (결제 전)</h2>
         <div style="display:flex;gap:6px;align-items:center;">
           <button type="button" class="mini-btn" id="receiptPrintBtn" style="background:#f8fafc;color:#0f172a;border-color:#cbd5e1;font-size:11.5px;">🖨️ 인쇄</button>
           <a id="receiptDlLink" download="주문서.jpg" href="#" class="mini-btn" style="text-decoration:none;background:#f8fafc;color:#475569;border-color:#cbd5e1;font-size:11.5px;">📥 저장</a>
           <button type="button" class="mini-btn" id="receiptCloseBtn">닫기</button>
         </div>
       </div>
+      <div id="receiptCancelBanner" style="display:none;margin:0 0 8px;padding:10px 12px;background:#fef2f2;border:2px solid #dc2626;border-radius:10px;text-align:center;font-size:16px;font-weight:900;color:#b91c1c;letter-spacing:0.4px;line-height:1.4;">❌ 주문취소</div>
       <div style="background:#f1f5f9;padding:10px;border-radius:12px;text-align:center;max-height:58vh;overflow-y:auto;border:1px solid #cbd5e1;">
         <img id="receiptPreviewImg" src="" alt="주문서" style="width:100%;max-width:340px;height:auto;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,0.12);" />
       </div>
@@ -3515,6 +3517,9 @@
       const W = 576;
       const pad = 28;
       const innerW = W - pad * 2;
+      // 🚫 취소된 주문이면 영수증 위에 ❌ 주문취소 도장을 찍습니다 (정상 주문에는 아무것도 그리지 않음)
+      const isCanceled = isCanceledOrder(orderObj);
+      const canceledAtTxt = isCanceled ? canceledAtOf(orderObj) : "";
       const tmp = document.createElement("canvas");
       const tctx = tmp.getContext("2d");
       tctx.font = "20px 'Pretendard', sans-serif";
@@ -3572,7 +3577,7 @@
       const clientBarModW = clientBarValue ? code128ModuleWidth([clientBarValue], innerW) : 0;
       const clientBarBlockH = (clientBarValue && clientBarModW) ? (BARCODE_TOP_GAP + BARCODE_H + BARCODE_BOTTOM_GAP) : 0;
 
-      let H = 106;                                        // 제목 · (결제 전)
+      let H = 106 + (isCanceled ? 30 : 0);                 // 제목 · (결제 전) / 취소 시 ❌ 주문취소 · 취소일시 한 줄 더
       H += 16 + 26 + 30;                                  // 구분선 · 일시 · 주문번호
       H += 16 + codeLines.length * 32 + aliasLines.length * 32 + clientBarBlockH + (ordererPhone ? 32 : 0); // 구분선 · 거래처코드 · 약칭(줄바꿈 포함) · 거래처코드 바코드 · 주문자 전화번호
       H += 16;                                            // 구분선
@@ -3600,10 +3605,22 @@
       ctx.textAlign = "center";
       ctx.fillText("주 문 서", W / 2, y);
       y += 44;
-      ctx.font = "bold 20px 'Pretendard', sans-serif";
-      ctx.fillStyle = "#dc2626";
-      ctx.fillText("(결 제 전)", W / 2, y);
-      y += 32;
+      if (isCanceled) {
+        // 🚫 취소된 주문은 (결 제 전) 자리에 ❌ 주문취소 + 취소 일시를 빨간 글씨로 적습니다
+        ctx.font = "bold 24px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#dc2626";
+        ctx.fillText("❌ 주 문 취 소", W / 2, y);
+        y += 30;
+        ctx.font = "bold 18px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#b91c1c";
+        ctx.fillText(canceledAtTxt ? "취소: " + canceledAtTxt : "취소된 주문입니다", W / 2, y);
+        y += 32;
+      } else {
+        ctx.font = "bold 20px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#dc2626";
+        ctx.fillText("(결 제 전)", W / 2, y);
+        y += 32;
+      }
 
       // 구분선(실선): 일시·주문번호 / 거래처 정보 / 받는분·주소 / 상품 / 합계 구간을 나눕니다
       const drawRule = () => {
@@ -3751,6 +3768,38 @@
       ctx.font = "18px 'Pretendard', sans-serif";
       ctx.fillText("이용해 주셔서 감사합니다.", W / 2, y + 6);
       ctx.textAlign = "left";
+      // 🚫 취소 도장 — 취소된 주문 영수증에만 빨간 테두리 · 큰 대각선 X · 가운데 ❌ 주문취소 도장을 찍습니다
+      if (isCanceled) {
+        ctx.save();
+        // ① 빨간 테두리 박스
+        ctx.strokeStyle = "rgba(220,38,38,0.9)";
+        ctx.lineWidth = 8;
+        ctx.strokeRect(9, 9, W - 18, H - 18);
+        // ② 큰 대각선 X — 상품·금액 줄을 완전히 가리지 않도록 옅게
+        ctx.strokeStyle = "rgba(220,38,38,0.20)";
+        ctx.lineWidth = 24;
+        ctx.beginPath(); ctx.moveTo(22, 22); ctx.lineTo(W - 22, H - 22); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(W - 22, 22); ctx.lineTo(22, H - 22); ctx.stroke();
+        // ③ 가운데 도장 — 흰 바탕 + 빨간 테두리 + ❌ 주문취소
+        const stW = W - 120;
+        const stH = 152;
+        const stX = (W - stW) / 2;
+        const stY = Math.max(40, Math.round(H / 2) - Math.round(stH / 2));
+        ctx.fillStyle = "rgba(255,255,255,0.92)";
+        ctx.fillRect(stX, stY, stW, stH);
+        ctx.strokeStyle = "#dc2626";
+        ctx.lineWidth = 6;
+        ctx.strokeRect(stX, stY, stW, stH);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#dc2626";
+        ctx.font = "bold 54px 'Pretendard', sans-serif";
+        ctx.fillText("❌ 주문취소", W / 2, stY + 36);
+        ctx.font = "bold 20px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#b91c1c";
+        ctx.fillText(canceledAtTxt ? "취소: " + canceledAtTxt : "취소된 주문입니다", W / 2, stY + 108);
+        ctx.textAlign = "left";
+        ctx.restore();
+      }
       // 🏷️ 바코드 가장자리가 JPEG 압축으로 번지지 않도록 고화질(0.98)로 저장합니다
       return canvas.toDataURL("image/jpeg", 0.98);
     }
@@ -3818,6 +3867,17 @@
       if (hintEl) hintEl.style.display = viewOnly ? "none" : "";
       const viewFooter = document.getElementById("receiptViewFooter");
       if (viewFooter) viewFooter.style.display = viewOnly ? "flex" : "none";
+      // 🚫 취소된 주문이면 모달 위쪽에도 빨간 ❌ 주문취소 띠를 띄웁니다 (영수증 그림에도 도장이 찍힘)
+      const canceledNow = isCanceledOrder(orderObj);
+      const cancelBanner = document.getElementById("receiptCancelBanner");
+      if (cancelBanner) {
+        cancelBanner.style.display = canceledNow ? "block" : "none";
+        cancelBanner.textContent = canceledNow
+          ? ("❌ 주문취소" + (canceledAtOf(orderObj) ? " · " + canceledAtOf(orderObj) : ""))
+          : "";
+      }
+      const modalTitleEl = document.getElementById("receiptModalTitle");
+      if (modalTitleEl) modalTitleEl.textContent = canceledNow ? "🧾 주문서 (주문취소)" : "🧾 주문서 (결제 전)";
       // (입금 계좌 안내는 영수증 그림에는 들어가지 않습니다 · 주문하는 중에만 아래에 복사 버튼)
       try { renderReceiptBank(viewOnly); } catch (_) {}
       renderReceiptImage(orderObj, viewOnly);
@@ -3888,6 +3948,17 @@
       if (!s) return "";
       if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return formatKst24(s);
       return s;
+    }
+
+    // 🚫 주문취소 여부 — 저장 방식이 두 가지(o.canceled 또는 o.extra.canceled)라 한 곳에서 판단합니다
+    function isCanceledOrder(o) {
+      if (!o || typeof o !== "object") return false;
+      if (o.canceled === true) return true;
+      return !!(o.extra && typeof o.extra === "object" && o.extra.canceled === true);
+    }
+    function canceledAtOf(o) {
+      const raw = (o && (o.canceledAt || (o.extra && o.extra.canceledAt))) || "";
+      return displayKst24(raw);
     }
 
     function updateCartBar() {
@@ -5493,7 +5564,7 @@
       const want = (ids || []).map(String).filter(Boolean);
       if (!want.length) return [];
       const list = loadOrders();
-      return want.map(id => list.find(x => x && x.id === id)).filter(o => o && !o.done);
+      return want.map(id => list.find(x => x && x.id === id)).filter(o => o && !o.done && !o.canceled);
     }
 
     function closePrintDoneAsk() {
@@ -5767,7 +5838,7 @@
               <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                 <button type="button" class="mini-btn" data-edit-ord-addr="${escapeHtml(o.id)}">✏️ 배송지 수정</button>
                 ${o.canceled ? "" : `<button type="button" class="mini-btn" data-edit-ord-qty="${escapeHtml(o.id)}" style="background:#fffbeb;color:#b45309;border-color:#fcd34d;font-weight:900;">✏️ 수량변경</button>`}
-                ${o.canceled ? "" : `<button type="button" class="mini-btn" data-open-receipt="${escapeHtml(o.id)}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🧾 명세서 JPG</button>`}
+                <button type="button" class="mini-btn" data-open-receipt="${escapeHtml(o.id)}" style="background:${o.canceled ? '#fef2f2' : '#eff6ff'};color:${o.canceled ? '#b91c1c' : '#1d4ed8'};border-color:${o.canceled ? '#fca5a5' : '#93c5fd'};">🧾 명세서 JPG</button>
                 ${o.canceled ? "" : `<button type="button" class="mini-btn" data-print-ord="${escapeHtml(o.id)}" style="background:#f8fafc;color:#0f172a;border-color:#cbd5e1;">🖨️ 인쇄</button>`}
                 ${o.canceled ? "" : `<button type="button" class="mini-btn" data-cancel-ord="${escapeHtml(o.id)}" style="background:#fff;color:#b91c1c;border-color:#fca5a5;font-weight:900;">❌ 주문취소</button>`}
                 <button type="button" class="mini-btn" data-del-ord="${escapeHtml(o.id)}" title="이 주문을 접수 목록에서 삭제 (복구 가능)" style="background:#fff;color:#dc2626;border-color:#fca5a5;">🗑️ 삭제</button>
