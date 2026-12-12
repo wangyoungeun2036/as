@@ -4107,15 +4107,17 @@
               </div>
               <div class="prod-meta" style="justify-content:space-between;align-items:center;gap:4px;flex-wrap:nowrap;margin-top:4px;">
                 <span class="price-text">${formatWon(p.price)}</span>
-                <span class="qty-val" style="min-width:0;flex:0 0 auto;font-size:13.5px;white-space:nowrap;font-weight:900;color:${q > 0 ? '#1d4ed8' : '#0f172a'};">${q}개</span>
+                <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;margin-left:auto;">
+                  <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="-${step}" ${noOrder ? 'disabled' : ''} style="flex:0 0 auto;padding:4px 6px;min-width:0;font-size:11px;font-weight:900;letter-spacing:-0.03em;white-space:nowrap;${noOrder ? 'opacity:0.45;' : ''}">수량감소(${step})</button>
+                  <span class="qty-val" style="min-width:0;flex:0 0 auto;font-size:13.5px;white-space:nowrap;font-weight:900;color:${q > 0 ? '#1d4ed8' : '#0f172a'};">${q}개</span>
+                </div>
               </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;">
-                <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="-${step}" ${noOrder ? 'disabled' : ''} style="min-width:0;padding:9px 4px;min-height:40px;font-size:12.5px;letter-spacing:-0.03em;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${noOrder ? 'opacity:0.45;' : ''}">수량감소(${step})</button>
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:8px;">
                 ${qtyBtns.map(function (q) {
                   const st = q.c === "amber"
                     ? "background:#fef3c7;border-color:#f59e0b;color:#92400e;"
                     : (q.c === "indigo" ? "background:#e0e7ff;border-color:#818cf8;color:#3730a3;" : "background:#e2e8f0;border-color:#94a3b8;color:#0f172a;");
-                  return `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${q.v}" ${noOrder ? 'disabled' : ''} style="min-width:0;padding:9px 3px;min-height:40px;font-size:13px;letter-spacing:-0.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${st}font-weight:900;${noOrder ? 'opacity:0.45;' : ''}">${q.t}</button>`;
+                  return `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${q.v}" ${noOrder ? 'disabled' : ''} style="flex:1 1 auto;min-width:0;padding:7px 2px;min-height:40px;font-size:11px;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-0.03em;${st}font-weight:900;white-space:nowrap;${noOrder ? 'opacity:0.45;' : ''}">${q.t}</button>`;
                 }).join("")}
               </div>
             </div>
