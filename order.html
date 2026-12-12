@@ -5040,6 +5040,24 @@
       const ph = clientDigits(addr.phone || "");
       if (ph) delete map[ph];
       localStorage.setItem("ord_client_codes", JSON.stringify(map));
+      // 📇 같은 배송지(주소록)에도 코드·약칭을 기억시켜 다음 주문 영수증에 바로 찍히게 합니다
+      try {
+        const keys = clientCodeKeys(addr);
+        const nm = clientNameForCode(clean);
+        const addrs = loadAddrs();
+        let changed = false;
+        addrs.forEach(a => {
+          if (!a || !keys.length) return;
+          if (!clientCodeKeys(a).some(k => keys.indexOf(k) >= 0)) return;
+          if (clean) {
+            if (String(a.clientCode || "") !== clean) { a.clientCode = clean; changed = true; }
+            if (nm && String(a.clientName || "") !== nm) { a.clientName = nm; changed = true; }
+          } else if (a.clientCode || a.clientName) {
+            a.clientCode = ""; a.clientName = ""; changed = true;
+          }
+        });
+        if (changed) saveAddrs(addrs);
+      } catch (_) {}
     }
     // ===== 📒 거래처 DB (3,947건) — 전화번호 자동 매칭 =====
     //  · 3,947건은 Supabase `clients` 테이블에 있고, 관리자 비밀번호(RPC)로만 받아옵니다.
@@ -5092,6 +5110,54 @@
       if (nm) return nm;
       return clean === prevCode ? String((prevAddr && prevAddr.clientName) || "").trim() : "";
     }
+
+    // 📇 이미 거래처코드가 붙은 주문·배송지에 약칭(addr.clientName)이 비어 있으면 거래처 DB에서 채워
+    //    주문(addr)에도 저장하고 서버(orders)에 반영합니다.
+    //    → 거래처 DB가 없는 손님 기기에서 영수증을 다시 열어도 「약칭: …」 줄이 나옵니다.
+    let _clientNameBackfillDone = false;
+    function backfillOrderClientNames() {
+      if (_clientNameBackfillDone) return 0;
+      if (!CLIENT_DB.loaded) return 0;
+      if (!sessionStorage.getItem("ord_admin_pw")) return 0; // 사장님(관리자) 기기에서만 서버에 씁니다
+      _clientNameBackfillDone = true;
+      let n = 0;
+      try {
+        const list = loadOrders();
+        const patched = [];
+        list.forEach(o => {
+          if (!o || !o.id) return;
+          if (patched.length >= 40) return; // 한 번에 너무 많이 올리지 않습니다
+          const code = String((o.addr && (o.addr.clientCode || getClientCodeForAddr(o.addr))) || "").trim();
+          if (!code) return;
+          if (String((o.addr && o.addr.clientName) || "").trim()) return;
+          const nm = clientNameForCode(code);
+          if (!nm) return;
+          o.addr = Object.assign({}, o.addr, { clientCode: code, clientName: nm });
+          patched.push(o);
+          n++;
+        });
+        if (patched.length) {
+          saveOrders(list);
+          patched.forEach(o => { try { saveOrderPatchToServer(o.id, { addr: o.addr }); } catch (_) {} });
+        }
+      } catch (_) {}
+      // 내 배송지(주소록)에도 같은 코드의 약칭을 채워 둡니다 (다음 주문부터 바로 표시)
+      try {
+        const addrs = loadAddrs();
+        let changed = false;
+        addrs.forEach(a => {
+          if (!a) return;
+          const code = String(a.clientCode || "").trim();
+          if (!code) return;
+          if (String(a.clientName || "").trim()) return;
+          const nm = clientNameForCode(code);
+          if (nm) { a.clientName = nm; changed = true; }
+        });
+        if (changed) saveAddrs(addrs);
+      } catch (_) {}
+      return n;
+    }
+    window.backfillOrderClientNames = backfillOrderClientNames;
 
     function rebuildClientPhoneIndex() {
       const idx = Object.create(null);
@@ -5181,6 +5247,7 @@
           CLIENT_DB.count = CLIENT_DB.list.length;
           rebuildClientPhoneIndex();
           CLIENT_DB.loaded = true;
+          try { backfillOrderClientNames(); } catch (_) {} // 기존 주문에 약칭 채우기
         } catch (e) {
           CLIENT_DB.error = (e && (e.userMessage || e.message)) || "거래처 DB를 불러오지 못했어요.";
         } finally {
