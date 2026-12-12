@@ -2153,7 +2153,7 @@
       seedWatchSeen(); // 이미 받아 둔 주문은 '새 주문'으로 알리지 않습니다
       watchNewOrdersOnce(); // 첫 확인도 신호 1건만 (주문 목록은 첫 화면에서 이미 받았습니다)
       _orderWatchTimer = setInterval(watchNewOrdersOnce, ORDER_WATCH_MS);
-      // 관리자 화면이 열릴 때 7일 지난 주문을 서버에서도 조용히 정리합니다
+      // 관리자 화면이 열릴 때 오래된 주문을 서버에서 지우지 않습니다 (수동 삭제만)
       setTimeout(function () { try { purgeOldOrdersOnce(); } catch (_) {} }, 1500);
     }
     // 손님 화면: 열어 둔 동안 60초에 한 번 신호 1건만 확인해 상품·재고 변경을 바로 반영합니다
@@ -2178,18 +2178,18 @@
     window.startOrderWatch = startOrderWatch;
     window.stopOrderWatch = stopOrderWatch;
 
-    // 7일 지난 주문 정리 (관리자 화면이 열릴 때 한 번, 조용히)
+    // 오래된 주문 정리 — 자동 삭제는 하지 않습니다 (사장님이 직접 [선택 삭제]/[일괄 삭제]할 때만 정리)
     let _oldOrderPurgeDone = false;
     async function purgeOldOrdersOnce() {
       if (_oldOrderPurgeDone) return 0;
       _oldOrderPurgeDone = true;
-      // 🪶 7일 지난 주문 정리는 6시간에 한 번만 — 화면을 열 때마다 orders 컬렉션을 통째로 읽지 않게 합니다
+      // 🪶 서버 주문을 통째로 읽지 않도록 6시간에 한 번만 확인합니다 (지우는 동작은 없음)
       try {
         const last = Number(localStorage.getItem("ord_purge_at") || 0) || 0;
         if (Date.now() - last < 6 * 3600 * 1000) return 0;
         localStorage.setItem("ord_purge_at", String(Date.now()));
       } catch (_) {}
-      // 서버(orders) 기록은 그대로 두고, 이 기기 목록에서만 7일 지난 주문을 정리합니다
+      // 서버(orders) 기록·이 기기 목록 모두 그대로 둡니다 (자동 삭제 없음)
       const removedRemote = 0;
       if (removedRemote) {
         try { if (typeof render === "function") render(); } catch (_) {}
@@ -3436,10 +3436,10 @@
       localStorage.setItem("ord_orders", JSON.stringify(list));
     }
 
-    // === 🗓️ 주문 보관 기간: 7일 ===
-    // 7일이 지난 주문은 손님 주문내역·관리자 접수 목록에 나오지 않고,
-    // 관리자 화면이 열릴 때 서버(Firestore)에서도 조용히 정리합니다.
-    const ORDER_KEEP_DAYS = 7;
+    // === 🗓️ 주문 보관 기간 ===
+    //  · 손님 🧾 내 주문 내역 : 7일(일주일)이 지난 주문은 손님 화면에서만 안 보입니다 (DB·사장님 화면은 그대로)
+    //  · 사장님 📦 접수 목록·🗑️ 삭제 복구 : 자동 삭제 없음 — 오직 사장님이 [선택 삭제]/[일괄 삭제]할 때만 정리
+    const ORDER_KEEP_DAYS = 7;                                  // 손님 화면 표시 기간
     const ORDER_KEEP_MS = ORDER_KEEP_DAYS * 24 * 60 * 60 * 1000;
     function orderTimeMs(o) {
       if (!o) return 0;
@@ -3468,7 +3468,8 @@
       return !!id && !!localStorage.getItem(ORDER_DEL_PREFIX + id);
     }
     function loadVisibleOrders() {
-      return loadOrders().filter(o => o && !isOrderDeleted(o.id) && isOrderFresh(o));
+      // 사장님 화면은 기간과 상관없이 '삭제 표시'만 뺀 모든 주문을 보여 줍니다 (자동 삭제 없음)
+      return loadOrders().filter(o => o && !isOrderDeleted(o.id));
     }
     function ordBulkWrite(pairs, removes) {
       const doSet = window.__ordOrigSet || function (k, v) { localStorage.setItem(k, v); };
@@ -5960,10 +5961,7 @@
       // 🗑️ 삭제된 주문(복구 대기) 목록 — 탭 이름의 건수와 '🗑️ 삭제 복구' 탭에서 함께 씁니다
       const allOrdersById = {};
       loadOrders().forEach(o => { if (o && o.id) allOrdersById[o.id] = o; });
-      const deletedRows = loadDeletedOrderInfos().filter(d => {
-        const o = allOrdersById[d.id];
-        return o ? isOrderFresh(o) : isOrderFresh({ date: d.at });
-      }).map(d => {
+      const deletedRows = loadDeletedOrderInfos().map(d => {
         const o = allOrdersById[d.id];
         const label = o
           ? `${displayKst24(o.date)} · ${(o.addr && o.addr.nick) ? o.addr.nick : ""}`
@@ -6030,7 +6028,6 @@
               <button type="button" class="mini-btn" data-ord-filter="canceled" style="${orderFilter==='canceled' ? 'background:#334155;color:#fff;border-color:#334155;' : 'background:#f8fafc;color:#475569;'}">🚫 취소 (${canceledOrders.length})</button>
             </div>
           </div>
-          <div style="font-size:11.5px;color:#94a3b8;margin:-4px 0 8px;text-align:right;line-height:1.4;">※ 최근 7일 주문만 보관·표시됩니다 (지난 주문은 자동 정리)</div>
           <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:10px;padding:8px 9px;margin-bottom:8px;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:900;color:#991b1b;cursor:pointer;">
@@ -6236,7 +6233,7 @@
           `}
         </div>
         <div class="card-box" style="background:#fff7ed;border-color:#fdba74;">
-          <div style="font-size:12px;color:#9a3412;line-height:1.6;">· 🗑️ 삭제는 주문을 <b>이 관리자 화면과 CSV에서만</b> 숨깁니다(손님 주문내역은 그대로).<br>· 숨긴 주문은 여기 모이고, 누르면 바로 되살아납니다.<br>· 최근 7일이 지난 주문은 자동으로 정리되어 이 목록에서도 빠집니다.</div>
+          <div style="font-size:12px;color:#9a3412;line-height:1.6;">· 🗑️ 삭제는 주문을 <b>이 관리자 화면과 CSV에서만</b> 숨깁니다(손님 주문내역은 그대로).<br>· 숨긴 주문은 여기 모이고, 누르면 바로 되살아납니다.</div>
         </div>`;
 
       const html = (adminSubTab === "ledger") ? ledgerHtml : (adminSubTab === "trash" ? trashHtml : (adminSubTab === "upload" ? uploadHtml : ordersHtml));
