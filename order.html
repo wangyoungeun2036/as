@@ -6488,10 +6488,10 @@
         return /^https?:$/i.test(location.protocol || "") && /github\.io/i.test(location.hostname || "");
       }
 
-      // 앱: 백엔드가 읽습니다 (외부 인터넷이 막혀 있어도 됩니다)
-      async function ocrWithBackend(canvas) {
-        const dataUrl = canvas.toDataURL("image/png");
-        if (dataUrl.length > 180000) return "";
+      // 앱: 백엔드가 읽습니다 (외부 인터넷이 막혀 있어도 됩니다) — 원본 사진을 그대로 넘깁니다
+      async function ocrWithBackend(imgSrc) {
+        const dataUrl = String(imgSrc || "");
+        if (!dataUrl || dataUrl.length > 180000) return "";
         const r = await fetch("api/ocr", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -6567,7 +6567,7 @@
             const canvas = makeOcrCanvas(imgEl);
             let text = "";
             if (!isWebHostPage()) {
-              try { text = await ocrWithBackend(canvas); } catch (_) {}
+              try { text = await ocrWithBackend(imgSrc); } catch (_) {}
             }
             if (!text) {
               try { text = await ocrWithTesseract(canvas); } catch (_) {}
