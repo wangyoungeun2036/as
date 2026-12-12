@@ -385,7 +385,7 @@
       max-height: calc(100vh - 28px);
       max-height: calc(100dvh - 28px);
       border-radius: 18px;
-      padding: 14px 14px 18px;
+      padding: 14px 14px calc(18px + env(safe-area-inset-bottom));
     }
     .toast {
       position: fixed;
