@@ -3910,6 +3910,36 @@
         const step = p.stepQty || 1;
         const halfBox = p.halfBoxQty || 0;
         const box = p.boxQty || 0;
+        // 수량 버튼은 항상 3개 — 넣을 수량이 없으면 기본 단위의 배수로 채웁니다
+        const qtyBtns = (function () {
+          const mid = Number(halfBox) > 0 ? Number(halfBox) : 0;
+          const b = Number(box) > 0 ? Number(box) : 0;
+          let list = [];
+          if (mid > 0 && b > 0) {
+            list = [{ v: step, t: "+단위(" + step + ")", c: "gray" }, { v: mid, t: "+" + mid, c: "indigo" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
+          } else if (b > 0) {
+            if (b > step * 2) {
+              list = [{ v: step, t: "+단위(" + step + ")", c: "gray" }, { v: step * 2, t: "+" + (step * 2), c: "indigo" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
+            } else {
+              list = [{ v: step, t: "+단위(" + step + ")", c: "gray" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }, { v: b * 2, t: "+2박스(" + (b * 2) + ")", c: "amber" }];
+            }
+          } else if (mid > 0) {
+            list = [{ v: step, t: "+단위(" + step + ")", c: "gray" }, { v: mid, t: "+" + mid, c: "indigo" }, { v: mid * 2, t: "+" + (mid * 2), c: "indigo" }];
+          } else {
+            list = [{ v: step, t: "+단위(" + step + ")", c: "gray" }, { v: step * 2, t: "+" + (step * 2), c: "indigo" }, { v: step * 3, t: "+" + (step * 3), c: "indigo" }];
+          }
+          // 같은 수량이 두 번 나오지 않게, 모자라면 단위 배수로 채웁니다
+          const seenV = {};
+          const out = [];
+          list.forEach(function (x) { if (x.v > 0 && !seenV[x.v]) { seenV[x.v] = 1; out.push(x); } });
+          let mult = 4;
+          while (out.length < 3 && mult < 12) {
+            const v = step * mult;
+            if (!seenV[v]) { seenV[v] = 1; out.push({ v: v, t: "+" + v, c: "indigo" }); }
+            mult++;
+          }
+          return out.slice(0, 3);
+        })();
           const hasStockLimit = (p.stock !== null && p.stock !== undefined && p.stock !== "");
           const stockNum = hasStockLimit ? Math.max(0, Number(p.stock) || 0) : null;
           const isSoldOut = isProdSoldOut(p);
@@ -3943,9 +3973,12 @@
                 </div>
               </div>
               <div style="display:flex;gap:5px;margin-top:8px;">
-                <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${step}" ${noOrder ? 'disabled' : ''} style="flex:1;padding:11px 2px;min-height:44px;font-size:15px;letter-spacing:-0.03em;background:#e2e8f0;border-color:#94a3b8;color:#0f172a;font-weight:900;white-space:nowrap;${noOrder ? 'opacity:0.45;' : ''}">+단위(${step})</button>
-                ${halfBox > 0 ? `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${halfBox}" ${noOrder ? 'disabled' : ''} style="flex:1;padding:11px 2px;min-height:44px;font-size:15px;letter-spacing:-0.03em;background:#e0e7ff;border-color:#818cf8;color:#3730a3;font-weight:900;white-space:nowrap;${noOrder ? 'opacity:0.45;' : ''}">+${halfBox}</button>` : ''}
-                ${box > 0 ? `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${box}" ${noOrder ? 'disabled' : ''} style="flex:1;padding:11px 2px;min-height:44px;font-size:15px;letter-spacing:-0.03em;background:#fef3c7;border-color:#f59e0b;color:#92400e;font-weight:900;white-space:nowrap;${noOrder ? 'opacity:0.45;' : ''}">+1박스(${box})</button>` : ''}
+                ${qtyBtns.map(function (q) {
+                  const st = q.c === "amber"
+                    ? "background:#fef3c7;border-color:#f59e0b;color:#92400e;"
+                    : (q.c === "indigo" ? "background:#e0e7ff;border-color:#818cf8;color:#3730a3;" : "background:#e2e8f0;border-color:#94a3b8;color:#0f172a;");
+                  return `<button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="${q.v}" ${noOrder ? 'disabled' : ''} style="flex:1;padding:11px 2px;min-height:44px;font-size:15px;letter-spacing:-0.03em;${st}font-weight:900;white-space:nowrap;${noOrder ? 'opacity:0.45;' : ''}">${q.t}</button>`;
+                }).join("")}
               </div>
             </div>
           </div>`;
@@ -6464,9 +6497,24 @@
           }
         }
         if (rect) clearBorderInk(bin, bw, bh);
-        const out = document.createElement("canvas");
-        out.width = bw * 2; out.height = bh * 2;
-        const octx = out.getContext("2d");
+        // ① 라벨을 2배로 키우고 흰 여백을 둔 '원본 색' 그림 (가장 잘 읽힘)
+        const pad = 30;
+        const colorCanvas = document.createElement("canvas");
+        colorCanvas.width = bw * 2 + pad * 2;
+        colorCanvas.height = bh * 2 + pad * 2;
+        const cctx = colorCanvas.getContext("2d");
+        cctx.fillStyle = "#ffffff";
+        cctx.fillRect(0, 0, colorCanvas.width, colorCanvas.height);
+        cctx.imageSmoothingEnabled = true;
+        cctx.imageSmoothingQuality = "high";
+        cctx.drawImage(imgEl, x0, y0, bw, bh, pad, pad, bw * 2, bh * 2);
+        // ② 흰 글씨를 검정으로 뒤집은 흑백 그림 (보조 수단)
+        const binCanvas = document.createElement("canvas");
+        binCanvas.width = bw * 2 + pad * 2;
+        binCanvas.height = bh * 2 + pad * 2;
+        const octx = binCanvas.getContext("2d");
+        octx.fillStyle = "#ffffff";
+        octx.fillRect(0, 0, binCanvas.width, binCanvas.height);
         const od = octx.createImageData(bw * 2, bh * 2);
         const ow = bw * 2;
         for (let y = 0; y < bh; y++) {
@@ -6480,8 +6528,11 @@
             }
           }
         }
-        octx.putImageData(od, 0, 0);
-        return out;
+        const tmp = document.createElement("canvas");
+        tmp.width = bw * 2; tmp.height = bh * 2;
+        tmp.getContext("2d").putImageData(od, 0, 0);
+        octx.drawImage(tmp, pad, pad);
+        return { color: colorCanvas, bin: binCanvas };
       }
 
       function isWebHostPage() {
@@ -6564,13 +6615,20 @@
         job.promise = (async function () {
           try {
             const imgEl = await loadImgEl(imgSrc);
-            const canvas = makeOcrCanvas(imgEl);
+            const canvases = makeOcrCanvas(imgEl);
             let text = "";
             if (!isWebHostPage()) {
               try { text = await ocrWithBackend(imgSrc); } catch (_) {}
             }
             if (!text) {
-              try { text = await ocrWithTesseract(canvas); } catch (_) {}
+              // ① 원본 색 라벨 → ② 흑백(반전) 라벨 → ③ 그래도 안 되면 통째로
+              try { text = await ocrWithTesseract(canvases.color); } catch (_) {}
+              if (!parseProdLabelText(text).code) {
+                try {
+                  const t2 = await ocrWithTesseract(canvases.bin);
+                  if (t2 && t2.trim()) text = t2;
+                } catch (_) {}
+              }
             }
             job.text = text || "";
             job.fields = parseProdLabelText(job.text);
@@ -7571,7 +7629,7 @@
     })();
   </script>
   <div style="position:fixed;right:14px;bottom:86px;z-index:70;">
-    <button type="button" onclick="location.reload()" style="padding:15px 22px;border-radius:999px;border:2px solid #93c5fd;background:#1d4ed8;color:#ffffff;font-size:16.5px;font-weight:900;letter-spacing:-0.01em;box-shadow:0 8px 20px rgba(29,78,216,.45), 0 2px 6px rgba(15,23,42,.28);cursor:pointer;text-shadow:0 1px 2px rgba(0,0,0,.25);">↻ 새로고침</button>
+    <button type="button" onclick="location.reload()" style="padding:7px 12px;border-radius:999px;border:2px solid #eab308;background:#facc15;color:#111827;font-size:12.5px;font-weight:900;letter-spacing:-0.01em;box-shadow:0 4px 12px rgba(234,179,8,.45), 0 1px 3px rgba(15,23,42,.22);cursor:pointer;">↻ 새로고침</button>
   </div>
   <div id="pendingFloatingWrap" style="display:none;position:fixed;left:14px;bottom:86px;z-index:70;">
     <button type="button" id="pendingFloatingBtn" onclick="jumpToPendingOrders()" style="padding:13px 18px;border-radius:999px;border:2px solid #fdba74;background:#fff7ed;color:#c2410c;font-size:15.5px;font-weight:900;box-shadow:0 4px 12px rgba(15,23,42,.18);cursor:pointer;backdrop-filter:blur(4px);white-space:nowrap;">📦 미처리 0건</button>
