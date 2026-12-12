@@ -8,7 +8,9 @@ try{
   if (window.navigator && navigator.sendBeacon) navigator.sendBeacon = function(){ return false; };
 }catch(e){}
 try{
-  localStorage.clear(); sessionStorage.clear();
+  var FIRST = !sessionStorage.getItem("qa_seeded");
+  if (FIRST) { localStorage.clear(); sessionStorage.clear(); }
+  sessionStorage.setItem("qa_seeded","1");
   sessionStorage.setItem("ord_admin_pw","as123456");
   sessionStorage.setItem("ord_active_tab","admin");
   sessionStorage.setItem("ord_admin_subtab","orders");
@@ -27,6 +29,7 @@ try{
     mk(4,"리드몰","리드몰 담당","010-5555-6666","010-4001-4443",false,true,"20261213.004","",""),
     mk(5,"하늘집","하늘","010-7777-8888","010-4001-4443",false,false,"20261213.005","","")
   ];
+  if (!FIRST) throw new Error("skip-seed");
   localStorage.setItem("ord_orders", JSON.stringify(orders));
   [1,3,5].forEach(function(i){ var o=orders[i-1]; localStorage.setItem("ord_orddel_"+o.id, JSON.stringify({id:o.id, at:"2026-12-13 01:2"+i})); });
   localStorage.setItem("ord_bank_info", JSON.stringify({bank:"국민은행",account:"123-456-789012",holder:"왕영은"}));

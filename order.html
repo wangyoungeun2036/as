@@ -5465,7 +5465,7 @@
                      : "거래처 DB에 주소가 없어 전화번호만으로는 코드를 넣지 않았어요.");
         out += `<div style="background:#fff7ed;border:1.5px solid #fdba74;border-radius:8px;padding:6px 7px;margin-bottom:6px;">
           <div style="font-size:12px;font-weight:900;color:#c2410c;line-height:1.4;">${title}</div>
-          <div style="font-size:11px;color:#9a3412;line-height:1.45;margin-top:2px;">${why} 아래에서 고르거나 <b>🔍 거래처 찾기</b>로 선택해 주세요.</div>
+          <div style="font-size:11px;color:#9a3412;line-height:1.45;margin-top:2px;">${why} 아래 목록에서 고르거나, 입력칸에 거래처명을 넣고 <b>엔터</b>를 눌러 주세요.</div>
           <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;">` +
           cands.slice(0, 6).map(function (c) {
             const disp = clientDisplay(c);
@@ -5478,7 +5478,7 @@
         // “일치하는 거래처가 없어요” 안내는 자리만 차지해서 넣지 않습니다 (입력칸·저장·찾기만)
       }
       out += `<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
-        <input type="text" data-cc-input="${escapeHtml(oid)}" value="${escapeHtml(m.code)}" placeholder="거래처코드 또는 거래처명" enterkeyhint="search" autocomplete="off" title="거래처명·약칭·코드를 입력하고 엔터(또는 🔍 거래처 찾기)" style="width:150px;min-width:0;padding:5px 8px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;background:#fff;" />
+        <input type="text" data-cc-input="${escapeHtml(oid)}" value="${escapeHtml(m.code)}" placeholder="거래처코드 또는 거래처명" enterkeyhint="search" autocomplete="off" title="거래처명·약칭·코드를 입력하고 엔터" style="width:150px;min-width:0;padding:5px 8px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;background:#fff;" />
         <button type="button" class="mini-btn" data-cc-save="${escapeHtml(oid)}" style="background:#0f172a;color:#fff;border-color:#0f172a;">코드 저장</button>
         ${(m.manual || m.auto || m.needPick)
           ? `<button type="button" class="mini-btn" data-cc-unlink="${escapeHtml(oid)}" title="이 주문만 전화번호 자동매칭을 끊습니다 (다른 주문은 그대로)" style="background:#fff;color:#b91c1c;border-color:#fca5a5;">❌ 끊기</button>`
