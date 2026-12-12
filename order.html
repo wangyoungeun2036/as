@@ -3947,17 +3947,17 @@
           const b = Number(box) > 0 ? Number(box) : 0;
           let list = [];
           if (mid > 0 && b > 0) {
-            list = [{ v: step, t: "+단위(" + step + ")", c: "gray" }, { v: mid, t: "+" + mid, c: "indigo" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
+            list = [{ v: step, t: "+수량(" + step + ")", c: "gray" }, { v: mid, t: "+" + mid, c: "indigo" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
           } else if (b > 0) {
             if (b > step * 2) {
-              list = [{ v: step, t: "+단위(" + step + ")", c: "gray" }, { v: step * 2, t: "+" + (step * 2), c: "indigo" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
+              list = [{ v: step, t: "+수량(" + step + ")", c: "gray" }, { v: step * 2, t: "+" + (step * 2), c: "indigo" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
             } else {
-              list = [{ v: step, t: "+단위(" + step + ")", c: "gray" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }, { v: b * 2, t: "+2박스(" + (b * 2) + ")", c: "amber" }];
+              list = [{ v: step, t: "+수량(" + step + ")", c: "gray" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }, { v: b * 2, t: "+2박스(" + (b * 2) + ")", c: "amber" }];
             }
           } else if (mid > 0) {
-            list = [{ v: step, t: "+단위(" + step + ")", c: "gray" }, { v: mid, t: "+" + mid, c: "indigo" }, { v: mid * 2, t: "+" + (mid * 2), c: "indigo" }];
+            list = [{ v: step, t: "+수량(" + step + ")", c: "gray" }, { v: mid, t: "+" + mid, c: "indigo" }, { v: mid * 2, t: "+" + (mid * 2), c: "indigo" }];
           } else {
-            list = [{ v: step, t: "+단위(" + step + ")", c: "gray" }, { v: step * 2, t: "+" + (step * 2), c: "indigo" }, { v: step * 3, t: "+" + (step * 3), c: "indigo" }];
+            list = [{ v: step, t: "+수량(" + step + ")", c: "gray" }, { v: step * 2, t: "+" + (step * 2), c: "indigo" }, { v: step * 3, t: "+" + (step * 3), c: "indigo" }];
           }
           // 같은 수량이 두 번 나오지 않게, 모자라면 단위 배수로 채웁니다
           const seenV = {};
