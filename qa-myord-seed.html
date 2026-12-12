@@ -47,6 +47,9 @@
     ord(now - 3 * D, "20261210.1", "짱구 미니 인형", "927502", 12, 3000, false, true),
     ord(now - 8 * D, "20261205.1", "8일 지난 주문(안 보여야 함)", "927000", 12, 1000, true, false)
   ];
+  // 🧪 거래처 DB가 없는 손님 기기에서도 약칭이 찍히는지 — 주문에 저장된 약칭(addr.clientName) 사용
+  list[0].addr.clientCode = "006248";
+  list[0].addr.clientName = "테스트2 약칭";
   var out = [];
   try {
     localStorage.setItem("ord_orders", JSON.stringify(list));
