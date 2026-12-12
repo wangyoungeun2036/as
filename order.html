@@ -2460,6 +2460,7 @@
         const rest = t.slice(bare.length);
         if (!rest) continue;
         if (/^(?:로|길|대로|번길|가|번|구|시|군)/.test(rest)) continue;   // 도로명·이미 붙은 접미사는 그대로
+        if (/^\d/.test(rest)) continue;                                  // '종로3가'처럼 동·가 이름의 숫자는 끊지 않음
         return KR_BARE_DISTRICTS[bare] + " " + rest;
       }
       return t;
@@ -2537,7 +2538,7 @@
       }
 
       // ③ 읍·면·동·리 (+ '화곡2동'처럼 숫자가 낀 이름) 뒤에 번지
-      const dm = rest.match(/^([가-힣]{1,8}\d{0,2}?(?:읍|면|동|리))(?=\d|$)/);
+      const dm = rest.match(/^([가-힣]{1,8}\d{0,2}?(?:읍|면|동|리|가))(?=산?\d|$)/);
       if (dm) { PUSH(dm[1]); rest = rest.slice(dm[1].length); }
 
       // ④ 도로명 + 번지 ('대로7길'·'대로7번길'·'로2가'는 한 덩어리로 본다)
@@ -2609,9 +2610,6 @@
         // 🚏 도로명 + 번지 단독 질의 (시·도 없이 '논현고잔로102'만 적어도 조회되게)
         //    원래 주소에 시·도가 있으면 candidatesFromNominatim 이 그 지역 결과만 골라 씁니다
         push(roadPart);
-      } else if (st.length >= 2) {
-        // 도로명으로 못 끊겨도 마지막 두 토막(도로명·번지)은 그대로 한 번 물어봅니다
-        push(st.slice(-2).join(" "));
       }
 
       // ④ '경기 부천시 …'처럼 시·도 이름이 붙어 검색이 안 될 때를 위해 한 번 더
