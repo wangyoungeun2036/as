@@ -2723,7 +2723,7 @@
     // 주소 → 후보 목록 (serviceOk=false 이면 '주소가 틀렸다'가 아니라 '확인 서비스에 못 닿았다')
     async function lookupAddressCandidates(addr, opts) {
       const queries = buildZipQueries(addr);
-      const ms = (opts && opts.timeoutMs) || 4000;
+      const ms = (opts && opts.timeoutMs) || 6000;   // 주소조회가 느릴 때(4초) 한 번에 포기하지 않도록 여유를 둡니다
       const out = [];
       const addAll = (list) => {
         list.forEach(c => {
