@@ -670,6 +670,18 @@
     </div>
   </div>
 
+  <!-- 🗑️ 손님용 주문내역 선택 삭제 확인 (이 기기 화면에서만 지워집니다) -->
+  <div class="modal-bg" id="myOrdDelConfirmModal" style="z-index:100;">
+    <div class="modal-sheet" style="max-width:440px;">
+      <h2 style="margin:0 0 8px;font-size:16.5px;font-weight:900;color:#b91c1c;">🗑️ 주문내역 삭제</h2>
+      <div id="myOrdDelConfirmBody" style="font-size:13.5px;color:#334155;line-height:1.6;"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button type="button" class="btn" id="myOrdDelCancelBtn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">취소</button>
+        <button type="button" class="btn" id="myOrdDelOkBtn" style="flex:1.5;background:#dc2626;color:#fff;border:0;">🗑️ 화면에서 삭제</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <div id="newOrderBanner" style="display:none;position:fixed;left:0;right:0;top:0;z-index:96;padding:10px 12px;">
@@ -726,6 +738,7 @@
       if (["upload", "orders", "ledger", "trash"].indexOf(savedSub) >= 0) adminSubTab = savedSub;
     } catch (_) {}
     let selectedOrdIds = new Set(); // 접수 목록에서 체크한 주문 id
+    let myOrdSel = new Set(); // 🧾 손님 주문내역에서 체크한 주문 id (선택 삭제용)
 
     // ===== ☁️ Supabase 연동 (Firestore 하루 읽기 한도(429) 문제 해결 · RLS/RPC 보안) =====
     // 손님·사장님 화면이 Supabase(yvzxpfmymtiartxdqgam)와 직접 주고받습니다.
@@ -7038,6 +7051,7 @@
 
     function switchTab(tab) {
       activeTab = tab;
+      myOrdSel = new Set(); // 탭을 새로 열면 선택은 비웁니다
       try { sessionStorage.setItem("ord_active_tab", tab); } catch (_) {}
       document.querySelectorAll(".tab-btn").forEach(b => {
         b.classList.toggle("active", b.getAttribute("data-tab") === tab);
@@ -7599,39 +7613,159 @@
       if (notYet) showToast("아직 접수 전이에요 · 장바구니에서 다시 [주문서 미리보기]를 눌러 주세요");
     };
 
+    // === 🗑️ 손님용 주문내역 선택 삭제 ===
+    //  · 손님이 지운 주문 id만 이 기기(localStorage)에 남겨 화면 목록에서 숨깁니다.
+    //  · 주문 원본(ord_orders)·서버 orders DB·사장님 접수 목록·재고·매출 장부는 그대로입니다.
+    //  · 키 이름이 ord_… 가 아니라서 서버 동기화(ORDER_PROD)로 다른 기기에 퍼지지 않습니다.
+    const MY_ORD_HIDDEN_KEY = "toyzpop_hidden_my_orders_v1";
+    let myOrdDelIds = []; // 삭제 확인 창에 올린 주문 id
+    function loadMyOrdHidden() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(MY_ORD_HIDDEN_KEY) || "[]");
+        return new Set((Array.isArray(arr) ? arr : []).filter(Boolean).map(String));
+      } catch (_) { return new Set(); }
+    }
+    function saveMyOrdHidden(set) {
+      try { localStorage.setItem(MY_ORD_HIDDEN_KEY, JSON.stringify(Array.from(set).slice(-300))); } catch (_) {}
+    }
+    function myOrdTotal(o) {
+      return Number((o && o.total) || 0) || ((o && o.items) || []).reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 0), 0);
+    }
+    // 체크한 주문 수를 화면(전체 선택 · N건 선택 · 삭제 버튼)에 다시 반영합니다
+    function refreshMyOrdSelUI() {
+      const boxes = document.querySelectorAll("[data-myord-sel]");
+      let on = 0;
+      boxes.forEach(cb => {
+        const checked = myOrdSel.has(cb.getAttribute("data-myord-sel"));
+        cb.checked = checked;
+        if (checked) on++;
+        const card = cb.closest(".myord-card");
+        if (card) card.style.boxShadow = checked ? "0 0 0 2px #fca5a5 inset" : "0 0 0 1px transparent inset";
+      });
+      const all = document.getElementById("myOrdSelectAll");
+      if (all) all.checked = boxes.length > 0 && on === boxes.length;
+      const cnt = document.getElementById("myOrdSelCount");
+      if (cnt) cnt.textContent = on + "건 선택";
+      const del = document.getElementById("myOrdSelDelBtn");
+      if (del) {
+        del.disabled = on === 0;
+        del.style.opacity = on ? "1" : ".45";
+        del.textContent = `🗑️ 선택 삭제 (${on}건)`;
+      }
+    }
+    function openMyOrdDelConfirm() {
+      const ids = Array.from(myOrdSel).filter(Boolean);
+      if (!ids.length) { showToast("삭제할 주문을 선택해 주세요"); return; }
+      myOrdDelIds = ids;
+      const list = loadOrders();
+      const preview = ids.slice(0, 5).map(id => {
+        const o = list.find(x => x && x.id === id);
+        return o
+          ? `${escapeHtml(displayKst24(o.date))} · ${escapeHtml((o.addr && o.addr.nick) || "")} · ${myOrdTotal(o).toLocaleString("ko-KR")}원`
+          : escapeHtml(id);
+      });
+      const body = document.getElementById("myOrdDelConfirmBody");
+      if (body) body.innerHTML =
+        `<div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-bottom:6px;">선택한 <span style="color:#dc2626;">${ids.length}건</span>의 주문내역을 화면에서 삭제할까요?</div>` +
+        `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;margin-bottom:9px;font-size:12.5px;color:#475569;line-height:1.6;">${preview.join("<br>")}${ids.length > preview.length ? `<br>… 외 ${ids.length - preview.length}건` : ""}</div>` +
+        `<div style="font-size:12.5px;line-height:1.7;">· <b>이 기기 화면에서만</b> 지워지고, 새로고침해도 다시 나오지 않아요.<br>· 매장 <b>접수 목록·재고·매출 장부</b>는 그대로예요.<br>· 실수로 지웠다면 목록 아래 <b>↩️ 지운 주문 되살리기</b>로 돌릴 수 있어요.</div>`;
+      const ok = document.getElementById("myOrdDelOkBtn");
+      if (ok) { ok.disabled = false; ok.textContent = `🗑️ ${ids.length}건 화면에서 삭제`; }
+      const modal = document.getElementById("myOrdDelConfirmModal");
+      if (modal) modal.classList.add("open");
+    }
+    function closeMyOrdDelConfirm() {
+      myOrdDelIds = [];
+      const modal = document.getElementById("myOrdDelConfirmModal");
+      if (modal) modal.classList.remove("open");
+    }
+    function doDeleteMyOrders() {
+      const ids = myOrdDelIds.slice();
+      closeMyOrdDelConfirm();
+      if (!ids.length) return;
+      const hidden = loadMyOrdHidden();
+      ids.forEach(id => hidden.add(String(id)));
+      saveMyOrdHidden(hidden);
+      myOrdSel = new Set();
+      render();
+      showToast(`주문 ${ids.length}건을 이 화면에서 지웠어요`);
+    }
+    function restoreMyOrders() {
+      const hidden = loadMyOrdHidden();
+      const n = hidden.size;
+      if (!n) return;
+      hidden.clear();
+      saveMyOrdHidden(hidden);
+      render();
+      showToast(`지운 주문 ${n}건을 다시 보이게 했어요`);
+    }
+    (function bindMyOrdDelModal() {
+      const modal = document.getElementById("myOrdDelConfirmModal");
+      const ok = document.getElementById("myOrdDelOkBtn");
+      const no = document.getElementById("myOrdDelCancelBtn");
+      if (ok) ok.onclick = () => doDeleteMyOrders();
+      if (no) no.onclick = () => closeMyOrdDelConfirm();
+      if (modal) modal.onclick = (ev) => { if (ev.target === modal) closeMyOrdDelConfirm(); };
+    })();
+
     function renderHistoryTab() {
       const addrs = loadAddrs();
       const myPhones = new Set(addrs.map(a => String(a.phone || "").replace(/\D/g, "")).filter(Boolean));
       let myIds = new Set();
       try { myIds = new Set(JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]")); } catch (_) {}
       const allOrders = loadOrders().filter(isOrderFresh).slice().reverse();
-      const myOrders = allOrders.filter(o => {
+      const mine = allOrders.filter(o => {
         if (myIds.has(o.id)) return true;
         const op = String(o.addr?.phone || "").replace(/\D/g, "");
         return op && myPhones.has(op);
       });
+      // 🗑️ 이 기기에서 지운 주문은 목록에서 숨깁니다 (원본 주문 데이터는 그대로)
+      const hidden = loadMyOrdHidden();
+      const myOrders = mine.filter(o => !hidden.has(String(o.id)));
+      myOrdSel = new Set(Array.from(myOrdSel).filter(id => myOrders.some(o => String(o.id) === id)));
+      const hiddenLeft = mine.filter(o => hidden.has(String(o.id))).length;
       let html = `
         <div style="display:flex;gap:8px;margin-bottom:10px;">
           <button type="button" class="btn" id="historyBackBtn" style="flex:0 0 auto;padding:10px 14px;font-size:13.5px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전 (주문하기)</button>
         </div>
         <div class="card-box">
           <h2>🧾 내 주문 내역 (${myOrders.length}건)</h2>
-          <div style="font-size:12px;color:#64748b;margin-bottom:10px;">주문하신 내역과 주문서(결제 전) 이미지를 언제든 다시 확인할 수 있어요.<br/><span style="color:#94a3b8;">※ 주문내역은 최근 7일간만 보관됩니다.</span></div>
+          <div style="font-size:12px;color:#64748b;margin-bottom:10px;">주문내역은 일주일 후 자동 삭제됩니다.</div>
       `;
+      if (myOrders.length) {
+        html += `
+          <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:10px;padding:9px 10px;margin-bottom:9px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:900;color:#991b1b;cursor:pointer;padding:3px 2px;">
+                <input type="checkbox" id="myOrdSelectAll" style="width:22px;height:22px;margin:0;accent-color:#dc2626;cursor:pointer;" />전체 선택
+              </label>
+              <span id="myOrdSelCount" style="margin-left:auto;font-size:12.5px;font-weight:900;color:#991b1b;">${myOrdSel.size}건 선택</span>
+            </div>
+            <button type="button" id="myOrdSelDelBtn" style="display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:#dc2626;color:#fff;font-size:14.5px;font-weight:900;letter-spacing:-0.01em;cursor:pointer;">🗑️ 선택 삭제 (${myOrdSel.size}건)</button>
+            <div style="margin-top:7px;font-size:11.5px;color:#9f1239;line-height:1.5;">손님 폰 화면에서만 지워져요 · 매장 접수 목록·재고·매출 장부는 그대로입니다.</div>
+          </div>
+        `;
+      }
       if (!myOrders.length) {
-        html += `<div style="padding:20px 0;text-align:center;color:#64748b;font-size:13.5px;">아직 주문한 내역이 없어요.<br/><b>🛒 주문하기</b>에서 상품을 담아 주문해 보세요!</div>`;
+        html += `<div style="padding:20px 0;text-align:center;color:#64748b;font-size:13.5px;">${hiddenLeft ? "이 화면에서 지운 주문만 있어요." : "아직 주문한 내역이 없어요."}<br/><b>🛒 주문하기</b>에서 상품을 담아 주문해 보세요!</div>`;
       } else {
         myOrders.forEach(o => {
-          const total = (o.items || []).reduce((s, it) => s + (Number(it.price || 0) * Number(it.qty || 0)), 0);
+          const total = myOrdTotal(o);
           const itemsTxt = (o.items || []).map(it => `${it.title} (${it.qty}개)`).join(", ");
+          const sel = myOrdSel.has(String(o.id));
           html += `
-            <div class="order-row" style="${o.canceled ? 'background:#f8fafc;border-color:#cbd5e1;opacity:.9;' : (o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#f8fafc;border-color:#cbd5e1;')}">
+            <div class="order-row myord-card" style="${o.canceled ? 'background:#f8fafc;border-color:#cbd5e1;opacity:.9;' : (o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#f8fafc;border-color:#cbd5e1;')}box-shadow:${sel ? "0 0 0 2px #fca5a5 inset" : "0 0 0 1px transparent inset"};">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px;">
-                <div style="min-width:0;">
-                  <div style="font-size:12px;font-weight:700;color:#64748b;">${escapeHtml(displayKst24(o.date))} ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}${o.orderSeqNo ? `<span style="display:inline-block;background:#0f172a;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">No.${escapeHtml(o.orderSeqNo)}</span>` : ''}</div>
-                  <div style="margin-top:1px;line-height:1.3;word-break:keep-all;">
-                    <span style="font-size:16.5px;font-weight:900;color:#0f172a;letter-spacing:-0.2px;">${escapeHtml(o.addr?.nick || "")}</span>
-                    <span style="font-size:15.5px;font-weight:800;color:#1d4ed8;margin-left:8px;white-space:nowrap;">${escapeHtml(o.addr?.phone || "")}</span>
+                <div style="display:flex;align-items:flex-start;gap:8px;min-width:0;">
+                  <label style="flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:32px;height:32px;margin-top:-2px;border:1.5px solid #cbd5e1;border-radius:9px;background:#fff;cursor:pointer;">
+                    <input type="checkbox" data-myord-sel="${escapeHtml(o.id)}" ${sel ? "checked" : ""} title="선택" style="width:20px;height:20px;margin:0;accent-color:#dc2626;cursor:pointer;" />
+                  </label>
+                  <div style="min-width:0;">
+                    <div style="font-size:12px;font-weight:700;color:#64748b;">${escapeHtml(displayKst24(o.date))} ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}${o.orderSeqNo ? `<span style="display:inline-block;background:#0f172a;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">No.${escapeHtml(o.orderSeqNo)}</span>` : ''}</div>
+                    <div style="margin-top:1px;line-height:1.3;word-break:keep-all;">
+                      <span style="font-size:16.5px;font-weight:900;color:#0f172a;letter-spacing:-0.2px;">${escapeHtml(o.addr?.nick || "")}</span>
+                      <span style="font-size:15.5px;font-weight:800;color:#1d4ed8;margin-left:8px;white-space:nowrap;">${escapeHtml(o.addr?.phone || "")}</span>
+                    </div>
                   </div>
                 </div>
                 <span style="font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;${o.canceled ? 'background:#334155;color:#fff;' : (o.done ? 'background:#dcfce7;color:#15803d;' : 'background:#dbeafe;color:#1d4ed8;')}">${o.canceled ? '🚫 주문취소' : (o.done ? '✅ 처리완료' : '📩 접수완료')}</span>
@@ -7646,11 +7780,36 @@
           `;
         });
       }
+      // ↩️ 이 기기에서 지운 주문이 남아 있으면 조용히 되살리기 버튼을 둡니다
+      if (hiddenLeft) {
+        html += `<div style="margin-top:10px;text-align:center;">
+          <button type="button" id="myOrdRestoreBtn" class="mini-btn" style="padding:9px 13px;font-size:12.5px;background:#f8fafc;color:#475569;border-color:#cbd5e1;">↩️ 지운 주문 ${hiddenLeft}건 되살리기</button>
+        </div>`;
+      }
       html += `</div>`;
       document.getElementById("mainRoot").innerHTML = html;
 
       const histBackBtn = document.getElementById("historyBackBtn");
       if (histBackBtn) histBackBtn.onclick = () => { switchTab("order"); window.scrollTo({ top: 0, behavior: "smooth" }); };
+
+      const selAll = document.getElementById("myOrdSelectAll");
+      if (selAll) selAll.onchange = () => {
+        const ids = Array.from(document.querySelectorAll("[data-myord-sel]")).map(cb => cb.getAttribute("data-myord-sel"));
+        myOrdSel = selAll.checked ? new Set(ids) : new Set();
+        refreshMyOrdSelUI();
+      };
+      document.querySelectorAll("[data-myord-sel]").forEach(cb => {
+        cb.onchange = () => {
+          const id = cb.getAttribute("data-myord-sel");
+          if (cb.checked) myOrdSel.add(id); else myOrdSel.delete(id);
+          refreshMyOrdSelUI();
+        };
+      });
+      const selDelBtn = document.getElementById("myOrdSelDelBtn");
+      if (selDelBtn) selDelBtn.onclick = () => openMyOrdDelConfirm();
+      const restoreBtn = document.getElementById("myOrdRestoreBtn");
+      if (restoreBtn) restoreBtn.onclick = () => restoreMyOrders();
+      refreshMyOrdSelUI();
 
       document.querySelectorAll("[data-cust-receipt]").forEach(btn => {
         btn.onclick = () => {
