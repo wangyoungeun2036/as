@@ -375,6 +375,18 @@
       border-radius: 18px 18px 0 0;
       padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
     }
+    /* ⌨️ 키보드가 올라와도 입력칸·저장 버튼이 가리지 않게: 입력용 창은 화면 위쪽에 붙여 연다 */
+    .modal-bg.modal-keyboard {
+      align-items: flex-start;
+      justify-content: center;
+      padding: 14px 8px;
+    }
+    .modal-bg.modal-keyboard .modal-sheet {
+      max-height: calc(100vh - 28px);
+      max-height: calc(100dvh - 28px);
+      border-radius: 18px;
+      padding: 14px 14px 18px;
+    }
     .toast {
       position: fixed;
       left: 50%;
@@ -610,7 +622,7 @@
     <button type="button" id="zoomBackBtn" style="margin-top:12px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">← 이전</button>
   </div>
 
-  <div class="modal-bg" id="stockResetModal" style="z-index:97;">
+  <div class="modal-bg modal-keyboard" id="stockResetModal" style="z-index:97;">
     <div class="modal-sheet" style="max-width:440px;">
       <h2 style="margin:0 0 4px;font-size:16.5px;font-weight:900;">📦 품절 해제 · 재고 설정</h2>
       <div id="stockResetProdName" style="font-size:13px;font-weight:800;color:#1d4ed8;line-height:1.4;margin-bottom:10px;word-break:keep-all;"></div>
@@ -632,7 +644,7 @@
 
 
   <!-- ✏️ 관리자 전용: 주문 수량 변경 -->
-  <div class="modal-bg" id="ordQtyModal" style="z-index:100;">
+  <div class="modal-bg modal-keyboard" id="ordQtyModal" style="z-index:100;">
     <div class="modal-sheet" style="max-width:480px;max-height:90vh;overflow-y:auto;">
       <h2 style="margin:0 0 4px;font-size:17px;font-weight:900;color:#b45309;">✏️ 주문 수량 변경</h2>
       <div id="ordQtySub" style="font-size:12.5px;color:#475569;line-height:1.55;margin-bottom:9px;word-break:keep-all;"></div>
@@ -3280,6 +3292,56 @@
       return limit !== null && limit <= 0;
     }
 
+    // === ⌨️ 키보드 대응: 입력용 창(품절 해제·재고 설정 등)은 '지금 보이는 화면'(visualViewport) 위쪽에 맞춘다 ===
+    //   · 예전: 창이 화면 아래에 붙어 열려서, 재고 수량 입력칸을 누르면 휴대폰 키보드가
+    //           입력칸과 [품절 해제 · 적용] 버튼을 덮어 버렸습니다.
+    //   · 지금: 키보드가 올라와 보이는 높이가 줄면 그 높이만큼만 창을 잡고 맨 위에서 열어,
+    //           입력칸·힌트·저장 버튼이 모두 키보드 위에 남습니다(넘치면 창 안에서만 스크롤).
+    function fitKeyboardModals() {
+      const vv = window.visualViewport;
+      document.querySelectorAll(".modal-bg.modal-keyboard").forEach((modal) => {
+        const sheet = modal.querySelector(".modal-sheet");
+        const isOpen = modal.classList.contains("open");
+        if (!isOpen || !vv) {
+          modal.style.top = "";
+          modal.style.bottom = "";
+          modal.style.height = "";
+          if (sheet) sheet.style.maxHeight = "";
+          return;
+        }
+        const h = Math.round(vv.height);
+        modal.style.top = Math.round(vv.offsetTop) + "px";
+        modal.style.bottom = "auto";
+        modal.style.height = h + "px";
+        if (!sheet) return;
+        sheet.style.maxHeight = Math.max(180, h - 28) + "px";
+        const ae = document.activeElement;
+        if (ae && sheet.contains(ae)) {
+          const sr = sheet.getBoundingClientRect();
+          const ir = ae.getBoundingClientRect();
+          if (ir.bottom > sr.bottom - 10) sheet.scrollTop += ir.bottom - sr.bottom + 14;
+          else if (ir.top < sr.top + 10) sheet.scrollTop -= sr.top - ir.top + 14;
+        }
+      });
+    }
+    (function setupKeyboardModalFit() {
+      const vv = window.visualViewport;
+      if (!vv) return;
+      let timer = 0;
+      const run = () => { clearTimeout(timer); timer = setTimeout(fitKeyboardModals, 60); };
+      vv.addEventListener("resize", run);
+      vv.addEventListener("scroll", run);
+      window.addEventListener("orientationchange", run);
+      document.addEventListener("focusin", run);
+      document.addEventListener("focusout", run);
+      try {
+        const mo = new MutationObserver(() => fitKeyboardModals());
+        document.querySelectorAll(".modal-bg.modal-keyboard").forEach((m) => {
+          mo.observe(m, { attributes: true, attributeFilter: ["class"] });
+        });
+      } catch (_) {}
+    })();
+
     // === 품절 해제 시 재고 수량 재설정 창 ===
     let stockResetPid = "";
     function updateStockResetHint() {
@@ -3315,6 +3377,7 @@
       updateStockResetHint();
       const modal = document.getElementById("stockResetModal");
       if (modal) modal.classList.add("open");
+      fitKeyboardModals();
       if (useLimit && inp) setTimeout(() => { try { inp.focus(); inp.select(); } catch (_) {} }, 150);
     }
     function closeStockResetModal() {
