@@ -228,9 +228,10 @@
     }
     .price-text {
       font-weight: 900;
-      color: #0f172a;
-      font-size: 18px;
-      letter-spacing: -0.02em;
+      color: #dc2626;
+      font-size: 23px;
+      letter-spacing: -0.03em;
+      white-space: nowrap;
     }
     .qty-ctrl {
       display: flex;
@@ -4076,9 +4077,9 @@
                   ${isSoldOut ? `<span style="background:#dc2626;color:#fff;font-size:14px;font-weight:900;padding:4px 11px;border-radius:999px;">품절</span>` : `<span style="width:28px;height:28px;border-radius:999px;"></span>`}
                 </div>
               </div>
-              <div class="prod-meta" style="justify-content:space-between;margin-top:4px;">
+              <div class="prod-meta" style="justify-content:space-between;margin-top:4px;row-gap:6px;">
                 <span class="price-text">${formatWon(p.price)}</span>
-                <div style="display:flex;align-items:center;gap:6px;">
+                <div style="display:flex;align-items:center;gap:6px;margin-left:auto;">
                   <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-delta="-${step}" ${noOrder ? 'disabled' : ''} style="flex:0 0 auto;padding:6px 8px;min-width:0;font-size:12px;font-weight:900;letter-spacing:-0.03em;white-space:nowrap;${noOrder ? 'opacity:0.45;' : ''}">수량감소(${step})</button>
                   <span class="qty-val" style="min-width:46px;font-size:19px;font-weight:900;color:${q > 0 ? '#1d4ed8' : '#0f172a'};">${q}개</span>
                 </div>
