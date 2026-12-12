@@ -6640,11 +6640,13 @@
               if (f.boxQty) fillProdField("newProdBox", f.boxQty);
               setProdOcrStatus("✅ 인식 완료 · " + f.code + (f.title ? " · " + f.title : "") + (f.stepQty ? " · " + f.stepQty + "개 단위" : "") + (f.boxQty ? " · 한박스 " + f.boxQty : ""), "#047857");
             } else {
+              window.__ocrDebug = { text: String(job.text || "").slice(0, 300), cw: canvases.color.width, ch: canvases.color.height, bw: canvases.bin.width };
               setProdOcrStatus("⚠️ 글자를 못 읽었어요 · 코드·상품명을 직접 넣어 주세요 (그대로 저장하면 자동 변환됩니다)", "#b45309");
             }
           } catch (err) {
             job.failed = true;
             job.fields = job.fields || parseProdLabelText("");
+            window.__ocrDebug = { err: String((err && err.message) || err).slice(0, 300) };
             setProdOcrStatus("⚠️ 글자 인식에 실패했어요 · 코드를 직접 넣어 주세요", "#b45309");
           } finally {
             job.done = true;
