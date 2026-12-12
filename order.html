@@ -393,7 +393,7 @@
       line-height: 1.4;
     }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    [data-zoom-src] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+    [data-zoom-src] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; touch-action: manipulation; }
     .order-row {
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -421,6 +421,14 @@
       #receiptViewFooter { display: none !important; }
       #receiptPreviewImg { display: block !important; width: 100% !important; max-width: none !important; height: auto !important; border-radius: 0 !important; box-shadow: none !important; page-break-inside: avoid; break-inside: avoid; }
     }
+    /* 🔍 사진 확대창: 확대창 안에서는 어느 위치를 눌러도 바로 닫히도록 브라우저 기본 제스처를 끕니다 */
+    #imgZoomModal { -webkit-tap-highlight-color: transparent; cursor: zoom-out; }
+    #imgZoomModal, #imgZoomModal * {
+      touch-action: none;
+      -webkit-user-select: none; user-select: none;
+      -webkit-touch-callout: none; -webkit-user-drag: none;
+    }
+    #imgZoomModal img { pointer-events: auto; }
   </style>
 </head>
 <body>
@@ -595,10 +603,10 @@
     </div>
   </div>
 
-  <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:90;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
+  <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:10px;text-align:center;z-index:2;"></span>
-    <img id="zoomImg" src="" alt="" style="max-width:100%;max-height:min(80vh, calc(100vh - 220px));border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;" />
-    <span style="color:#94a3b8;font-size:12px;margin-top:10px;z-index:2;">두 손가락으로 벌리면 확대 · 한 번 누르면 돌아갑니다</span>
+    <img id="zoomImg" src="" alt="" draggable="false" style="max-width:100%;max-height:min(80vh, calc(100vh - 220px));border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;" />
+    <span style="color:#94a3b8;font-size:12px;margin-top:10px;text-align:center;line-height:1.45;z-index:2;">두 손가락으로 벌리면 확대 · 화면 아무 곳이나 한 번 누르면 닫힙니다</span>
     <button type="button" id="zoomBackBtn" style="margin-top:12px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">← 이전</button>
   </div>
 
@@ -4299,12 +4307,20 @@
         img.addEventListener("contextmenu", (e) => e.preventDefault());
         img.addEventListener("autoopenmodal", triggerCopyNotice);
         img.onclick = (e) => {
+          // 확대창을 닫은 바로 그 탭이 아래 사진/버튼까지 전달되면 곧바로 다시 열리므로 무시합니다
+          if ((window.__zoomGhostUntil || 0) > Date.now()) {
+            e.preventDefault(); e.stopPropagation();
+            return;
+          }
           if (didLongPress) {
             didLongPress = false;
             e.preventDefault();
             return;
           }
-          document.getElementById("zoomImg").src = img.getAttribute("data-zoom-src");
+          const zoomSrc = img.getAttribute("data-zoom-src");
+          if (!zoomSrc) return;
+          window.__zoomOpenedAt = Date.now();
+          document.getElementById("zoomImg").src = zoomSrc;
           document.getElementById("zoomTitle").textContent = img.getAttribute("data-zoom-title") || "";
           document.getElementById("imgZoomModal").style.display = "flex";
         };
@@ -4314,8 +4330,10 @@
         zb.onclick = (e) => {
           e.preventDefault();
           e.stopPropagation();
+          if ((window.__zoomGhostUntil || 0) > Date.now()) return;
           const zsrc = zb.getAttribute("data-zsrc");
           if (!zsrc) return;
+          window.__zoomOpenedAt = Date.now();
           document.getElementById("zoomImg").src = zsrc;
           document.getElementById("zoomTitle").textContent = zb.getAttribute("data-ztitle") || "";
           document.getElementById("imgZoomModal").style.display = "flex";
@@ -7633,13 +7651,26 @@
     }
     window.jumpToPendingOrders = jumpToPendingOrders;
 
-    (function setupPinchZoom() {
+    // ═════════ 🔍 사진 확대창: 확대창 안 어디를 눌러도 바로 닫힘 ═════════
+    //  · 예전 증상(2026-12-12 제보): "사진은 또치하면 확대, 또치하면 축소 / 축소될 때 이상해
+    //    어느 위치에서는 인식되고 어디 위치에선 인식 안 돼"
+    //  → 원인 2가지
+    //    ① 사진·안내문·버튼 위에서 손을 떼면 브라우저 기본 제스처(이미지 길게누르기/선택/드래그)에
+    //       먹혀 touchend 가 아예 오지 않아 닫히지 않았습니다.
+    //    ② touchend 로 닫은 뒤 같은 탭의 click 이 아래 화면(상품 사진·🔍 크게보기)까지 전달돼
+    //       닫히자마자 다시 열렸습니다. 그 아래에 클릭되는 것이 없으면 정상, 있으면 안 되는
+    //       "위치마다 다른" 증상의 정체였습니다.
+    //  → 사진·여백·배경·안내문 어디든 누르면 바로 닫히고, 닫힌 탭이 아래로 새어 나가지 않게 했습니다.
+    //    (두 손가락으로 벌리는 핑치 확대와, 확대 상태에서 끌어 옮기는 동작은 그대로 살렸습니다)
+    (function setupZoomModal() {
       const modal = document.getElementById("imgZoomModal");
       const img = document.getElementById("zoomImg");
+      const zoomBackBtn = document.getElementById("zoomBackBtn");
+      if (!modal || !img) return;
       let scale = 1, tx = 0, ty = 0;
       let startDist = 0, startScale = 1;
       let startX = 0, startY = 0, lastTx = 0, lastTy = 0;
-      let moved = false, wasPinch = false;
+      let moved = false, pinched = false;
 
       const applyTransform = () => {
         img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
@@ -7649,65 +7680,110 @@
         applyTransform();
       };
       const getDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      const isBackBtn = (t) => !!(zoomBackBtn && t && (t === zoomBackBtn || (t.closest && t.closest("#zoomBackBtn"))));
+
+      // 닫힌 탭이 아래 화면으로 새어 나가지 않게 바로 다음 탭 한 번만 막습니다
+      const blockGhostTap = () => {
+        const stop = (ev) => {
+          ev.stopPropagation(); ev.preventDefault();
+          document.removeEventListener("click", stop, true);
+        };
+        document.addEventListener("click", stop, true);
+        setTimeout(() => document.removeEventListener("click", stop, true), 500);
+      };
+
+      const closeZoom = (fromTouch) => {
+        if (modal.style.display === "none") return;
+        modal.style.display = "none";
+        resetZoom();
+        window.__zoomGhostUntil = Date.now() + 400;
+        if (fromTouch !== false) blockGhostTap();
+      };
+      window.closeImgZoom = () => closeZoom(false);
 
       const obs = new MutationObserver(() => {
         if (modal.style.display === "flex") resetZoom();
       });
       obs.observe(modal, { attributes: true, attributeFilter: ["style"] });
 
+      // ■ 두 손가락으로 확대/축소·확대 상태에서 끌어서 이동
       modal.addEventListener("touchstart", (e) => {
-        moved = false;
-        if (e.touches.length === 2) {
-          wasPinch = true;
+        if (e.touches.length >= 2) {
+          pinched = true; moved = true;
           startDist = getDist(e.touches);
           startScale = scale;
         } else if (e.touches.length === 1) {
-          wasPinch = false;
+          // 손가락이 0 → 1 로 새로 짚은 것이므로 이번 탭 상태를 초기화합니다
+          moved = false; pinched = false;
           startX = e.touches[0].clientX;
           startY = e.touches[0].clientY;
           lastTx = tx; lastTy = ty;
         }
-      }, { passive: false });
+      }, { passive: true });
 
       modal.addEventListener("touchmove", (e) => {
-        if (e.touches.length === 2) {
+        if (e.touches.length >= 2) {
           e.preventDefault();
-          moved = true;
+          pinched = true; moved = true;
+          if (!startDist) { startDist = getDist(e.touches); startScale = scale; }
           const dist = getDist(e.touches);
           scale = Math.min(4, Math.max(1, startScale * (dist / startDist)));
           if (scale <= 1.02) { scale = 1; tx = 0; ty = 0; }
           applyTransform();
-        } else if (e.touches.length === 1 && scale > 1.02) {
-          e.preventDefault();
+        } else if (e.touches.length === 1) {
           const dx = e.touches[0].clientX - startX;
           const dy = e.touches[0].clientY - startY;
-          if (Math.abs(dx) > 5 || Math.abs(dy) > 5) moved = true;
-          tx = lastTx + dx;
-          ty = lastTy + dy;
-          applyTransform();
+          if (Math.abs(dx) > 8 || Math.abs(dy) > 8) moved = true;
+          if (scale > 1.02) {
+            e.preventDefault();
+            tx = lastTx + dx;
+            ty = lastTy + dy;
+            applyTransform();
+          }
         }
       }, { passive: false });
 
+      // ■ 어디를 누르든 바로 닫기 (핑치·끌기였다면 닫지 않음)
+      const tapClose = (target) => {
+        if (isBackBtn(target)) return;
+        if (Date.now() - (window.__zoomOpenedAt || 0) < 220) return; // 여는 탭이 곧바로 닫지 않게
+        closeZoom(true);
+      };
+
       modal.addEventListener("touchend", (e) => {
-        if (e.touches.length === 0 && !moved && !wasPinch) {
-          modal.style.display = "none";
-          resetZoom();
+        if (e.touches.length === 0) {
+          const wasTap = !moved && !pinched;
+          const target = e.target;
+          if (wasTap) tapClose(target);
+          moved = false; pinched = false; startDist = 0;
+        } else if (e.touches.length === 1) {
+          // 핑치 뒤 한 손가락만 남았을 때: 그 손가락으로 이어서 끌 수 있게 기준을 다시 잡습니다
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          lastTx = tx; lastTy = ty;
+          startDist = 0;
         }
-        if (e.touches.length === 0) wasPinch = false;
+      }, { passive: true });
+
+      // 브라우저가 탭을 가져가 취소되어도 "안 닫히는" 일이 없게
+      modal.addEventListener("touchcancel", (e) => {
+        if (!moved && !pinched) tapClose(e.target);
+        moved = false; pinched = false; startDist = 0;
+      }, { passive: true });
+
+      // 마우스/PC·설정에 따라 터치가 아니라 click 으로만 들어오는 경우
+      modal.addEventListener("click", (e) => {
+        if (Date.now() - (window.__zoomOpenedAt || 0) < 220) return;
+        closeZoom(false);
       });
 
-      modal.addEventListener("click", (e) => {
-        // Desktop click fallback (touch devices handled via touchend)
-        if (e.pointerType === "mouse" || !("ontouchstart" in window)) {
-          modal.style.display = "none";
-          resetZoom();
-        }
-      });
-      const zoomBackBtn = document.getElementById("zoomBackBtn");
+      // 사진 위 길게 누르기가 브라우저 기본 메뉴·선택으로 새지 않게
+      modal.addEventListener("contextmenu", (e) => e.preventDefault());
+      modal.addEventListener("dragstart", (e) => e.preventDefault());
+
       if (zoomBackBtn) zoomBackBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        modal.style.display = "none";
-        resetZoom();
+        closeZoom(false);
       });
     })();
     // === 품절 해제 · 재고 설정 창 연결 ===
