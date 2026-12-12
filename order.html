@@ -742,6 +742,10 @@
     } catch (_) {}
     let selectedOrdIds = new Set(); // 접수 목록에서 체크한 주문 id
     let selectedTrashIds = new Set(); // 🗑️ 삭제 복구에서 체크한 주문 id (영구삭제용)
+    // 🗑️ 삭제·영구삭제 확인창 상태 (render 가 다시 돌아도 유지되도록 바깥에 둡니다)
+    let pendingDelIds = [];
+    let pendingDelLabel = "";
+    let pendingPermMode = false; // true = 🗑️ 영구삭제 확인창 (비밀번호 없이 바로 지움)
     let myOrdSel = new Set(); // 🧾 손님 주문내역에서 체크한 주문 id (선택 삭제용)
 
     // ===== ☁️ Supabase 연동 (Firestore 하루 읽기 한도(429) 문제 해결 · RLS/RPC 보안) =====
@@ -6936,9 +6940,7 @@
 
       // === 🗑️ 주문 개별 삭제 · 일괄 삭제 · 복구 ===
       const delConfirmModal = document.getElementById("ordDelConfirmModal");
-      let pendingDelIds = [];
-      let pendingDelLabel = "";
-      let pendingPermMode = false; // true = 🗑️ 영구삭제 확인창 (비밀번호 없이 바로 지움)
+
       const openOrdDelConfirm = (title, label, ids) => {
         const list = (ids || []).filter(Boolean);
         if (!list.length) { showToast("삭제할 주문이 없어요."); return; }
@@ -7025,16 +7027,20 @@
       };
       if (delOkBtn) delOkBtn.onclick = tryDeleteOrders;
       if (delConfirmModal) delConfirmModal.onclick = (ev) => { if (ev.target === delConfirmModal) closeOrdDelConfirm(); };
-      // 비밀번호 입력 후 Enter 로도 삭제
-      document.addEventListener("keydown", (ev) => {
-        if (ev.key !== "Enter") return;
-        const modal = document.getElementById("ordDelConfirmModal");
-        if (!modal || !modal.classList.contains("open")) return;
-        const pwIn = document.getElementById("ordDelPwIn");
-        if (!pwIn || document.activeElement !== pwIn) return;
-        ev.preventDefault();
-        tryDeleteOrders();
-      });
+      // 비밀번호 입력 후 Enter 로도 삭제 (여러 번 그려져도 한 번만 등록)
+      if (!window.__ordDelKeyBound) {
+        window.__ordDelKeyBound = true;
+        document.addEventListener("keydown", (ev) => {
+          if (ev.key !== "Enter") return;
+          const modal = document.getElementById("ordDelConfirmModal");
+          if (!modal || !modal.classList.contains("open")) return;
+          const pwIn = document.getElementById("ordDelPwIn");
+          if (!pwIn || document.activeElement !== pwIn) return;
+          ev.preventDefault();
+          const ok = document.getElementById("ordDelOkBtn");
+          if (ok && typeof ok.onclick === "function") ok.onclick();
+        });
+      }
 
       document.querySelectorAll("[data-del-ord]").forEach(btn => {
         btn.onclick = () => {
