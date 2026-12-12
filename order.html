@@ -7689,14 +7689,14 @@
           document.removeEventListener("click", stop, true);
         };
         document.addEventListener("click", stop, true);
-        setTimeout(() => document.removeEventListener("click", stop, true), 500);
+        setTimeout(() => document.removeEventListener("click", stop, true), 350);
       };
 
       const closeZoom = (fromTouch) => {
         if (modal.style.display === "none") return;
         modal.style.display = "none";
         resetZoom();
-        window.__zoomGhostUntil = Date.now() + 400;
+        window.__zoomGhostUntil = Date.now() + 300;
         if (fromTouch !== false) blockGhostTap();
       };
       window.closeImgZoom = () => closeZoom(false);
