@@ -7777,10 +7777,18 @@
       if (!myOrders.length) {
         html += `<div style="padding:20px 0;text-align:center;color:#64748b;font-size:13.5px;">${hiddenLeft ? "이 화면에서 지운 주문만 있어요." : "아직 주문한 내역이 없어요."}<br/><b>🛒 주문하기</b>에서 상품을 담아 주문해 보세요!</div>`;
       } else {
+        // 🎨 보기 버튼 색: 처리완료=초록(영수증) · 접수완료=파랑(주문서) · 주문취소=연한 빨강(주문서)
+        const _viewBtnBase = "flex:1 1 100%;display:block;width:100%;padding:13px 16px;border-radius:11px;font-size:15.5px;font-weight:900;letter-spacing:-0.01em;text-align:center;cursor:pointer;";
         myOrders.forEach(o => {
           const total = myOrdTotal(o);
           const itemsTxt = (o.items || []).map(it => `${it.title} (${it.qty}개)`).join(", ");
           const sel = myOrdSel.has(String(o.id));
+          const viewBtnStyle = o.canceled
+            ? _viewBtnBase + "border:1.5px solid #f87171;background:#fee2e2;color:#b91c1c;"
+            : (o.done
+              ? _viewBtnBase + "border:1.5px solid #15803d;background:#15803d;color:#fff;"
+              : _viewBtnBase + "border:1.5px solid #1d4ed8;background:#1d4ed8;color:#fff;");
+          const viewBtnLabel = o.canceled ? "📄 주문서 보기" : (o.done ? "🧾 영수증 보기" : "📄 주문서 보기");
           html += `
             <div class="order-row myord-card" style="${o.canceled ? 'background:#f8fafc;border-color:#cbd5e1;opacity:.9;' : (o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#f8fafc;border-color:#cbd5e1;')}box-shadow:${sel ? "0 0 0 2px #fca5a5 inset" : "0 0 0 1px transparent inset"};">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px;">
@@ -7802,7 +7810,7 @@
               <div style="margin-top:6px;font-size:13.5px;font-weight:800;color:#0f172a;">${escapeHtml(itemsTxt)}</div>
               <div style="margin-top:4px;font-size:14px;font-weight:900;color:#1d4ed8;">합계: ${total.toLocaleString("ko-KR")}원</div>
               <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" data-cust-receipt="${escapeHtml(o.id)}" style="flex:1 1 100%;display:block;width:100%;padding:13px 16px;border-radius:11px;border:1.5px solid #1d4ed8;background:#1d4ed8;color:#fff;font-size:15.5px;font-weight:900;letter-spacing:-0.01em;text-align:center;cursor:pointer;">${o.done ? "🧾 영수증 보기" : "🧾 주문서 보기"}</button>
+                <button type="button" data-cust-receipt="${escapeHtml(o.id)}" style="${viewBtnStyle}">${viewBtnLabel}</button>
               </div>
             </div>
           `;
