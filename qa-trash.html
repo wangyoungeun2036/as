@@ -6311,15 +6311,17 @@ document.addEventListener("DOMContentLoaded", function(){
                   </button>`}
                 </span>
               </div>
-              <div style="display:flex;justify-content:flex-end;align-items:center;gap:4px;margin-bottom:3px;">
-                ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:10.5px;font-weight:900;padding:1px 6px;border-radius:6px;white-space:nowrap;flex:0 0 auto;">🏍️ 퀵 요청</span>' : ''}
-                ${printCountBadgeHtml(o)}
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1 1 auto;">
+                  <span style="flex:0 0 auto;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">👤 주문자</span>
+                  <span style="font-size:14.5px;font-weight:900;color:#0f172a;white-space:nowrap;">${escapeHtml(o.ordererPhone || o.addr.phone || "")}</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:4px;flex:0 0 auto;margin-left:auto;">
+                  ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:10.5px;font-weight:900;padding:1px 6px;border-radius:6px;white-space:nowrap;flex:0 0 auto;">🏍️ 퀵 요청</span>' : ''}
+                  ${printCountBadgeHtml(o)}
+                </div>
               </div>
-                    <div style="margin-left:25px;margin-top:2px;line-height:1.35;word-break:keep-all;">
-                      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                        <span style="flex:0 0 auto;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">👤 주문자</span>
-                        <span style="font-size:14.5px;font-weight:900;color:#0f172a;white-space:nowrap;">${escapeHtml(o.ordererPhone || o.addr.phone || "")}</span>
-                      </div>
+              <div style="line-height:1.35;word-break:keep-all;">
                       <div style="display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;margin-top:3px;">
                         <span style="flex:0 0 auto;background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">📦 받는자</span>
                         <span style="font-size:17px;font-weight:900;color:#0f172a;letter-spacing:-0.2px;">${escapeHtml(o.addr.nick)}</span>
