@@ -65,9 +65,9 @@
   var isFrame = /[?&]frame=1/.test(location.search);
   if (isFrame) {
     document.getElementById("frameWrap").style.display = "block";
-    setTimeout(function () { document.getElementById("phone").src = "order.html"; }, 200);
+    setTimeout(function () { document.getElementById("phone").src = "order.html?qa=" + Date.now(); }, 200);
   } else {
-    setTimeout(function () { location.replace("order.html"); }, 700);
+    setTimeout(function () { location.replace("order.html?qa=" + Date.now()); }, 700);
   }
 })();
 </script>

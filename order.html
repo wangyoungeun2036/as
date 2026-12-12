@@ -7696,7 +7696,7 @@
       if (body) body.innerHTML =
         `<div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-bottom:6px;">선택한 <span style="color:#dc2626;">${ids.length}건</span>의 주문내역을 화면에서 삭제할까요?</div>` +
         `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;margin-bottom:9px;font-size:12.5px;color:#475569;line-height:1.6;">${preview.join("<br>")}${ids.length > preview.length ? `<br>… 외 ${ids.length - preview.length}건` : ""}</div>` +
-        `<div style="font-size:12.5px;line-height:1.7;">· <b>이 기기 화면에서만</b> 지워지고, 새로고침해도 다시 나오지 않아요.<br>· 매장 <b>접수 목록·재고·매출 장부</b>는 그대로예요.<br>· 실수로 지웠다면 목록 아래 <b>↩️ 지운 주문 되살리기</b>로 돌릴 수 있어요.</div>`;
+        `<div style="font-size:12.5px;line-height:1.7;">· <b>이 기기 화면에서만</b> 지워지고, 새로고침해도 다시 나오지 않아요.<br>· 매장 <b>접수 목록·재고·매출 장부</b>는 그대로예요.<br>· 한 번 지운 주문내역은 이 화면에서 되살릴 수 없어요.</div>`;
       const ok = document.getElementById("myOrdDelOkBtn");
       if (ok) { ok.disabled = false; ok.textContent = `🗑️ ${ids.length}건 화면에서 삭제`; }
       const modal = document.getElementById("myOrdDelConfirmModal");
@@ -7717,15 +7717,6 @@
       myOrdSel = new Set();
       render();
       showToast(`주문 ${ids.length}건을 이 화면에서 지웠어요`);
-    }
-    function restoreMyOrders() {
-      const hidden = loadMyOrdHidden();
-      const n = hidden.size;
-      if (!n) return;
-      hidden.clear();
-      saveMyOrdHidden(hidden);
-      render();
-      showToast(`지운 주문 ${n}건을 다시 보이게 했어요`);
     }
     (function bindMyOrdDelModal() {
       const modal = document.getElementById("myOrdDelConfirmModal");
@@ -7816,12 +7807,6 @@
           `;
         });
       }
-      // ↩️ 이 기기에서 지운 주문이 남아 있으면 조용히 되살리기 버튼을 둡니다
-      if (hiddenLeft) {
-        html += `<div style="margin-top:10px;text-align:center;">
-          <button type="button" id="myOrdRestoreBtn" class="mini-btn" style="padding:9px 13px;font-size:12.5px;background:#f8fafc;color:#475569;border-color:#cbd5e1;">↩️ 지운 주문 ${hiddenLeft}건 되살리기</button>
-        </div>`;
-      }
       html += `</div>`;
       document.getElementById("mainRoot").innerHTML = html;
 
@@ -7843,8 +7828,6 @@
       });
       const selDelBtn = document.getElementById("myOrdSelDelBtn");
       if (selDelBtn) selDelBtn.onclick = () => openMyOrdDelConfirm();
-      const restoreBtn = document.getElementById("myOrdRestoreBtn");
-      if (restoreBtn) restoreBtn.onclick = () => restoreMyOrders();
       refreshMyOrdSelUI();
 
       document.querySelectorAll("[data-cust-receipt]").forEach(btn => {
