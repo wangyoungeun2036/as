@@ -51,6 +51,7 @@
     localStorage.setItem("ord_addrs", JSON.stringify([{ id: "a_qa1", nick: "리드몰", name: "왕영은", phone: "010-4001-4433", addr: "서울 광진구 국회대로7길126 리드몰", zip: "05000", isDefault: true }]));
     localStorage.setItem("ord_bank_info", JSON.stringify({ bank: "국민은행", holder: "왕영은", account: "123-456-789012" }));
     localStorage.removeItem("toyzpop_hidden_my_orders_v1");
+    localStorage.removeItem("ord_customer_auth"); // 서버에서 실제 주문을 다시 받아오지 않게(모의 데이터 유지)
     sessionStorage.setItem("ord_active_tab", "history");
     out.push("✅ 모의 주문 4건 저장 (최근 3건 + 8일 지난 1건)");
     out.push("✅ 입금 계좌 모의값 저장 · 숨김 목록 초기화");
