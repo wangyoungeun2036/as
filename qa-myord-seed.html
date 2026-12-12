@@ -51,6 +51,16 @@
   list[0].addr.clientCode = "006248";
   list[0].addr.clientName = "테스트2 약칭";
   var out = [];
+  if (/[?&]clear=1/.test(location.search)) {
+    // 관리자 화면 확인용: 모의 데이터를 모두 비우고 실제 데이터만 보이게 합니다
+    try {
+      ["ord_orders", "ord_my_order_ids", "ord_addrs", "ord_bank_info", "toyzpop_hidden_my_orders_v1"].forEach(function (k) { localStorage.removeItem(k); });
+      sessionStorage.removeItem("ord_active_tab");
+      document.getElementById("log").textContent = "✅ 모의 데이터 비움";
+    } catch (e) { document.getElementById("log").textContent = "❌ " + e.message; }
+    setTimeout(function () { location.replace("order.html?qa=" + Date.now()); }, 400);
+    return;
+  }
   try {
     localStorage.setItem("ord_orders", JSON.stringify(list));
     localStorage.setItem("ord_my_order_ids", JSON.stringify(list.map(function (o) { return o.id; })));

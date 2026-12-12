@@ -6050,7 +6050,8 @@
         ordersHtml += `<div style="font-size:13px;color:#64748b;">표시할 주문이 없어요.</div>`;
       } else {
         filteredOrders.forEach(o => {
-          const itemsTxt = o.items.map(it => `${it.title} (${it.unit} × ${it.qty})`).join(", ");
+          // 📦 관리자 접수 목록 카드: 품목마다 [상품코드]를 앞에 붙여 보여 줍니다
+          const itemsTxt = o.items.map(it => `${(it.code || it.id) ? "[" + (it.code || it.id) + "] " : ""}${it.title} (${it.unit} × ${it.qty})`).join(", ");
           const ordRowStyle = o.canceled
             ? 'background:#f8fafc;border-color:#cbd5e1;'
             : (o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#fff7ed;border-color:#fdba74;');
