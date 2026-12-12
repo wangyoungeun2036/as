@@ -691,6 +691,9 @@
     let autoShareCode = (new URLSearchParams(location.search).get("share") || "").trim();
     let cart = {}; // id -> qty
     let adminUnlocked = Boolean(sessionStorage.getItem("ord_admin_pw"));
+    // 품절 길게 누르기: 카드에 품절 표시만 먼저 하고, 0.9초 뒤에 목록을 다시 그려 위/아래로 옮긴다
+    let soldoutHoldPreviewPid = "";
+    let soldoutReleaseHoldPid = "";
     let orderFilter = "all"; // all | pending | done
     let adminSubTab = "orders"; // upload | orders | ledger | trash
     try {
@@ -2187,12 +2190,12 @@
       };
     };
 
-    function showToast(msg) {
+    function showToast(msg, ms) {
       const t = document.getElementById("toast");
       t.textContent = msg;
       t.style.display = "block";
       clearTimeout(window._tt);
-      window._tt = setTimeout(() => { t.style.display = "none"; }, 2200);
+      window._tt = setTimeout(() => { t.style.display = "none"; }, ms || 2200);
     }
 
 
@@ -3331,8 +3334,12 @@
       saveProdConfig(p.id, p.unit, p.price, p.stepQty, p.boxQty, stock, false);
       try { localStorage.removeItem("ord_soldout_" + pid); } catch (_) {}
       closeStockResetModal();
-      showToast(stock === null ? "품절 해제 · 무한 판매로 바꿨어요." : `품절 해제 · 재고 ${stock}개만 판매해요.`);
+      soldoutReleaseHoldPid = pid; // 잠깐 아래 자리에 그대로 두고 0.9초 뒤에 제자리로 올린다
       render();
+      showToast(stock === null ? "🟢 품절을 해제합니다 · 무한 판매로 바꿨어요." : `🟢 품절을 해제합니다 · 재고 ${stock}개만 판매해요.`, 1000);
+      setTimeout(() => {
+        if (soldoutReleaseHoldPid === pid) { soldoutReleaseHoldPid = ""; render(); }
+      }, 950);
     }
 
     function loadOrders() {
@@ -4022,7 +4029,7 @@
       const focusedProd = focusItemCode ? allProds.find(p => String(p.code) === focusItemCode || String(p.id) === focusItemCode) : null;
       // 품절 상품은 목록 맨 아래로 내리고, 품절을 풀면 원래 자리로 돌아온다 (원래 순서 기준 안정 정렬)
       const prods = focusedProd ? [focusedProd] : allProds
-        .map((p, i) => ({ p, i, out: isProdSoldOut(p) ? 1 : 0 }))
+        .map((p, i) => ({ p, i, out: ((isProdSoldOut(p) || p.id === soldoutReleaseHoldPid) && p.id !== soldoutHoldPreviewPid) ? 1 : 0 }))
         .sort((a, b) => (a.out - b.out) || (a.i - b.i))
         .map(x => x.p);
       const qTrim = searchQ.trim().toLowerCase();
@@ -4365,8 +4372,12 @@
             delete cart[pid];
             saveProdConfig(p.id, p.unit, p.price, p.stepQty, p.boxQty, undefined, true);
             localStorage.setItem("ord_soldout_" + pid, "1");
-            showToast("품절 표시로 변경했어요.");
+            soldoutHoldPreviewPid = pid; // 제자리에서 품절 표시만 먼저
             render();
+            showToast("🔴 품절로 변경합니다", 1000);
+            setTimeout(() => {
+              if (soldoutHoldPreviewPid === pid) { soldoutHoldPreviewPid = ""; render(); }
+            }, 950);
           }, 1000);
         };
         const cancelHold = () => {
