@@ -1149,7 +1149,16 @@
       const d = await FS.getAddresses(p, k);
       if (!d || d.ok !== true) return { ok: false, error: (d && d.error) || "PIN 번호가 일치하지 않습니다." };
       const addrs = Array.isArray(d.addrs) ? d.addrs : [];
-      return { ok: true, isNew: d.found === false, addrs: addrs };
+      // 📮 관리자가 고친 배송지가 있으면 여기서 바꿔 끼우고, 손님 PIN으로 서버 배송지에도 저장합니다
+      let fixedChanged = false;
+      let fixedAddrs = addrs;
+      try {
+        const fx = applyAddrFix(p, addrs);
+        fixedAddrs = fx.list;
+        fixedChanged = fx.changed;
+      } catch (_) {}
+      if (fixedChanged) { try { await FS.saveAddresses(p, k, fixedAddrs); } catch (_) {} }
+      return { ok: true, isNew: d.found === false, addrs: fixedAddrs };
     }
     async function remoteSaveAddrs(phone, pin, addrs) {
       const p = normPhone(phone);
@@ -1657,7 +1666,7 @@
     function sheetPhone(raw) { return normPhone(raw); }
     // === ☁️ Firestore 실시간 동기화 (웹 관리자에서 고친 값이 다른 기기·손님 화면으로 퍼짐) ===
     (function setupOrderFirestoreSync() {
-      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_bank", "ord_notice", "ord_client_codes"];
+      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_addr_", "ord_bank", "ord_notice", "ord_client_codes"];
       const isSyncKey = (k) => typeof k === "string" && SYNC_PREFIXES.some(p => k.startsWith(p));
       const origSet = Storage.prototype.setItem;
       const origRem = Storage.prototype.removeItem;
@@ -3301,9 +3310,108 @@
       return String(s || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     }
 
-    function loadAddrs() {
-      try { return JSON.parse(localStorage.getItem("ord_addrs") || "[]"); } catch { return []; }
+    // === 📮 관리자에서 고친 배송지 → 손님 배송지 목록에도 반영 ===
+    //  · 손님 배송지는 전화번호+PIN 으로만 열리기 때문에 관리자가 직접 고칠 수 없습니다.
+    //    그래서 관리자가 고친 값을 kv_store(ORDER_PROD)의 '배송지 교정표(ord_addr_fix)'에 올려 두면
+    //    모든 기기(손님 폰 포함)가 배송지를 불러올 때 그 값으로 바뀌고, 손님 폰은 자기 PIN으로 서버에도 저장합니다.
+    const ORDER_ADDR_FIX_KEY = "ord_addr_fix";
+    function loadAddrFixMap() {
+      try {
+        const o = JSON.parse(localStorage.getItem(ORDER_ADDR_FIX_KEY) || "{}");
+        return (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
+      } catch (_) { return {}; }
     }
+    function addrFixKeys(phone, a) {
+      const p = clientDigits(phone || (a && a.phone) || "");
+      const nick = String((a && a.nick) || "").trim();
+      const body = nick + "|" + String((a && a.addr) || "").trim();
+      return [p + "||" + body, "*||" + body, p + "||" + nick + "|*", "*||" + nick + "|*"];
+    }
+    function findAddrFix(phone, a) {
+      const map = loadAddrFixMap();
+      const keys = addrFixKeys(phone, a);
+      // ① 닉네임+주소 정확 일치 → ② 같은 닉네임(전화번호 일치) 순서로 찾습니다
+      for (let i = 0; i < keys.length; i++) { if (map[keys[i]]) return map[keys[i]]; }
+      return null;
+    }
+    // 목록에 교정표를 적용한다 (바뀐 게 있으면 changed=true)
+    function applyAddrFix(phone, list) {
+      let changed = false;
+      const out = (Array.isArray(list) ? list : []).map(function (a) {
+        if (!a) return a;
+        const fix = findAddrFix(phone, a);
+        if (!fix) return a;
+        const next = Object.assign({}, a, {
+          nick: fix.nick != null && fix.nick !== "" ? fix.nick : a.nick,
+          name: fix.name != null && fix.name !== "" ? fix.name : a.name,
+          phone: fix.phone != null && fix.phone !== "" ? fix.phone : a.phone,
+          addr: fix.addr != null && fix.addr !== "" ? fix.addr : a.addr,
+          zip: normalizeZip(fix.zip) || a.zip
+        });
+        if (JSON.stringify(next) !== JSON.stringify(a)) changed = true;
+        return next;
+      });
+      return { list: out, changed: changed };
+    }
+    // 관리자가 고친 배송지를 교정표에 올리고 이 기기 배송지 목록도 함께 고친다
+    function saveAddrFixFromOrder(prev, next, ordererPhone) {
+      const p = (prev && prev.phone) || (next && next.phone) || ordererPhone || "";
+      const fix = {
+        nick: String((next && next.nick) || "").trim(),
+        name: String((next && next.name) || "").trim(),
+        phone: String((next && next.phone) || "").trim(),
+        addr: String((next && next.addr) || "").trim(),
+        zip: normalizeZip(next && next.zip),
+        at: formatKst24()
+      };
+      if (!fix.addr) return false;
+      const map = loadAddrFixMap();
+      // 이전 값·새 값 두 가지 키로 넣어 어느 기기에서든 걸리게 합니다
+      const put = function (a) {
+        addrFixKeys(ordererPhone, a).forEach(function (k) {
+          const body = k.split("||")[1] || "";
+          if (body && body !== "*" && body.replace(/\|/g, "").replace(/\*/g, "") !== "") map[k] = fix;
+        });
+      };
+      put(prev); put(next);
+      // 너무 많이 쌓이지 않게 최근 200개만 남깁니다
+      const keys = Object.keys(map);
+      if (keys.length > 200) {
+        keys.sort(function (a, b) { return String(map[a].at || "").localeCompare(String(map[b].at || "")); });
+        keys.slice(0, keys.length - 200).forEach(function (k) { delete map[k]; });
+      }
+      ordBulkWrite([[ORDER_ADDR_FIX_KEY, JSON.stringify(map)]], []);
+      try {
+        const cur = JSON.parse(localStorage.getItem("ord_addrs") || "[]");
+        const fixed = applyAddrFix(ordererPhone, cur).list;
+        localStorage.setItem("ord_addrs", JSON.stringify(fixed.slice(0, MAX_ADDR)));
+      } catch (_) {}
+      return true;
+    }
+
+    function loadAddrs() {
+      try {
+        const raw = JSON.parse(localStorage.getItem("ord_addrs") || "[]");
+        return applyAddrFix("", raw).list;   // 관리자에서 고친 배송지가 있으면 그 값으로 보여 줍니다
+      } catch { return []; }
+    }
+    // ☁️ 이 기기에 저장된 내 배송지를 서버 최신값으로 조용히 새로고침 (60초에 한 번)
+    let _addrsPullAt = 0;
+    async function refreshMyAddrsFromServer(force) {
+      const auth = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : { phone: "", pin: "" };
+      if (!auth || !auth.phone || String(auth.pin || "").length !== 4) return false;
+      if (!force && Date.now() - _addrsPullAt < 60000) return false;
+      _addrsPullAt = Date.now();
+      try {
+        const data = await remoteLoadAddrs(auth.phone, auth.pin);
+        if (!data || !data.ok || !Array.isArray(data.addrs) || !data.addrs.length) return false;
+        const merged = mergeAddrs(data.addrs, loadAddrs());
+        saveAddrs(merged);
+        return true;
+      } catch (_) { return false; }
+    }
+    window.refreshMyAddrsFromServer = refreshMyAddrsFromServer;
+
     function saveAddrs(list) {
       const out = (Array.isArray(list) ? list : []).map(function (a) {
         if (!a) return a;
@@ -6760,7 +6868,9 @@
             saveClientCodeForAddr(target.addr, cc);
             saveOrders(list);
             saveOrderPatchToServer(oid, { addr: target.addr });
-            showToast("주문 배송지·거래처코드를 저장했어요.");
+            // 📮 손님 배송지 목록(다른 기기·손님 폰)에도 같은 주소로 바뀌게 교정표를 올립니다
+            try { saveAddrFixFromOrder(prev, target.addr, target.ordererPhone); } catch (_) {}
+            showToast("주문 배송지·거래처코드를 저장했어요. (손님 배송지에도 적용)");
             render();
           }
         };
@@ -7473,6 +7583,10 @@
 
     function switchTab(tab) {
       activeTab = tab;
+      // 📍 배송지 탭을 열면 서버의 최신 배송지를 조용히 받아 옵니다 (관리자 수정·다른 기기 변경 반영)
+      if (tab === "address") {
+        refreshMyAddrsFromServer().then(function (ok) { if (ok && activeTab === "address") render(); }).catch(function () {});
+      }
       myOrdSel = new Set(); // 탭을 새로 열면 선택은 비웁니다
       try { sessionStorage.setItem("ord_active_tab", tab); } catch (_) {}
       document.querySelectorAll(".tab-btn").forEach(b => {
@@ -7764,6 +7878,7 @@
         </button>`;
     }
     function openAddrPickModal() {
+      refreshMyAddrsFromServer().then(function (ok) { if (ok && activeTab === "order") render(); }).catch(function () {});
       const addrs = loadAddrs().slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
       const listEl = document.getElementById("addrPickList");
       const modal = document.getElementById("addrPickModal");

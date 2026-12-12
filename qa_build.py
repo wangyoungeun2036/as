@@ -45,6 +45,10 @@ try{
     {c:"9276",n:"뽑기왕",l:"뽑기왕",d:"뽑기왕",r:"장사장",z:"54321",a:"부산 해운대구",p:["051-987-6543"]}
   ];
   localStorage.setItem("ord_clients_cache", JSON.stringify(clients));
+  // 손님 배송지 목록(모의) — 관리자에서 고친 주소가 여기에도 반영되는지 확인용
+  localStorage.setItem("ord_addrs", JSON.stringify([
+    {id:"a_qa1", nick:"논현고자노102", name:"왕2", phone:"010-3344-2244", addr:"인천남동논현고자노102", zip:"01040", memo:"", isDefault:true}
+  ]));
   localStorage.setItem("ord_clients_cache_at", String(Date.now()));
 }catch(e){}
 /* 모바일 폭(390px) 화면 확인용 */
