@@ -2606,6 +2606,12 @@
         if (provTok) push(provTok + " " + roadPart);
         const distTok = st.slice(1, roadIdx).find(function (t) { return /(?:구|시|군)$/.test(t); });
         if (provTok && distTok) push(provTok + " " + distTok + " " + roadPart);
+        // 🚏 도로명 + 번지 단독 질의 (시·도 없이 '논현고잔로102'만 적어도 조회되게)
+        //    원래 주소에 시·도가 있으면 candidatesFromNominatim 이 그 지역 결과만 골라 씁니다
+        push(roadPart);
+      } else if (st.length >= 2) {
+        // 도로명으로 못 끊겨도 마지막 두 토막(도로명·번지)은 그대로 한 번 물어봅니다
+        push(st.slice(-2).join(" "));
       }
 
       // ④ '경기 부천시 …'처럼 시·도 이름이 붙어 검색이 안 될 때를 위해 한 번 더
