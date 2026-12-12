@@ -18,7 +18,7 @@ try{
   function mk(n, nick, name, phone, orderer, done, canceled, seq, code, cname){
     return { id:"o_"+(now+n*1000), date:"2026-12-13 0"+n+":05", createdAt:"2026-12-13 0"+n+":05", ordererPhone:orderer,
       addr:{nick:nick,name:name,phone:phone,addr:"서울 강남구 테스트로 "+(100+n),zip:"06236",memo:"",clientCode:code||"",clientName:cname||""},
-      items:[{code:"927639",title:"4중 방구 파스텔 시계",unit:"20개 단위",qty:20}], total:200000,
+      items:[{code:"927639",title:"4중 방구 파스텔 시계",unit:"20개 단위",base:20,qty:20,price:8500}], total:170000,
       deliveryType: n===2? "퀵":"택배", done:done, doneAt: done? "2026-12-13 01:10":"",
       canceled:!!canceled, canceledAt: canceled? "2026-12-13 01:20":"", orderSeqNo: seq };
   }
