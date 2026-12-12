@@ -5,6 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
   <title>상품 주문서</title>
   <style>
+    /* 모든 버튼: 누르는 순간 바로 보이게 (눌림 표시 + 부드러운 변화) */
+    button, .btn, a.btn, .mini-btn, .addr-chip, input[type="submit"] {
+      transition: transform .08s ease, filter .12s ease, box-shadow .12s ease, background-color .15s ease, opacity .12s ease;
+      -webkit-tap-highlight-color: rgba(15, 23, 42, .14);
+      touch-action: manipulation;
+    }
+    button:active:not(:disabled), .btn:active:not(:disabled), a.btn:active,
+    .mini-btn:active:not(:disabled), .addr-chip:active:not(:disabled) {
+      transform: scale(0.94);
+      filter: brightness(0.86) saturate(1.1);
+      box-shadow: inset 0 2px 6px rgba(15, 23, 42, .3);
+    }
+    button:disabled { opacity: .5; cursor: default; }
+    button.is-busy, .btn.is-busy { cursor: progress; filter: saturate(.75); }
     :root {
       --bg: #f1f5f9;
       --surface: #ffffff;
@@ -2123,6 +2137,23 @@
         switchTab("admin");
       };
     })();
+
+    // 버튼을 '처리 중' 상태로 바꿨다가 되돌리는 헬퍼
+    window.setBtnBusy = function (btn, label) {
+      if (!btn || btn.getAttribute("data-busy") === "1") return function () {};
+      const oldHtml = btn.innerHTML;
+      const oldDisabled = btn.disabled;
+      btn.setAttribute("data-busy", "1");
+      btn.classList.add("is-busy");
+      btn.disabled = true;
+      if (label) btn.innerHTML = label;
+      return function () {
+        btn.removeAttribute("data-busy");
+        btn.classList.remove("is-busy");
+        btn.disabled = oldDisabled;
+        btn.innerHTML = oldHtml;
+      };
+    };
 
     function showToast(msg) {
       const t = document.getElementById("toast");
@@ -6640,13 +6671,11 @@
               if (f.boxQty) fillProdField("newProdBox", f.boxQty);
               setProdOcrStatus("✅ 인식 완료 · " + f.code + (f.title ? " · " + f.title : "") + (f.stepQty ? " · " + f.stepQty + "개 단위" : "") + (f.boxQty ? " · 한박스 " + f.boxQty : ""), "#047857");
             } else {
-              window.__ocrDebug = { text: String(job.text || "").slice(0, 300), cw: canvases.color.width, ch: canvases.color.height, bw: canvases.bin.width };
               setProdOcrStatus("⚠️ 글자를 못 읽었어요 · 코드·상품명을 직접 넣어 주세요 (그대로 저장하면 자동 변환됩니다)", "#b45309");
             }
           } catch (err) {
             job.failed = true;
             job.fields = job.fields || parseProdLabelText("");
-            window.__ocrDebug = { err: String((err && err.message) || err).slice(0, 300) };
             setProdOcrStatus("⚠️ 글자 인식에 실패했어요 · 코드를 직접 넣어 주세요", "#b45309");
           } finally {
             job.done = true;
@@ -6765,10 +6794,11 @@
           if (_ocrJob && !_ocrJob.done) {
             setProdOcrStatus("⏳ 사진 글자 읽어서 변환 중...", "#b45309");
             showToast("사진에서 글자를 읽는 중이에요 · 잠시만요");
+            const doneBusy = window.setBtnBusy(addProdBtn, "⏳ 변환 중...");
             Promise.race([
               _ocrJob.promise.catch(function () { return null; }),
               new Promise(function (r) { setTimeout(r, 25000); })
-            ]).then(doSave);
+            ]).then(function () { doneBusy(); doSave(); });
             return;
           }
           doSave();
@@ -6789,6 +6819,8 @@
       document.querySelectorAll("[data-save-cfg]").forEach(btn => {
         btn.onclick = async () => {
           const id = btn.getAttribute("data-save-cfg");
+          const saveCfgBtn = document.querySelector(`[data-save-cfg="${id}"]`);
+          const doneSaveCfg = window.setBtnBusy(saveCfgBtn, "⏳ 저장 중...");
           const stepQty = Math.max(1, Number(document.querySelector(`[data-step-id="${id}"]`).value) || 1);
           const boxQty = Math.max(0, Number(document.querySelector(`[data-box-id="${id}"]`).value) || 0);
           const price = document.querySelector(`[data-price-id="${id}"]`).value;
@@ -6801,6 +6833,7 @@
             if (typeof window.flushOrderKV === "function") await window.flushOrderKV();
             savedOk = !window.__ordKvFailed;
           } catch (_) { savedOk = false; }
+          doneSaveCfg();
           if (savedOk) showToast("단위/가격/재고를 저장했어요.");
         };
       });
@@ -7631,7 +7664,7 @@
     })();
   </script>
   <div style="position:fixed;right:14px;bottom:86px;z-index:70;">
-    <button type="button" onclick="location.reload()" style="padding:7px 12px;border-radius:999px;border:2px solid #eab308;background:#facc15;color:#111827;font-size:12.5px;font-weight:900;letter-spacing:-0.01em;box-shadow:0 4px 12px rgba(234,179,8,.45), 0 1px 3px rgba(15,23,42,.22);cursor:pointer;">↻ 새로고침</button>
+    <button type="button" onclick="this.innerHTML='⏳ 새로고침 중'; this.disabled=true; setTimeout(function(){location.reload();}, 60);" style="padding:7px 12px;border-radius:999px;border:2px solid #eab308;background:#facc15;color:#111827;font-size:12.5px;font-weight:900;letter-spacing:-0.01em;box-shadow:0 4px 12px rgba(234,179,8,.45), 0 1px 3px rgba(15,23,42,.22);cursor:pointer;">↻ 새로고침</button>
   </div>
   <div id="pendingFloatingWrap" style="display:none;position:fixed;left:14px;bottom:86px;z-index:70;">
     <button type="button" id="pendingFloatingBtn" onclick="jumpToPendingOrders()" style="padding:13px 18px;border-radius:999px;border:2px solid #fdba74;background:#fff7ed;color:#c2410c;font-size:15.5px;font-weight:900;box-shadow:0 4px 12px rgba(15,23,42,.18);cursor:pointer;backdrop-filter:blur(4px);white-space:nowrap;">📦 미처리 0건</button>
