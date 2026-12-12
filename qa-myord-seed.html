@@ -64,6 +64,8 @@
   document.getElementById("log").textContent = out.join("\n");
   var isFrame = /[?&]frame=1/.test(location.search);
   if (isFrame) {
+    var hm = /[?&]h=(\d+)/.exec(location.search);
+    if (hm) document.getElementById("phone").style.height = hm[1] + "px";
     document.getElementById("frameWrap").style.display = "block";
     setTimeout(function () { document.getElementById("phone").src = "order.html?qa=" + Date.now(); }, 200);
   } else {
