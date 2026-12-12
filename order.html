@@ -404,7 +404,8 @@
       text-align: center;
       line-height: 1.4;
     }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    .grid-2 > * { min-width: 0; max-width: 100%; }
     [data-zoom-src] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; touch-action: manipulation; }
     .order-row {
       border: 1px solid var(--border);
@@ -740,6 +741,7 @@
       if (["upload", "orders", "ledger", "trash"].indexOf(savedSub) >= 0) adminSubTab = savedSub;
     } catch (_) {}
     let selectedOrdIds = new Set(); // 접수 목록에서 체크한 주문 id
+    let selectedTrashIds = new Set(); // 🗑️ 삭제 복구에서 체크한 주문 id (영구삭제용)
     let myOrdSel = new Set(); // 🧾 손님 주문내역에서 체크한 주문 id (선택 삭제용)
 
     // ===== ☁️ Supabase 연동 (Firestore 하루 읽기 한도(429) 문제 해결 · RLS/RPC 보안) =====
@@ -1655,7 +1657,7 @@
     function sheetPhone(raw) { return normPhone(raw); }
     // === ☁️ Firestore 실시간 동기화 (웹 관리자에서 고친 값이 다른 기기·손님 화면으로 퍼짐) ===
     (function setupOrderFirestoreSync() {
-      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_bank", "ord_notice", "ord_client_codes"];
+      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_bank", "ord_notice", "ord_client_codes"];
       const isSyncKey = (k) => typeof k === "string" && SYNC_PREFIXES.some(p => k.startsWith(p));
       const origSet = Storage.prototype.setItem;
       const origRem = Storage.prototype.removeItem;
@@ -3464,8 +3466,38 @@
     // === 주문 삭제(숨김) ===
     // 주문 원본은 건드리지 않고, 삭제 표시만 남겨 관리자 화면·CSV에서 숨깁니다. 복구 = 표시 삭제.
     const ORDER_DEL_PREFIX = "ord_orddel_";
+    // === 🗑️ 영구삭제 (복구 불가) ===
+    //  · 영구삭제한 주문 ID 목록을 kv_store(ORDER_PROD)의 ord_perm_deleted_ids 한 키에 JSON 배열로 모아 둡니다.
+    //  · SQL 없이도 서버에 함께 저장되어 PC·폰·미니앱 모든 관리자 화면에서 즉시 똑같이 사라집니다.
+    //  · 목록에 들어간 주문은 접수 목록·삭제 복구·CSV·미처리 배지 어디에도 다시 나타나지 않습니다(손님 주문내역은 그대로).
+    const ORDER_PERM_DEL_KEY = "ord_perm_deleted_ids";
+    let _permDelRaw = null;
+    let _permDelSet = new Set();
+    function permDeletedSet() {
+      const raw = localStorage.getItem(ORDER_PERM_DEL_KEY) || "[]";
+      if (raw !== _permDelRaw) {
+        _permDelRaw = raw;
+        try {
+          const arr = JSON.parse(raw);
+          _permDelSet = new Set((Array.isArray(arr) ? arr : []).map(String).filter(Boolean));
+        } catch (_) { _permDelSet = new Set(); }
+      }
+      return _permDelSet;
+    }
+    function loadPermDeletedIds() { return Array.from(permDeletedSet()); }
+    function isOrderPermDeleted(id) { return !!id && permDeletedSet().has(String(id)); }
+    function permDeleteOrders(ids) {
+      const list = (Array.isArray(ids) ? ids : []).map(String).filter(Boolean);
+      if (!list.length) return 0;
+      const set = new Set(loadPermDeletedIds());
+      list.forEach(id => set.add(id));
+      //  · ord_perm_deleted_ids 한 번에 저장 + 남아 있던 삭제 표시(ord_orddel_)도 함께 정리
+      ordBulkWrite([[ORDER_PERM_DEL_KEY, JSON.stringify(Array.from(set))]], list.map(id => ORDER_DEL_PREFIX + id));
+      _permDelRaw = null; // 캐시 비우기 (다음 계산 때 새 값)
+      return list.length;
+    }
     function isOrderDeleted(id) {
-      return !!id && !!localStorage.getItem(ORDER_DEL_PREFIX + id);
+      return !!id && (isOrderPermDeleted(id) || !!localStorage.getItem(ORDER_DEL_PREFIX + id));
     }
     function loadVisibleOrders() {
       // 사장님 화면은 기간과 상관없이 '삭제 표시'만 뺀 모든 주문을 보여 줍니다 (자동 삭제 없음)
@@ -3497,7 +3529,9 @@
         if (!k || !k.startsWith(ORDER_DEL_PREFIX)) continue;
         let at = "";
         try { at = (JSON.parse(localStorage.getItem(k) || "{}") || {}).at || ""; } catch (_) {}
-        out.push({ id: k.slice(ORDER_DEL_PREFIX.length), at });
+        const id = k.slice(ORDER_DEL_PREFIX.length);
+        if (isOrderPermDeleted(id)) continue; // 영구삭제한 주문은 복구 목록에도 남기지 않습니다
+        out.push({ id, at });
       }
       return out;
     }
@@ -3673,7 +3707,7 @@
       const memoLines = orderObj.memo ? wrapLines("비고: " + orderObj.memo, innerW, "18px 'Pretendard', sans-serif") : [];
       // 거래처코드: 저장된 코드 → 전화번호 1건 자동매칭 순 (❌ 끊기면 빈칸 = 미등록)
       const clientCode = effectiveClientCode(orderObj);
-      // 거래처코드는 한 줄에 코드만 적고, 약칭은 바로 아랫줄에 「약칭: …」로 따로 적습니다.
+      // 거래처코드는 한 줄에 코드만 적고, 약칭은 바로 아랫줄에 이름만(접두어 없이) 적습니다.
       //  → 긴 약칭도 …로 자르지 않고 캔버스 폭에 맞춰 줄바꿈해 전체 글자를 다 보여 줍니다
       const clientRec = clientCode ? CLIENT_DB.byCode[clientCode] : null;
       const clientLabel = clientRec
@@ -3682,7 +3716,7 @@
       const codeLines = wrapLines("거래처코드: " + (clientCode || "미등록"), innerW, "bold 22px 'Pretendard', sans-serif");
       // 약칭은 코드가 매칭됐고 보여 줄 이름이 있을 때만 한 줄(길면 여러 줄)로 그립니다
       const aliasLines = (clientCode && clientLabel)
-        ? wrapLines("약칭: " + clientLabel, innerW, "bold 22px 'Pretendard', sans-serif")
+        ? wrapLines(clientLabel, innerW, "bold 22px 'Pretendard', sans-serif")
         : [];
       const isQuick = orderObj.deliveryType === "퀵";
       const ordererPhone = (orderObj.ordererPhone || "").trim();
@@ -3960,9 +3994,10 @@
     }
 
     // 영수증 아래 입금 계좌 안내 + [📋 계좌번호 복사](숫자만)
-    // 🔒 입금 계좌는 [✅ 최종 주문서 제출]을 마친 주문서에서만 보여 줍니다.
+    // 🔒 입금 계좌는 [✅ 최종 주문서 제출]을 마친 **📄 주문서(접수완료)** 에서만 보여 줍니다.
     //  · 미리보기(제출 전): 계좌는 감추고 "최종 주문서 제출 후 안내됩니다" 안내만 표시
-    //  · 제출 직후(_receiptDone) · 주문내역·접수 목록에서 다시 열 때(viewOnly): 계좌 표시
+    //  · 제출 직후(_receiptDone) · 주문내역·접수 목록의 접수완료(미처리) 주문서: 계좌 표시
+    //  · 🧾 영수증(처리완료 done) · 🚫 주문취소: 계좌 숨김 (입금이 끝난 건이라 다시 안내하지 않음)
     function renderReceiptBank(viewOnly, orderObj) {
       const box = document.getElementById("receiptBankBox");
       const txt = document.getElementById("receiptBankText");
@@ -3976,6 +4011,10 @@
       let canceledOrder = false;
       try { canceledOrder = isCanceledOrder(orderObj); } catch (_) { canceledOrder = false; }
       if (canceledOrder) { box.style.display = "none"; if (wait) wait.style.display = "none"; return; }
+      // 🧾 처리완료(done) 영수증에서도 계좌는 보여 주지 않습니다 (계좌는 📄 주문서에만)
+      let doneOrder = false;
+      try { doneOrder = !!(orderObj && orderObj.done === true); } catch (_) { doneOrder = false; }
+      if (doneOrder) { box.style.display = "none"; if (wait) wait.style.display = "none"; return; }
       let submitted = !!viewOnly;
       if (!submitted) { try { submitted = !!_receiptDone; } catch (_) { submitted = false; } }
       if (!submitted) {
@@ -5968,6 +6007,9 @@
           : (d.at ? `${d.at} · ${d.id}` : d.id);
         return { id: d.id, label: escapeHtml(label) };
       }).reverse();
+      // 🗑️ 영구삭제용 체크는 지금 목록에 있는 것만 남깁니다 (다른 기기에서 복구·영구삭제된 항목 정리)
+      selectedTrashIds = new Set(Array.from(selectedTrashIds).filter(id => deletedRows.some(r => r.id === id)));
+      const trashAllSelected = deletedRows.length > 0 && deletedRows.every(r => selectedTrashIds.has(r.id));
 
       // === 관리자 서브탭 (상품 올리기 / 접수 목록 / 장부·송장 / 삭제 복구) ===
       const ADMIN_SUBS = [
@@ -6052,10 +6094,17 @@
                   <input type="checkbox" class="ord-sel" data-ord-sel="${escapeHtml(o.id)}" ${selectedOrdIds.has(o.id) ? "checked" : ""} title="선택" style="width:19px;height:19px;flex:0 0 auto;margin-top:3px;accent-color:#dc2626;cursor:pointer;" />
                   <div style="min-width:0;">
                     <div style="font-size:12px;font-weight:700;color:#64748b;">${escapeHtml(displayKst24(o.date))} ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}${o.orderSeqNo ? `<span style="display:inline-block;background:#0f172a;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">No.${escapeHtml(o.orderSeqNo)}</span>` : ''}</div>
-                    <div style="margin-top:1px;line-height:1.3;word-break:keep-all;">
-                      <span style="font-size:17px;font-weight:900;color:#0f172a;letter-spacing:-0.2px;">${escapeHtml(o.addr.nick)}</span>
-                      <span style="font-size:16px;font-weight:800;color:#1d4ed8;margin-left:8px;white-space:nowrap;">${escapeHtml(o.addr.phone)}</span>
-                      <span style="font-size:12px;font-weight:700;color:#64748b;margin-left:6px;">${escapeHtml(o.addr.name)}</span>
+                    <div style="margin-top:2px;line-height:1.35;word-break:keep-all;">
+                      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                        <span style="flex:0 0 auto;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">👤 주문자</span>
+                        <span style="font-size:14.5px;font-weight:900;color:#0f172a;white-space:nowrap;">${escapeHtml(o.ordererPhone || o.addr.phone || "")}</span>
+                      </div>
+                      <div style="display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;margin-top:3px;">
+                        <span style="flex:0 0 auto;background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">📦 받는자</span>
+                        <span style="font-size:17px;font-weight:900;color:#0f172a;letter-spacing:-0.2px;">${escapeHtml(o.addr.nick)}</span>
+                        ${(o.addr.name && o.addr.name !== o.addr.nick) ? `<span style="font-size:12px;font-weight:700;color:#64748b;">(${escapeHtml(o.addr.name)})</span>` : ""}
+                        <span style="font-size:15px;font-weight:800;color:#1d4ed8;white-space:nowrap;">${escapeHtml(o.addr.phone)}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -6087,15 +6136,15 @@
               ${o.canceled ? `<div style="margin-top:5px;font-size:11.5px;color:#475569;font-weight:800;">🚫 ${escapeHtml(displayKst24(o.canceledAt))} 취소 · 재고 복구 완료 · 미처리/CSV 제외</div>` : ""}
               <div id="ordEditBox_${escapeHtml(o.id)}" style="display:none;margin-top:8px;padding:8px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;">
                 <div class="grid-2" style="margin-bottom:4px;">
-                  <input type="text" id="oeNick_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.nick)}" placeholder="닉네임" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
-                  <input type="text" id="oeName_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.name)}" placeholder="받는분" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+                  <input type="text" id="oeNick_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.nick)}" placeholder="닉네임" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+                  <input type="text" id="oeName_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.name)}" placeholder="받는분" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
                 </div>
                 <div class="grid-2" style="margin-bottom:4px;">
-                  <input type="text" id="oePhone_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.phone)}" placeholder="연락처" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
-                  <input type="text" id="oeClientCode_${escapeHtml(o.id)}" value="${escapeHtml(getClientCodeForAddr(o.addr))}" placeholder="거래처코드" style="padding:6px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;" />
+                  <input type="text" id="oePhone_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.phone)}" placeholder="연락처" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+                  <input type="text" id="oeClientCode_${escapeHtml(o.id)}" value="${escapeHtml(getClientCodeForAddr(o.addr))}" placeholder="거래처코드" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;" />
                 </div>
-                <input type="text" id="oeZip_${escapeHtml(o.id)}" inputmode="numeric" maxlength="5" value="${escapeHtml(zipOfAddr(o.addr))}" placeholder="우편번호 5자리 (주소로 자동 조회)" style="width:100%;padding:6px;border:1px solid #a5f3fc;border-radius:6px;font-size:12px;margin-bottom:6px;background:#f0fdff;font-weight:800;color:#0e7490;" />
-                <input type="text" id="oeAddr_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.addr)}" placeholder="주소" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;margin-bottom:6px;" />
+                <input type="text" id="oeZip_${escapeHtml(o.id)}" inputmode="numeric" maxlength="5" value="${escapeHtml(zipOfAddr(o.addr))}" placeholder="우편번호 5자리 (주소로 자동 조회)" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #a5f3fc;border-radius:6px;font-size:12px;margin-bottom:6px;background:#f0fdff;font-weight:800;color:#0e7490;" />
+                <input type="text" id="oeAddr_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.addr)}" placeholder="주소" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;margin-bottom:6px;" />
                 <button type="button" class="mini-btn" data-save-ord-addr="${escapeHtml(o.id)}" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;">수정 저장</button>
               </div>
             </div>
@@ -6215,8 +6264,21 @@
           <h2 style="margin-top:0;color:#991b1b;">🗑️ 삭제 복구 (${deletedRows.length}건)</h2>
           ${deletedRows.length ? `
             <div style="font-size:12px;color:#9f1239;line-height:1.5;margin-bottom:8px;">주문을 누르면 <b>접수 목록</b>에 다시 나타납니다. 손님 주문내역은 그대로예요.</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-              ${deletedRows.map(r => `<button type="button" class="mini-btn" data-restore-ord="${escapeHtml(r.id)}" style="background:#fff;color:#1d4ed8;border-color:#93c5fd;text-align:left;">↩️ ${r.label}</button>`).join("")}
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;">
+              <label title="전체 선택" style="display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;padding:8px 2px;background:#fff;color:#991b1b;border:1px solid #fca5a5;border-radius:9px;font-size:10.5px;font-weight:900;letter-spacing:-0.04em;white-space:nowrap;cursor:pointer;">
+                <input type="checkbox" id="ordTrashSelectAll" ${trashAllSelected ? "checked" : ""} style="width:17px;height:17px;flex:0 0 auto;accent-color:#dc2626;cursor:pointer;" />전체 선택
+              </label>
+              <button type="button" class="mini-btn" data-trash-bulk="selected" title="체크한 항목만 영구삭제 (복구 불가)" style="min-width:0;padding:8px 2px;font-size:10.5px;font-weight:900;letter-spacing:-0.04em;white-space:nowrap;background:#dc2626;color:#fff;border-color:#dc2626;opacity:${selectedTrashIds.size ? "1" : ".45"};" ${selectedTrashIds.size ? "" : "disabled"}>🗑️ 선택 영구삭제</button>
+              <button type="button" class="mini-btn" data-trash-bulk="all" title="삭제 복구 목록을 모두 영구삭제 (복구 불가)" style="min-width:0;padding:8px 2px;font-size:10.5px;font-weight:900;letter-spacing:-0.04em;white-space:nowrap;background:#fff;color:#b91c1c;border-color:#fca5a5;">🗑️ 전체 영구삭제</button>
+            </div>
+            <div id="ordTrashSelCount" style="font-size:11.5px;font-weight:900;color:#9f1239;margin:6px 0 7px;">${selectedTrashIds.size}건 선택</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:5px;margin-bottom:8px;">
+              ${deletedRows.map(r => `
+                <div style="display:flex;align-items:center;gap:6px;min-width:0;background:#fff;border:1px solid #93c5fd;border-radius:9px;padding:4px 6px;">
+                  <input type="checkbox" data-trash-sel="${escapeHtml(r.id)}" ${selectedTrashIds.has(r.id) ? "checked" : ""} title="선택" style="width:18px;height:18px;flex:0 0 auto;accent-color:#dc2626;cursor:pointer;" />
+                  <button type="button" class="mini-btn" data-restore-ord="${escapeHtml(r.id)}" style="flex:1 1 auto;min-width:0;text-align:left;background:#fff;color:#1d4ed8;border-color:#bfdbfe;font-size:12px;font-weight:800;padding:6px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">↩️ ${r.label}</button>
+                  <button type="button" class="mini-btn" data-perm-del-ord="${escapeHtml(r.id)}" title="영구삭제 (복구 불가)" style="flex:0 0 auto;background:#fee2e2;color:#b91c1c;border-color:#fca5a5;font-size:12px;font-weight:900;padding:6px 9px;">🗑️</button>
+                </div>`).join("")}
             </div>
             <button type="button" class="mini-btn" id="ordRestoreAllBtn" style="width:100%;background:#1d4ed8;color:#fff;border-color:#1d4ed8;padding:10px;">↩️ 전체 복구 (${deletedRows.length}건)</button>
           ` : `
@@ -6224,7 +6286,7 @@
           `}
         </div>
         <div class="card-box" style="background:#fff7ed;border-color:#fdba74;">
-          <div style="font-size:12px;color:#9a3412;line-height:1.6;">· 🗑️ 삭제는 주문을 <b>이 관리자 화면과 CSV에서만</b> 숨깁니다(손님 주문내역은 그대로).<br>· 숨긴 주문은 여기 모이고, 누르면 바로 되살아납니다.</div>
+          <div style="font-size:12px;color:#9a3412;line-height:1.6;">· 🗑️ 삭제는 주문을 <b>이 관리자 화면과 CSV에서만</b> 숨깁니다(손님 주문내역은 그대로).<br>· 숨긴 주문은 여기 모이고, 누르면 바로 되살아납니다.<br>· <b>🗑️ 영구삭제</b>는 이 목록에서까지 완전히 지우며 <b>되살릴 수 없습니다</b> (PC·폰·미니앱 모두 적용).</div>
         </div>`;
 
       // 🔔 새 주문 알림 카드 — 관리자 탭 맨 아래(입금 계좌번호 카드보다 아래)에 둡니다
@@ -6610,11 +6672,13 @@
       const delConfirmModal = document.getElementById("ordDelConfirmModal");
       let pendingDelIds = [];
       let pendingDelLabel = "";
+      let pendingPermMode = false; // true = 🗑️ 영구삭제 확인창 (비밀번호 없이 바로 지움)
       const openOrdDelConfirm = (title, label, ids) => {
         const list = (ids || []).filter(Boolean);
         if (!list.length) { showToast("삭제할 주문이 없어요."); return; }
         pendingDelIds = list;
         pendingDelLabel = label || "";
+        pendingPermMode = false;
         const preview = list.slice(0, 5).map(id => {
           const o = allOrdersById[id];
           return o ? `${displayKst24(o.date)} · ${o.addr && o.addr.nick ? escapeHtml(o.addr.nick) : ""}` : escapeHtml(id);
@@ -6640,12 +6704,45 @@
       const closeOrdDelConfirm = () => {
         pendingDelIds = [];
         pendingDelLabel = "";
+        pendingPermMode = false;
         if (delConfirmModal) delConfirmModal.classList.remove("open");
+      };
+
+      // 🗑️ 영구삭제 확인창 — 비밀번호 없이 "정말 지움까요?" 한 번만 묻고 바로 지웁니다.
+      //  (미니앱에서는 window.confirm 이 늘 "아니오"가 되어 버리므로 화면 안 확인창을 씁니다)
+      const openOrdPermConfirm = (ids, isAll) => {
+        const list = (ids || []).filter(Boolean);
+        if (!list.length) { showToast("영구삭제할 항목이 없어요."); return; }
+        pendingDelIds = list;
+        pendingDelLabel = "";
+        pendingPermMode = true;
+        const preview = list.slice(0, 5).map(id => {
+          const o = allOrdersById[id];
+          return o ? `${displayKst24(o.date)} · ${o.addr && o.addr.nick ? escapeHtml(o.addr.nick) : ""}` : escapeHtml(id);
+        });
+        document.getElementById("ordDelConfirmTitle").textContent = "🗑️ 영구삭제 (복구 불가)";
+        document.getElementById("ordDelConfirmBody").innerHTML =
+          `<div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-bottom:6px;">${isAll ? "전체" : "선택한"} <span style="color:#dc2626;">${list.length}건</span>을 영구삭제할까요?</div>` +
+          `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:7px 9px;margin-bottom:9px;font-size:12.5px;color:#7f1d1d;line-height:1.6;">${preview.join("<br>")}${list.length > preview.length ? `<br>… 외 ${list.length - preview.length}건` : ""}</div>` +
+          `<div style="font-size:12.5px;line-height:1.7;">· 삭제 복구 목록에서 <b>완전히 사라지며 다시 복구할 수 없습니다.</b><br>· PC·폰·미니앱 관리자 화면 어디에서도 다시 나타나지 않아요.<br>· <b>손님 주문내역</b>은 그대로 남습니다.</div>`;
+        document.getElementById("ordDelOkBtn").textContent = `🗑️ ${list.length}건 영구삭제`;
+        if (delConfirmModal) delConfirmModal.classList.add("open");
       };
       const delCancelBtn = document.getElementById("ordDelCancelBtn");
       if (delCancelBtn) delCancelBtn.onclick = closeOrdDelConfirm;
       const delOkBtn = document.getElementById("ordDelOkBtn");
       const tryDeleteOrders = () => {
+        // 🗑️ 영구삭제 확인창 — 확인을 누르면 삭제 복구 목록에서까지 완전히 지웁니다
+        if (pendingPermMode) {
+          const permIds = pendingDelIds.slice();
+          closeOrdDelConfirm();
+          if (!permIds.length) return;
+          const permN = permDeleteOrders(permIds);
+          permIds.forEach(id => selectedTrashIds.delete(id));
+          showToast(`${permN}건을 영구삭제했어요. (복구 불가)`);
+          render();
+          return;
+        }
         const pwIn = document.getElementById("ordDelPwIn");
         const pw = (pwIn && pwIn.value ? pwIn.value : "").trim();
         if (!pw || !verifyAdmin(pw)) {
@@ -6729,6 +6826,47 @@
         showToast(`${n}건을 모두 되살렸어요.`);
         render();
       };
+
+      // === 🗑️ 영구삭제 (선택 · 개별 · 전체) — 되살릴 수 없으니 확인창을 반드시 거칩니다 ===
+      const trashSelCountEl = document.getElementById("ordTrashSelCount");
+      const trashSelAllBox = document.getElementById("ordTrashSelectAll");
+      const refreshTrashSelUI = () => {
+        if (trashSelCountEl) trashSelCountEl.textContent = `${selectedTrashIds.size}건 선택`;
+        if (trashSelAllBox) trashSelAllBox.checked = deletedRows.length > 0 && deletedRows.every(r => selectedTrashIds.has(r.id));
+        document.querySelectorAll('[data-trash-bulk="selected"]').forEach(b => {
+          const on = selectedTrashIds.size > 0;
+          b.disabled = !on;
+          b.style.opacity = on ? "1" : ".45";
+        });
+      };
+      document.querySelectorAll("[data-trash-sel]").forEach(cb => {
+        cb.onchange = () => {
+          const id = cb.getAttribute("data-trash-sel");
+          if (cb.checked) selectedTrashIds.add(id); else selectedTrashIds.delete(id);
+          refreshTrashSelUI();
+        };
+      });
+      if (trashSelAllBox) trashSelAllBox.onchange = () => {
+        if (trashSelAllBox.checked) deletedRows.forEach(r => selectedTrashIds.add(r.id));
+        else selectedTrashIds.clear();
+        document.querySelectorAll("[data-trash-sel]").forEach(cb => { cb.checked = selectedTrashIds.has(cb.getAttribute("data-trash-sel")); });
+        refreshTrashSelUI();
+      };
+      const confirmPermDelete = (ids, isAll) => {
+        const list = (ids || []).filter(Boolean);
+        if (!list.length) { showToast("영구삭제할 항목이 없어요."); return; }
+        openOrdPermConfirm(list, isAll);
+      };
+      document.querySelectorAll("[data-perm-del-ord]").forEach(btn => {
+        btn.onclick = () => confirmPermDelete([btn.getAttribute("data-perm-del-ord")], false);
+      });
+      document.querySelectorAll("[data-trash-bulk]").forEach(btn => {
+        btn.onclick = () => {
+          const mode = btn.getAttribute("data-trash-bulk");
+          if (mode === "selected") confirmPermDelete(Array.from(selectedTrashIds), false);
+          else confirmPermDelete(deletedRows.map(r => r.id), true);
+        };
+      });
 
 
       
