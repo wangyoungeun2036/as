@@ -586,6 +586,34 @@
     </div>
   </div>
 
+
+  <!-- ✏️ 관리자 전용: 주문 수량 변경 -->
+  <div class="modal-bg" id="ordQtyModal" style="z-index:100;">
+    <div class="modal-sheet" style="max-width:480px;max-height:90vh;overflow-y:auto;">
+      <h2 style="margin:0 0 4px;font-size:17px;font-weight:900;color:#b45309;">✏️ 주문 수량 변경</h2>
+      <div id="ordQtySub" style="font-size:12.5px;color:#475569;line-height:1.55;margin-bottom:9px;word-break:keep-all;"></div>
+      <div id="ordQtyList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <div id="ordQtyTotalBox" style="margin-top:10px;background:#fffbeb;border:1.5px solid #fcd34d;border-radius:10px;padding:9px 11px;font-size:13.5px;font-weight:900;color:#92400e;line-height:1.6;"></div>
+      <div id="ordQtyMsg" style="margin-top:8px;font-size:12px;color:#dc2626;font-weight:800;line-height:1.5;word-break:keep-all;"></div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button type="button" class="btn" id="ordQtyCancelBtn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">취소</button>
+        <button type="button" class="btn" id="ordQtySaveBtn" style="flex:1.7;background:#d97706;color:#fff;border:0;">💾 수량 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ❌ 관리자 전용: 주문 취소 확인 -->
+  <div class="modal-bg" id="ordCancelModal" style="z-index:100;">
+    <div class="modal-sheet" style="max-width:460px;">
+      <h2 style="margin:0 0 8px;font-size:16.5px;font-weight:900;color:#b91c1c;">❌ 주문 취소</h2>
+      <div id="ordCancelBody" style="font-size:13.5px;color:#334155;line-height:1.65;"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button type="button" class="btn" id="ordCancelNoBtn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">아니오</button>
+        <button type="button" class="btn" id="ordCancelYesBtn" style="flex:1.5;background:#dc2626;color:#fff;border:0;">이 주문 취소</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <div id="newOrderBanner" style="display:none;position:fixed;left:0;right:0;top:0;z-index:96;padding:10px 12px;">
@@ -797,6 +825,18 @@
         o.deliveryType = String(extra.deliveryType || row.deliv_type || extra.delivType || "택배");
         o.total = Number(row.total != null ? row.total : extra.total) || 0;
         o.items = Array.isArray(row.items_json) ? row.items_json : (Array.isArray(extra.items) ? extra.items : []);
+        // ✏️ 관리자가 수량을 바꾼 기록이 있으면 그 값이 화면·영수증·CSV 의 기준입니다 (orders.extra.itemsEdit)
+        const ordEdit = (extra.itemsEdit && typeof extra.itemsEdit === "object") ? extra.itemsEdit : null;
+        if (ordEdit && Array.isArray(ordEdit.items) && ordEdit.items.length) {
+          o.items = ordEdit.items;
+          o.total = Number(ordEdit.total) || 0;
+          o.itemsEdited = true;
+          o.itemsEditAt = String(ordEdit.at || "");
+          o.itemsText = "";
+        }
+        // 🚫 관리자가 취소한 주문
+        o.canceled = extra.canceled === true;
+        o.canceledAt = o.canceled ? String(extra.canceledAt || "") : "";
         if (!String(o.itemsText || "").trim()) {
           o.itemsText = o.items.map(function (it) { return "[" + (it.code || it.id) + "] " + it.title + " x " + it.qty; }).join(" / ");
         }
@@ -1136,6 +1176,325 @@
       }
     }
     window.saveOrderPatchToServer = saveOrderPatchToServer;
+
+    // ═════════ 관리자 전용: ✏️ 주문 수량 변경 · ❌ 주문 취소 ═════════
+    //  · 📋 사장님·파일 탭(관리자 잠금 해제)의 주문 카드에서만 열립니다 — 손님 🧾 주문내역에서는 바꿀 수 없습니다.
+    //  · 바꾼 수량·합계는 orders.extra.itemsEdit 에 남겨 다른 기기·영수증·CSV 가 모두 새 값을 씁니다.
+    //  · 취소는 orders.extra.canceled 로 표시하고, 재고가 잡힌 상품(ord_cfg_/ord_cprod_ 의 stock)을 주문 수량만큼 한 번만 되돌립니다.
+    function ordJsonOrNull(raw) { try { return JSON.parse(raw); } catch (_) { return null; } }
+    // 그 품목의 '재고가 보이는 키' — 상품 올리기 화면과 같은 순서(ord_cfg_ 먼저, 없으면 ord_cprod_)
+    function findItemStock(kv, it) {
+      const pid = String((it && (it.id || it.code)) || "");
+      if (!pid || !kv) return null;
+      const tryKey = (key) => {
+        const raw = kv[key];
+        if (raw === undefined || raw === null || raw === "") return null;
+        const cfg = ordJsonOrNull(raw);
+        if (!cfg || typeof cfg !== "object") return null;
+        if (!Object.prototype.hasOwnProperty.call(cfg, "stock")) return "skip";
+        if (cfg.stock === null || cfg.stock === undefined || cfg.stock === "") return { unlimited: true };
+        return { key: key, cfg: cfg, stock: Math.max(0, Number(cfg.stock) || 0), soldout: cfg.soldout === true };
+      };
+      const a = tryKey("ord_cfg_" + pid);
+      if (a && a !== "skip") return a.unlimited ? null : a;
+      const b = tryKey("ord_cprod_" + pid);
+      if (b && b !== "skip") return b.unlimited ? null : b;
+      return null;
+    }
+    function localStockSnapshot() {
+      const kv = {};
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k) continue;
+          if (k.indexOf("ord_cfg_") === 0 || k.indexOf("ord_cprod_") === 0) kv[k] = localStorage.getItem(k);
+        }
+      } catch (_) {}
+      return kv;
+    }
+    // 재고 변화 — deltas: [{it, delta}] · delta>0 = 더 팔기(재고 차감), delta<0 = 덜 팔기(재고 복구)
+    async function applyOrderStockDeltas(deltas) {
+      const list = (deltas || []).filter(d => d && d.it && Number(d.delta));
+      if (!list.length) return { ok: true };
+      let kv = null;
+      try { kv = await getKV("ORDER_PROD"); } catch (_) { kv = null; }
+      if (!kv) return { ok: false, error: "재고 정보를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요." };
+      const plan = {};
+      list.forEach(d => {
+        const found = findItemStock(kv, d.it);
+        if (!found) return; // 재고를 세지 않는 상품(무제한)은 건드리지 않습니다
+        if (!plan[found.key]) plan[found.key] = { cfg: found.cfg, stock: found.stock, soldout: found.soldout, delta: 0, title: String(d.it.title || d.it.code || d.it.id || "") };
+        plan[found.key].delta += Number(d.delta);
+      });
+      const entries = {};
+      const keys = Object.keys(plan);
+      for (let i = 0; i < keys.length; i++) {
+        const p = plan[keys[i]];
+        const after = p.stock - p.delta;
+        if (after < 0) {
+          return { ok: false, error: "[" + p.title + "] 재고가 모자라요 (남은 수량 " + p.stock + "개)" };
+        }
+        const cfg = Object.assign({}, p.cfg);
+        cfg.stock = after;
+        if (after <= 0) cfg.soldout = true;
+        else if (p.stock <= 0 && p.soldout === true) cfg.soldout = false; // 재고 0 때문에 자동 품절이던 것만 해제
+        entries[keys[i]] = JSON.stringify(cfg);
+      }
+      if (!Object.keys(entries).length) return { ok: true };
+      try {
+        await setKV("ORDER_PROD", entries);
+      } catch (e) {
+        return { ok: false, error: "재고를 서버에 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
+      }
+      // 이 기기 값도 서버와 같게 (다른 기기는 ping 신호로 곧 내려받습니다)
+      try {
+        const set = window.__ordOrigSet || function (k, v) { localStorage.setItem(k, v); };
+        Object.keys(entries).forEach(k => set.call(localStorage, k, entries[k]));
+      } catch (_) {}
+      return { ok: true };
+    }
+
+    // ───── ✏️ 수량 변경 창 ─────
+    let ordQtyState = null;
+    function ordQtyStep(it) {
+      const pid = String((it && (it.id || it.code)) || "");
+      const cfg = pid ? getProdConfig(pid) : null;
+      const fromCfg = cfg && Number(cfg.stepQty);
+      if (fromCfg > 0) return Math.max(1, Math.floor(fromCfg));
+      const m = /(\d+)/.exec(String((it && it.unit) || ""));
+      const fromUnit = m ? Number(m[1]) : 0;
+      return fromUnit > 0 ? fromUnit : 1;
+    }
+    function ordQtyStockHint(it, qty, base) {
+      const found = findItemStock(localStockSnapshot(), it);
+      if (!found) return "";
+      const after = found.stock - (Number(qty) - Number(base));
+      if (after < 0) return "⚠️ 재고 " + found.stock + "개 — 지금 수량이 재고보다 많아요";
+      return "📦 재고 " + found.stock + "개 → 변경 후 " + after + "개";
+    }
+    function ordQtyRowsHtml() {
+      const st = ordQtyState;
+      if (!st) return "";
+      return st.rows.map((r, idx) => {
+        const price = Number(r.it.price || 0);
+        return `
+        <div style="border:1px solid #e2e8f0;border-radius:10px;padding:8px 9px;background:#fff;">
+          <div style="font-size:12.5px;font-weight:900;color:#0f172a;line-height:1.4;word-break:keep-all;">[${escapeHtml(r.it.code || r.it.id)}] ${escapeHtml(r.it.title)}</div>
+          <div style="font-size:11.5px;color:#64748b;margin-top:2px;">${price.toLocaleString("ko-KR")}원 · ${escapeHtml(r.it.unit || "1개")} · 처음 ${r.base}개</div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:6px;">
+            <button type="button" data-qty-minus="${idx}" style="width:38px;height:38px;border-radius:9px;border:1.5px solid #cbd5e1;background:#f8fafc;font-size:19px;font-weight:900;line-height:1;color:#0f172a;cursor:pointer;">−</button>
+            <input type="number" min="0" step="1" inputmode="numeric" data-qty-in="${idx}" value="${r.qty}" style="width:80px;height:38px;text-align:center;font-size:16px;font-weight:900;border:1.5px solid #93c5fd;border-radius:9px;background:#eff6ff;color:#1d4ed8;" />
+            <button type="button" data-qty-plus="${idx}" style="width:38px;height:38px;border-radius:9px;border:1.5px solid #cbd5e1;background:#f8fafc;font-size:19px;font-weight:900;line-height:1;color:#0f172a;cursor:pointer;">+</button>
+            <span data-qty-price="${idx}" style="margin-left:auto;font-size:12.5px;font-weight:900;color:#0f172a;white-space:nowrap;">${(price * Number(r.qty || 0)).toLocaleString("ko-KR")}원</span>
+          </div>
+          <div data-qty-stock="${idx}" style="font-size:11.5px;font-weight:800;color:#0e7490;margin-top:5px;line-height:1.4;">${ordQtyStockHint(r.it, r.qty, r.base)}</div>
+        </div>`;
+      }).join("");
+    }
+    function updateOrdQtyTotals() {
+      const st = ordQtyState;
+      if (!st) return;
+      let total = 0, baseTotal = 0;
+      st.rows.forEach((r, idx) => {
+        total += Number(r.it.price || 0) * Number(r.qty || 0);
+        baseTotal += Number(r.it.price || 0) * Number(r.base || 0);
+        const hintEl = document.querySelector('[data-qty-stock="' + idx + '"]');
+        if (hintEl) hintEl.textContent = ordQtyStockHint(r.it, r.qty, r.base);
+      });
+      const box = document.getElementById("ordQtyTotalBox");
+      if (box) box.innerHTML = '변경 후 합계 <span style="color:#b45309;">' + total.toLocaleString("ko-KR") + '원</span>' +
+        (total !== baseTotal ? '<span style="font-size:12px;color:#64748b;font-weight:800;"> · 처음 ' + baseTotal.toLocaleString("ko-KR") + '원</span>' : "");
+      const saveBtn = document.getElementById("ordQtySaveBtn");
+      if (saveBtn && !saveBtn.disabled) saveBtn.textContent = st.rows.every(r => !Number(r.qty)) ? "❌ 주문 취소로 진행" : "💾 수량 저장";
+    }
+    function setOrdQty(idx, val, fromInput) {
+      const st = ordQtyState;
+      if (!st || !st.rows[idx]) return;
+      const row = st.rows[idx];
+      let n = Math.floor(Number(val));
+      if (!isFinite(n) || n < 0) n = 0;
+      row.qty = n;
+      if (!fromInput) {
+        const inp = document.querySelector('[data-qty-in="' + idx + '"]');
+        if (inp) inp.value = String(n);
+      }
+      const priceEl = document.querySelector('[data-qty-price="' + idx + '"]');
+      if (priceEl) priceEl.textContent = (Number(row.it.price || 0) * n).toLocaleString("ko-KR") + "원";
+      updateOrdQtyTotals();
+    }
+    function bindOrdQtyRows() {
+      document.querySelectorAll("[data-qty-plus]").forEach(btn => {
+        btn.onclick = () => {
+          const i = Number(btn.getAttribute("data-qty-plus"));
+          const r = ordQtyState && ordQtyState.rows[i];
+          if (r) setOrdQty(i, Number(r.qty || 0) + Number(r.step || 1));
+        };
+      });
+      document.querySelectorAll("[data-qty-minus]").forEach(btn => {
+        btn.onclick = () => {
+          const i = Number(btn.getAttribute("data-qty-minus"));
+          const r = ordQtyState && ordQtyState.rows[i];
+          if (r) setOrdQty(i, Math.max(0, Number(r.qty || 0) - Number(r.step || 1)));
+        };
+      });
+      document.querySelectorAll("[data-qty-in]").forEach(inp => {
+        const i = Number(inp.getAttribute("data-qty-in"));
+        inp.oninput = () => setOrdQty(i, inp.value, true);
+        inp.onblur = () => setOrdQty(i, inp.value, false);
+      });
+    }
+    function openOrdQtyModal(oid) {
+      const o = loadOrders().find(x => x && x.id === oid);
+      if (!o) { showToast("주문을 찾을 수 없어요."); return; }
+      if (o.canceled) { showToast("취소된 주문은 수량을 바꿀 수 없어요."); return; }
+      if (!Array.isArray(o.items) || !o.items.length) { showToast("이 주문에는 바꿀 품목이 없어요."); return; }
+      ordQtyState = {
+        oid: oid,
+        rows: o.items.map(it => ({ it: Object.assign({}, it), qty: Number(it.qty) || 0, base: Number(it.qty) || 0, step: ordQtyStep(it) }))
+      };
+      const subEl = document.getElementById("ordQtySub");
+      if (subEl) subEl.innerHTML =
+        '<b style="font-size:14px;color:#0f172a;">' + escapeHtml((o.addr && o.addr.nick) || "") + '</b> <span style="color:#1d4ed8;font-weight:900;">' + escapeHtml((o.addr && o.addr.phone) || "") + '</span><br>' +
+        '<span style="font-size:11.5px;color:#64748b;">' + escapeHtml(displayKst24(o.date)) + (o.orderSeqNo ? " · No." + escapeHtml(o.orderSeqNo) : "") + ' · −/+ 로 조절하거나 숫자를 직접 넣으세요</span>';
+      const listEl = document.getElementById("ordQtyList");
+      if (listEl) listEl.innerHTML = ordQtyRowsHtml();
+      const msgEl = document.getElementById("ordQtyMsg");
+      if (msgEl) msgEl.textContent = "";
+      const saveBtn = document.getElementById("ordQtySaveBtn");
+      if (saveBtn) { saveBtn.disabled = false; }
+      bindOrdQtyRows();
+      updateOrdQtyTotals();
+      const modal = document.getElementById("ordQtyModal");
+      if (modal) modal.classList.add("open");
+    }
+    function closeOrdQtyModal() {
+      ordQtyState = null;
+      const modal = document.getElementById("ordQtyModal");
+      if (modal) modal.classList.remove("open");
+    }
+    async function saveOrdQtyChange() {
+      const st = ordQtyState;
+      if (!st) return;
+      const oid = st.oid;
+      const btn = document.getElementById("ordQtySaveBtn");
+      const msgEl = document.getElementById("ordQtyMsg");
+      const setMsg = (t) => { if (msgEl) { msgEl.textContent = t || ""; } };
+      // 모든 품목이 0 → 주문 취소로 안내
+      if (st.rows.every(r => !Number(r.qty))) {
+        closeOrdQtyModal();
+        openOrdCancelConfirm(oid, { fromZero: true });
+        return;
+      }
+      const ord = loadOrders().find(x => x && x.id === oid);
+      if (!ord) { closeOrdQtyModal(); showToast("주문을 찾을 수 없어요."); return; }
+      if (ord.canceled) { closeOrdQtyModal(); showToast("이미 취소된 주문이에요."); return; }
+      const newItems = st.rows.filter(r => Number(r.qty) > 0).map(r => Object.assign({}, r.it, { qty: Number(r.qty) }));
+      const deltas = st.rows.map(r => ({ it: r.it, delta: Number(r.qty) - Number(r.base) })).filter(d => d.delta);
+      if (!deltas.length) { closeOrdQtyModal(); showToast("수량이 그대로예요."); return; }
+      const total = newItems.reduce((s2, it) => s2 + Number(it.price || 0) * Number(it.qty || 0), 0);
+      if (btn) { btn.disabled = true; btn.textContent = "저장 중..."; }
+      setMsg("");
+      const stockRes = await applyOrderStockDeltas(deltas);
+      if (!stockRes || !stockRes.ok) {
+        setMsg((stockRes && stockRes.error) || "재고를 바꾸지 못했어요.");
+        if (btn) { btn.disabled = false; btn.textContent = "💾 수량 저장"; }
+        return;
+      }
+      const at = formatKst24();
+      const pr = await saveOrderPatchToServer(oid, { itemsEdit: { items: newItems, total: total, at: at } });
+      if (!pr || !pr.ok) {
+        // 저장이 실패했으면 재고도 원래대로 되돌립니다
+        try { await applyOrderStockDeltas(deltas.map(d => ({ it: d.it, delta: -d.delta }))); } catch (_) {}
+        setMsg(((pr && pr.error) || "주문을 저장하지 못했어요") + " · 재고는 원래대로 돌려놨어요. 잠시 뒤 다시 시도해 주세요.");
+        if (btn) { btn.disabled = false; btn.textContent = "💾 수량 저장"; }
+        return;
+      }
+      const fresh = loadOrders();
+      const t2 = fresh.find(x => x && x.id === oid);
+      if (t2) {
+        t2.items = newItems;
+        t2.total = total;
+        t2.itemsEdited = true;
+        t2.itemsEditAt = at;
+        t2.itemsText = newItems.map(it => "[" + (it.code || it.id) + "] " + it.title + " x " + it.qty).join(" / ");
+        saveOrders(fresh);
+      }
+      if (btn) { btn.disabled = false; btn.textContent = "💾 수량 저장"; }
+      closeOrdQtyModal();
+      render();
+      showToast("수량을 바꿨어요 · 합계 " + total.toLocaleString("ko-KR") + "원");
+    }
+
+    // ───── ❌ 주문 취소 확인 창 ─────
+    let ordCancelState = null;
+    function openOrdCancelConfirm(oid, opts) {
+      const o = loadOrders().find(x => x && x.id === oid);
+      if (!o) { showToast("주문을 찾을 수 없어요."); return; }
+      if (o.canceled) { showToast("이미 취소된 주문이에요."); return; }
+      ordCancelState = { oid: oid };
+      const items = Array.isArray(o.items) ? o.items : [];
+      const itemsTxt = items.map(it => it.title + " × " + it.qty).join(", ");
+      const total = items.reduce((s2, it) => s2 + Number(it.price || 0) * Number(it.qty || 0), 0);
+      const bodyEl = document.getElementById("ordCancelBody");
+      if (bodyEl) bodyEl.innerHTML =
+        '<div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-bottom:6px;">이 주문을 취소할까요? 차감된 재고도 복구됩니다.</div>' +
+        ((opts && opts.fromZero) ? '<div style="font-size:12.5px;color:#b45309;font-weight:800;margin-bottom:6px;">수량을 모두 0으로 바꾸셔서 주문 취소로 진행합니다.</div>' : "") +
+        '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;font-size:12.5px;color:#475569;line-height:1.6;margin-bottom:9px;word-break:keep-all;">' +
+          '<b>' + escapeHtml((o.addr && o.addr.nick) || "") + '</b> · ' + escapeHtml((o.addr && o.addr.phone) || "") + '<br>' +
+          escapeHtml(itemsTxt) + '<br>합계 ' + total.toLocaleString("ko-KR") + '원</div>' +
+        '<div style="font-size:12.5px;line-height:1.75;">· 재고가 잡힌 상품은 <b>주문한 수량만큼 재고가 되살아납니다</b>.<br>· 취소한 주문은 관리자 <b>🚫 취소</b> 목록에 남고, 손님 🧾 주문내역에는 <b>🚫 주문취소</b>로 보여요.<br>· <b>미처리</b> 건수·미처리 일괄 인쇄·장부/송장 CSV 에서는 빠집니다.</div>';
+      const yes = document.getElementById("ordCancelYesBtn");
+      if (yes) { yes.disabled = false; yes.textContent = "이 주문 취소"; }
+      const modal = document.getElementById("ordCancelModal");
+      if (modal) modal.classList.add("open");
+    }
+    function closeOrdCancelConfirm() {
+      ordCancelState = null;
+      const modal = document.getElementById("ordCancelModal");
+      if (modal) modal.classList.remove("open");
+    }
+    async function doCancelOrder() {
+      const st = ordCancelState;
+      if (!st) return;
+      const oid = st.oid;
+      const yes = document.getElementById("ordCancelYesBtn");
+      if (yes) { yes.disabled = true; yes.textContent = "취소하는 중..."; }
+      // 다른 기기에서 먼저 취소했는지 서버 기준으로 한 번 확인합니다 (재고 두 번 복구 방지)
+      try { await window.pullOrders(); } catch (_) {}
+      const list = loadOrders();
+      const ord = list.find(x => x && x.id === oid);
+      if (!ord) { closeOrdCancelConfirm(); showToast("주문을 찾을 수 없어요."); return; }
+      if (ord.canceled) {
+        closeOrdCancelConfirm();
+        render();
+        refreshPendingBadge();
+        showToast("이미 취소된 주문이에요 (재고는 한 번만 복구됩니다)");
+        return;
+      }
+      const items = Array.isArray(ord.items) ? ord.items : [];
+      const deltas = items.filter(it => Number(it.qty) > 0).map(it => ({ it: it, delta: -Number(it.qty) }));
+      const restore = await applyOrderStockDeltas(deltas);
+      if (!restore || !restore.ok) {
+        if (yes) { yes.disabled = false; yes.textContent = "이 주문 취소"; }
+        showToast((restore && restore.error) || "재고를 복구하지 못해 취소하지 않았어요");
+        return;
+      }
+      const at = formatKst24();
+      const pr = await saveOrderPatchToServer(oid, { canceled: true, canceledAt: at, stockRestored: true });
+      if (!pr || !pr.ok) {
+        try { await applyOrderStockDeltas(deltas.map(d => ({ it: d.it, delta: -d.delta }))); } catch (_) {}
+        if (yes) { yes.disabled = false; yes.textContent = "이 주문 취소"; }
+        showToast(((pr && pr.error) || "주문을 취소하지 못했어요") + " · 재고는 원래대로 돌려놨어요");
+        return;
+      }
+      const fresh = loadOrders();
+      const t2 = fresh.find(x => x && x.id === oid);
+      if (t2) { t2.canceled = true; t2.canceledAt = at; saveOrders(fresh); }
+      closeOrdCancelConfirm();
+      render();
+      refreshPendingBadge();
+      showToast("주문을 취소했어요 · 재고도 복구했어요");
+    }
 
     // === 🖨️ 영수증 인쇄 횟수 ===
     // 인쇄할 때마다 서버 orders/{id}.printCount 를 +1 해, PC·폰이 늘 같은 숫자를 봅니다.
@@ -5194,6 +5553,10 @@
       }
 
       const orders = loadVisibleOrders();
+      // 🚫 취소된 주문은 "미처리·완료" 계산에서 빠지고, 🚫취소 필터에서만 모아 봅니다
+      const activeOrders = orders.filter(o => !o.canceled);
+      const canceledOrders = orders.filter(o => !!o.canceled);
+      const pendingOrders = activeOrders.filter(o => !o.done);
       const prods = getMergedProducts();
 
       // 🗑️ 삭제된 주문(복구 대기) 목록 — 탭 이름의 건수와 '🗑️ 삭제 복구' 탭에서 함께 씁니다
@@ -5236,11 +5599,12 @@
       // 📥 장부변환 · 송장등록
       let ledgerHtml = `
         <div class="card-box">
-          <h2>📥 장부변환 · 송장등록 파일 자동 생성 (${orders.length}건)</h2>
+          <h2>📥 장부변환 · 송장등록 파일 자동 생성 (${activeOrders.length}건)</h2>
           <div class="grid-2">
             <button type="button" class="btn btn-primary" id="dlLedgerBtn">📊 장부변환용 CSV</button>
             <button type="button" class="btn btn-accent" id="dlInvoiceBtn">📦 송장등록용 CSV</button>
           </div>
+          ${canceledOrders.length ? `<div style="margin-top:6px;font-size:12px;color:#475569;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;line-height:1.5;">🚫 취소된 주문 <b>${canceledOrders.length}건</b>은 이 파일에 들어가지 않습니다.</div>` : ""}
           <div style="margin-top:6px;font-size:12px;color:#64748b;">엑셀에서 바로 열리도록 한글 깨짐 방지(UTF-8 BOM)로 저장됩니다. 엑셀에서 열 때 우편번호·전화번호의 앞자리 <b>0</b>이 사라지면 <b>[데이터 → 텍스트/CSV]</b>로 가져와 해당 열을 <b>텍스트</b>로 지정해 주세요(택배사 송장등록에 파일을 그대로 올릴 때는 그대로 올리면 됩니다).</div>
           <div style="margin-top:6px;font-size:12px;color:#0e7490;background:#ecfeff;border:1px solid #a5f3fc;border-radius:8px;padding:6px 8px;line-height:1.5;">📮 <b>송장등록용 CSV</b>는 <b>송장변환 예시.xls</b>와 같은 <b>13열</b>(주문번호·주문자명·배송지명·배송지주소1·주소2·배송시요청사항·상품명·상품수량·배송지전화번호·주문자HP·주문자번화번호·배송지우편번호1·2)로 만들어지고, <b>상품이 여러 개면 상품마다 한 줄씩</b> 늘어납니다. 우편번호는 <b>앞 3자리 / 뒤 2자리</b>로 나뉘어 들어가고, 비어 있는 우편번호는 <b>주소로 자동 조회</b>해 채우며 못 찾은 건은 빈칸으로 두고 다운로드돼요.</div>
         </div>
@@ -5248,11 +5612,12 @@
 
       // 📦 접수 목록
       const filteredOrders = orders.slice().reverse().filter(o => {
-        if (orderFilter === "pending") return !o.done;
-        if (orderFilter === "done") return !!o.done;
-        return true;
+        if (orderFilter === "pending") return !o.done && !o.canceled;
+        if (orderFilter === "done") return !!o.done && !o.canceled;
+        if (orderFilter === "canceled") return !!o.canceled;
+        return !o.canceled; // 전체 = 진행 중인 주문(미처리 + 완료)
       });
-      const doneOrders = orders.filter(o => !!o.done);
+      const doneOrders = activeOrders.filter(o => !!o.done);
       selectedOrdIds = new Set(Array.from(selectedOrdIds).filter(id => orders.some(o => o.id === id)));
       const allFilteredSelected = filteredOrders.length > 0 && filteredOrders.every(o => selectedOrdIds.has(o.id));
       let ordersHtml = `
@@ -5261,9 +5626,10 @@
             <h2 style="margin:0;">🧾 접수된 주문 내역</h2>
             <div style="display:flex;gap:4px;flex-wrap:wrap;">
               <button type="button" class="mini-btn" id="printPendingAllBtn" style="background:#0f172a;color:#fff;border-color:#0f172a;">🖨️ 미처리 일괄 인쇄</button>
-              <button type="button" class="mini-btn" data-ord-filter="all" style="${orderFilter==='all' ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : ''}">전체 (${orders.length})</button>
-              <button type="button" class="mini-btn" data-ord-filter="pending" style="${orderFilter==='pending' ? 'background:#dc2626;color:#fff;border-color:#dc2626;' : ''}">미처리 (${orders.filter(x => !x.done).length})</button>
+              <button type="button" class="mini-btn" data-ord-filter="all" style="${orderFilter==='all' ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : ''}">전체 (${activeOrders.length})</button>
+              <button type="button" class="mini-btn" data-ord-filter="pending" style="${orderFilter==='pending' ? 'background:#dc2626;color:#fff;border-color:#dc2626;' : ''}">미처리 (${pendingOrders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="done" style="${orderFilter==='done' ? 'background:#059669;color:#fff;border-color:#059669;' : ''}">완료 (${doneOrders.length})</button>
+              <button type="button" class="mini-btn" data-ord-filter="canceled" style="${orderFilter==='canceled' ? 'background:#334155;color:#fff;border-color:#334155;' : 'background:#f8fafc;color:#475569;'}">🚫 취소 (${canceledOrders.length})</button>
             </div>
           </div>
           <div style="font-size:11.5px;color:#94a3b8;margin:-4px 0 8px;text-align:right;line-height:1.4;">※ 최근 7일 주문만 보관·표시됩니다 (지난 주문은 자동 정리)</div>
@@ -5287,8 +5653,11 @@
       } else {
         filteredOrders.forEach(o => {
           const itemsTxt = o.items.map(it => `${it.title} (${it.unit} × ${it.qty})`).join(", ");
+          const ordRowStyle = o.canceled
+            ? 'background:#f8fafc;border-color:#cbd5e1;'
+            : (o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#fff7ed;border-color:#fdba74;');
           ordersHtml += `
-            <div class="order-row" style="${o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#fff7ed;border-color:#fdba74;'}">
+            <div class="order-row" style="${ordRowStyle}">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px;">
                 <div style="display:flex;align-items:flex-start;gap:7px;min-width:0;">
                   <input type="checkbox" class="ord-sel" data-ord-sel="${escapeHtml(o.id)}" ${selectedOrdIds.has(o.id) ? "checked" : ""} title="선택" style="width:19px;height:19px;flex:0 0 auto;margin-top:3px;accent-color:#dc2626;cursor:pointer;" />
@@ -5302,9 +5671,11 @@
                   </div>
                 </div>
                 <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:0 0 auto;">
-                  <button type="button" class="mini-btn" data-toggle-done="${escapeHtml(o.id)}" style="${o.done ? 'background:#059669;color:#fff;border-color:#059669;' : 'background:#fff;color:#c2410c;border-color:#fb923c;'}">
+                  ${o.canceled
+                    ? `<span style="display:inline-block;background:#334155;color:#fff;font-size:11.5px;font-weight:900;padding:3px 9px;border-radius:999px;white-space:nowrap;">🚫 주문취소</span>`
+                    : `<button type="button" class="mini-btn" data-toggle-done="${escapeHtml(o.id)}" style="${o.done ? 'background:#059669;color:#fff;border-color:#059669;' : 'background:#fff;color:#c2410c;border-color:#fb923c;'}">
                     ${o.done ? '✅ 처리완료' : '⏳ 미처리 (체크)'}
-                  </button>
+                  </button>`}
                   ${printCountBadgeHtml(o)}
                 </div>
               </div>
@@ -5312,15 +5683,19 @@
                 ${zipOfAddr(o.addr) ? `<b style="flex:0 0 auto;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:0 5px;font-size:11.5px;">📮 [${zipOfAddr(o.addr)}]</b>` : `<button type="button" class="mini-btn" data-find-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;">📮 우편번호 찾기</button>`}
                 <span style="min-width:0;">${escapeHtml(o.addr.addr)}</span>
               </div>
-              <div style="margin-top:4px;font-weight:700;">${escapeHtml(itemsTxt)}</div>
+              <div style="margin-top:4px;font-weight:700;${o.canceled ? 'text-decoration:line-through;color:#94a3b8;' : ''}">${escapeHtml(itemsTxt)}</div>
+              ${o.itemsEdited ? `<div style="margin-top:2px;font-size:11.5px;color:#b45309;font-weight:800;">✏️ 수량 변경됨${o.itemsEditAt ? " · " + escapeHtml(displayKst24(o.itemsEditAt)) : ""}</div>` : ""}
               ${o.doneAt ? `<div style="margin-top:4px;font-size:11.5px;color:#15803d;">처리시각: ${escapeHtml(displayKst24(o.doneAt))}</div>` : ''}
               ${clientMatchBlockHtml(o)}
               <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                 <button type="button" class="mini-btn" data-edit-ord-addr="${escapeHtml(o.id)}">✏️ 배송지 수정</button>
-                <button type="button" class="mini-btn" data-open-receipt="${escapeHtml(o.id)}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🧾 명세서 JPG</button>
-                <button type="button" class="mini-btn" data-print-ord="${escapeHtml(o.id)}" style="background:#f8fafc;color:#0f172a;border-color:#cbd5e1;">🖨️ 인쇄</button>
+                ${o.canceled ? "" : `<button type="button" class="mini-btn" data-edit-ord-qty="${escapeHtml(o.id)}" style="background:#fffbeb;color:#b45309;border-color:#fcd34d;font-weight:900;">✏️ 수량변경</button>`}
+                ${o.canceled ? "" : `<button type="button" class="mini-btn" data-open-receipt="${escapeHtml(o.id)}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🧾 명세서 JPG</button>`}
+                ${o.canceled ? "" : `<button type="button" class="mini-btn" data-print-ord="${escapeHtml(o.id)}" style="background:#f8fafc;color:#0f172a;border-color:#cbd5e1;">🖨️ 인쇄</button>`}
+                ${o.canceled ? "" : `<button type="button" class="mini-btn" data-cancel-ord="${escapeHtml(o.id)}" style="background:#fff;color:#b91c1c;border-color:#fca5a5;font-weight:900;">❌ 주문취소</button>`}
                 <button type="button" class="mini-btn" data-del-ord="${escapeHtml(o.id)}" title="이 주문을 접수 목록에서 삭제 (복구 가능)" style="background:#fff;color:#dc2626;border-color:#fca5a5;">🗑️ 삭제</button>
               </div>
+              ${o.canceled ? `<div style="margin-top:5px;font-size:11.5px;color:#475569;font-weight:800;">🚫 ${escapeHtml(displayKst24(o.canceledAt))} 취소 · 재고 복구 완료 · 미처리/CSV 제외</div>` : ""}
               <div id="ordEditBox_${escapeHtml(o.id)}" style="display:none;margin-top:8px;padding:8px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;">
                 <div class="grid-2" style="margin-bottom:4px;">
                   <input type="text" id="oeNick_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.nick)}" placeholder="닉네임" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
@@ -5533,7 +5908,7 @@
       if (printPendingBtn) {
         printPendingBtn.onclick = async () => {
           if (printPendingBtn.disabled) return;
-          const pending = loadVisibleOrders().filter(x => !x.done);
+          const pending = loadVisibleOrders().filter(x => !x.done && !x.canceled);
           if (!pending.length) { showToast("인쇄할 미처리 주문이 없어요."); return; }
           printPendingBtn.disabled = true;
           // 팝업 차단을 피하려고 클릭 즉시 빈 인쇄 창을 열어 둡니다
@@ -5605,11 +5980,30 @@
           if (ord) openReceiptModal(ord, true);
         };
       });
+      // ✏️ 수량변경 · ❌ 주문취소 (관리자 전용)
+      document.querySelectorAll("[data-edit-ord-qty]").forEach(btn => {
+        btn.onclick = () => openOrdQtyModal(btn.getAttribute("data-edit-ord-qty"));
+      });
+      document.querySelectorAll("[data-cancel-ord]").forEach(btn => {
+        btn.onclick = () => openOrdCancelConfirm(btn.getAttribute("data-cancel-ord"));
+      });
+      const ordQtyCancelBtn = document.getElementById("ordQtyCancelBtn");
+      if (ordQtyCancelBtn) ordQtyCancelBtn.onclick = () => closeOrdQtyModal();
+      const ordQtySaveBtn = document.getElementById("ordQtySaveBtn");
+      if (ordQtySaveBtn) ordQtySaveBtn.onclick = () => { saveOrdQtyChange(); };
+      const ordQtyModalEl = document.getElementById("ordQtyModal");
+      if (ordQtyModalEl) ordQtyModalEl.onclick = (ev) => { if (ev.target === ordQtyModalEl) closeOrdQtyModal(); };
+      const ordCancelNoBtn = document.getElementById("ordCancelNoBtn");
+      if (ordCancelNoBtn) ordCancelNoBtn.onclick = () => closeOrdCancelConfirm();
+      const ordCancelYesBtn = document.getElementById("ordCancelYesBtn");
+      if (ordCancelYesBtn) ordCancelYesBtn.onclick = () => { doCancelOrder(); };
+      const ordCancelModalEl = document.getElementById("ordCancelModal");
+      if (ordCancelModalEl) ordCancelModalEl.onclick = (ev) => { if (ev.target === ordCancelModalEl) closeOrdCancelConfirm(); };
 
       const dlLedgerEl = document.getElementById("dlLedgerBtn");
       if (dlLedgerEl) dlLedgerEl.onclick = () => {
         if (!orders.length) return showToast("다운로드할 주문이 없어요.");
-        exportLedgerCsv(orders);
+        exportLedgerCsv(activeOrders);
       };
       const dlInvoiceEl = document.getElementById("dlInvoiceBtn");
       if (dlInvoiceEl) dlInvoiceEl.onclick = async () => {
@@ -5618,7 +6012,7 @@
         dlInvoiceEl.disabled = true;
         const prevTxt = dlInvoiceEl.textContent;
         dlInvoiceEl.textContent = "📦 만드는 중...";
-        try { await exportInvoiceCsv(orders); }
+        try { await exportInvoiceCsv(activeOrders); }
         finally { dlInvoiceEl.disabled = false; dlInvoiceEl.textContent = prevTxt; }
       };
       document.querySelectorAll("[data-ord-filter]").forEach(btn => {
@@ -5900,7 +6294,7 @@
           } else if (mode === "done") {
             openOrdDelConfirm("🗑️ 처리완료 주문 일괄 삭제", "처리완료(✅)로 체크된 주문을 모두 삭제합니다.", doneOrders.map(o => o.id));
           } else {
-            openOrdDelConfirm("🗑️ 현재 목록 일괄 삭제", orderFilter === "all" ? "접수된 주문 전체를 삭제합니다." : (orderFilter === "done" ? "처리완료 주문을 삭제합니다." : "미처리 주문을 삭제합니다."), filteredOrders.map(o => o.id));
+            openOrdDelConfirm("🗑️ 현재 목록 일괄 삭제", orderFilter === "all" ? "진행 중인 주문 전체를 삭제합니다." : (orderFilter === "done" ? "처리완료 주문을 삭제합니다." : (orderFilter === "canceled" ? "취소된 주문을 삭제합니다." : "미처리 주문을 삭제합니다.")), filteredOrders.map(o => o.id));
           }
         };
       });
@@ -6623,7 +7017,7 @@
           const total = (o.items || []).reduce((s, it) => s + (Number(it.price || 0) * Number(it.qty || 0)), 0);
           const itemsTxt = (o.items || []).map(it => `${it.title} (${it.qty}개)`).join(", ");
           html += `
-            <div class="order-row" style="${o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#f8fafc;border-color:#cbd5e1;'}">
+            <div class="order-row" style="${o.canceled ? 'background:#f8fafc;border-color:#cbd5e1;opacity:.9;' : (o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#f8fafc;border-color:#cbd5e1;')}">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px;">
                 <div style="min-width:0;">
                   <div style="font-size:12px;font-weight:700;color:#64748b;">${escapeHtml(displayKst24(o.date))} ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}${o.orderSeqNo ? `<span style="display:inline-block;background:#0f172a;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">No.${escapeHtml(o.orderSeqNo)}</span>` : ''}</div>
@@ -6632,7 +7026,7 @@
                     <span style="font-size:15.5px;font-weight:800;color:#1d4ed8;margin-left:8px;white-space:nowrap;">${escapeHtml(o.addr?.phone || "")}</span>
                   </div>
                 </div>
-                <span style="font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;${o.done ? 'background:#dcfce7;color:#15803d;' : 'background:#dbeafe;color:#1d4ed8;'}">${o.done ? '✅ 처리완료' : '📩 접수완료'}</span>
+                <span style="font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;${o.canceled ? 'background:#334155;color:#fff;' : (o.done ? 'background:#dcfce7;color:#15803d;' : 'background:#dbeafe;color:#1d4ed8;')}">${o.canceled ? '🚫 주문취소' : (o.done ? '✅ 처리완료' : '📩 접수완료')}</span>
               </div>
               <div style="font-size:12.5px;color:#475569;">${escapeHtml(o.addr?.name || "")} · ${escapeHtml(o.addr?.addr || "")}</div>
               <div style="margin-top:6px;font-size:13.5px;font-weight:800;color:#0f172a;">${escapeHtml(itemsTxt)}</div>
@@ -6684,7 +7078,7 @@
       const show = activeTab === "admin" && adminUnlocked;
       if (!show) { wrap.style.display = "none"; return; }
       let n = 0;
-      try { n = loadVisibleOrders().filter(o => o && !o.done).length; } catch (_) { n = 0; }
+      try { n = loadVisibleOrders().filter(o => o && !o.done && !o.canceled).length; } catch (_) { n = 0; }
       btn.textContent = n > 0 ? `📦 미처리 ${n}건` : "✅ 미처리 0건";
       if (n > 0) {
         btn.style.background = "#dc2626";
