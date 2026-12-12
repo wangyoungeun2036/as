@@ -3412,6 +3412,11 @@ document.addEventListener("DOMContentLoaded", function(){
           addr: fix.addr != null && fix.addr !== "" ? fix.addr : a.addr,
           zip: normalizeZip(fix.zip) || a.zip
         });
+        // 거래처코드·약칭도 있으면 함께 맞춥니다 (코드를 끊은 경우는 빈 값으로 지움)
+        if (fix.clientCode !== undefined) {
+          next.clientCode = String(fix.clientCode || "");
+          next.clientName = String(fix.clientName || "");
+        }
         if (JSON.stringify(next) !== JSON.stringify(a)) changed = true;
         return next;
       });
@@ -3426,6 +3431,8 @@ document.addEventListener("DOMContentLoaded", function(){
         phone: String((next && next.phone) || "").trim(),
         addr: String((next && next.addr) || "").trim(),
         zip: normalizeZip(next && next.zip),
+        clientCode: String((next && next.clientCode) || "").trim(),
+        clientName: String((next && next.clientName) || "").trim(),
         at: formatKst24()
       };
       if (!fix.addr) return false;
@@ -5668,11 +5675,14 @@ document.addEventListener("DOMContentLoaded", function(){
       const target = list.find(function (x) { return x && x.id === oid; });
       if (!target) return false;
       const clean = String(code == null ? "" : code).trim();
+      const prevAddr = Object.assign({}, target.addr || {});
       const clientName = clientNameForOrderSave(target.addr, clean);
       target.addr = Object.assign({}, target.addr, { clientCode: clean, clientUnlinked: !clean, clientName: clientName });
       saveClientCodeForAddr(target.addr, clean);
       saveOrders(list);
       saveOrderPatchToServer(oid, { addr: target.addr });
+      // 📮 거래처코드·약칭도 손님 배송지 목록에 바로 반영되게 교정표를 갱신합니다
+      try { saveAddrFixFromOrder(prevAddr, target.addr, target.ordererPhone); } catch (_) {}
       return true;
     }
 
@@ -6410,6 +6420,12 @@ document.addEventListener("DOMContentLoaded", function(){
         filteredOrders.forEach(o => {
           // 📦 관리자 접수 목록 카드: 품목마다 [상품코드]를 앞에 붙여 보여 줍니다
           const itemsTxt = o.items.map(it => `${(it.code || it.id) ? "[" + (it.code || it.id) + "] " : ""}${it.title} (${it.unit} × ${it.qty})`).join(", ");
+          // 🏷️ 거래처코드가 연결된 주문은 주문자 줄에 [코드] 약칭을 함께 보여 줍니다
+          const cardCode = effectiveClientCode(o);
+          const cardCodeRec = cardCode ? CLIENT_DB.byCode[cardCode] : null;
+          const cardCodeLabel = cardCode
+            ? (cardCodeRec ? String(clientDisplay(cardCodeRec) || "").trim() : String((o.addr && o.addr.clientName) || "").trim())
+            : "";
           const ordRowStyle = o.canceled
             ? 'background:#f8fafc;border-color:#cbd5e1;'
             : (o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#fff7ed;border-color:#fdba74;');
@@ -6427,10 +6443,11 @@ document.addEventListener("DOMContentLoaded", function(){
                   </button>`}
                 </span>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1 1 auto;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:4px;margin-bottom:4px;border-bottom:1px solid #cbd5e1;">
+                <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1 1 auto;flex-wrap:wrap;">
                   <span style="flex:0 0 auto;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">👤 주문자</span>
                   <span style="font-size:14.5px;font-weight:900;color:#0f172a;white-space:nowrap;">${escapeHtml(o.ordererPhone || o.addr.phone || "")}</span>
+                  ${cardCode ? `<span style="font-size:11.5px;font-weight:900;color:#1d4ed8;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;">· [${escapeHtml(cardCode)}] ${escapeHtml(cardCodeLabel || "약칭없음")}</span>` : ""}
                 </div>
                 <div style="display:flex;align-items:center;gap:4px;flex:0 0 auto;margin-left:auto;">
                   ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:10.5px;font-weight:900;padding:1px 6px;border-radius:6px;white-space:nowrap;flex:0 0 auto;">🏍️ 퀵 요청</span>' : ''}
