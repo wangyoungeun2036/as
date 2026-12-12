@@ -178,6 +178,137 @@
     }
     .floating-nav.show { display: flex; }
 
+    /* 🔍 검색: 스크롤해도 따라다니는 플로팅 검색 버튼 (↻ 새로고침 바로 위) */
+    .as-search-fab-wrap {
+      position: fixed;
+      right: 16px;
+      bottom: calc(116px + env(safe-area-inset-bottom));
+      z-index: 46;
+      display: none;
+      align-items: center;
+      gap: 8px;
+    }
+    .as-search-fab-wrap.show { display: flex; }
+    .as-search-fab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 58vw;
+      min-height: 40px;
+      padding: 8px 15px;
+      border: 1.5px solid var(--accent);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 900;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(232, 93, 4, 0.22), 0 1px 3px rgba(15, 23, 42, 0.16);
+      transition: transform 0.08s ease, background 0.15s ease, color 0.15s ease;
+    }
+    .as-search-fab svg { width: 16px; height: 16px; flex: 0 0 auto; }
+    .as-search-fab .as-fab-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .as-search-fab:active { transform: scale(0.93); background: var(--accent-soft); }
+    .as-search-fab.has-query {
+      max-width: 48vw;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+    .as-search-fab.has-query:active { background: var(--accent); filter: brightness(0.94); }
+    .as-search-clear {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      border: 1.5px solid #fecaca;
+      border-radius: 999px;
+      background: #fef2f2;
+      color: #b91c1c;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(185, 28, 28, 0.2);
+    }
+    .as-search-clear.show { display: inline-flex; }
+    .as-search-clear:active { transform: scale(0.9); background: #fee2e2; }
+
+    .as-search-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: 0;
+      z-index: 96;
+      display: none;
+      padding: 10px 12px;
+      padding-top: calc(10px + env(safe-area-inset-top));
+      background: var(--surface);
+      border-bottom: 2px solid var(--accent);
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
+    }
+    .as-search-bar.open { display: block; }
+    .as-search-bar form {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 560px;
+      margin: 0 auto;
+    }
+    .as-search-bar input[type="search"] {
+      flex: 1;
+      min-width: 0;
+      padding: 11px 13px;
+      border: 1.5px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+    .as-search-bar input[type="search"]:focus { border-color: var(--accent); }
+    .as-search-bar .as-voice-btn,
+    .as-search-bar .as-close-btn {
+      flex: 0 0 auto;
+      min-height: 42px;
+      padding: 0 13px;
+      border: 1.5px solid #bfdbfe;
+      border-radius: 12px;
+      background: #eef2ff;
+      color: #1e40af;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .as-search-bar .as-close-btn {
+      border-color: var(--line);
+      background: var(--surface-alt);
+      color: var(--ink);
+      font-size: 13.5px;
+    }
+    .as-search-bar .as-voice-btn:active,
+    .as-search-bar .as-close-btn:active { transform: scale(0.95); }
+    .as-search-count {
+      max-width: 560px;
+      margin: 6px auto 0;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-muted);
+      text-align: center;
+    }
+    .as-search-count:empty { margin: 0; }
+
     .back-btn:active { opacity: 0.88; }
 
     .search-wrap {
@@ -1350,6 +1481,22 @@
     <button type="button" class="back-btn" id="floatHomeBtn" style="position:static;margin:0;padding:10px 12px;min-height:40px;font-size:13.5px;background:#4f46e5;display:none;">🏠 대분류</button>
   </div>
   <button type="button" class="scroll-top-btn" id="scrollTopBtn">⬆ 맨위로</button>
+  <!-- 🔍 검색: 스크롤해도 따라다니는 검색 버튼 (누르면 화면 위에서 검색바가 내려옵니다) -->
+  <div class="as-search-fab-wrap" id="asSearchFabWrap">
+    <button type="button" class="as-search-clear" id="asSearchClearBtn" title="검색어 지우기" aria-label="검색어 지우기">✕</button>
+    <button type="button" class="as-search-fab" id="asSearchFabBtn" title="검색" aria-label="검색 열기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.4 15.4 20.5 20.5"></path></svg>
+      <span class="as-fab-label" id="asSearchFabLabel">검색</span>
+    </button>
+  </div>
+  <div class="as-search-bar" id="asSearchBar" role="search">
+    <form id="asSearchBarForm">
+      <input type="search" id="asSearchBarInput" placeholder="글자 또는 음성으로 검색 (예: 전원부, 12V)" autocomplete="off" />
+      <button type="button" class="as-voice-btn" id="asSearchBarVoice" title="음성 검색" aria-label="음성 검색">🎙️</button>
+      <button type="button" class="as-close-btn" id="asSearchBarClose">닫기</button>
+    </form>
+    <div class="as-search-count" id="asSearchBarCount"></div>
+  </div>
   <div class="toast" id="toast"></div>
   <div class="done-popup" id="donePopup" role="alertdialog" aria-live="assertive">
     <div class="done-popup-icon">🗑️</div>
@@ -2289,6 +2436,8 @@
     let searchQuery = sessionStorage.getItem("as_query") || "";
     let listSearchQuery = sessionStorage.getItem("as_list_query") || "";
     let cardSubTab = sessionStorage.getItem("as_card_subtab") || "전체";
+    // 🔍 화면별 검색 연결 (home: 전체 검색, list: 대분류 안 검색) — 플로팅 검색 버튼이 씁니다
+    const asSearchTargets = { home: null, list: null };
     function getCardSubCat(item) {
       if (item.subCat) return item.subCat;
       if (["8","9","16","17","11"].includes(String(item.id))) return "셋팅";
@@ -2711,6 +2860,20 @@
         };
 
         renderHomeContent();
+        // 🔍 플로팅 검색 버튼이 이 화면(전체 검색)을 쓰도록 연결합니다
+        asSearchTargets.home = {
+          getQuery: () => searchQuery,
+          setQuery: (v) => {
+            searchQuery = v == null ? "" : String(v);
+            sessionStorage.setItem("as_query", searchQuery);
+            const inp = document.getElementById("homeSearchInput");
+            if (inp && inp.value !== searchQuery) inp.value = searchQuery;
+            renderHomeContent();
+            updateAsSearchUi();
+          },
+          placeholder: "글자 또는 음성으로 검색 (예: 전원부, 12V)",
+          scope: "#homeContent"
+        };
         document.getElementById("homeSearchForm").addEventListener("submit", (e) => {
           e.preventDefault();
           const inp = document.getElementById("homeSearchInput");
@@ -2718,17 +2881,20 @@
           sessionStorage.setItem("as_query", searchQuery);
           if (inp) inp.blur();
           renderHomeContent();
+          updateAsSearchUi();
         });
         document.getElementById("homeSearchInput").addEventListener("input", (e) => {
           searchQuery = e.target.value;
           sessionStorage.setItem("as_query", searchQuery);
           renderHomeContent();
+          updateAsSearchUi();
         });
         document.getElementById("homeVoiceBtn").addEventListener("click", () => {
           startVoiceSearch(document.getElementById("homeVoiceBtn"), document.getElementById("homeSearchInput"), (q) => {
             searchQuery = q;
             sessionStorage.setItem("as_query", searchQuery);
             renderHomeContent();
+            updateAsSearchUi();
           });
         });
         return;
@@ -2858,6 +3024,20 @@
         };
 
         renderListContent();
+        // 🔍 플로팅 검색 버튼이 이 화면(대분류 안 검색)을 쓰도록 연결합니다
+        asSearchTargets.list = {
+          getQuery: () => listSearchQuery,
+          setQuery: (v) => {
+            listSearchQuery = v == null ? "" : String(v);
+            sessionStorage.setItem("as_list_query", listSearchQuery);
+            const inp = document.getElementById("listSearchInput");
+            if (inp && inp.value !== listSearchQuery) inp.value = listSearchQuery;
+            renderListContent();
+            updateAsSearchUi();
+          },
+          placeholder: catLabel + " 내 글자 또는 음성 검색",
+          scope: "#listContent"
+        };
         document.getElementById("listSearchForm").addEventListener("submit", (e) => {
           e.preventDefault();
           const inp = document.getElementById("listSearchInput");
@@ -2865,17 +3045,20 @@
           sessionStorage.setItem("as_list_query", listSearchQuery);
           if (inp) inp.blur();
           renderListContent();
+          updateAsSearchUi();
         });
         document.getElementById("listSearchInput").addEventListener("input", (e) => {
           listSearchQuery = e.target.value;
           sessionStorage.setItem("as_list_query", listSearchQuery);
           renderListContent();
+          updateAsSearchUi();
         });
         document.getElementById("listVoiceBtn").addEventListener("click", () => {
           startVoiceSearch(document.getElementById("listVoiceBtn"), document.getElementById("listSearchInput"), (q) => {
             listSearchQuery = q;
             sessionStorage.setItem("as_list_query", listSearchQuery);
             renderListContent();
+            updateAsSearchUi();
           });
         });
 
@@ -3709,6 +3892,111 @@
       render();
       showToast("항목을 추가했어요.");
     };
+
+    // ═════════ 🔍 검색: 스크롤해도 따라다니는 플로팅 검색 버튼 ═════════
+    //  · 예전에는 검색칸이 화면 맨 위에만 있어서, 목록을 내려 보다 검색하려면 다시 올라가야 했습니다.
+    //    지금은 오른쪽 아래(↻ 새로고침 바로 위)에 [🔍 검색] 버튼이 따라다니고,
+    //    누르면 화면 위에서 검색바가 내려와 지금 보던 자리에서 바로 입력·검색합니다.
+    function asSearchTarget() {
+      if (currentView !== "home" && currentView !== "list") return null;
+      return asSearchTargets[currentView] || null;
+    }
+    function closeAsSearchBar() {
+      const bar = document.getElementById("asSearchBar");
+      if (bar) bar.classList.remove("open");
+    }
+    function asSearchFoundCount() {
+      const target = asSearchTarget();
+      if (!target || !target.scope) return 0;
+      return document.querySelectorAll(target.scope + " .item-card").length;
+    }
+    function updateAsSearchCount() {
+      const cnt = document.getElementById("asSearchBarCount");
+      if (!cnt) return;
+      const target = asSearchTarget();
+      const q = target ? String(target.getQuery() || "").trim() : "";
+      cnt.textContent = q ? ('🔍 "' + q + '" — ' + asSearchFoundCount() + "개 찾음") : "";
+    }
+    function updateAsSearchUi() {
+      const wrap = document.getElementById("asSearchFabWrap");
+      const btn = document.getElementById("asSearchFabBtn");
+      const label = document.getElementById("asSearchFabLabel");
+      const clearBtn = document.getElementById("asSearchClearBtn");
+      const target = asSearchTarget();
+      if (wrap) wrap.classList.toggle("show", !!target);
+      if (!target) closeAsSearchBar();
+      const q = target ? String(target.getQuery() || "").trim() : "";
+      if (label) label.textContent = q ? ('"' + q + '"') : "검색";
+      if (btn) btn.classList.toggle("has-query", !!q);
+      if (clearBtn) clearBtn.classList.toggle("show", !!q);
+      updateAsSearchCount();
+    }
+    function openAsSearchBar() {
+      const bar = document.getElementById("asSearchBar");
+      const inp = document.getElementById("asSearchBarInput");
+      const target = asSearchTarget();
+      if (!bar || !target) return;
+      bar.classList.add("open");
+      if (inp) {
+        inp.placeholder = target.placeholder || "글자 또는 음성으로 검색";
+        inp.value = target.getQuery() || "";
+        updateAsSearchCount();
+        setTimeout(() => { try { inp.focus(); inp.select(); } catch (_) {} }, 40);
+      }
+    }
+    function runAsSearchFromBar() {
+      const target = asSearchTarget();
+      const inp = document.getElementById("asSearchBarInput");
+      if (!target) return;
+      target.setQuery(inp ? inp.value : "");
+    }
+    (function setupAsFloatSearch() {
+      const fab = document.getElementById("asSearchFabBtn");
+      const clearBtn = document.getElementById("asSearchClearBtn");
+      const bar = document.getElementById("asSearchBar");
+      const form = document.getElementById("asSearchBarForm");
+      const inp = document.getElementById("asSearchBarInput");
+      const voiceBtn = document.getElementById("asSearchBarVoice");
+      const closeBtn = document.getElementById("asSearchBarClose");
+      if (!fab || !bar || !form || !inp) return;
+      fab.addEventListener("click", () => {
+        if (bar.classList.contains("open")) closeAsSearchBar();
+        else openAsSearchBar();
+      });
+      if (closeBtn) closeBtn.addEventListener("click", closeAsSearchBar);
+      if (clearBtn) clearBtn.addEventListener("click", () => {
+        const target = asSearchTarget();
+        if (!target) return;
+        target.setQuery("");
+        inp.value = "";
+        showToast("검색어를 지웠어요");
+      });
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        runAsSearchFromBar();
+        closeAsSearchBar();
+      });
+      inp.addEventListener("input", runAsSearchFromBar);
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); runAsSearchFromBar(); closeAsSearchBar(); }
+        if (e.key === "Escape") closeAsSearchBar();
+      });
+      if (voiceBtn) voiceBtn.addEventListener("click", () => {
+        startVoiceSearch(voiceBtn, inp, (q) => {
+          const target = asSearchTarget();
+          if (!target) return;
+          target.setQuery(q);
+          inp.value = q;
+        });
+      });
+    })();
+    // 화면이 다시 그려질 때마다(다른 화면으로 이동 등) 버튼 표시를 맞춥니다
+    render = (function (orig) {
+      return function () {
+        orig.apply(this, arguments);
+        updateAsSearchUi();
+      };
+    })(render);
 
     renderHeader();
     render();
