@@ -2724,11 +2724,6 @@
       if (currentView === "home" || !currentCat) {
         currentView = "home";
         root.innerHTML = `
-          <form class="search-wrap" id="homeSearchForm" style="margin-bottom:14px;display:flex;gap:6px;">
-            <input type="search" class="search-input" id="homeSearchInput" placeholder="글자 또는 음성으로 검색 (예: 전원부, 12V)" value="${escapeHtml(searchQuery)}" style="flex:1;min-width:0;" />
-            <button type="button" id="homeVoiceBtn" class="btn" title="음성 검색" style="width:auto;margin:0;padding:0 12px;border-radius:12px;flex-shrink:0;background:#eef2ff;color:#1e40af;border:1.5px solid #bfdbfe;font-size:17px;">🎙️</button>
-            <button type="submit" class="btn btn-primary" style="width:auto;margin:0;padding:0 14px;border-radius:12px;flex-shrink:0;">검색</button>
-          </form>
           <div id="homeContent"></div>
         `;
 
@@ -2860,43 +2855,18 @@
         };
 
         renderHomeContent();
-        // 🔍 플로팅 검색 버튼이 이 화면(전체 검색)을 쓰도록 연결합니다
+        // 🔍 따라다니는 검색 버튼이 이 화면(전체 검색)을 씁니다
         asSearchTargets.home = {
           getQuery: () => searchQuery,
           setQuery: (v) => {
             searchQuery = v == null ? "" : String(v);
             sessionStorage.setItem("as_query", searchQuery);
-            const inp = document.getElementById("homeSearchInput");
-            if (inp && inp.value !== searchQuery) inp.value = searchQuery;
             renderHomeContent();
             updateAsSearchUi();
           },
           placeholder: "글자 또는 음성으로 검색 (예: 전원부, 12V)",
           scope: "#homeContent"
         };
-        document.getElementById("homeSearchForm").addEventListener("submit", (e) => {
-          e.preventDefault();
-          const inp = document.getElementById("homeSearchInput");
-          searchQuery = inp ? inp.value : "";
-          sessionStorage.setItem("as_query", searchQuery);
-          if (inp) inp.blur();
-          renderHomeContent();
-          updateAsSearchUi();
-        });
-        document.getElementById("homeSearchInput").addEventListener("input", (e) => {
-          searchQuery = e.target.value;
-          sessionStorage.setItem("as_query", searchQuery);
-          renderHomeContent();
-          updateAsSearchUi();
-        });
-        document.getElementById("homeVoiceBtn").addEventListener("click", () => {
-          startVoiceSearch(document.getElementById("homeVoiceBtn"), document.getElementById("homeSearchInput"), (q) => {
-            searchQuery = q;
-            sessionStorage.setItem("as_query", searchQuery);
-            renderHomeContent();
-            updateAsSearchUi();
-          });
-        });
         return;
       }
 
@@ -2904,11 +2874,6 @@
         const catItems = getOrderedCatItems(currentCat, all);
         const catLabel = getCatName(currentCat);
         root.innerHTML = `
-          <form class="search-wrap" id="listSearchForm" style="margin-bottom:12px;display:flex;gap:6px;">
-            <input type="search" class="search-input" id="listSearchInput" placeholder="${escapeHtml(catLabel)} 내 글자 또는 음성 검색" value="${escapeHtml(listSearchQuery)}" style="flex:1;min-width:0;" />
-            <button type="button" id="listVoiceBtn" class="btn" title="음성 검색" style="width:auto;margin:0;padding:0 12px;border-radius:12px;flex-shrink:0;background:#eef2ff;color:#1e40af;border:1.5px solid #bfdbfe;font-size:17px;">🎙️</button>
-            <button type="submit" class="btn btn-primary" style="width:auto;margin:0;padding:0 14px;border-radius:12px;flex-shrink:0;">검색</button>
-          </form>
           <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backHomeBtn" style="position:static;margin:0;">← 이전</button></div>
           <div class="section-head">
             <h2 class="section-title">${escapeHtml(catLabel)}</h2>
@@ -3024,43 +2989,18 @@
         };
 
         renderListContent();
-        // 🔍 플로팅 검색 버튼이 이 화면(대분류 안 검색)을 쓰도록 연결합니다
+        // 🔍 따라다니는 검색 버튼이 이 화면(대분류 안 검색)을 씁니다
         asSearchTargets.list = {
           getQuery: () => listSearchQuery,
           setQuery: (v) => {
             listSearchQuery = v == null ? "" : String(v);
             sessionStorage.setItem("as_list_query", listSearchQuery);
-            const inp = document.getElementById("listSearchInput");
-            if (inp && inp.value !== listSearchQuery) inp.value = listSearchQuery;
             renderListContent();
             updateAsSearchUi();
           },
           placeholder: catLabel + " 내 글자 또는 음성 검색",
           scope: "#listContent"
         };
-        document.getElementById("listSearchForm").addEventListener("submit", (e) => {
-          e.preventDefault();
-          const inp = document.getElementById("listSearchInput");
-          listSearchQuery = inp ? inp.value : "";
-          sessionStorage.setItem("as_list_query", listSearchQuery);
-          if (inp) inp.blur();
-          renderListContent();
-          updateAsSearchUi();
-        });
-        document.getElementById("listSearchInput").addEventListener("input", (e) => {
-          listSearchQuery = e.target.value;
-          sessionStorage.setItem("as_list_query", listSearchQuery);
-          renderListContent();
-          updateAsSearchUi();
-        });
-        document.getElementById("listVoiceBtn").addEventListener("click", () => {
-          startVoiceSearch(document.getElementById("listVoiceBtn"), document.getElementById("listSearchInput"), (q) => {
-            listSearchQuery = q;
-            sessionStorage.setItem("as_list_query", listSearchQuery);
-            renderListContent();
-            updateAsSearchUi();
-          });
-        });
 
         const goHome = () => {
           currentView = "home";
