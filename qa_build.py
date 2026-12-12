@@ -3,6 +3,7 @@ src=open('order.html',encoding='utf-8').read()
 mock = r'''<script>
 /* QA 전용 모의 데이터 · 모든 네트워크를 막아 실제 주문/설정 DB에는 아무것도 쓰지 않습니다 */
 try{
+  window.__realFetch = window.fetch.bind(window);
   window.fetch = function(){ return Promise.reject(new Error("offline-qa")); };
   window.XMLHttpRequest = function(){ throw new Error("offline-qa"); };
   if (window.navigator && navigator.sendBeacon) navigator.sendBeacon = function(){ return false; };
@@ -27,7 +28,8 @@ try{
     mk(2,"테스트2","테스트2","010-4001-4443","010-4001-4443",true,false,"20261213.002","",""),
     mk(3,"김밥집","김밥집 사장","010-2222-3333","010-4001-4443",false,false,"20261213.003","",""),
     mk(4,"리드몰","리드몰 담당","010-5555-6666","010-4001-4443",false,true,"20261213.004","",""),
-    mk(5,"하늘집","하늘","010-7777-8888","010-4001-4443",false,false,"20261213.005","","")
+    mk(5,"하늘집","하늘","010-7777-8888","010-4001-4443",false,false,"20261213.005","",""),
+    (function(){ var o=mk(7,"논현고찬로102","왕2","010-3344-2244","010-3344-2244",false,false,"20261213.007","",""); o.addr.addr="인천남동논현고잔로102"; o.addr.zip="01040"; return o; })()
   ];
   if (!FIRST) throw new Error("skip-seed");
   localStorage.setItem("ord_orders", JSON.stringify(orders));
