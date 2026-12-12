@@ -6017,6 +6017,7 @@
             <h2 style="margin:0;">🧾 접수된 주문 내역</h2>
             <div style="display:flex;gap:4px;flex-wrap:wrap;">
               <button type="button" class="mini-btn" id="printPendingAllBtn" style="background:#0f172a;color:#fff;border-color:#0f172a;">🖨️ 미처리 일괄 인쇄</button>
+              <button type="button" class="mini-btn" id="printSelectedBtn" title="체크한 주문만 한 번에 인쇄" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;">🖨️ 선택 일괄 인쇄</button>
               <button type="button" class="mini-btn" data-ord-filter="all" style="${orderFilter==='all' ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : ''}">전체 (${activeOrders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="pending" style="${orderFilter==='pending' ? 'background:#dc2626;color:#fff;border-color:#dc2626;' : ''}">미처리 (${pendingOrders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="done" style="${orderFilter==='done' ? 'background:#059669;color:#fff;border-color:#059669;' : ''}">완료 (${doneOrders.length})</button>
@@ -6305,6 +6306,40 @@
         img { display: block !important; width: 100% !important; max-width: none !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; page-break-inside: avoid; break-inside: avoid; }
         .receipt-page { width: 100% !important; margin: 0 !important; padding: 0 !important; page-break-inside: avoid; break-inside: avoid; }
       `;
+      // 🖨️ 일괄 인쇄 공통 — 주문마다 출력 횟수를 +1 저장한 뒤 한 번에 인쇄합니다
+      async function bulkPrintOrders(list, titleLabel, emptyMsg) {
+        if (!list || !list.length) { showToast(emptyMsg || "인쇄할 주문이 없어요."); return; }
+        // 팝업 차단을 피하려고 클릭 즉시 빈 인쇄 창을 열어 둡니다
+        let w = null;
+        try { w = window.open("", "_blank", "width=520,height=760"); } catch (_) {}
+        // 🖨️ 먼저 주문마다 출력 횟수를 +1 로 저장한 뒤, 그 늘어난 횟수로 영수증을 그립니다
+        let failed = 0;
+        const counts = await Promise.all(list.map(async ord => {
+          const res = await bumpOrderPrintCount(ord.id);
+          if (res && res.ok) return res.printCount;
+          failed++;
+          return printCountOf(ord) + 1;
+        }));
+        const imgsHtml = list.map((ord, idx) => {
+          const src = generatePosReceiptJpg(Object.assign({}, ord, { printCount: counts[idx], __adminPrintView: true }));
+          const brk = idx < list.length - 1 ? 'page-break-after:always;break-after:page;' : '';
+          return `<div class="receipt-page" style="${brk}"><img src="${src}" alt="주문서" /></div>`;
+        }).join("");
+        if (failed) showToast(failed + "건은 인쇄 횟수를 서버에 저장하지 못했어요 · 이 기기에서만 +1 로 표시돼요");
+        try {
+          if (w) {
+            w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titleLabel} (${list.length}건)</title><style>${RECEIPT_PRINT_CSS}</style></head><body>${imgsHtml}<script>window.onload=function(){setTimeout(function(){window.focus();window.print();},250);};<\/script></body></html>`);
+            w.document.close();
+            // 🖨️ 인쇄된 뒤 미처리 주문이 처리완료로 바뀔지 물어봅니다
+            schedulePrintDoneAsk(list.map(o => o.id), { win: w, delayMs: 500 });
+            return;
+          }
+        } catch (_) {}
+        openReceiptModal(Object.assign({}, list[0], { printCount: counts[0] }), true);
+        setTimeout(() => window.print(), 200);
+        schedulePrintDoneAsk(list.map(o => o.id), { delayMs: 700 });
+      }
+
       const printPendingBtn = document.getElementById("printPendingAllBtn");
       if (printPendingBtn) {
         printPendingBtn.onclick = async () => {
@@ -6312,36 +6347,22 @@
           const pending = loadVisibleOrders().filter(x => !x.done && !x.canceled);
           if (!pending.length) { showToast("인쇄할 미처리 주문이 없어요."); return; }
           printPendingBtn.disabled = true;
-          // 팝업 차단을 피하려고 클릭 즉시 빈 인쇄 창을 열어 둡니다
-          let w = null;
-          try { w = window.open("", "_blank", "width=520,height=760"); } catch (_) {}
-          // 🖨️ 먼저 주문마다 출력 횟수를 +1 로 저장한 뒤, 그 늘어난 횟수로 영수증을 그립니다
-          let failed = 0;
-          const counts = await Promise.all(pending.map(async ord => {
-            const res = await bumpOrderPrintCount(ord.id);
-            if (res && res.ok) return res.printCount;
-            failed++;
-            return printCountOf(ord) + 1;
-          }));
-          const imgsHtml = pending.map((ord, idx) => {
-            const src = generatePosReceiptJpg(Object.assign({}, ord, { printCount: counts[idx], __adminPrintView: true }));
-            const brk = idx < pending.length - 1 ? 'page-break-after:always;break-after:page;' : '';
-            return `<div class="receipt-page" style="${brk}"><img src="${src}" alt="주문서" /></div>`;
-          }).join("");
-          printPendingBtn.disabled = false;
-          if (failed) showToast(failed + "건은 인쇄 횟수를 서버에 저장하지 못했어요 · 이 기기에서만 +1 로 표시돼요");
-          try {
-            if (w) {
-              w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>미처리 주문 일괄 인쇄 (${pending.length}건)</title><style>${RECEIPT_PRINT_CSS}</style></head><body>${imgsHtml}<script>window.onload=function(){setTimeout(function(){window.focus();window.print();},250);};<\/script></body></html>`);
-              w.document.close();
-              // 🖨️ 인쇄된 뒤 미처리 주문이 처리완료로 바뀔지 물어봅니다
-              schedulePrintDoneAsk(pending.map(o => o.id), { win: w, delayMs: 500 });
-              return;
-            }
-          } catch (_) {}
-          openReceiptModal(Object.assign({}, pending[0], { printCount: counts[0] }), true);
-          setTimeout(() => window.print(), 200);
-          schedulePrintDoneAsk(pending.map(o => o.id), { delayMs: 700 });
+          try { await bulkPrintOrders(pending, "미처리 주문 일괄 인쇄", "인쇄할 미처리 주문이 없어요."); }
+          finally { printPendingBtn.disabled = false; }
+        };
+      }
+
+      // 🖨️ 체크한 주문만 일괄 인쇄 — 미처리 일괄 인쇄와 똑같이 출력 횟수 +1 · 처리완료 확인창까지 동일
+      const printSelBtn = document.getElementById("printSelectedBtn");
+      if (printSelBtn) {
+        printSelBtn.onclick = async () => {
+          if (printSelBtn.disabled) return;
+          const ids = Array.from(selectedOrdIds);
+          const sel = loadVisibleOrders().filter(x => ids.indexOf(x.id) >= 0);
+          if (!sel.length) { showToast("인쇄할 주문을 먼저 선택해 주세요."); return; }
+          printSelBtn.disabled = true;
+          try { await bulkPrintOrders(sel, "선택 주문 일괄 인쇄", "인쇄할 주문을 먼저 선택해 주세요."); }
+          finally { printSelBtn.disabled = false; }
         };
       }
       document.querySelectorAll("[data-print-ord]").forEach(btn => {
