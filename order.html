@@ -5480,7 +5480,6 @@
       out += `<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
         <input type="text" data-cc-input="${escapeHtml(oid)}" value="${escapeHtml(m.code)}" placeholder="거래처코드 또는 거래처명" enterkeyhint="search" autocomplete="off" title="거래처명·약칭·코드를 입력하고 엔터(또는 🔍 거래처 찾기)" style="width:150px;min-width:0;padding:5px 8px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;background:#fff;" />
         <button type="button" class="mini-btn" data-cc-save="${escapeHtml(oid)}" style="background:#0f172a;color:#fff;border-color:#0f172a;">코드 저장</button>
-        <button type="button" class="mini-btn" data-cc-find="${escapeHtml(oid)}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">🔍 거래처 찾기</button>
         ${(m.manual || m.auto || m.needPick)
           ? `<button type="button" class="mini-btn" data-cc-unlink="${escapeHtml(oid)}" title="이 주문만 전화번호 자동매칭을 끊습니다 (다른 주문은 그대로)" style="background:#fff;color:#b91c1c;border-color:#fca5a5;">❌ 끊기</button>`
           : (m.unlinked ? `<button type="button" class="mini-btn" data-cc-relink="${escapeHtml(oid)}" title="전화번호 자동매칭을 다시 켭니다" style="background:#fff;color:#64748b;border-color:#cbd5e1;">🔄 자동매칭 다시</button>` : "")}
@@ -5606,10 +5605,22 @@
         btn.onclick = function () {
           const oid = btn.getAttribute("data-cc-save");
           const inp = qsData("data-cc-input", oid);
-          const code = ((inp && inp.value) || "").trim();
-          if (!applyClientCodeToOrder(oid, code)) return;
-          showToast(code ? `거래처코드(${code}) 저장! 다음 주문에도 자동 입력됩니다.` : "매칭을 끊었어요 · 이 주문은 자동매칭하지 않아요");
-          render();
+          const typed = ((inp && inp.value) || "").trim();
+          if (!typed) {
+            if (!applyClientCodeToOrder(oid, "")) return;
+            showToast("매칭을 끊었어요 · 이 주문은 자동매칭하지 않아요");
+            render();
+            return;
+          }
+          // 코드(숫자)면 바로 저장, 이름·약칭이면 그 검색어에 맞는 거래처만 아래에 보여 줍니다
+          const looksLikeCode = /^[0-9][0-9\-_]*$/.test(typed);
+          if (CLIENT_DB.byCode[typed] || looksLikeCode) {
+            if (!applyClientCodeToOrder(oid, typed)) return;
+            showToast(`거래처코드(${typed}) 저장! 다음 주문에도 자동 입력됩니다.`);
+            render();
+            return;
+          }
+          ccRunCardSearch(oid, typed);
         };
       });
       Array.prototype.forEach.call(scope.querySelectorAll("[data-cc-unlink]"), function (btn) {
@@ -5630,16 +5641,6 @@
           if (!setOrderClientUnlinked(oid, false)) return;
           showToast("자동매칭을 다시 켰어요.");
           render();
-        };
-      });
-      Array.prototype.forEach.call(scope.querySelectorAll("[data-cc-find]"), function (btn) {
-        if (btn.__ccBound) return;
-        btn.__ccBound = 1;
-        btn.onclick = function () {
-          const oid = btn.getAttribute("data-cc-find");
-          // 🔒 검색어 없이 전체 거래처(3,947건)를 펼치지 않습니다 — 입력칸의 검색어로만 찾습니다
-          const cardInp = qsData("data-cc-input", oid);
-          ccRunCardSearch(oid, (cardInp && cardInp.value) || "");
         };
       });
       // 카드 입력칸: 거래처명·코드를 치고 엔터 → 그 검색어로만 찾기 (모바일 키보드 대응)
