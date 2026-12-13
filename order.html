@@ -8339,7 +8339,8 @@
         const all = Array.isArray(rec.addrs) ? rec.addrs : [];
         // 📄 사업자등록증(kind:"biz")은 배송지와 따로 모아 썸네일로 보여 줍니다
         return { rec: rec, phone: d, phoneRaw: phone, n: counts[d] || 0, addrs: all.filter(x => !isBizAddr(x)), biz: all.filter(isBizAddr), at: String(rec.updated_at || "") };
-      }).sort((a, b) => {
+      }).filter(r => r.addrs.length > 0)   // 실제 배송지가 1개 이상인 손님만 (사업자등록증만 올린 번호·PIN만 등록한 번호는 뺀다)
+      .sort((a, b) => {
         if ((a.n > 0) !== (b.n > 0)) return a.n > 0 ? 1 : -1;   // 🆕 미주문 먼저
         if (a.n !== b.n) return a.n - b.n;
         return b.at.localeCompare(a.at);
