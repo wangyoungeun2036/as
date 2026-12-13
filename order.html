@@ -6371,8 +6371,12 @@
               ? `✅ <b>내 전화번호 ${escapeHtml(authPhoneText)}</b> · PIN ●●●● (자동 연동)`
               : `🔑 처음 올릴 때 <b>전화번호 + 4자리 PIN</b> 설정 창이 뜹니다. (배송지와 같이 쓰여요)`}
           </div>
-          <input type="file" id="bizFileIn" accept="image/*,.pdf,application/pdf" style="display:none" />
-          <button type="button" class="mini-btn" id="bizPickBtn" style="width:100%;padding:12px;font-size:14.5px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">🖼️ 사진 · PDF 선택</button>
+          <input type="file" id="bizFileIn" accept="image/*" style="display:none" />
+          <input type="file" id="bizPdfIn" accept=".pdf,application/pdf" style="display:none" />
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button type="button" class="mini-btn" id="bizPickBtn" style="padding:12px 6px;font-size:14px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">🖼️ 사진 선택</button>
+            <button type="button" class="mini-btn" id="bizPdfBtn" style="padding:12px 6px;font-size:14px;background:#f0fdf4;color:#047857;border-color:#86efac;font-weight:900;">📄 PDF 선택</button>
+          </div>
           <div id="bizStatus" style="font-size:11.5px;color:#0f766e;font-weight:800;margin-top:6px;line-height:1.5;"></div>
           ${bizList.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px;margin-top:10px;">
             ${bizList.map(b => `<div style="position:relative;border:1px solid #cbd5e1;border-radius:9px;overflow:hidden;background:#fff;">
@@ -6384,7 +6388,9 @@
         </div>`;
       document.getElementById("mainRoot").innerHTML = html;
       const bizPickBtn = document.getElementById("bizPickBtn");
+      const bizPdfBtn = document.getElementById("bizPdfBtn");
       const bizFileIn = document.getElementById("bizFileIn");
+      const bizPdfIn = document.getElementById("bizPdfIn");
       const bizStatusEl = document.getElementById("bizStatus");
       const bizSetStatus = function (msg, color) { if (bizStatusEl) { bizStatusEl.textContent = msg || ""; bizStatusEl.style.color = color || "#0f766e"; } };
       const compressBizImage = function (file) {
@@ -6683,11 +6689,9 @@
           m.onclick = function (ev) { if (ev.target === m) done(false); };
         });
       };
-      if (bizPickBtn && bizFileIn) bizPickBtn.onclick = function () { bizFileIn.click(); };
-      if (bizFileIn) bizFileIn.onchange = async function () {
-        const f = bizFileIn.files && bizFileIn.files[0];
+      const handleBizPickedFile = async function (f, forcePdf) {
         if (!f) return;
-        const isPdf = (f.type === "application/pdf") || /\.pdf$/i.test(f.name || "");
+        const isPdf = !!forcePdf || (f.type === "application/pdf") || /\.pdf$/i.test(f.name || "");
         bizSetStatus(isPdf ? "📄 PDF 전체 페이지를 읽고 분리하는 중..." : "🖼️ 사진 준비 중...");
         try {
           let entries = [];
@@ -6713,13 +6717,11 @@
             const detectedName = (ocrRes && ocrRes.fields && ocrRes.fields.name) || "";
             entries = [{ img: d, ocrRes: ocrRes, nick: detectedName }];
           }
-          bizFileIn.value = "";
           bizSetStatus("");
           const ok = await openBizBatchConfirmModal(entries);
           if (!ok) { bizSetStatus(""); return; }
           await addBizItemsBatch(entries);
         } catch (err) {
-          bizFileIn.value = "";
           bizSetStatus("");
           if (err && err.message === "miniapp_pdf") {
             showToast("PDF는 웹 주소에서 올리면 바로 인식돼요 · 앱에서는 사진(캡처)으로 올려 주세요", 3800);
@@ -6727,6 +6729,18 @@
             showToast(isPdf ? "PDF 파일을 읽지 못했어요" : "사진을 읽지 못했어요");
           }
         }
+      };
+      if (bizPickBtn && bizFileIn) bizPickBtn.onclick = function () { bizFileIn.click(); };
+      if (bizPdfBtn && bizPdfIn) bizPdfBtn.onclick = function () { bizPdfIn.click(); };
+      if (bizFileIn) bizFileIn.onchange = async function () {
+        const f = bizFileIn.files && bizFileIn.files[0];
+        bizFileIn.value = "";
+        await handleBizPickedFile(f, false);
+      };
+      if (bizPdfIn) bizPdfIn.onchange = async function () {
+        const f = bizPdfIn.files && bizPdfIn.files[0];
+        bizPdfIn.value = "";
+        await handleBizPickedFile(f, true);
       };
       document.querySelectorAll("[data-biz-del]").forEach(btn => {
         btn.onclick = async function () {
@@ -9379,20 +9393,20 @@
         if (digits.length === 10) out.bizNo = digits.slice(0, 3) + "-" + digits.slice(3, 5) + "-" + digits.slice(5);
       }
       const afterColon = function (s, re) {
-        let v = String(s || "").replace(re, "").replace(/^[\s:：.\-]+/, "").trim();
+        let v = String(s || "").replace(re, "").replace(/^[\s:：.\-|｜]+/, "").replace(/[\s|｜]+$/, "").trim();
         return v;
       };
       lines.forEach(function (l, idx) {
         const nextLine = (lines[idx + 1] || "").trim();
-        const cleanL = l.replace(/^[\s|.\[\]·•\-_]+/, "");
+        const cleanL = l.replace(/^[\s|｜.\[\]·•\-_]+/, "");
         // 라벨 글자 사이 띄어쓰기가 아주 넓어도 잡히도록 앞부분 공백 제거본도 같이 비교
-        const colonIdx = cleanL.search(/[:：]/);
+        const colonIdx = cleanL.search(/[:：|｜]/);
         const headNoSpace = (colonIdx >= 0 ? cleanL.slice(0, colonIdx) : cleanL).replace(/\s+/g, "");
-        if (!out.name && (/(?:상\s*호(?:\s*\(\s*법\s*인\s*명\s*\))?|법\s*인\s*명)\s*[:：]?/.test(cleanL) || /^(?:상호|싱호|법인명)/.test(headNoSpace)) && !/공\s*동\s*사\s*업\s*자|대\s*표\s*자/.test(cleanL)) {
-          let v = colonIdx >= 0 ? cleanL.slice(colonIdx + 1).trim() : afterColon(cleanL, /^.*?(?:상\s*호(?:\s*\(\s*법\s*인\s*명\s*\))?|법\s*인\s*명)\s*[:：]?/);
-          if (!v && nextLine) v = nextLine;
-          v = v.replace(/\s*\([^)]*\)\s*$/, "").trim();
-          if (v && !/^\(?일반과세자|간이과세자|면세/.test(v)) out.name = v;
+        if (!out.name && (/(?:상\s*호(?:\s*\([^)]*\))?|법\s*인\s*[명영])\s*[:：|｜]?/.test(cleanL) || /^(?:상호|싱호|법인명|법인영)/.test(headNoSpace)) && !/공\s*동\s*사\s*업\s*자|대\s*표\s*자/.test(cleanL)) {
+          let v = colonIdx >= 0 ? cleanL.slice(colonIdx + 1).replace(/^[\s:：|｜]+/, "").trim() : afterColon(cleanL, /^.*?(?:상\s*호(?:\s*\([^)]*\))?|법\s*인\s*[명영])\s*[:：|｜]?/);
+          if (!v && nextLine) v = nextLine.replace(/^[\s|｜]+|[\s|｜]+$/g, "").trim();
+          v = v.replace(/\s*\([^)]*\)\s*$/, "").replace(/[\s|｜]+$/, "").trim();
+          if (v && !/^\(?(?:일반과세자|간이과세자|면세|법인명|법인영)\)?$/.test(v)) out.name = v;
         }
         if (!out.ceo && (/(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/.test(cleanL) || /^(?:대표자성명|성명|성영|대표자)/.test(headNoSpace) || /생\s*년\s*월\s*일/.test(cleanL)) && !/공\s*동\s*사\s*업\s*자/.test(cleanL)) {
           let v = "";
