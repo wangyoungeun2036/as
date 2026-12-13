@@ -7776,19 +7776,32 @@
       });
       return rows.sort((x, y) => String(y.at).localeCompare(String(x.at)));
     }
-    // 📥 사진 저장 — data: URL 을 그대로 내려받기 (안드로이드·사파리는 저장/공유 창, 카톡 브라우저는 길게 눌러 저장)
+    // 📥 사진 저장 — blob 으로 내려받기 (안드로이드·사파리는 저장/공유 창, 카톡 브라우저는 길게 눌러 저장)
     function saveImageDataUrl(url, name) {
-      try {
-        const s = String(url || "");
-        if (!s) { showToast("저장할 사진이 없어요"); return; }
+      const s = String(url || "");
+      if (!s) { showToast("저장할 사진이 없어요"); return; }
+      const fileName = (String(name || "사업자등록증").replace(/[\\/:*?"<>|]/g, "_") || "사업자등록증") + ".jpg";
+      const clickDownload = function (href) {
         const a = document.createElement("a");
-        a.href = s;
-        a.download = String(name || "사업자등록증").replace(/[\\/:*?"<>|]/g, "_") + ".jpg";
+        a.href = href;
+        a.download = fileName;
+        a.rel = "noopener";
         document.body.appendChild(a);
         a.click();
         a.remove();
+      };
+      try {
+        fetch(s).then(function (r) { return r.blob(); }).then(function (blob) {
+          const href = URL.createObjectURL(blob);
+          clickDownload(href);
+          setTimeout(function () { try { URL.revokeObjectURL(href); } catch (_) {} }, 4000);
+        }).catch(function () {
+          try { clickDownload(s); } catch (_) {}
+        });
         showToast("📥 사진 저장을 시작했어요 · 안 되면 사진을 길게 눌러 저장해 주세요", 3200);
-      } catch (_) { showToast("사진을 저장하지 못했어요 · 사진을 길게 눌러 저장해 주세요"); }
+      } catch (_) {
+        try { clickDownload(s); } catch (e) { showToast("사진을 저장하지 못했어요 · 사진을 길게 눌러 저장해 주세요"); }
+      }
     }
 
     function bizCertHtml() {
@@ -8360,7 +8373,7 @@
           window.__bizZoomSave = { url: r.img, name: name };
           window.__zoomOpenedAt = Date.now();
           document.getElementById("zoomImg").src = r.img;
-          document.getElementById("zoomTitle").textContent = "📄 " + name + (r.phone ? " · " + r.phone : "");
+          document.getElementById("zoomTitle").textContent = "📄 " + name + (r.phone && r.phone !== name ? " · " + r.phone : "");
           const sb = document.getElementById("zoomSaveBtn");
           if (sb) sb.style.display = "block";
           document.getElementById("imgZoomModal").style.display = "flex";
