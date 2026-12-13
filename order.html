@@ -2418,7 +2418,7 @@
     // ② 없으면 무료 지도(OpenStreetMap Nominatim · 키 없이 브라우저에서 바로 호출·CORS 허용)에 주소를 물어
     //    5자리 우편번호를 받아 옵니다. 결과는 이 기기에 캐시해 두어 같은 주소를 다시 묻지 않습니다.
     // 🔼 v3: 단지명 보강 전에 '못 찾음'으로 6시간 저장된 캐시(예: 퍼팍15 주소)를 버리려고 이름을 한 단계 올렸습니다
-    const ZIP_CACHE_KEY = "ord_zip_cache_v3";
+    const ZIP_CACHE_KEY = "ord_zip_cache_v4"; // v4: 카카오 로컬 API 전환 — 예전 '못 찾음' 기억(v3)은 버립니다
     try { localStorage.removeItem("ord_zip_cache"); } catch (_) {}
     const ZIP_RETRY_MS = 6 * 60 * 60 * 1000; // 못 찾은 주소는 6시간 뒤에 다시 시도
     const KOREA_ZIP_RE = /^(?:0[1-9]|[1-5]\d|6[0-3])\d{3}$/; // 01000~63999
@@ -2557,6 +2557,7 @@
     }
     let _zipCacheMem = null;
     let _zipLastCallAt = 0;
+    let _zipBackendMissing = false;   // 웹페이지(api/zip 없는 곳)로 확인되면 백엔드 조회를 건너뜁니다
 
     function normalizeZip(v) {
       const d = String(v == null ? "" : v).replace(/\D/g, "");
@@ -3134,6 +3135,195 @@
       return { zip: cand.zip, std: std, query: clean };
     }
 
+    // ===== 📮 카카오 로컬 API (1순위) =====
+    //  · 도로명·지번 주소 검색(address.json)이 먼저, 0건이면 단지·건물 이름으로 키워드 검색(keyword.json)
+    //    → 나온 도로명주소로 다시 주소 검색해 zone_no(5자리)를 받습니다.
+    //  · 보통 0.1~0.3초에 답해 Nominatim(1.1초 간격 제한)보다 훨씬 빠르고 전국 주소를 정확히 잡습니다.
+    //  · 통신이 막힌 화면(앱 안)이나 열쇠가 막히면(401·403·429) 이 화면에서는 더 시도하지 않고
+    //    기존 조회(백엔드·Nominatim)로 넘어갑니다.
+    const KAKAO_REST_KEY = "4004a226bda78c8843cb25c1f3aaba79";
+    const KAKAO_SEARCH_BASE = "https://dapi.kakao.com/v2/local/search/";
+    let _kakaoState = "";        // "" 시도 전 · "ok" 됨 · "off" 이 화면에서는 못 씀
+    const _kakaoRoadZip = {};    // 도로명주소 → 후보 (같은 단지의 여러 검색 결과에서 재사용)
+
+    // 카카오 검색 한 번 — { ok, docs } (ok=false 는 '카카오에 못 닿음·열쇠 막힘')
+    async function kakaoSearchDocs(kind, q, timeoutMs) {
+      const ms = timeoutMs || 4000;
+      const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      const timer = setTimeout(() => { try { if (ctrl) ctrl.abort(); } catch (_) {} }, ms);
+      try {
+        const url = KAKAO_SEARCH_BASE + kind + ".json?query=" + encodeURIComponent(q) + "&size=10";
+        const opt = { headers: { Authorization: "KakaoAK " + KAKAO_REST_KEY } };
+        if (ctrl) opt.signal = ctrl.signal;
+        const res = await Promise.race([
+          fetch(url, opt),
+          new Promise((resolve) => setTimeout(() => resolve(null), ms + 400))
+        ]);
+        if (!res || !res.ok) return { ok: false, docs: [] };
+        const data = await res.json();
+        return { ok: true, docs: (data && Array.isArray(data.documents)) ? data.documents : [] };
+      } catch (_) {
+        return { ok: false, docs: [] };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // 카카오 검색 결과 한 건 → 주소 후보 { zip, std, road, hn, label }
+    function kakaoDocToCandidate(doc) {
+      if (!doc) return null;
+      const ra = doc.road_address || null;
+      const jb = doc.address || null;
+      const zip = normalizeZip((ra && ra.zone_no) || (jb && (jb.zip_no || jb.zip_code)) || "");
+      if (!zip) return null;
+      const road = String((ra && ra.road_name) || (jb && jb.road_name) || "").trim();
+      const hnMain = String((ra && ra.main_building_no) || "").trim();
+      const hnSub = String((ra && ra.sub_building_no) || "").trim();
+      const hn = hnMain ? (hnSub ? hnMain + "-" + hnSub : hnMain) : "";
+      const bname = String((ra && ra.building_name) || "").trim();
+      const std = String((ra && ra.address_name) || doc.address_name || "").trim();
+      if (!std) return null;
+      const label = [String(doc.address_name || ""), bname].filter(Boolean).join(" ").trim();
+      return { zip: zip, std: std, road: road, hn: hn, label: label || std };
+    }
+
+    // 도로명주소 하나 → 그 자리의 우편번호 후보 (단지명 검색 결과를 우편번호로 바꿀 때 씁니다)
+    async function kakaoZipForRoadAddress(roadAddr, timeoutMs) {
+      const key = String(roadAddr || "").replace(/\s+/g, " ").trim();
+      if (!key) return null;
+      if (_kakaoRoadZip[key] !== undefined) return _kakaoRoadZip[key];
+      const r = await kakaoSearchDocs("address", key, timeoutMs);
+      if (r.ok) _kakaoState = "ok";
+      let cand = null;
+      if (r.ok) {
+        for (const doc of r.docs) {
+          const c = kakaoDocToCandidate(doc);
+          if (c && c.zip) { cand = c; break; }
+        }
+      }
+      _kakaoRoadZip[key] = cand;
+      return cand;
+    }
+
+    // 주소 → 후보 목록 (카카오 로컬 API). ok=false 는 '카카오에 못 닿음 → 기존 조회로 넘어가라'
+    async function kakaoLookupCandidates(addr, opts) {
+      const out = [];
+      if (_kakaoState === "off") return { ok: false, candidates: out };
+      const ms = (opts && opts.timeoutMs) || 4000;
+      const add = (c) => {
+        if (!c || !c.zip) return;
+        if (!isZipMatchingRegion(addr, c.zip)) return;   // 주소의 시·도와 다른 지역은 버립니다
+        if (out.some(x => x.zip === c.zip && x.std === c.std)) return;
+        out.push(c);
+      };
+      const roadTokOf = (q) => {
+        const toks = String(q || "").split(" ").filter(Boolean);
+        for (let i = toks.length - 1; i >= 0; i--) {
+          const t = toks[i];
+          if (t.length >= 2 && /\d/.test(t) === false && /(?:대로|로|길)$/.test(t)) return t;
+        }
+        return "";
+      };
+      const houseNoOf = (q, roadTok) => {
+        if (!roadTok) return "";
+        const toks = String(q || "").split(" ").filter(Boolean);
+        const i = toks.indexOf(roadTok);
+        if (i < 0) return "";
+        for (let j = i + 1; j < toks.length && j <= i + 2; j++) {
+          if (/^\d{1,5}(?:-\d{1,5})?$/.test(toks[j])) return toks[j];
+        }
+        return "";
+      };
+
+      // ① 도로명·지번 주소 검색 — 붙여 쓴 주소·층·호가 붙은 주소도 카카오는 그대로 찾습니다
+      const queries = buildZipQueries(addr);
+      for (let i = 0; i < queries.length && i < 5; i++) {
+        const r = await kakaoSearchDocs("address", queries[i], ms);
+        if (!r.ok) {
+          if (_kakaoState !== "ok") { _kakaoState = "off"; return { ok: false, candidates: out }; }
+          continue;
+        }
+        _kakaoState = "ok";
+        for (const doc of r.docs) add(kakaoDocToCandidate(doc));
+        if (out.some(c => c.hn)) break;   // 건물 번지까지 정확히 나온 결과
+        if (out.length) break;
+      }
+      if (out.length) return { ok: true, candidates: out };
+
+      // ② 주소 검색이 0건 — 단지·건물 이름으로 키워드 검색 후 도로명주소의 우편번호를 받습니다
+      //    ('인천 송도더샵퍼스트파크15' → 컨벤시아대로252번길 30 → 22009)
+      const namePairs = buildApartmentNameQueries(addr);
+      for (let i = 0; i < namePairs.length && i < 4; i++) {
+        const p = namePairs[i];
+        const r = await kakaoSearchDocs("keyword", p.q, ms);
+        if (!r.ok) continue;
+        _kakaoState = "ok";
+        for (const doc of r.docs.slice(0, 6)) {
+          const place = String(doc.place_name || "");
+          const roadAddr = String(doc.road_address_name || "").trim();
+          if (!roadAddr) continue;
+          // 그 이름이 결과에 있어야 인정합니다 (근처 다른 상가의 우편번호 방지)
+          if (!labelMatchesName(place, p.name) && !labelMatchesName(roadAddr, p.name)) continue;
+          const c = await kakaoZipForRoadAddress(roadAddr, ms);
+          if (!c) continue;
+          add({ zip: c.zip, std: c.std, road: c.road, hn: c.hn, label: (place ? place + " · " : "") + c.std });
+          if (out.length >= 3) break;
+        }
+        if (out.length) break;
+      }
+      if (out.length) return { ok: true, candidates: out };
+
+      // ②-2 붙여 쓴 이름('송도더샵퍼스트파크151동 1305호')처럼 단지명에 동·호가 붙은 꼴 —
+      //      뒤의 동·호를 떼어 낸 이름으로 한 번 더 찾습니다
+      const strippedNames = [];
+      String(zipBaseText(addr) || addr || "").split(" ").forEach(function (t) {
+        const m = String(t).match(/^(.{3,}?)\d{1,4}(?:동|호|층)$/);
+        if (!m) return;
+        const nm = m[1];
+        if (!/[가-힣]/.test(nm) || /(?:대로|로|길)$/.test(nm)) return;
+        if (strippedNames.indexOf(nm) < 0) strippedNames.push(nm);
+      });
+      for (const nm of strippedNames.slice(0, 2)) {
+        const r = await kakaoSearchDocs("keyword", nm, ms);
+        if (!r.ok) continue;
+        _kakaoState = "ok";
+        for (const doc of r.docs.slice(0, 6)) {
+          const place = String(doc.place_name || "");
+          const roadAddr = String(doc.road_address_name || "").trim();
+          if (!roadAddr) continue;
+          if (!labelMatchesName(place, nm) && !labelMatchesName(roadAddr, nm)) continue;
+          const c = await kakaoZipForRoadAddress(roadAddr, ms);
+          if (!c) continue;
+          add({ zip: c.zip, std: c.std, road: c.road, hn: c.hn, label: (place ? place + " · " : "") + c.std });
+          if (out.length >= 3) break;
+        }
+        if (out.length) break;
+      }
+      if (out.length) return { ok: true, candidates: out };
+
+      // ③ 마지막으로 주소 원문 키워드 검색 — 도로명·번지가 결과에 그대로 있을 때만 인정합니다
+      const base = zipBaseText(addr) || String(addr || "").trim();
+      const roadTok = roadTokOf(base);
+      const houseNo = houseNoOf(base, roadTok);
+      if (roadTok) {
+        const r = await kakaoSearchDocs("keyword", base, ms);
+        if (r.ok) {
+          _kakaoState = "ok";
+          for (const doc of r.docs.slice(0, 5)) {
+            const roadAddr = String(doc.road_address_name || "").trim();
+            if (!roadAddr) continue;
+            const toks = roadAddr.split(" ");
+            if (toks.indexOf(roadTok) < 0) continue;          // '강남대로' ≠ '강남대로69길'
+            if (houseNo && toks.indexOf(houseNo) < 0) continue; // 번지도 같아야 합니다
+            const c = await kakaoZipForRoadAddress(roadAddr, ms);
+            if (!c) continue;
+            add({ zip: c.zip, std: c.std, road: c.road, hn: c.hn, label: String(doc.place_name || "") + " · " + c.std });
+          }
+        }
+      }
+      return { ok: _kakaoState === "ok", candidates: out };
+    }
+
     // 무료 지도(Nominatim)에 주소 하나를 물어본다. ok=false 는 '서비스에 못 닿음'
     async function nominatimQuery(q, timeoutMs) {
       const wait = 1100 - (Date.now() - _zipLastCallAt);
@@ -3162,6 +3352,7 @@
     // 미니앱 화면은 바깥 인터넷이 막혀 있어서, 앱 안에서는 백엔드(api/zip)가 대신 조회합니다.
     // 백엔드가 없으면(웹페이지) null 을 돌려주어 아래 직접 조회로 넘어갑니다.
     async function fetchZipCandidatesFromBackend(q, timeoutMs) {
+      if (_zipBackendMissing) return null;
       try {
         const ms = timeoutMs || 7000;
         const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
@@ -3171,6 +3362,8 @@
           new Promise((resolve) => setTimeout(() => resolve(null), ms + 400))
         ]);
         clearTimeout(timer);
+        // 웹페이지(GitHub Pages)에는 api/zip 이 없어 404 가 옵니다 — 다음부터는 묻지 않고 바로 카카오로 갑니다
+        if (res && res.status === 404) _zipBackendMissing = true;
         if (!res || !res.ok) return null;
         const data = await res.json();
         if (!data || typeof data !== "object" || !Array.isArray(data.candidates)) return null;
@@ -3252,7 +3445,12 @@
       }
       if (backendAlive) return { candidates: out, serviceOk: true };
 
-      // ② 웹페이지: 브라우저에서 직접 조회
+      // ② 카카오 로컬 API 직접 조회 (웹페이지 1순위 · 보통 0.1~0.3초)
+      //    성공하면 Nominatim(1.1초 간격 제한)을 거치지 않습니다
+      const kk = await kakaoLookupCandidates(addr, opts);
+      if (kk.ok && kk.candidates.length) return { candidates: kk.candidates, serviceOk: true };
+
+      // ③ 웹페이지: 브라우저에서 직접 조회
       let serviceOk = false;
       for (let i = 0; i < queries.length; i++) {
         const q = queries[i];
@@ -9349,13 +9547,14 @@
       if (ocrRawToggle && ocrRawPre) ocrRawToggle.onclick = function () {
         ocrRawPre.style.display = ocrRawPre.style.display === "none" ? "block" : "none";
       };
-      // Ctrl+V 붙여넣기 — 장부·송장(거래처 DB) 탭이 열려 있을 때만 받습니다
+      // Ctrl+V 붙여넣기 — 거래처 DB 가 있는 탭(📥 장부·송장 · 📄 사업자등록증)과 📍 등록 주소에서 받습니다
       if (!window.__clientOcrPasteBound) {
         window.__clientOcrPasteBound = true;
         window.__clientOcrHandleImage = function (src) { try { return handleClientOcrImage(src); } catch (_) {} };
         document.addEventListener("paste", function (ev) {
           try {
-            if (!(activeTab === "admin" && adminUnlocked && adminSubTab === "ledger")) return;
+            const sub = String(adminSubTab || "");
+            if (!(activeTab === "admin" && adminUnlocked && (sub === "ledger" || sub === "bizcert"))) return;
             const items = (ev.clipboardData && ev.clipboardData.items) || [];
             for (let i = 0; i < items.length; i++) {
               if (items[i].type && items[i].type.indexOf("image") === 0) {
