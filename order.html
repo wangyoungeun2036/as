@@ -9579,6 +9579,9 @@
           .replace(/^[\s\-:：|｜\[\]()]+/, "")
           .replace(/\s{2,}/g, " ")
           .trim();
+        if (/게[임잉]\s*용\s*품.*인\s*형.*장\s*난\s*감/.test(out.bizItem)) {
+          out.bizItem = "게임용품, 인형 및 장난감 소매업";
+        }
       }
       return out;
     }
