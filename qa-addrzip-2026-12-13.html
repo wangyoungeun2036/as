@@ -11174,10 +11174,13 @@
     await sleep(400);
     const pwIn = document.getElementById("adminPwIn");
     const openBtn = document.getElementById("unlockAdminBtn");
-    if (!pwIn || !openBtn) { log("[오류] 관리자 잠금 화면을 찾지 못했습니다"); return; }
-    pwIn.value = "as123456";
-    openBtn.click();
-    await sleep(1800);
+    if (pwIn && openBtn) {
+      pwIn.value = "as123456";
+      openBtn.click();
+      await sleep(1800);
+    } else {
+      log("[안내] 이미 관리자로 열려 있어 바로 검사합니다");
+    }
     seedLocal();
     const wantSub = (qa === "ledgerui") ? "ledger" : "addrbook";
     const subBtn = document.querySelector('[data-admin-sub="' + wantSub + '"]');
