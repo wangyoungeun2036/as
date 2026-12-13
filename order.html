@@ -4591,6 +4591,12 @@
           if (noOrder && cart[p.id]) delete cart[p.id];
           const searchHay = (p.title + " " + (p.code || "")).toLowerCase();
           const isMatch = focusedProd || !qTrim || searchHay.includes(qTrim);
+          // 상품명 옆에 주문 단위·한박스 수량을 함께 보여 줍니다 (p.title 데이터는 건드리지 않고 화면 표시에만 붙임)
+          const uStep = Math.max(1, Number(p.stepQty) || 1);
+          const uBox = Math.max(0, Number(p.boxQty) || 0);
+          const uUnit = (p.unit && String(p.unit).trim()) ? String(p.unit).trim() : (uStep + "개 단위");
+          const uText = "(" + uUnit + (uBox > 0 ? " · 한박스 " + uBox : "") + ")";
+          const unitTag = isPending ? "" : `<span style="font-size:11.5px;font-weight:700;color:#475569;letter-spacing:-0.03em;white-space:nowrap;">${escapeHtml(uText)}</span>`;
           html += `
           <div class="prod-card" data-search="${escapeHtml(searchHay)}" style="align-items:stretch;position:relative;${isMatch ? '' : 'display:none;'}${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}${isPending ? 'background:#f8fafc;border-color:#94a3b8;' : ''}">
             <div style="flex:0 0 42%;max-width:142px;min-width:0;display:flex;flex-direction:column;gap:4px;">
@@ -4610,7 +4616,7 @@
                   <span style="font-size:11px;font-weight:800;color:#475569;letter-spacing:-0.03em;white-space:nowrap;">상품코드 ${escapeHtml(p.code)}</span>
                   ${adminUnlocked && !isPending && !isSoldOut ? `<span style="color:#0369a1;background:#e0f2fe;padding:1px 5px;border-radius:5px;font-size:10.5px;font-weight:900;letter-spacing:-0.02em;white-space:nowrap;flex:0 0 auto;">📦 ${hasStockLimit ? "재고 " + stockNum + "개" : "재고 무한"}</span>` : ''}
                 </div>
-                <div class="prod-title" style="margin:3px 0 0;font-size:13.5px;line-height:1.28;">${escapeHtml(p.title)}</div>
+                <div class="prod-title" style="margin:3px 0 0;font-size:13.5px;line-height:1.28;">${escapeHtml(p.title)}${unitTag ? " " + unitTag : ""}</div>
                 <div class="prod-meta" style="justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:nowrap;margin-top:4px;">
                   <span class="price-text" style="font-size:19px;">${formatWon(p.price)}</span>
                   <span class="qty-val" style="min-width:0;flex:0 0 auto;font-size:13.5px;white-space:nowrap;font-weight:900;color:${q > 0 ? '#1d4ed8' : '#0f172a'};">${q}개</span>
