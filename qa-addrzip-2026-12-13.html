@@ -7880,7 +7880,7 @@
       const ccDbHead = !CLIENT_DB.loaded
         ? (CLIENT_DB.loading ? "⏳ 불러오는 중…" : (CLIENT_DB.error ? "⚠️ " + escapeHtml(CLIENT_DB.error) : "⏳ 거래처 DB를 아직 불러오지 않았어요"))
         : `📄 <b>DB 거래처</b> ${CLIENT_DB.source === "cache" ? "(이 기기 캐시)" : "· Supabase"} · 메모리 ${CLIENT_DB.list.length.toLocaleString("ko-KR")}건`;
-      ledgerHtml += `
+      const ccDbHtml = `
         <div class="card-box" style="border-color:#fcd34d;background:#fffbeb;">
           <h2 style="margin-top:0;color:#92400e;">📒 거래처 DB (${(CLIENT_DB.count || CLIENT_DB.list.length || 0).toLocaleString("ko-KR")}건)</h2>
           <div style="font-size:11.5px;color:#92400e;line-height:1.5;margin-bottom:8px;">${ccDbHead}</div>
@@ -7926,6 +7926,8 @@
             </div>
           </div>
         </div>`;
+      // 📒 거래처 DB 를 📥 장부·송장 탭 맨 위로 올립니다 (장부변환·송장등록 CSV 는 그 아래)
+      ledgerHtml = ccDbHtml + ledgerHtml;
 
       // 🗑️ 삭제 복구 탭 (접수 목록에서 뺀 카드 · 삭제한 주문만 모아서 보여 줍니다)
       const trashHtml = `
@@ -11177,9 +11179,19 @@
     openBtn.click();
     await sleep(1800);
     seedLocal();
-    const subBtn = document.querySelector('[data-admin-sub="addrbook"]');
-    if (subBtn) subBtn.click(); else log("[오류] 등록 주소 탭 버튼 없음");
+    const wantSub = (qa === "ledgerui") ? "ledger" : "addrbook";
+    const subBtn = document.querySelector('[data-admin-sub="' + wantSub + '"]');
+    if (subBtn) subBtn.click(); else log("[오류] " + wantSub + " 탭 버튼 없음");
     await sleep(1800);
+    if (qa === "ledgerui") {
+      const cards = Array.from(document.querySelectorAll("#mainRoot .card-box h2")).map(h => (h.textContent || "").trim());
+      log("[장부탭] 카드 순서: " + cards.slice(0, 4).join(" → "));
+      log("[장부탭] 캡처박스=" + !!document.getElementById("clientOcrDrop") + " / 사진선택=" + !!document.getElementById("clientOcrPick") + " / 파일선택=" + !!document.getElementById("clientOcrFile"));
+      log("[장부탭] 사업자번호칸=" + !!document.getElementById("clientDbBizNo") + " / 저장버튼=" + !!document.getElementById("clientDbSaveBtn"));
+      log("[장부탭] Supabase박스=" + (document.getElementById("mainRoot").textContent.indexOf("Supabase 실시간 연동") >= 0) + " / CSV버튼=" + !!document.getElementById("dlLedgerBtn"));
+      window.scrollTo(0, 0);
+      return;
+    }
 
     const root = document.getElementById("mainRoot");
     const txt = root ? root.textContent : "";
