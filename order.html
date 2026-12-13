@@ -8602,7 +8602,17 @@
       const myPhones = new Set(addrs.map(a => String(a.phone || "").replace(/\D/g, "")).filter(Boolean));
       let myIds = new Set();
       try { myIds = new Set(JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]")); } catch (_) {}
-      const allOrders = loadOrders().filter(isOrderFresh).slice().reverse();
+      // 📋 손님 주문내역은 **최근 주문이 맨 위**(최신순)로 보여 줍니다
+      //  · 시각은 주문 id(o_밀리초) → createdAt → date 순으로 읽습니다 (orderTimeMs)
+      //  · 같은 시각이면 주문번호(orderSeqNo)·id 가 큰 쪽을 위로
+      const allOrders = loadOrders().filter(isOrderFresh).slice().sort((a, b) => {
+        const d = orderTimeMs(b) - orderTimeMs(a);
+        if (d) return d;
+        const sa = String((a && (a.orderSeqNo || a.id)) || "");
+        const sb = String((b && (b.orderSeqNo || b.id)) || "");
+        if (sa === sb) return 0;
+        return sa < sb ? 1 : -1;
+      });
       const mine = allOrders.filter(o => {
         if (myIds.has(o.id)) return true;
         const op = String(o.addr?.phone || "").replace(/\D/g, "");
