@@ -8667,11 +8667,10 @@
         <div class="addr-strip addr-highlight" style="margin-bottom:10px;">
           <div class="addr-strip-head">
             <span>✨ 받을 배송지 선택 (${addrs.length}/15)</span>
-            <button type="button" class="mini-btn" id="modalGoAddrBtn">+ 배송지 등록/관리</button>
           </div>
       `;
       if (!addrs.length) {
-        addrHtml += `<div style="font-size:12.5px;color:#dc2626;">등록된 배송지가 없어요. <b>+ 배송지 등록/관리</b>를 눌러 먼저 등록해 주세요.</div>`;
+        addrHtml += `<div style="font-size:12.5px;color:#dc2626;">등록된 배송지가 없어요. 아래 <b>➕ 배송지 등록/관리</b> 버튼으로 먼저 등록해 주세요.</div>`;
       } else {
         addrHtml += `<div class="chip-row">`;
         addrs.forEach(a => {
@@ -8682,7 +8681,10 @@
           addrHtml += `<div class="selected-addr-detail"><b>${escapeHtml(selAddr.nick)}</b> · ${escapeHtml(selAddr.name)} (${escapeHtml(selAddr.phone)})<br/>${zipOfAddr(selAddr) ? `<b style="color:#0e7490;">📮 [${zipOfAddr(selAddr)}]</b> ` : ""}${escapeHtml(selAddr.addr)}</div>`;
         }
       }
-      addrHtml += `</div>`;
+      // ➕ 배송지 등록/관리 — 제목 옆 작은 버튼 대신 **단독 전체 폭 버튼**으로 따로 뻗니다
+      addrHtml += `
+          <button type="button" class="btn" id="modalGoAddrBtn" style="width:100%;margin-top:10px;padding:11px;font-size:13.5px;font-weight:900;background:#fff;color:#1d4ed8;border:2px solid #1d4ed8;border-radius:10px;">➕ 배송지 등록/관리</button>
+        </div>`;
 
       let total = 0;
       let rowsHtml = "";
@@ -8742,8 +8744,8 @@
           ${rowsHtml || '<div style="padding:14px 0;text-align:center;color:#64748b;font-size:13px;">장바구니가 비었어요.</div>'}
         </div>
         <div style="text-align:right;margin:10px 0 12px;font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
-        ${addrHtml}
         ${inlineAddrHtml}
+        ${addrHtml}
         <div style="display:flex;gap:8px;margin-bottom:10px;">
           <button type="button" class="btn" data-deliv-type="택배" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '택배' ? '#1d4ed8' : '#cbd5e1'};background:${delivType === '택배' ? '#eff6ff' : '#fff'};color:${delivType === '택배' ? '#1d4ed8' : '#475569'};">📦 택배 (기본)</button>
           <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>QA 390 - 상품 주문서</title>
+<style>
+  body{margin:0;padding:10px;background:#e5e7eb;font-family:sans-serif}
+  .row{display:flex;gap:12px;align-items:flex-start}
+  iframe{width:390px;height:860px;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+  .tools{margin-bottom:8px;display:flex;gap:8px;flex-wrap:wrap}
+  .tools button{padding:6px 10px;font-size:12px}
+</style></head>
+<body>
+<div class="tools">
+  <button type="button" id="btnZero">테스트: 배송지 0개 상태로 보기</button>
+  <button type="button" id="btnOne">테스트: 배송지 1개 상태로 보기</button>
+</div>
+<div class="row">
+  <iframe id="f390" src="./order.html?owner=1&v=nb1" title="390"></iframe>
+</div>
+<script>
+  // 확인용 '화면 상태'만 바꿉니다. 저장(localStorage)·서버·실제 배송지는 건드리지 않고,
+  // 이 프레임이 쓰는 함수를 메모리 안에서만 바꿔 그립니다.
+  function frame() {
+    var f = document.getElementById('f390');
+    return { f: f, w: f.contentWindow, d: f.contentDocument };
+  }
+  function openCart(w) {
+    var d = w.document;
+    var btns = d.querySelectorAll('[data-qty-id]');
+    for (var i = 0; i < btns.length; i++) {
+      if (btns[i].getAttribute('data-delta') && btns[i].getAttribute('data-reset') !== '1') { btns[i].click(); break; }
+    }
+    var cartBtn = d.getElementById('openOrderModalBtn');
+    if (cartBtn) cartBtn.click();
+  }
+  document.getElementById('btnZero').onclick = function () {
+    var o = frame(), w = o.w;
+    if (!w || !w.loadAddrs) { alert('준비 안 됨'); return; }
+    w.loadAddrs = function () { return []; };
+    w.renderOrderModalBody();
+  };
+  document.getElementById('btnOne').onclick = function () {
+    var o = frame(), w = o.w;
+    if (!w || !w.loadAddrs) return;
+    w.loadAddrs = function () {
+      return [{ id: 'qa_a1', nick: '푸쉬존', name: '푸쉬존', phone: '010-8420-8583', addr: '대전 중구 중앙로 164번길 39', zip: '34908', isDefault: true }];
+    };
+    w.renderOrderModalBody();
+  };
+</script>
+</body>
+</html>
