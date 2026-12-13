@@ -6703,17 +6703,37 @@
           m.onclick = function (ev) { if (ev.target === m) done(false); };
         });
       };
+      const setBizBusyModal = function (show, msg) {
+        let bm = document.getElementById("bizBusyModal");
+        if (!bm) {
+          bm = document.createElement("div");
+          bm.id = "bizBusyModal";
+          bm.className = "modal-bg";
+          bm.style.zIndex = "113";
+          bm.innerHTML = `
+            <div class="modal-sheet" style="max-width:340px;text-align:center;padding:22px 18px;">
+              <div style="font-size:28px;margin-bottom:8px;">⏳</div>
+              <div id="bizBusyMsg" style="font-size:15px;font-weight:900;color:#0f172a;line-height:1.45;">변환 중입니다</div>
+              <div style="font-size:12.5px;font-weight:700;color:#1d4ed8;margin-top:6px;">1~2초만 기다려 주세요</div>
+            </div>`;
+          document.body.appendChild(bm);
+        }
+        const mEl = document.getElementById("bizBusyMsg");
+        if (mEl && msg) mEl.textContent = msg;
+        if (show) bm.classList.add("open");
+        else bm.classList.remove("open");
+      };
       const handleBizPickedFile = async function (f, forcePdf) {
         if (!f) return;
         const isPdf = !!forcePdf || (f.type === "application/pdf") || /\.pdf$/i.test(f.name || "");
-        bizSetStatus(isPdf ? "📄 PDF 전체 페이지를 읽고 분리하는 중..." : "🖼️ 사진 준비 중...");
+        setBizBusyModal(true, isPdf ? "📄 PDF 변환 중입니다" : "🔍 사업자등록증 변환 중입니다");
+        bizSetStatus(isPdf ? "📄 PDF 전체 페이지를 읽고 분리하는 중..." : "🔍 사업자등록증 글자 읽는 중...");
         try {
           let entries = [];
           if (isPdf) {
             entries = await renderBizPdfAllPages(f);
           } else {
-            // 1) 압축 전 원본 고화질로 먼저 글자 인식 (모바일 멈춤 방지를 위해 최대 12초 제한)
-            bizSetStatus("🔍 사업자등록증 글자 읽는 중...");
+            // 1) 모바일 1~2초 속도를 위해 1100px 단일 인식 + 최대 3.5초 제한
             let ocrRes = null;
             try {
               const rawUrl = await new Promise(function (res, rej) {
@@ -6723,19 +6743,21 @@
                 fr.readAsDataURL(f);
               });
               ocrRes = await Promise.race([
-                recognizeBizCertImage(rawUrl),
-                new Promise(function (res) { setTimeout(function () { res(null); }, 12000); })
+                recognizeBizCertImage(rawUrl, { fast: true }),
+                new Promise(function (res) { setTimeout(function () { res(null); }, 3500); })
               ]);
             } catch (_) {}
             const d = await compressBizImage(f);
             const detectedName = (ocrRes && ocrRes.fields && ocrRes.fields.name) || "";
             entries = [{ img: d, ocrRes: ocrRes, nick: detectedName }];
           }
+          setBizBusyModal(false);
           bizSetStatus("");
           const ok = await openBizBatchConfirmModal(entries);
           if (!ok) { bizSetStatus(""); return; }
           await addBizItemsBatch(entries);
         } catch (err) {
+          setBizBusyModal(false);
           bizSetStatus("");
           if (err && err.message === "miniapp_pdf") {
             showToast("PDF는 웹 주소에서 올리면 바로 인식돼요 · 앱에서는 사진(캡처)으로 올려 주세요", 3800);
@@ -9502,8 +9524,9 @@
       }
       return out;
     }
-    async function recognizeBizCertImage(imgSrc) {
+    async function recognizeBizCertImage(imgSrc, opts) {
       if (!imgSrc) return { ok: false, fields: parseBizCertText("") };
+      const fast = !!(opts && opts.fast);
       let text = "";
       const isWeb = (typeof window.__ordIsWebHostPage === "function") ? window.__ordIsWebHostPage() : (/^https?:$/i.test(location.protocol || "") && /github\.io/i.test(location.hostname || ""));
       if (!isWeb && typeof window.__ordOcrWithBackend === "function") {
@@ -9544,13 +9567,13 @@
             } catch (_) {}
             return cv;
           };
-          // 1차: 전체 영역 읽기 (모바일 속도·메모리 최적 1600px)
+          // 1차: 전체 영역 읽기 (업로드 시에는 1100px 단일 패스로 1~2초 처리)
           const t0 = Date.now();
-          const cv1 = buildCleanCanvas(0, 0, w, h, 1600);
+          const cv1 = buildCleanCanvas(0, 0, w, h, fast ? 1100 : 1600);
           text = await window.__ordOcrWithTesseract(cv1, { psm: "6" });
           let f1 = parseBizCertText(text);
-          // 2차: 빠진 항목이 있고 1차가 5초 이내에 끝났을 때만 상단 정보 영역(10%~64%)을 1400px로 보충
-          if ((Date.now() - t0) < 5000 && (!f1.bizNo || !f1.name || !f1.ceo || !f1.addr || !f1.bizType || !f1.bizItem)) {
+          // 2차: 재인식 버튼 등에서 fast가 아니고 1차가 4초 이내일 때만 상단 정보 영역 보충
+          if (!fast && (Date.now() - t0) < 4000 && (!f1.bizNo || !f1.name || !f1.ceo || !f1.addr || !f1.bizType || !f1.bizItem)) {
             const sy = Math.round(h * 0.10), sh = Math.round(h * 0.54);
             const cv2 = buildCleanCanvas(0, sy, w, sh, 1400);
             const text2 = await window.__ordOcrWithTesseract(cv2, { psm: "6" });
