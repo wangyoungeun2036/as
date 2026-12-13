@@ -6645,6 +6645,7 @@
           sessionStorage.setItem("ord_admin_unlocked", "1");
           try { localStorage.setItem("ord_owner_device", "1"); } catch (_) {}
           adminUnlocked = true;
+          try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} // 상품 사진 글자 인식 미리 준비
           ensureAudioCtx(); // 방금 누른 클릭으로 알림음이 바로 울리게
           showToast("관리자 모드 · 주문 목록과 거래처 DB를 불러오는 중...");
           try { await window.pullOrders(); } catch (_) {}
@@ -7774,7 +7775,40 @@
         tmp.width = bw * 2; tmp.height = bh * 2;
         tmp.getContext("2d").putImageData(od, 0, 0);
         octx.drawImage(tmp, pad, pad);
-        return { color: colorCanvas, bin: binCanvas };
+        // ③ 파란 라벨 위 '흰 글씨' 전용 고대비 그림 (lum > 175 · 파란 기운이 강한 픽셀 = 파란 배경·테두리는 지움)
+        const hi = new Uint8Array(bw * bh);
+        for (let y = 0; y < bh; y++) {
+          for (let x = 0; x < bw; x++) {
+            const i = ((y0 + y) * W + (x0 + x)) * 4;
+            const r = sd[i], g = sd[i + 1], b = sd[i + 2];
+            const lum = (r + g + b) / 3;
+            hi[y * bw + x] = (lum > 175 && (b - r) < 40) ? 1 : 0;
+          }
+        }
+        if (rect) clearBorderInk(hi, bw, bh);
+        const hiCanvas = document.createElement("canvas");
+        hiCanvas.width = bw * 2 + pad * 2;
+        hiCanvas.height = bh * 2 + pad * 2;
+        const hctx = hiCanvas.getContext("2d");
+        hctx.fillStyle = "#ffffff";
+        hctx.fillRect(0, 0, hiCanvas.width, hiCanvas.height);
+        const hd = hctx.createImageData(bw * 2, bh * 2);
+        for (let y = 0; y < bh; y++) {
+          for (let x = 0; x < bw; x++) {
+            const v = hi[y * bw + x] ? 0 : 255;
+            for (let dy = 0; dy < 2; dy++) {
+              for (let dx = 0; dx < 2; dx++) {
+                const i = (((y * 2 + dy) * ow) + (x * 2 + dx)) * 4;
+                hd[i] = v; hd[i + 1] = v; hd[i + 2] = v; hd[i + 3] = 255;
+              }
+            }
+          }
+        }
+        const tmp2 = document.createElement("canvas");
+        tmp2.width = bw * 2; tmp2.height = bh * 2;
+        tmp2.getContext("2d").putImageData(hd, 0, 0);
+        hctx.drawImage(tmp2, pad, pad);
+        return { color: colorCanvas, bin: binCanvas, hi: hiCanvas };
       }
 
       function isWebHostPage() {
@@ -7822,6 +7856,28 @@
         return (out && out.data && out.data.text) || "";
       }
 
+      // 📋 관리자 화면을 열어 두는 동안 Tesseract 를 미리 내려받아 워커까지 띄워 둡니다
+      //   (웹에서만 — 앱은 백엔드 api/ocr 이 읽습니다. 사진을 고른 뒤 기다리는 시간을 줄입니다)
+      window.preloadProdOcr = function () {
+        try {
+          if (!isWebHostPage()) return;
+          if (window.__prodOcrPreloadStarted) return;
+          window.__prodOcrPreloadStarted = true;
+          loadScriptOnce(OCR_CDN).then(function () {
+            if (!window.Tesseract) return null;
+            if (!_ocrWorkerPromise) {
+              _ocrWorkerPromise = window.Tesseract.createWorker("kor+eng", 1).then(function (w) {
+                _ocrWorker = w;
+                return w;
+              });
+            }
+            return _ocrWorkerPromise;
+          }).catch(function () {
+            window.__prodOcrPreloadStarted = false; // 다음에 열 때 다시 시도합니다
+          });
+        } catch (_) {}
+      };
+
       // 읽은 글줄 → 상품코드 · 상품명 · 기준수량 · 한박스
       function parseProdLabelText(text) {
         const out = { code: "", title: "", stepQty: 0, boxQty: 0 };
@@ -7863,12 +7919,16 @@
               try { text = await ocrWithBackend(imgSrc); } catch (_) {}
             }
             if (!text) {
-              // ① 원본 색 라벨 → ② 흑백(반전) 라벨 → ③ 그래도 안 되면 통째로
-              try { text = await ocrWithTesseract(canvases.color); } catch (_) {}
-              if (!parseProdLabelText(text).code) {
+              // ① 원본 색 라벨 → ② 흰 글씨 고대비(lum>175) → ③ 흑백 반전(lum>150) 순서로 시도하고,
+              //    상품코드까지 읽히면 거기서 멈춥니다 (파란 라벨은 ②에서 가장 잘 읽힙니다)
+              const tries = [canvases.color, canvases.hi, canvases.bin].filter(Boolean);
+              for (let ti = 0; ti < tries.length; ti++) {
                 try {
-                  const t2 = await ocrWithTesseract(canvases.bin);
-                  if (t2 && t2.trim()) text = t2;
+                  const t2 = await ocrWithTesseract(tries[ti]);
+                  if (t2 && t2.trim()) {
+                    text = t2;
+                    if (parseProdLabelText(t2).code) break;
+                  }
                 } catch (_) {}
               }
             }
@@ -7947,6 +8007,19 @@
           // 이제 사진은 앱·웹 안에서 바로 읽어 등록합니다 (채팅으로 넘기지 않습니다)
           e.preventDefault();
           const doSave = async () => {
+            // 사진을 고르고 곧바로 저장을 눌러도, 글자 인식이 끝날 때까지(최대 15초) 기다렸다가 채워 저장합니다
+            //  (예전에는 기다리지 않아 '인식대기'로 저장되고 5분 자동 변환을 기다려야 했습니다)
+            if (_ocrJob && !_ocrJob.done && _ocrJob.promise) {
+              setProdOcrStatus("🔍 글자 읽는 중...", "#b45309");
+              const waitBusy = window.setBtnBusy(addProdBtn, "🔍 글자 읽는 중...");
+              try {
+                await Promise.race([
+                  _ocrJob.promise.catch(function () { return null; }),
+                  new Promise(function (r) { setTimeout(r, 15000); })
+                ]);
+              } catch (_) {}
+              waitBusy();
+            }
             // 글자 인식에서 유효한 상품코드를 못 읽었으면 OCR 글자를 어떤 칸에도 넣지 않습니다
             // (예전에는 코드를 못 읽어도 알아볼 수 없는 쓰레기 문자열이 상품명으로 저장됐습니다)
             if (_ocrJob && _ocrJob.fields && _ocrJob.fields.code) {
@@ -8027,16 +8100,7 @@
               : "📷 사진을 올렸어요 · 글자를 못 읽어 자동 변환을 기다립니다(최대 5분)");
             render();
           };
-          if (_ocrJob && !_ocrJob.done) {
-            setProdOcrStatus("⏳ 사진 글자 읽어서 변환 중...", "#b45309");
-            showToast("사진에서 글자를 읽는 중이에요 · 잠시만요");
-            const doneBusy = window.setBtnBusy(addProdBtn, "⏳ 변환 중...");
-            Promise.race([
-              _ocrJob.promise.catch(function () { return null; }),
-              new Promise(function (r) { setTimeout(r, 25000); })
-            ]).then(function () { doneBusy(); doSave(); });
-            return;
-          }
+          // 인식을 기다리는 일은 doSave 안에서 합니다 (버튼에 '🔍 글자 읽는 중...' 표시)
           doSave();
         };
       }
@@ -8077,6 +8141,8 @@
 
     function switchTab(tab) {
       activeTab = tab;
+      // 📋 관리자 탭을 열면 상품 사진 글자 인식(Tesseract)을 미리 준비해 둡니다 (웹)
+      if (tab === "admin") { try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} }
       // 📍 배송지 탭을 열면 서버의 최신 배송지를 조용히 받아 옵니다 (관리자 수정·다른 기기 변경 반영)
       if (tab === "address") {
         refreshMyAddrsFromServer().then(function (ok) { if (ok && activeTab === "address") render(); }).catch(function () {});
