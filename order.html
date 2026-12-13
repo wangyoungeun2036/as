@@ -873,7 +873,7 @@
     try {
       if (!_specialLink) {
         const savedTab = sessionStorage.getItem("ord_active_tab") || "";
-        if (["order", "address", "history", "admin"].indexOf(savedTab) >= 0) activeTab = savedTab;
+        if (["order", "address", "biz", "history", "admin"].indexOf(savedTab) >= 0) activeTab = savedTab;
       }
       const savedSub = sessionStorage.getItem("ord_admin_subtab") || "";
       // 📍 등록 주소(addrbook)·📄 사업자등록증(bizcert)까지 복원해야 새로고침해도 보던 탭이 유지됩니다
@@ -6371,7 +6371,7 @@
               ? `✅ <b>내 전화번호 ${escapeHtml(authPhoneText)}</b> · PIN ●●●● (자동 연동)`
               : `🔑 처음 올릴 때 <b>전화번호 + 4자리 PIN</b> 설정 창이 뜹니다. (배송지와 같이 쓰여요)`}
           </div>
-          <input type="file" id="bizFileIn" accept="image/*" style="display:none" />
+          <input type="file" id="bizFileIn" accept="image/*" multiple style="display:none" />
           <input type="file" id="bizPdfIn" accept=".pdf,application/pdf" style="display:none" />
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <button type="button" class="mini-btn" id="bizPickBtn" style="padding:12px 6px;font-size:14px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">🖼️ 사진 선택</button>
@@ -6380,7 +6380,9 @@
           <div id="bizStatus" style="font-size:11.5px;color:#0f766e;font-weight:800;margin-top:6px;line-height:1.5;"></div>
           ${bizList.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px;margin-top:10px;">
             ${bizList.map(b => `<div style="position:relative;border:1px solid #cbd5e1;border-radius:9px;overflow:hidden;background:#fff;">
-              <img src="${escapeHtml(String(b.img || ""))}" data-biz-zoom="${escapeHtml(String(b.id || ""))}" style="width:100%;height:96px;object-fit:cover;display:block;cursor:zoom-in;" />
+              ${b.img
+                ? `<img src="${escapeHtml(String(b.img || ""))}" data-biz-zoom="${escapeHtml(String(b.id || ""))}" style="width:100%;height:96px;object-fit:cover;display:block;cursor:zoom-in;" />`
+                : `<a href="${escapeHtml(String(b.drive_url || "#"))}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:96px;background:#f0fdf4;color:#047857;text-decoration:none;font-size:11px;font-weight:900;text-align:center;padding:6px;">📁 구글 드라이브<br/>보관됨</a>`}
               <div style="padding:4px 6px;font-size:11px;font-weight:800;color:#334155;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(String(b.nick || "사업자등록증"))}</div>
               <button type="button" data-biz-del="${escapeHtml(String(b.id || ""))}" style="position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:999px;border:1px solid #fca5a5;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:900;cursor:pointer;line-height:1;">✕</button>
             </div>`).join("")}
@@ -6686,7 +6688,7 @@
                       </div>
                     </div>
                     ${f.addr ? `<div style="font-size:11px;color:#334155;margin-top:4px;line-height:1.35;">📍 ${escapeHtml(f.addr)}</div>` : ""}
-                    ${!multi ? `<img src="${escapeHtml(ent.img)}" alt="미리보기" style="display:block;width:100%;max-height:36vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:8px;margin-top:7px;" />` : ""}
+                    ${ent.img ? `<img src="${escapeHtml(ent.img)}" alt="미리보기" style="display:block;width:100%;max-height:${multi ? "120px" : "36vh"};object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:8px;margin-top:7px;" />` : ""}
                   </div>`;
                 }).join("")}
               </div>
@@ -6731,50 +6733,56 @@
         if (mEl && msg) mEl.textContent = msg;
         bm.style.display = show ? "flex" : "none";
       };
-      const handleBizPickedFile = async function (f, forcePdf) {
-        if (!f) return;
-        const isPdf = !!forcePdf || (f.type === "application/pdf") || /\.pdf$/i.test(f.name || "");
-        setBizBusyModal(true, isPdf ? "📄 PDF 변환 중입니다" : "🔍 사업자등록증 변환 중입니다");
+      const handleBizPickedFiles = async function (fileList, forcePdf) {
+        const files = Array.isArray(fileList) ? fileList.filter(Boolean) : (fileList ? [fileList] : []);
+        if (!files.length) return;
+        const first = files[0];
+        const isPdf = !!forcePdf || (first.type === "application/pdf") || /\.pdf$/i.test(first.name || "");
+        setBizBusyModal(true, isPdf ? "📄 PDF 변환 중입니다" : (files.length > 1 ? `🔍 사진 ${files.length}장 변환 중입니다` : "🔍 사업자등록증 변환 중입니다"));
         // 파일 선택 창에서 돌아온 직후 팝업이 화면에 확실히 그려지도록 잠깐 양보
         await new Promise(function (res) { requestAnimationFrame(function () { setTimeout(res, 80); }); });
-        bizSetStatus(isPdf ? "📄 PDF 전체 페이지를 읽고 분리하는 중..." : "🔍 사업자등록증 글자 읽는 중...");
+        bizSetStatus(isPdf ? "📄 PDF 전체 페이지를 읽고 분리하는 중..." : (files.length > 1 ? `🔍 사진 ${files.length}장 글자 읽는 중...` : "🔍 사업자등록증 글자 읽는 중..."));
         try {
           let entries = [];
           if (isPdf) {
-            entries = await renderBizPdfAllPages(f);
+            entries = await renderBizPdfAllPages(first);
           } else {
-            // 관리자창 '다시 인식'과 동일한 이미지(d) + 동일한 1·2차 보충 방식으로 통일
-            const d = await compressBizImage(f);
-            let ocrRes = null;
-            try {
-              ocrRes = await Promise.race([
-                recognizeBizCertImage(d),
-                new Promise(function (res) { setTimeout(function () { res(null); }, 12000); })
-              ]);
-            } catch (_) {}
-            if (ocrRes && ocrRes.fields && ocrRes.fields.addr && typeof lookupZipCandidateForAddr === "function") {
-              let zipOk = false;
+            for (let fi = 0; fi < files.length; fi++) {
+              const f = files[fi];
+              if (files.length > 1) setBizBusyModal(true, `🔍 사진 변환 중 (${fi + 1}/${files.length})`);
+              // 관리자창 '다시 인식'과 동일한 이미지(d) + 동일한 1·2차 보충 방식으로 통일
+              const d = await compressBizImage(f);
+              let ocrRes = null;
               try {
-                const hit = await lookupZipCandidateForAddr(ocrRes.fields.addr);
-                if (hit && hit.zip && /^\d{5}$/.test(String(hit.zip).trim())) {
-                  ocrRes.fields.zip = String(hit.zip).trim();
-                  if (hit.std && /[가-힣]/.test(hit.std)) {
-                    const rawA = String(ocrRes.fields.addr || "").trim();
-                    const tailM = rawA.match(/(?:,\s*|\s+)(\d+\s*층.*|\d+\s*동.*|\d+\s*호.*|\([^)]*\).*)$/);
-                    const tail = tailM ? String(tailM[1] || "").trim() : "";
-                    ocrRes.fields.addr = (tail && !hit.std.includes(tail)) ? (hit.std + " " + tail) : hit.std;
-                  }
-                  zipOk = true;
-                }
+                ocrRes = await Promise.race([
+                  recognizeBizCertImage(d),
+                  new Promise(function (res) { setTimeout(function () { res(null); }, 12000); })
+                ]);
               } catch (_) {}
-              if (!zipOk) {
-                ocrRes.fields.addr = "";
-                ocrRes.fields.zip = "";
-                ocrRes.fields._addrRejected = true;
+              if (ocrRes && ocrRes.fields && ocrRes.fields.addr && typeof lookupZipCandidateForAddr === "function") {
+                let zipOk = false;
+                try {
+                  const hit = await lookupZipCandidateForAddr(ocrRes.fields.addr);
+                  if (hit && hit.zip && /^\d{5}$/.test(String(hit.zip).trim())) {
+                    ocrRes.fields.zip = String(hit.zip).trim();
+                    if (hit.std && /[가-힣]/.test(hit.std)) {
+                      const rawA = String(ocrRes.fields.addr || "").trim();
+                      const tailM = rawA.match(/(?:,\s*|\s+)(\d+\s*층.*|\d+\s*동.*|\d+\s*호.*|\([^)]*\).*)$/);
+                      const tail = tailM ? String(tailM[1] || "").trim() : "";
+                      ocrRes.fields.addr = (tail && !hit.std.includes(tail)) ? (hit.std + " " + tail) : hit.std;
+                    }
+                    zipOk = true;
+                  }
+                } catch (_) {}
+                if (!zipOk) {
+                  ocrRes.fields.addr = "";
+                  ocrRes.fields.zip = "";
+                  ocrRes.fields._addrRejected = true;
+                }
               }
+              const detectedName = (ocrRes && ocrRes.fields && ocrRes.fields.name) || "";
+              entries.push({ img: d, ocrRes: ocrRes, nick: detectedName });
             }
-            const detectedName = (ocrRes && ocrRes.fields && ocrRes.fields.name) || "";
-            entries = [{ img: d, ocrRes: ocrRes, nick: detectedName }];
           }
           setBizBusyModal(false);
           bizSetStatus("");
@@ -6794,14 +6802,14 @@
       if (bizPickBtn && bizFileIn) bizPickBtn.onclick = function () { bizFileIn.click(); };
       if (bizPdfBtn && bizPdfIn) bizPdfBtn.onclick = function () { bizPdfIn.click(); };
       if (bizFileIn) bizFileIn.onchange = async function () {
-        const f = bizFileIn.files && bizFileIn.files[0];
+        const list = Array.from(bizFileIn.files || []);
         bizFileIn.value = "";
-        await handleBizPickedFile(f, false);
+        await handleBizPickedFiles(list, false);
       };
       if (bizPdfIn) bizPdfIn.onchange = async function () {
         const f = bizPdfIn.files && bizPdfIn.files[0];
         bizPdfIn.value = "";
-        await handleBizPickedFile(f, true);
+        await handleBizPickedFiles([f], true);
       };
       document.querySelectorAll("[data-biz-del]").forEach(btn => {
         btn.onclick = async function () {
@@ -9719,7 +9727,9 @@
         ${r.img
           ? `<img src="${escapeHtml(r.img)}" alt="사업자등록증 사진" style="display:block;width:100%;max-height:42vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-top:8px;" />
              <button type="button" data-bd-save="1" style="width:100%;margin-top:6px;padding:8px;border:1px solid #93c5fd;border-radius:9px;background:#fff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;">📥 사진 저장</button>`
-          : `<div style="margin-top:8px;font-size:12px;color:#94a3b8;background:#fff;border:1px dashed #cbd5e1;border-radius:10px;padding:14px;text-align:center;">사진이 없어요</div>`}
+          : (r.drive_url
+            ? `<a href="${escapeHtml(r.drive_url)}" target="_blank" rel="noopener" style="display:block;margin-top:8px;font-size:13px;font-weight:900;color:#047857;background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:14px;text-align:center;text-decoration:none;">📁 구글 드라이브에 보관됨 · 사진 보기 ↗</a>`
+            : `<div style="margin-top:8px;font-size:12px;color:#94a3b8;background:#fff;border:1px dashed #cbd5e1;border-radius:10px;padding:14px;text-align:center;">사진이 없어요</div>`)}
         <div style="margin-top:8px;padding:10px;border:1px solid #bfdbfe;border-radius:10px;background:#f8fafc;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
             <span style="font-size:12.5px;font-weight:900;color:#1d4ed8;">🤖 사업자등록증 자동 인식</span>
