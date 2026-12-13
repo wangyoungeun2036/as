@@ -779,8 +779,18 @@
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <!-- 📷 사업자등록증 상세 — 위: 사진 / 아래: 전화번호·상호·거래처코드 매칭·배송지 우편번호 -->
+  <div class="modal-bg" id="bizDetailModal" style="z-index:109;">
+    <div class="modal-sheet" style="max-width:560px;">
+      <h2 style="margin:0 0 4px;font-size:16.5px;font-weight:900;color:#1d4ed8;">📄 사업자등록증</h2>
+      <div id="bizDetailBody" style="font-size:12.5px;color:#334155;line-height:1.55;"></div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button type="button" class="btn" id="bizDetailClose" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 닫기</button>
+      </div>
+    </div>
+  </div>
 
+  <div class="toast" id="toast"></div>
   <div id="newOrderBanner" style="display:none;position:fixed;left:0;right:0;top:0;z-index:96;padding:10px 12px;">
     <div style="max-width:640px;margin:0 auto;background:#0f172a;color:#fff;border-radius:16px;border:2px solid #38bdf8;box-shadow:0 12px 30px rgba(15,23,42,.45);padding:13px 15px;">
       <div style="display:flex;align-items:center;gap:8px;">
@@ -6510,6 +6520,51 @@
       return jobs.length;
     }
 
+    // 📮 우편번호 [수동찾기]·[확정하기] 버튼 연결 (📍 등록 주소 · 📄 사업자등록증 공통)
+    function bindAddrZipButtons() {
+      const abAddrByKey = (key) => {
+        const parts = String(key || "").split("|");
+        const phone = parts[0] || "";
+        const idx = Number(parts[1]);
+        const rec = (ADDR_BOOK.list || []).find(x => clientDigits(x.phone || "") === clientDigits(phone));
+        const list = (rec && Array.isArray(rec.addrs)) ? rec.addrs : [];
+        return { phone: clientDigits(phone), a: list[idx] || null };
+      };
+      document.querySelectorAll("[data-ab-find]").forEach(btn => {
+        btn.onclick = async () => {
+          const { phone, a } = abAddrByKey(btn.getAttribute("data-ab-find"));
+          if (!a || !String(a.addr || "").trim()) { showToast("주소가 없어 찾을 수 없어요."); return; }
+          let res = null;
+          try { res = await openAddrConfirmModal({ addr: a.addr, candidates: [], autoSearch: true, searchQuery: daumSearchQueryForAddr(a.addr), note: "카카오 우편번호 검색에서 정확한 주소를 골라 주세요 · 고른 값은 추천으로만 달리고 [확정하기]를 눌러야 저장됩니다" }); } catch (_) { res = null; }
+          if (!res || (res.action !== "pick" && res.action !== "search")) return;
+          const zip = normalizeZip(res.zip || (res.cand && res.cand.zip));
+          if (!zip) { showToast("우편번호를 읽지 못했어요. 다시 찾아 주세요."); return; }
+          if (isPhonePrefixZip(addrZipText(a), zip)) { showToast("전화번호 앞자리 같아 우편번호로 쓸 수 없어요. 다시 찾아 주세요."); return; }
+          const std = res.action === "search"
+            ? String(res.addr || "").trim()
+            : String((res.cand && (res.cand.std || res.cand.label)) || "").trim();
+          setAddrZipPend(phone, a, { zip: zip, std: std || a.addr, query: "수동찾기" });
+          showToast(`📮 수동찾기 [${zip}] · [확정하기]를 누르면 저장됩니다`, 3200);
+          render();
+        };
+      });
+      document.querySelectorAll("[data-ab-confirm]").forEach(btn => {
+        btn.onclick = async () => {
+          const { phone, a } = abAddrByKey(btn.getAttribute("data-ab-confirm"));
+          if (!a) return;
+          const pend = addrZipPendingOf(phone, a);
+          const zip = normalizeZip(pend && pend.zip);
+          if (!zip) { showToast("확정할 추천 우편번호가 없어요 · 📮 수동찾기로 찾아 주세요"); return; }
+          btn.disabled = true;
+          btn.textContent = "저장 중...";
+          const n = await confirmAddrZipEverywhere(phone, a, zip);
+          showToast(n ? `✅ 우편번호 확정완료 [${zip}] · 주문 ${n}건에도 함께 저장했어요` : `✅ 우편번호 확정완료 [${zip}] · 배송지에 저장했어요`);
+          if (typeof window.__bizDetailRefresh === "function") { try { window.__bizDetailRefresh(); } catch (_) {} }
+          render();
+        };
+      });
+    }
+
     // 📌 거래처코드 입력·저장·끊기 버튼 연결 (📍 등록 주소 · 📄 사업자등록증 공통)
     function bindPcPicks() {
       document.querySelectorAll("[data-pc-pick]").forEach(function (b) {
@@ -8026,7 +8081,7 @@
       }
     }
 
-    function bizCertHtml() {
+    function bizCertHtml(extraHtml) {
       const rows = loadBizCertRows();
       const shown = rows.filter(r => !r.hidden);
       const hiddenRows = rows.filter(r => r.hidden);
@@ -8050,41 +8105,40 @@
       } else if (!shown.length) {
         html += `<div style="font-size:13px;color:#64748b;padding:14px 4px;text-align:center;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;line-height:1.6;">${ADDR_BOOK.loading ? "불러오는 중..." : "아직 올린 사업자등록증이 없어요.<br><span style=\"font-size:11.5px;color:#94a3b8;\">손님이 📍 배송지+사업자등록증 탭에서 사진을 올리면 여기에 나옵니다.</span>"}</div>`;
       }
+      // 📄 많이 올라와도 한눈에 보이도록 "전화번호 + 상호 + 코드 배지" 한 줄로만 보여 주고,
+      //    사진과 자세한 내용은 [📷 사진보기] 상세 창에서 봅니다
       shown.forEach(r => {
         const ph = r.phone || "(번호없음)";
-        const tel = String(ph).replace(/[^0-9]/g, "");
-        const nick = r.nick && r.nick !== "사업자등록증" ? r.nick : "상호명 미입력";
+        const nick = r.nick && r.nick !== "사업자등록증" ? r.nick : "상호 미입력";
         const isAsk = String(bizDelAskId || "") === r.id;
+        let mbadge = `<span style="background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:900;white-space:nowrap;">❌ 미매칭</span>`;
+        try {
+          const m = resolveClientMatch({ addr: { phone: ph }, ordererPhone: ph });
+          if (m.manual) mbadge = `<span style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:900;white-space:nowrap;">📌 ${escapeHtml(m.manual)}</span>`;
+          else if (m.auto) mbadge = `<span style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:900;white-space:nowrap;">✅ ${escapeHtml(m.code)}</span>`;
+          else if (m.unlinked) mbadge = `<span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:900;white-space:nowrap;">🚫 끊김</span>`;
+          else if (m.needPick) mbadge = `<span style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:900;white-space:nowrap;">⚠️ ${m.matches.length}곳</span>`;
+        } catch (_) {}
         html += `
-          <div style="border:1.5px solid #93c5fd;background:#f8fbff;border-radius:13px;padding:10px 11px;margin-bottom:10px;">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <button type="button" data-bc-copy="${escapeHtml(tel)}" title="누르면 전화번호를 복사합니다" style="display:flex;align-items:baseline;gap:5px;min-width:0;padding:0;border:0;background:transparent;cursor:pointer;text-align:left;">
-                <span style="font-size:12px;font-weight:900;color:#1d4ed8;white-space:nowrap;">👤 등록자</span>
-                <span style="font-size:20px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;word-break:break-all;">${escapeHtml(ph)}</span>
-              </button>
-              ${tel ? `<a href="tel:${escapeHtml(tel)}" style="flex:0 0 auto;margin-left:auto;text-decoration:none;font-size:12px;font-weight:900;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:4px 10px;white-space:nowrap;">📞 전화</a>` : ""}
-            </div>
-            <div style="margin-top:5px;font-size:14.5px;font-weight:900;color:#0f172a;word-break:keep-all;">🏢 ${escapeHtml(nick)}</div>
-            ${r.img
-              ? `<img src="${escapeHtml(r.img)}" data-bc-zoom="${escapeHtml(r.id)}" alt="사업자등록증 사진" style="display:block;width:100%;max-height:240px;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-top:8px;cursor:zoom-in;" />
-                 <button type="button" data-bc-zoom-btn="${escapeHtml(r.id)}" style="width:100%;margin-top:6px;padding:8px;border:1px solid #93c5fd;border-radius:9px;background:#fff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;">🔍 크게 보기 · 📥 사진 저장</button>`
-              : `<div style="margin-top:8px;font-size:12px;color:#94a3b8;background:#fff;border:1px dashed #cbd5e1;border-radius:10px;padding:14px;text-align:center;">사진이 없어요</div>`}
-            <div style="margin-top:6px;font-size:11.5px;color:#64748b;font-weight:800;">🕒 등록/수정 ${escapeHtml(r.at || "-")}</div>
-            ${phoneAddrZipListHtml(r.phone)}
-            ${phoneClientBlockHtml(null, r.phone)}
-            <div style="display:flex;gap:6px;margin-top:8px;">
-              <button type="button" data-bc-client="${escapeHtml(r.id)}" style="flex:1 1 auto;min-width:0;padding:9px 6px;border:1px solid #fcd34d;border-radius:9px;background:#fffbeb;color:#92400e;font-size:12px;font-weight:900;cursor:pointer;word-break:keep-all;">📒 거래처 DB에 등록하기</button>
-              <button type="button" data-bc-del="${escapeHtml(r.id)}" style="flex:0 0 auto;padding:9px 11px;border:1px solid #fca5a5;border-radius:9px;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:900;cursor:pointer;">🗑️ 삭제</button>
-            </div>
-            ${isAsk ? `<div style="margin-top:7px;padding:8px 10px;background:#fef2f2;border:1.5px solid #fca5a5;border-radius:9px;line-height:1.5;">
-              <div style="font-size:12px;font-weight:900;color:#b91c1c;">이 사업자등록증을 관리자 화면에서 지울까요?</div>
-              <div style="font-size:11px;color:#7f1d1d;margin-top:2px;">손님이 올린 원본은 그대로 두고 이 관리자 화면에서만 보이지 않게 합니다 (아래에서 되살릴 수 있어요).</div>
-              <div style="display:flex;gap:6px;margin-top:7px;">
-                <button type="button" data-bc-del-ok="${escapeHtml(r.id)}" style="flex:1;padding:8px;border:0;border-radius:8px;background:#dc2626;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;">🗑️ 지우기</button>
-                <button type="button" data-bc-del-cancel="1" style="flex:1;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#334155;font-size:12.5px;font-weight:800;cursor:pointer;">취소</button>
+          <div style="display:flex;align-items:center;gap:6px;border:1px solid #e2e8f0;background:#fff;border-radius:11px;padding:8px 9px;margin-bottom:7px;">
+            <div style="flex:1 1 auto;min-width:0;">
+              <div style="font-size:15.5px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;word-break:break-all;">👤 ${escapeHtml(ph)}</div>
+              <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
+                <span style="font-size:12.5px;font-weight:800;color:${nick === "상호 미입력" ? "#94a3b8" : "#334155"};word-break:keep-all;">🏢 ${escapeHtml(nick)}</span>
+                ${mbadge}
               </div>
-            </div>` : ""}
-          </div>`;
+            </div>
+            <button type="button" data-bc-detail="${escapeHtml(r.id)}" style="flex:0 0 auto;padding:8px 10px;border:1px solid #93c5fd;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;">📷 사진보기</button>
+            <button type="button" data-bc-del="${escapeHtml(r.id)}" style="flex:0 0 auto;padding:8px 9px;border:1px solid #fca5a5;border-radius:9px;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:900;cursor:pointer;">🗑️</button>
+          </div>
+          ${isAsk ? `<div style="margin:-3px 0 8px;padding:8px 10px;background:#fef2f2;border:1.5px solid #fca5a5;border-radius:9px;line-height:1.5;">
+            <div style="font-size:12px;font-weight:900;color:#b91c1c;">이 사업자등록증을 관리자 화면에서 지울까요?</div>
+            <div style="font-size:11px;color:#7f1d1d;margin-top:2px;">손님이 올린 원본은 그대로 두고 이 관리자 화면에서만 보이지 않게 합니다 (아래에서 되살릴 수 있어요).</div>
+            <div style="display:flex;gap:6px;margin-top:7px;">
+              <button type="button" data-bc-del-ok="${escapeHtml(r.id)}" style="flex:1;padding:8px;border:0;border-radius:8px;background:#dc2626;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;">🗑️ 지우기</button>
+              <button type="button" data-bc-del-cancel="1" style="flex:1;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#334155;font-size:12.5px;font-weight:800;cursor:pointer;">취소</button>
+            </div>
+          </div>` : ""}`;
       });
       if (hiddenRows.length) {
         html += `<div style="margin-top:4px;padding:9px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;line-height:1.5;">
@@ -8093,9 +8147,82 @@
         </div>`;
       }
       html += `</div>`;
+      // 📒 거래처 DB(검색 · 신규 추가 · 캡처 인식)는 장부·송장에서 이 탭으로 옮겼습니다
+      if (extraHtml) html += extraHtml;
       return html;
     }
 
+    // 📷 사업자등록증 상세 — 위에 사진, 아래에 데이터(전화번호·상호·시각·거래처코드 매칭·배송지 우편번호)
+    function openBizDetail(id) {
+      const r = loadBizCertRows().find(function (x) { return String(x.id) === String(id); });
+      const box = document.getElementById("bizDetailBody");
+      const modal = document.getElementById("bizDetailModal");
+      if (!r || !box || !modal) return;
+      window.__bizDetailId = String(r.id || "");
+      const ph = r.phone || "(번호없음)";
+      const tel = String(ph).replace(/[^0-9]/g, "");
+      const nick = r.nick && r.nick !== "사업자등록증" ? r.nick : "상호 미입력";
+      box.innerHTML = `
+        <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:12px;font-weight:900;color:#1d4ed8;">👤 등록자</span>
+          <span style="font-size:20px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;word-break:break-all;">${escapeHtml(ph)}</span>
+          ${tel ? `<a href="tel:${escapeHtml(tel)}" style="margin-left:auto;text-decoration:none;font-size:12px;font-weight:900;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:4px 10px;white-space:nowrap;">📞 전화</a>` : ""}
+        </div>
+        ${r.img
+          ? `<img src="${escapeHtml(r.img)}" alt="사업자등록증 사진" style="display:block;width:100%;max-height:46vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-top:8px;" />
+             <button type="button" data-bd-save="1" style="width:100%;margin-top:6px;padding:8px;border:1px solid #93c5fd;border-radius:9px;background:#fff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;">📥 사진 저장</button>`
+          : `<div style="margin-top:8px;font-size:12px;color:#94a3b8;background:#fff;border:1px dashed #cbd5e1;border-radius:10px;padding:14px;text-align:center;">사진이 없어요</div>`}
+        <div style="margin-top:8px;font-size:14px;font-weight:900;color:#0f172a;word-break:keep-all;">🏢 ${escapeHtml(nick)}</div>
+        <div style="margin-top:4px;font-size:11.5px;color:#64748b;font-weight:800;">🕒 등록/수정 ${escapeHtml(r.at || "-")}</div>
+        ${phoneClientBlockHtml(null, ph)}
+        ${phoneAddrZipListHtml(ph)}
+        <div style="display:flex;gap:6px;margin-top:9px;">
+          <button type="button" data-bd-client="${escapeHtml(r.id)}" style="flex:1 1 auto;min-width:0;padding:9px 6px;border:1px solid #fcd34d;border-radius:9px;background:#fffbeb;color:#92400e;font-size:12px;font-weight:900;cursor:pointer;word-break:keep-all;">📒 거래처 DB에 등록하기</button>
+          <button type="button" data-bd-del="${escapeHtml(r.id)}" style="flex:0 0 auto;padding:9px 11px;border:1px solid #fca5a5;border-radius:9px;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:900;cursor:pointer;">🗑️ 삭제</button>
+        </div>`;
+      modal.classList.add("open");
+      try { bindPhoneClientBlocks(); } catch (_) {}
+      try { bindAddrZipButtons(); } catch (_) {}
+      const saveBtn = box.querySelector("[data-bd-save]");
+      if (saveBtn) saveBtn.onclick = function () {
+        const nm = (r.nick && r.nick !== "사업자등록증" ? r.nick : "") || ph;
+        saveImageDataUrl(r.img, nm);
+      };
+      const clientBtn = box.querySelector("[data-bd-client]");
+      if (clientBtn) clientBtn.onclick = function () {
+        fillClientFormFromBiz(r);
+        closeBizDetail();
+      };
+      const delBtn = box.querySelector("[data-bd-del]");
+      if (delBtn) delBtn.onclick = function () {
+        bizDelAskId = String(r.id || "");
+        closeBizDetail();
+        render();
+      };
+    }
+    function closeBizDetail() {
+      const modal = document.getElementById("bizDetailModal");
+      if (modal) modal.classList.remove("open");
+      window.__bizDetailId = "";
+    }
+    // 우편번호 확정·매칭 저장 뒤 상세 창 내용만 다시 그립니다
+    window.__bizDetailRefresh = function () {
+      const id = String(window.__bizDetailId || "");
+      if (id) { try { openBizDetail(id); } catch (_) {} }
+    };
+    // 상세에서 [📒 거래처 DB에 등록하기] — 이 탭의 ➕ 신규 거래처 추가 칸을 채우고 그쪽으로 이동
+    function fillClientFormFromBiz(r) {
+      const nm = (r.nick && r.nick !== "사업자등록증") ? r.nick : "";
+      CLIENT_EDIT_CODE = "";
+      CLIENT_FORM = { c: "", n: nm, l: nm, r: "", b: "", z: "", a: "", p: r.phone || "" };
+      CLIENT_DB_Q = "";
+      render();
+      setTimeout(function () {
+        const el = document.getElementById("clientDbName");
+        if (el) { try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) { el.scrollIntoView(); } }
+      }, 60);
+      showToast("📒 거래처 DB 입력칸에 채웠어요 · 코드와 내용을 확인한 뒤 [💾 거래처 저장]을 눌러 주세요", 3800);
+    }
     function renderAdminTab() {
       if (!adminUnlocked) {
         document.getElementById("mainRoot").innerHTML = `
@@ -8507,8 +8634,7 @@
             </div>
           </div>
         </div>`;
-      // 📒 거래처 DB 를 📥 장부·송장 탭 맨 위로 올립니다 (장부변환·송장등록 CSV 는 그 아래)
-      ledgerHtml = ccDbHtml + ledgerHtml;
+      // 📒 거래처 DB(검색·신규 추가·캡처 인식)는 📄 사업자등록증 탭으로 옮겼습니다 (장부·송장에는 CSV 만)
 
       // 🗑️ 삭제 복구 탭 (접수 목록에서 뺀 카드 · 삭제한 주문만 모아서 보여 줍니다)
       const trashHtml = `
@@ -8561,7 +8687,7 @@
         : (adminSubTab === "trash") ? trashHtml
         : (adminSubTab === "upload") ? uploadHtml
         : (adminSubTab === "addrbook") ? addrBookHtml(activeOrders)
-        : (adminSubTab === "bizcert") ? bizCertHtml()
+        : (adminSubTab === "bizcert") ? bizCertHtml(ccDbHtml)
         : (adminSubTab === "settings") ? settingsHtml
         : ordersHtml;
       document.getElementById("mainRoot").innerHTML = html;
@@ -8579,6 +8705,10 @@
       if (adminSubTab === "bizcert") {
         const bizReloadBtn = document.getElementById("bizCertReloadBtn");
         if (bizReloadBtn) bizReloadBtn.onclick = function () { ADDR_BOOK.asked = false; loadAddrBook(); };
+        const bizDetailCloseBtn = document.getElementById("bizDetailClose");
+        if (bizDetailCloseBtn) bizDetailCloseBtn.onclick = closeBizDetail;
+        const bizDetailModalEl = document.getElementById("bizDetailModal");
+        if (bizDetailModalEl) bizDetailModalEl.onclick = function (ev) { if (ev.target === bizDetailModalEl) closeBizDetail(); };
         document.querySelectorAll("[data-bc-copy]").forEach(function (btn) {
           btn.onclick = function () {
             const d = String(btn.getAttribute("data-bc-copy") || "").replace(/\D/g, "");
@@ -8614,20 +8744,11 @@
           btn.onclick = function () {
             const r = loadBizCertRows().find(function (x) { return String(x.id) === String(btn.getAttribute("data-bc-client")); });
             if (!r) return;
-            const nm = (r.nick && r.nick !== "사업자등록증") ? r.nick : "";
-            // 📥 장부·송장 탭의 ➕ 신규 거래처 추가 입력칸을 미리 채워 드립니다 (저장은 직접 확인 후)
-            CLIENT_EDIT_CODE = "";
-            CLIENT_FORM = { c: "", n: nm, l: nm, r: "", b: "", z: "", a: "", p: r.phone || "" };
-            CLIENT_DB_Q = "";
-            adminSubTab = "ledger";
-            try { sessionStorage.setItem("ord_admin_subtab", adminSubTab); } catch (_) {}
-            render();
-            setTimeout(function () {
-              const el = document.getElementById("clientDbName");
-              if (el) { try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) { el.scrollIntoView(); } }
-            }, 60);
-            showToast("📒 거래처 DB 입력칸에 채웠어요 · 코드와 내용을 확인한 뒤 [💾 거래처 저장]을 눌러 주세요", 3800);
+            fillClientFormFromBiz(r);
           };
+        });
+        document.querySelectorAll("[data-bc-detail]").forEach(function (btn) {
+          btn.onclick = function () { openBizDetail(btn.getAttribute("data-bc-detail")); };
         });
         document.querySelectorAll("[data-bc-del]").forEach(function (btn) {
           btn.onclick = function () { bizDelAskId = String(btn.getAttribute("data-bc-del") || ""); render(); };
@@ -8954,46 +9075,7 @@
         };
       });
       // 📍 등록 주소 탭 — 접수 목록과 똑같이 [📮 수동찾기]·[확정하기]
-      const abAddrByKey = (key) => {
-        const parts = String(key || "").split("|");
-        const phone = parts[0] || "";
-        const idx = Number(parts[1]);
-        const rec = (ADDR_BOOK.list || []).find(x => clientDigits(x.phone || "") === clientDigits(phone));
-        const list = (rec && Array.isArray(rec.addrs)) ? rec.addrs : [];
-        return { phone: clientDigits(phone), a: list[idx] || null };
-      };
-      document.querySelectorAll("[data-ab-find]").forEach(btn => {
-        btn.onclick = async () => {
-          const { phone, a } = abAddrByKey(btn.getAttribute("data-ab-find"));
-          if (!a || !String(a.addr || "").trim()) { showToast("주소가 없어 찾을 수 없어요."); return; }
-          let res = null;
-          try { res = await openAddrConfirmModal({ addr: a.addr, candidates: [], autoSearch: true, searchQuery: daumSearchQueryForAddr(a.addr), note: "카카오 우편번호 검색에서 정확한 주소를 골라 주세요 · 고른 값은 추천으로만 달리고 [확정하기]를 눌러야 저장됩니다" }); } catch (_) { res = null; }
-          if (!res || (res.action !== "pick" && res.action !== "search")) return;
-          const zip = normalizeZip(res.zip || (res.cand && res.cand.zip));
-          if (!zip) { showToast("우편번호를 읽지 못했어요. 다시 찾아 주세요."); return; }
-          if (isPhonePrefixZip(addrZipText(a), zip)) { showToast("전화번호 앞자리 같아 우편번호로 쓸 수 없어요. 다시 찾아 주세요."); return; }
-          const std = res.action === "search"
-            ? String(res.addr || "").trim()
-            : String((res.cand && (res.cand.std || res.cand.label)) || "").trim();
-          setAddrZipPend(phone, a, { zip: zip, std: std || a.addr, query: "수동찾기" });
-          showToast(`📮 수동찾기 [${zip}] · [확정하기]를 누르면 저장됩니다`, 3200);
-          render();
-        };
-      });
-      document.querySelectorAll("[data-ab-confirm]").forEach(btn => {
-        btn.onclick = async () => {
-          const { phone, a } = abAddrByKey(btn.getAttribute("data-ab-confirm"));
-          if (!a) return;
-          const pend = addrZipPendingOf(phone, a);
-          const zip = normalizeZip(pend && pend.zip);
-          if (!zip) { showToast("확정할 추천 우편번호가 없어요 · 📮 수동찾기로 찾아 주세요"); return; }
-          btn.disabled = true;
-          btn.textContent = "저장 중...";
-          const n = await confirmAddrZipEverywhere(phone, a, zip);
-          showToast(n ? `✅ 우편번호 확정완료 [${zip}] · 주문 ${n}건에도 함께 저장했어요` : `✅ 우편번호 확정완료 [${zip}] · 배송지에 저장했어요`);
-          render();
-        };
-      });
+      bindAddrZipButtons();
       document.querySelectorAll("[data-save-cc]").forEach(btn => {
         btn.onclick = () => {
           const oid = btn.getAttribute("data-save-cc");
