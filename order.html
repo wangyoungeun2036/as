@@ -10603,11 +10603,10 @@
         }
       }
 
-      // 파란 라벨 → 흰 바탕 · 검은 글씨(3배 확대) 캔버스
+      // 파란 라벨 → 흰 바탕 · 검은 글씨 캔버스 (너무 큰 라벨은 적정 크기로 맞춰 Tesseract 인식률 유지)
       function makeOcrCanvas(imgEl) {
         const W = imgEl.naturalWidth || imgEl.width;
         const H = imgEl.naturalHeight || imgEl.height;
-        const S = 3; // 라벨을 3배로 키워 작은 글자도 또렷하게 읽히게 합니다
         const src = document.createElement("canvas");
         src.width = W; src.height = H;
         const sctx = src.getContext("2d", { willReadFrequently: true });
@@ -10619,6 +10618,8 @@
         const y0 = rect ? rect.y : 0;
         const bw = rect ? rect.w : W;
         const bh = rect ? rect.h : H;
+        // 큰 라벨(예: 308×385)에 3배를 곱하면 글자가 너무 커져 Tesseract가 못 읽으므로 1~3배로 자동 조절합니다
+        const S = rect ? Math.max(1, Math.min(3, Math.round(520 / Math.max(bw, bh)))) : 2;
         const bin = new Uint8Array(bw * bh);
         for (let y = 0; y < bh; y++) {
           for (let x = 0; x < bw; x++) {
@@ -10819,9 +10820,8 @@
               try { text = await ocrWithBackend(imgSrc); } catch (_) {}
             }
             if (!text) {
-              // ① 원본 색 라벨 → ② 흰 글씨 고대비(lum>175) → ③ 흑백 반전(lum>150) 순서로 시도하고,
-              //    상품코드까지 읽히면 거기서 멈춥니다 (파란 라벨은 ②에서 가장 잘 읽힙니다)
-              const tries = [canvases.color, canvases.hi, canvases.bin].filter(Boolean);
+              // 파란 라벨이 있으면 흰 글씨를 검은 글씨로 뺀 고대비(hi)가 가장 정확하므로 1순위로 시도합니다
+              const tries = (canvases.rect ? [canvases.hi, canvases.bin, canvases.color] : [canvases.color, canvases.hi, canvases.bin]).filter(Boolean);
               for (let ti = 0; ti < tries.length; ti++) {
                 try {
                   const t2 = await ocrWithTesseract(tries[ti]);
