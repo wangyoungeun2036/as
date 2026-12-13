@@ -6424,13 +6424,21 @@
         }
         const auth = loadCustomerAuth();
         const nameIn = document.getElementById("bizNameIn");
-        const nick = String((nameIn && nameIn.value) || "").trim() || "사업자등록증";
+        let nick = String((nameIn && nameIn.value) || "").trim() || "사업자등록증";
+        bizSetStatus("🔍 사업자등록증 글자를 자동 인식하는 중...");
+        let ocrRes = null;
+        try { ocrRes = await recognizeBizCertImage(dataUrl); } catch (_) {}
+        const f = (ocrRes && ocrRes.fields) || {};
+        if (nick === "사업자등록증" && f.name) nick = f.name;
         const item = { id: "biz_" + Date.now(), kind: "biz", nick: nick, name: nick, phone: formatAuthPhone(auth.phone), addr: "", zip: "", img: dataUrl, at: formatKst24() };
         saveAddrs(loadAddrs().concat([item]));
+        if (f.bizNo || f.name || f.ceo || f.addr || f.bizType || f.bizItem || f.email) {
+          saveBizOcr(item.id, f);
+        }
         const res = await remoteSaveAddrs(auth.phone, auth.pin, loadAddrs());
-        if (res && res.ok) bizSetStatus("✅ 저장했어요 · 사장님 화면에도 보입니다", "#047857");
+        if (res && res.ok) bizSetStatus(f.bizNo ? "✅ 등록 · 자동 인식 완료! 사장님 화면에도 바로 보입니다" : "✅ 저장했어요 · 사장님 화면에도 보입니다", "#047857");
         else bizSetStatus("📱 이 기기에는 저장했어요 · 서버 저장은 안 됐어요(잠시 뒤 다시 시도)", "#b45309");
-        showToast("사업자등록증을 올렸어요");
+        showToast(f.bizNo ? "사업자등록증을 등록하고 자동 인식했어요" : "사업자등록증을 올렸어요");
         render();
       };
       const openBizConfirmModal = function (dataUrl, nickPreview) {
@@ -9148,7 +9156,7 @@
           let v = afterColon(l, /^(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/);
           if (!v && nextLine) v = nextLine;
           v = v.split(/생\s*년\s*월\s*일|주\s*민/)[0].trim();
-          out.ceo = v;
+          if (v && !/메일주소|없으면\s*빈칸|사업자등록/.test(v)) out.ceo = v;
         }
         if (!out.addr && /(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/.test(l)) {
           let v = afterColon(l, /^.*?(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/);
@@ -9189,7 +9197,7 @@
           const cx = cv.getContext("2d");
           cx.fillStyle = "#ffffff";
           cx.fillRect(0, 0, cv.width, cv.height);
-          cx.filter = "grayscale(1) contrast(1.4)";
+          cx.filter = "grayscale(1) contrast(1.8) brightness(1.08)";
           cx.drawImage(im, 0, 0, cv.width, cv.height);
           text = await window.__ordOcrWithTesseract(cv);
         } catch (_) {}
