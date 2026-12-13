@@ -2344,7 +2344,9 @@
     // ① 주소에 이미 들어 있는 5자리 우편번호(07782 · (07782) · [07782] · 우편번호 07782)는 즉시 뽑아 쓰고,
     // ② 없으면 무료 지도(OpenStreetMap Nominatim · 키 없이 브라우저에서 바로 호출·CORS 허용)에 주소를 물어
     //    5자리 우편번호를 받아 옵니다. 결과는 이 기기에 캐시해 두어 같은 주소를 다시 묻지 않습니다.
-    const ZIP_CACHE_KEY = "ord_zip_cache";
+    // 🔼 v3: 단지명 보강 전에 '못 찾음'으로 6시간 저장된 캐시(예: 퍼팍15 주소)를 버리려고 이름을 한 단계 올렸습니다
+    const ZIP_CACHE_KEY = "ord_zip_cache_v3";
+    try { localStorage.removeItem("ord_zip_cache"); } catch (_) {}
     const ZIP_RETRY_MS = 6 * 60 * 60 * 1000; // 못 찾은 주소는 6시간 뒤에 다시 시도
     const KOREA_ZIP_RE = /^(?:0[1-9]|[1-5]\d|6[0-3])\d{3}$/; // 01000~63999
 
@@ -2776,18 +2778,12 @@
       if (/(?:대로|로|길|동|읍|면|리|구|시|군|아파트|파크|자이|타워|빌|빌라|하이츠|맨션|캐슬|힐스|래미안|푸르지오|더샵|아이파크|센트럴|편한세상)$/.test(s)) return true;
       return s.replace(/[^가-힣A-Za-z]/g, "").length >= 3;
     }
-    // 주소 뒤에 붙은 층·호·상호 이름을 떼며 물어볼 주소 후보를 만든다
-    function buildZipQueries(raw) {
-      const src = String(raw == null ? "" : raw).replace(/[()\[\]{}]/g, " ").replace(/\s+/g, " ").trim();
-      const out = [];
-      if (!src) return out;
-      const push = (q) => {
-        const t = String(q == null ? "" : q).replace(/\s+/g, " ").trim();
-        if (t && out.indexOf(t) < 0) out.push(t);
-      };
-
+    // 주소를 검색어로 쓰기 좋게 다듬은 기본 글 — 전화번호·휴대폰 앞 5자리(01033)·앞 상호명을 뺍니다
+    //  '퍼팍15 01033334444 송도더샵퍼스트파크15 1동 1305호 문앞' → '송도더샵퍼스트파크15 1동 1305호 문앞'
+    function zipBaseText(rawSrc) {
+      const src = String(rawSrc == null ? "" : rawSrc).replace(/[()\[\]{}]/g, " ").replace(/\s+/g, " ").trim();
+      if (!src) return "";
       // ⓪ 주소에 섞여 들어온 전화번호와 휴대폰 앞 5자리(01033)는 질의에서 뺍니다
-      //    (예: '퍼팍15 01033334444 송도더샵퍼스트파크151동 1305호 문앞')
       let base = src
         .replace(/(?:\+?82[-.\s]?)?(?:01[016789]|02|0[3-6]\d|070)[-.\s]?\d{3,4}[-.\s]?\d{4}/g, " ")
         .split(/\s+/)
@@ -2800,7 +2796,21 @@
         .trim();
       // 상호명을 뗀 주소로 먼저 물어봅니다
       base = stripLeadingShopName(base);
-      if (!base) base = src;
+      return base || src;
+    }
+
+    // 주소 뒤에 붙은 층·호·상호 이름을 떼며 물어볼 주소 후보를 만든다
+    function buildZipQueries(raw) {
+      const src = String(raw == null ? "" : raw).replace(/[()\[\]{}]/g, " ").replace(/\s+/g, " ").trim();
+      const out = [];
+      if (!src) return out;
+      const push = (q) => {
+        const t = String(q == null ? "" : q).replace(/\s+/g, " ").trim();
+        if (t && out.indexOf(t) < 0) out.push(t);
+      };
+
+      // ⓪ 전화번호·휴대폰 앞 5자리(01033)·상호명을 뺀 주소로 먼저 물어봅니다
+      let base = zipBaseText(src);
       const prov = inferProvinceName(base);
       if (prov && !KR_PROVINCE_PREFIX.test(base + " ")) push(prov + " " + base);
       if (base !== src) push(base);
@@ -2857,31 +2867,122 @@
       return out;
     }
 
+    // 🏢 손님이 붙여 쓴 단지 이름을 무료 지도(OSM·도로명주소)가 아는 꼴로 바꿉니다
+    //    '송도더샵퍼스트파크15' → '송도더샵퍼스트파크15단지' · '송도더샵퍼스트파크'
+    function apartmentNameVariants(tok) {
+      const t = String(tok == null ? "" : tok).trim();
+      const out = [];
+      const push = (v) => { const s = String(v == null ? "" : v).trim(); if (s && out.indexOf(s) < 0) out.push(s); };
+      if (t.length < 4 || !/[가-힣]/.test(t)) return out;
+      if (/(?:동|호|층|호수|번지)$/.test(t)) return out;      // '1305호'·'1동' 같은 건물 번호는 단지명이 아닙니다
+      if (/(?:대로|로|길)$/.test(t)) return out;               // 도로명
+      if (provinceRangeOfToken(t)) return out;                 // 시·도
+      const m = t.match(/^([가-힣A-Za-z]+?)(\d{1,2})$/);      // '송도더샵퍼스트파크15' → 이름 + 단지번호
+      if (m && m[1].length >= 3) {
+        push(m[1] + m[2] + "단지");
+        if (m[1].length >= 4) push(m[1]);
+      }
+      push(t);
+      return out;
+    }
+
+    // 주소에서 단지명 질의를 만든다 — [{ q: "송도더샵퍼스트파크15단지", name: "송도더샵퍼스트파크" }]
+    //  name 은 '이 질의로 찾은 결과가 정말 그 단지인지' 확인하는 데 씁니다
+    function buildApartmentNameQueries(raw) {
+      const base = zipBaseText(raw);
+      const out = [];
+      if (!base) return out;
+      const prov = inferProvinceName(base);
+      const spaced = spaceKoreanAddress(base) || base;
+      const seen = {};
+      const pushQ = (q, name) => {
+        const t = String(q == null ? "" : q).replace(/\s+/g, " ").trim();
+        if (!t || seen[t]) return;
+        seen[t] = 1;
+        out.push({ q: t, name: String(name || "") });
+      };
+      const isComplexName = (t) => {
+        const s = String(t == null ? "" : t);
+        if (s.length < 4 || !/[가-힣]/.test(s)) return false;
+        if (/(?:동|호|층|호수|번지|대로|로|길)$/.test(s)) return false;
+        if (provinceRangeOfToken(s)) return false;
+        if (/[가-힣]\d{1,2}$/.test(s)) return true;            // '송도더샵퍼스트파크15'처럼 단지 번호가 붙은 이름
+        return /(?:아파트|단지|파크|자이|힐스|래미안|더샵|타워|빌라|아이파크|센트럴|푸르지오|캐슬|편한세상|마을)$/.test(s);
+      };
+      String(spaced).split(" ").forEach(function (t) {
+        if (!isComplexName(t)) return;
+        apartmentNameVariants(t).forEach(function (v) {
+          const nm = v.replace(/단지$/, "").replace(/\d{1,2}$/, "") || v;
+          pushQ(v, nm);
+          if (prov && v.indexOf(prov) !== 0) pushQ(prov + " " + v, nm);
+        });
+      });
+      return out.slice(0, 8);
+    }
+
+    // 이름으로 찾은 결과가 정말 그 단지인지 — 좌표만 같고 다른 건물인 결과를 거름
+    function labelMatchesName(label, name) {
+      const norm = (s) => String(s == null ? "" : s).replace(/[\s()\[\]{},.\-_·]/g, "").toLowerCase();
+      const n = norm(name);
+      if (!n) return true;
+      const l = norm(label);
+      if (!l) return false;
+      return l.indexOf(n) >= 0;
+    }
+
+    // Nominatim 결과 한 건 → 주소 후보 { zip, std, road, hn, label } (우편번호가 없으면 null)
+    function candidateFromNominatimItem(r, refQuery) {
+      const a = (r && r.address) || {};
+      const zip = normalizeZip(a.postcode);
+      if (!zip) return null;
+      const disp = String((r && r.display_name) || "");
+      if (disp.indexOf("대한민국") < 0) return null;
+      const ref = String(refQuery || "");
+      const cityTok = (ref.match(/^(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)/) || [])[0] || "";
+      if (cityTok && disp.indexOf(cityTok) < 0) return null;
+      const road = String(a.road || a.pedestrian || a.footway || a.residential || a.path || "").trim();
+      const hn = String(a.house_number || "").trim();
+      const parts = [];
+      const push = (v) => { const t = String(v || "").trim(); if (t && parts.indexOf(t) < 0) parts.push(t); };
+      push(a.state); push(a.city); push(a.province); push(a.city_district); push(a.borough); push(a.county);
+      if (/(?:읍|면)$/.test(String(a.suburb || "").trim())) push(a.suburb);
+      push(road);
+      let std = parts.join(" ");
+      if (hn) std = (std + " " + hn).trim();
+      return { zip: zip, std: std, road: road, hn: hn, label: disp };
+    }
+
     // Nominatim 응답 → 주소 후보 [{ zip, std, road, hn, label }]
     function candidatesFromNominatim(list, refQuery) {
       const out = [];
       if (!Array.isArray(list)) return out;
+      for (const r of list) {
+        const c = candidateFromNominatimItem(r, refQuery);
+        if (!c) continue;
+        const key = c.zip + "|" + c.std;
+        if (out.some(x => (x.zip + "|" + x.std) === key)) continue;
+        out.push(c);
+      }
+      return out;
+    }
+
+    // 우편번호 태그가 없는 장소 결과(좌표만 있음) — 이름이 주소와 맞을 때만 '거꾸로 조회' 후보로 남깁니다
+    //  (예: OSM 의 '송도 더샵 퍼스트파크 F15' 단지에는 우편번호 태그가 없습니다)
+    function geoHitsFromNominatim(list, refQuery, name) {
+      const out = [];
+      if (!Array.isArray(list) || !name) return out;
       const ref = String(refQuery || "");
       const cityTok = (ref.match(/^(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)/) || [])[0] || "";
       for (const r of list) {
         const a = (r && r.address) || {};
-        const zip = normalizeZip(a.postcode);
-        if (!zip) continue;
+        if (normalizeZip(a.postcode)) continue;              // 우편번호가 있으면 위의 후보가 이미 씁니다
         const disp = String((r && r.display_name) || "");
         if (disp.indexOf("대한민국") < 0) continue;
         if (cityTok && disp.indexOf(cityTok) < 0) continue;
-        const road = String(a.road || a.pedestrian || a.footway || a.residential || a.path || "").trim();
-        const hn = String(a.house_number || "").trim();
-        const parts = [];
-        const push = (v) => { const t = String(v || "").trim(); if (t && parts.indexOf(t) < 0) parts.push(t); };
-        push(a.state); push(a.city); push(a.province); push(a.city_district); push(a.borough); push(a.county);
-        if (/(?:읍|면)$/.test(String(a.suburb || "").trim())) push(a.suburb);
-        push(road);
-        let std = parts.join(" ");
-        if (hn) std = (std + " " + hn).trim();
-        const key = zip + "|" + std;
-        if (out.some(c => (c.zip + "|" + c.std) === key)) continue;
-        out.push({ zip: zip, std: std, road: road, hn: hn, label: disp });
+        if (!labelMatchesName(disp, name)) continue;         // 이름이 겹치는 결과만
+        const lat = Number(r.lat), lon = Number(r.lon);
+        if (!isFinite(lat) || !isFinite(lon)) continue;
+        out.push({ lat: lat, lon: lon, name: name, label: disp });
       }
       return out;
     }
@@ -2986,17 +3087,59 @@
       }
     }
 
+    // 좌표 → 그 자리의 주소. 우편번호 태그가 없는 장소(단지·건물)의 우편번호를 얻는 마지막 수단입니다
+    async function nominatimReverseQuery(lat, lon, timeoutMs) {
+      const wait = 1100 - (Date.now() - _zipLastCallAt);
+      if (wait > 0) await new Promise(r => setTimeout(r, wait));
+      _zipLastCallAt = Date.now();
+      const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      const ms = timeoutMs || 4000;
+      const timer = setTimeout(() => { try { if (ctrl) ctrl.abort(); } catch (_) {} }, ms);
+      try {
+        const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=ko&lat="
+          + encodeURIComponent(String(lat)) + "&lon=" + encodeURIComponent(String(lon));
+        const res = await Promise.race([
+          fetch(url, ctrl ? { signal: ctrl.signal } : undefined),
+          new Promise((resolve) => setTimeout(() => resolve(null), ms + 400))
+        ]);
+        if (!res || !res.ok) return { ok: false, item: null };
+        const item = await res.json();
+        return { ok: true, item: item || null };
+      } catch (_) {
+        return { ok: false, item: null };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
     // 주소 → 후보 목록 (serviceOk=false 이면 '주소가 틀렸다'가 아니라 '확인 서비스에 못 닿았다')
     async function lookupAddressCandidates(addr, opts) {
-      const queries = buildZipQueries(addr);
+      const baseQueries = buildZipQueries(addr);
       const ms = (opts && opts.timeoutMs) || 6000;   // 주소조회가 느릴 때(4초) 한 번에 포기하지 않도록 여유를 둡니다
       const out = [];
+      // 🏢 단지명 질의('송도더샵퍼스트파크15' → '송도더샵퍼스트파크15단지')를 기본 질의 두 개 뒤에 끼워 넣습니다
+      //    도로명·번지가 적힌 주소는 앞의 두 질의에서 먼저 찾아지므로 그대로입니다
+      const namePairs = buildApartmentNameQueries(addr);
+      const nameOf = {};
+      namePairs.forEach(function (p) { nameOf[p.q] = p.name; });
+      const queries = baseQueries.slice(0, 2)
+        .concat(namePairs.map(function (p) { return p.q; }), baseQueries.slice(2));
+      // 이름으로 찾은 질의는 그 이름이 결과 주소에 들어 있는 후보만 씁니다 (엉뚱한 단지의 우편번호 방지)
+      const onlyNamed = function (q, cands) {
+        const list = Array.isArray(cands) ? cands : [];
+        const nm = nameOf[q];
+        if (!nm) return list;
+        return list.filter(function (c) {
+          return labelMatchesName((c && c.label) || "", nm) || labelMatchesName((c && c.std) || "", nm);
+        });
+      };
       const addAll = (list) => {
         list.forEach(c => {
           const k = c.zip + "|" + c.std;
           if (!out.some(x => (x.zip + "|" + x.std) === k)) out.push(c);
         });
       };
+      const geoHits = [];   // 우편번호가 없는 장소 결과(좌표) — 아래에서 거꾸로 물어봅니다
 
       // ① 앱 안: 백엔드가 조회
       let backendAlive = false;
@@ -3004,7 +3147,7 @@
         const viaBackend = await fetchZipCandidatesFromBackend(queries[i], ms);
         if (viaBackend === null) break;      // 백엔드 없음 → ②로
         backendAlive = true;
-        addAll(viaBackend);
+        addAll(onlyNamed(queries[i], viaBackend));
         if (out.some(c => c.hn)) break;
         if (out.length && i >= 1) break;
       }
@@ -3013,11 +3156,34 @@
       // ② 웹페이지: 브라우저에서 직접 조회
       let serviceOk = false;
       for (let i = 0; i < queries.length; i++) {
-        const r = await nominatimQuery(queries[i], ms);
+        const q = queries[i];
+        const r = await nominatimQuery(q, ms);
         if (r.ok) serviceOk = true;
-        if (r.ok && r.list.length) addAll(candidatesFromNominatim(r.list, addr));
+        if (r.ok && r.list.length) {
+          addAll(onlyNamed(q, candidatesFromNominatim(r.list, addr)));
+          // 🛰️ 이름으로는 찾았는데 우편번호 태그가 없는 곳은 좌표를 모아 두었다가 거꾸로 물어봅니다
+          if (nameOf[q] && !out.some(c => c.zip)) {
+            geoHitsFromNominatim(r.list, addr, nameOf[q]).forEach(function (g) {
+              if (geoHits.length < 3) geoHits.push(g);
+            });
+          }
+        }
         if (out.some(c => c.hn)) break;      // 건물까지 정확히 나온 주소
         if (out.length && i >= 1) break;     // 두 번째 질의에서 후보가 나왔으면 충분
+      }
+      // 🛰️ 그 자리를 거꾸로 물어 우편번호·도로명을 받습니다 (결과 주소에 같은 이름이 있어야 인정)
+      if (!out.some(c => c.zip)) {
+        for (let j = 0; j < geoHits.length && j < 2; j++) {
+          if (out.some(c => c.zip)) break;
+          const g = geoHits[j];
+          const rev = await nominatimReverseQuery(g.lat, g.lon, ms);
+          if (!rev.ok || !rev.item) continue;
+          const cand = candidateFromNominatimItem(rev.item, addr);
+          if (!cand || !cand.zip) continue;
+          if (!labelMatchesName(cand.label || "", g.name)) continue;
+          if (isPhonePrefixZip(addr, cand.zip)) continue;
+          addAll([cand]);
+        }
       }
       return { candidates: out, serviceOk: serviceOk };
     }
