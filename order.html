@@ -12399,7 +12399,7 @@
       const pendingWrap = document.getElementById("pendingFloatingWrap");
       if (!show) {
         if (asWrap) { asWrap.style.display = "block"; asWrap.style.bottom = "86px"; }
-        if (histWrap) histWrap.style.display = "block";
+        if (histWrap) histWrap.style.display = activeTab === "history" ? "none" : "block";
         wrap.style.display = "none";
         return;
       }
