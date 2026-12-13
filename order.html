@@ -8574,9 +8574,9 @@
         const hit = openLayers.find(function (o) { return o.el === el; });
         return hit ? hit.layer : null;
       }
-      function ovPush(el) {
+      function ovPush(el, closeFn) {
         if (layerOf(el)) return;
-        const layer = { kind: "overlay", el: el, close: function () { try { el.classList.remove("open"); } catch (_) {} if (el.style) el.style.display = "none"; } };
+        const layer = { kind: "overlay", el: el, close: closeFn || function () { try { el.classList.remove("open"); } catch (_) {} } };
         openLayers.push({ el: el, layer: layer });
         window.__ordNavPush(layer);
       }
@@ -8587,19 +8587,21 @@
         openLayers.splice(i, 1);
         if (!NAV.inPop) window.__ordNavConsume(layer);   // 화면 버튼으로 닫은 경우만 history 한 칸 소비
       }
-      function watch(el, isOpen) {
+      function watch(el, isOpen, closeFn) {
         let was = isOpen(el);
         const mo = new MutationObserver(function () {
           const now = isOpen(el);
           if (now === was) return;
           was = now;
-          if (now) ovPush(el); else ovClose(el);
+          if (now) ovPush(el, closeFn); else ovClose(el);
         });
         mo.observe(el, { attributes: true, attributeFilter: ["class", "style"] });
       }
       function boot() {
         document.querySelectorAll(".modal-bg").forEach(function (el) {
-          watch(el, function (e) { return e.classList.contains("open"); });
+          // ⚠️ .modal-bg 는 open 클래스로만 열고 닫습니다 — inline display:none 을 남기면
+          //    다음에 열 때도 안 보입니다 (뒤로가기로 닫을 때 특히 조심)
+          watch(el, function (e) { return e.classList.contains("open"); }, function () { try { el.classList.remove("open"); } catch (_) {} });
         });
         ["imgZoomModal", "copyNoticeModal", "searchBar"].forEach(function (id) {
           const el = document.getElementById(id);
@@ -8607,7 +8609,7 @@
           watch(el, function (e) {
             const d = String(e.style.display || "").toLowerCase();
             return d !== "" && d !== "none";
-          });
+          }, function () { el.style.display = "none"; });
         });
       }
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
