@@ -2330,8 +2330,8 @@
           }
         } catch (_) {}
         if (!has) await pullOrdersAndDetectNew(isAdmin);
-        // 🧹 내 주문 캐시가 있어도 서버와 한 번 맞춰 봅니다 — 서버에 없는 옛 테스트 주문 정리 (5분에 한 번)
-        else { try { await refreshMyOrdersFromServer(!!o.force); } catch (_) {} }
+        // 🧹 어느 링크(카톡·문자·크롬)로 열어도 항상 서버의 최신 주문·수정 내역으로 맞춥니다
+        else { try { await refreshMyOrdersFromServer(true); } catch (_) {} }
         try { if (typeof refreshHistoryFab === "function") refreshHistoryFab(); } catch (_) {}
       }
       savePingSeen(ping);
@@ -5156,10 +5156,10 @@
       } catch (_) {}
       return dropped;
     }
-    // 내 번호 주문을 서버에서 다시 받아 위 정리를 돌립니다 (5분에 한 번·강제 가능)
+    // 내 번호 주문을 서버에서 다시 받아 위 정리를 돌립니다 (5초 간격·강제 가능)
     //  · 번호가 없으면 서버 조회 자체를 못 하므로 아무것도 하지 않습니다
     //  · 조회 실패(오프라인·서버 오류·PIN 불일치)면 false 만 돌려주고 목록은 그대로 둡니다
-    const MY_ORD_PULL_GAP_MS = 5 * 60 * 1000;
+    const MY_ORD_PULL_GAP_MS = 5 * 1000;
     let _myOrdPullAt = 0;
     async function refreshMyOrdersFromServer(force) {
       const auth = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : { phone: "", pin: "" };
