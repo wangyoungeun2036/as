@@ -2506,10 +2506,12 @@
     function writeZipCache(addr, zip) {
       const k = zipCacheKey(addr);
       if (!k) return;
-      if (!isZipMatchingRegion(addr, zip)) return; // 지역이 맞는 우편번호만 저장
+      const z = normalizeZip(zip);
+      if (z && !isZipMatchingRegion(addr, z)) return; // 지역이 맞는 우편번호만 저장
+      // 못 찾은 주소(zip "")도 6시간 동안은 다시 묻지 않게 남깁니다
       try {
         const c = loadZipCache();
-        c[k] = { zip: normalizeZip(zip), at: Date.now() };
+        c[k] = { zip: z, at: Date.now() };
         localStorage.setItem(ZIP_CACHE_KEY, JSON.stringify(c));
       } catch (_) {}
     }
@@ -8148,7 +8150,9 @@
       let savedOrdererPhone = "";
       try { savedOrdererPhone = localStorage.getItem("ord_orderer_phone") || ""; } catch (_) {}
       const prevOrdererPhone = document.getElementById("ordererPhoneInput")?.value;
-      const ordererPhoneVal = prevOrdererPhone !== undefined ? prevOrdererPhone : (savedOrdererPhone || selAddr?.phone || "");
+      // 주문자 전화번호는 저장해 둔 값이 있으면 그대로 채우고, 없으면 비워 두어
+      // 첫 주문에서 손님이 본인 번호를 직접 입력하게 합니다 (받는 분 전화번호를 슬쩍 채우지 않음)
+      const ordererPhoneVal = prevOrdererPhone !== undefined ? prevOrdererPhone : savedOrdererPhone;
       const delivType = window.__selectedDeliveryType || "택배";
 
       // 처음 온 손님(저장된 배송지 0개): 탭을 옮기지 않고 이 자리에서 바로 주소를 등록합니다
@@ -8173,14 +8177,21 @@
           <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>
         </div>
         <div class="field" style="margin-top:2px;">
-          <label>주문자 전화번호 (영수증 표시 · 자동저장)</label>
-          <input id="ordererPhoneInput" value="${escapeHtml(ordererPhoneVal)}" placeholder="예: 010-1234-5678" />
+          <label>주문자 전화번호 (필수 · 다음 주문 자동저장)</label>
+          <input id="ordererPhoneInput" inputmode="tel" value="${escapeHtml(ordererPhoneVal)}" placeholder="예: 010-1234-5678" />
         </div>
         <div class="field" style="margin-top:8px;">
           <label>비고 (배송 메모)</label>
           <input id="orderMemoInput" value="${escapeHtml(memoVal)}" placeholder="예: 카운터에 놔주세요, 2호점 먼저 발송..." />
         </div>
       `;
+
+      // 📞 주문자 전화번호는 입력하는 대로 이 기기에 저장해 두어 다음 주문 때 자동으로 채웁니다
+      const ordererPhoneEl = document.getElementById("ordererPhoneInput");
+      if (ordererPhoneEl) ordererPhoneEl.addEventListener("input", () => {
+        const d = String(ordererPhoneEl.value || "").replace(/\D/g, "");
+        if (d.length >= 9) { try { localStorage.setItem("ord_orderer_phone", ordererPhoneEl.value.trim()); } catch (_) {} }
+      });
 
       // 처음 손님: 그 자리에서 주소 확인·등록 (배송지 탭과 같은 로직)
       const inlineAddrSave = document.getElementById("ordInlineAddrSaveBtn");
@@ -8545,6 +8556,16 @@
       const selAddr = addrs.find(a => a.id === getSelectedAddrId()) || addrs[0];
       if (!selAddr) {
         showToast("먼저 받을 배송지를 등록해 주세요.");
+        return;
+      }
+      // 📞 주문자 전화번호는 필수입니다 (첫 주문에서 비워 두면 진행하지 않습니다)
+      const ordererDigits = String(document.getElementById("ordererPhoneInput")?.value || "").replace(/\D/g, "");
+      if (ordererDigits.length < 9) {
+        showToast("주문자 전화번호를 꼭 입력해 주세요");
+        const phEl = document.getElementById("ordererPhoneInput");
+        if (phEl) {
+          try { phEl.focus(); phEl.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) {}
+        }
         return;
       }
       // 📮 우편번호가 비었거나 주소 지역과 다르면 주소로 다시 찾아 바로잡습니다
