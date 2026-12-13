@@ -9608,6 +9608,63 @@
       }
       return out;
     }
+    // ===== 🔍 전역 OCR 엔진 연결 (손님창에서도 관리자창을 열지 않고 바로 인식되도록 전역 정의) =====
+    (function initGlobalOcrHelpers() {
+      const OCR_CDN = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+      let _w = null, _wp = null;
+      window.__ordIsWebHostPage = function () {
+        return /^https?:$/i.test(location.protocol || "") && /github\.io/i.test(location.hostname || "");
+      };
+      window.__ordLoadImgEl = function (src) {
+        return new Promise(function (res, rej) {
+          const im = new Image();
+          im.onload = function () { res(im); };
+          im.onerror = function () { rej(new Error("img")); };
+          im.src = src;
+        });
+      };
+      window.__ordOcrWithBackend = async function (imgSrc, mode) {
+        const dataUrl = String(imgSrc || "");
+        if (!dataUrl || dataUrl.length > 260000) return "";
+        const r = await fetch("api/ocr", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(mode ? { img: dataUrl, mode: mode } : { img: dataUrl })
+        });
+        if (!r.ok) return "";
+        const j = await r.json().catch(function () { return null; });
+        if (!j || !j.ok) return "";
+        return j.text || "";
+      };
+      function loadScriptOnce(src) {
+        return new Promise(function (res, rej) {
+          if (window.Tesseract) return res();
+          const el = document.createElement("script");
+          el.src = src;
+          el.onload = function () { res(); };
+          el.onerror = function () { rej(new Error("cdn")); };
+          document.head.appendChild(el);
+        });
+      }
+      window.__ordOcrWithTesseract = async function (canvas, opts) {
+        await loadScriptOnce(OCR_CDN);
+        if (!window.Tesseract) throw new Error("no-tesseract");
+        if (!_wp) {
+          _wp = window.Tesseract.createWorker("kor+eng", 1).then(function (w) { _w = w; return w; });
+          _wp.catch(function () { _wp = null; _w = null; });
+        }
+        const worker = await _wp;
+        try {
+          const psm = (opts && opts.psm) ? String(opts.psm) : "3";
+          if (typeof worker.setParameters === "function") {
+            await worker.setParameters({ tessedit_pageseg_mode: psm });
+          }
+        } catch (_) {}
+        const out = await worker.recognize(canvas);
+        return (out && out.data && out.data.text) || "";
+      };
+    })();
+
     async function recognizeBizCertImage(imgSrc, opts) {
       if (!imgSrc) return { ok: false, fields: parseBizCertText("") };
       const fast = !!(opts && opts.fast);
