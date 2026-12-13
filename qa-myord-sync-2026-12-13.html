@@ -10448,5 +10448,115 @@
   <div id="pendingFloatingWrap" style="display:none;position:fixed;left:14px;bottom:86px;z-index:70;">
     <button type="button" id="pendingFloatingBtn" onclick="jumpToPendingOrders()" style="padding:13px 18px;border-radius:999px;border:2px solid #fdba74;background:#fff7ed;color:#c2410c;font-size:15.5px;font-weight:900;box-shadow:0 4px 12px rgba(15,23,42,.18);cursor:pointer;backdrop-filter:blur(4px);white-space:nowrap;">📦 미처리 0건</button>
   </div>
+<script>
+(function () {
+  const qa = new URLSearchParams(location.search).get("qa");
+  if (!qa) return;
+  const lines = [];
+  const box = document.createElement("pre");
+  box.id = "qaOut";
+  box.style.cssText = "position:fixed;left:0;top:0;right:0;z-index:99999;background:#000;color:#4ade80;font:12px/1.5 monospace;padding:8px;max-height:80vh;overflow:auto;white-space:pre-wrap";
+  document.body.appendChild(box);
+  function log(s) { lines.push(s); box.textContent = lines.join("\n"); document.title = "QA:" + (lines[lines.length-1] || ""); }
+  window.__qaResult = () => lines.join("\n");
+
+  const PH = "01000001234";            // 서버에 주소·주문이 없는 번호
+  const OTHER = "01099998888";         // 이 기기 주문이 아닌 다른 번호
+  const now = Date.now();
+  const idOld1 = "o_" + (now - 3 * 24 * 3600 * 1000);
+  const idOld2 = "o_" + (now - 2 * 24 * 3600 * 1000);
+  const idRecent = "o_" + (now - 60 * 1000);
+  const idOther = "o_" + (now - 4 * 24 * 3600 * 1000);
+  function kst(ms) {
+    const d = new Date(ms + 9 * 3600 * 1000);
+    return d.toISOString().slice(0, 16).replace("T", " ");
+  }
+  function mk(id, phone, nick) {
+    const ms = Number(String(id).slice(2)) || now;
+    return {
+      id: id, date: kst(ms), createdAt: kst(ms),
+      addr: { id: "a_" + ms, nick: nick, name: nick, phone: phone, addr: "인천 테스트 주소", zip: "" },
+      ordererPhone: "", memo: "",
+      items: [{ id: "927179", code: "927179", title: "테스트상품", unit: "24개", qty: 1, price: 2900 }],
+      total: 2900
+    };
+  }
+  function seed() {
+    const list = [mk(idOld1, PH, "옛것1"), mk(idOld2, OTHER, "남의번호"), mk(idRecent, PH, "방금것"), mk(idOther, PH, "옛것2")];
+    localStorage.setItem("ord_orders", JSON.stringify(list));
+    localStorage.setItem("ord_my_order_ids", JSON.stringify([idOld1, idOld2, idRecent, idOther]));
+    localStorage.setItem("ord_my_pull_at", "0");
+    localStorage.setItem("toyzpop_hidden_my_orders_v1", "[]");
+  }
+  function ids() {
+    try { return (JSON.parse(localStorage.getItem("ord_orders") || "[]") || []).map(o => o.id); } catch (_) { return []; }
+  }
+  function myIds() {
+    try { return JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]"); } catch (_) { return []; }
+  }
+  function name(id) {
+    return id === idOld1 ? "옛것1(PH·3일전)" : id === idOld2 ? "남의번호(OTHER·2일전)" : id === idRecent ? "방금것(PH·1분전)" : id === idOther ? "옛것2(PH·4일전)" : id;
+  }
+
+  async function run() {
+    // 앱 첫 동기화가 끝난 뒤에 검사합니다
+    await new Promise(r => setTimeout(r, 800));
+    seed();
+    if (qa === "success" || qa === "ui") {
+      localStorage.setItem("ord_customer_auth", JSON.stringify({ phone: PH, pin: "1234" }));
+      log("[seed] " + ids().map(name).join(" / "));
+      if (qa === "ui") {
+        const btn = document.getElementById("floatingHistoryBtn") || document.querySelector('[onclick*="history"]');
+        if (btn) btn.click();
+        await new Promise(r => setTimeout(r, 2500));
+        const h2 = document.querySelector("main h2") || document.querySelector("h2");
+        log("[UI] 주문내역 제목: " + (h2 ? h2.textContent.trim() : "(없음)"));
+        log("[UI] 목록에 남은 카드: " + document.querySelectorAll(".myord-card").length + "건");
+        log("[UI] 남은 id: " + ids().map(name).join(" / "));
+        return;
+      }
+      log("[req] 서버 조회 시작");
+      const ok = await window.refreshMyOrdersFromServer(true);
+      log("[ret] refreshMyOrdersFromServer = " + ok);
+      log("[after] " + ids().map(name).join(" / "));
+      log("[myIds] " + myIds().map(name).join(" / "));
+      log("[판정] 옛것1·옛것2 사라짐=" + (!ids().includes(idOld1) && !ids().includes(idOther)) +
+          " / 남의번호 유지=" + ids().includes(idOld2) +
+          " / 방금것 유지=" + ids().includes(idRecent));
+    } else if (qa === "fail") {
+      localStorage.setItem("ord_customer_auth", JSON.stringify({ phone: PH, pin: "1234" }));
+      log("[seed] " + ids().map(name).join(" / "));
+      const realFetch = window.fetch;
+      window.fetch = function () { return Promise.reject(new TypeError("Failed to fetch (QA 강제 오프라인)")); };
+      const ok = await window.refreshMyOrdersFromServer(true);
+      window.fetch = realFetch;
+      log("[ret] 네트워크 실패 시 = " + ok);
+      log("[after] " + ids().map(name).join(" / "));
+      log("[판정] 하나도 안 지워짐=" + (ids().length === 4));
+    } else if (qa === "pinfail") {
+      localStorage.setItem("ord_customer_auth", JSON.stringify({ phone: PH, pin: "9999" }));
+      log("[seed] " + ids().map(name).join(" / "));
+      const realFetch = window.fetch;
+      window.fetch = function () {
+        return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ ok: false, error: "PIN이 맞지 않습니다." }); } });
+      };
+      const ok = await window.refreshMyOrdersFromServer(true);
+      window.fetch = realFetch;
+      log("[ret] 서버가 ok:false(PIN 불일치) = " + ok);
+      log("[after] " + ids().map(name).join(" / "));
+      log("[판정] 하나도 안 지워짐=" + (ids().length === 4));
+    } else if (qa === "nophone") {
+      localStorage.removeItem("ord_customer_auth");
+      log("[seed] " + ids().map(name).join(" / "));
+      const ok = await window.refreshMyOrdersFromServer(true);
+      log("[ret] 번호 없음 = " + ok);
+      log("[after] " + ids().map(name).join(" / "));
+      log("[판정] 하나도 안 지워짐=" + (ids().length === 4));
+    }
+  }
+  run().catch(e => log("[오류] " + (e && e.message)));
+})();
+</script>
+
 </body>
 </html>
