@@ -702,6 +702,7 @@
   <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:10px;text-align:center;z-index:2;"></span>
     <img id="zoomImg" src="" alt="" draggable="false" style="max-width:100%;max-height:min(80vh, calc(100vh - 220px));border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;" />
+    <button type="button" id="zoomSaveBtn" style="display:none;margin-top:11px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid #93c5fd;background:#fff;color:#1d4ed8;font-size:13.5px;font-weight:900;cursor:pointer;">📥 사진 저장</button>
     <span style="color:#94a3b8;font-size:12px;margin-top:10px;text-align:center;line-height:1.45;z-index:2;">두 손가락으로 벌리면 확대 · 화면 아무 곳이나 한 번 누르면 닫힙니다</span>
     <button type="button" id="zoomBackBtn" style="margin-top:12px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">← 이전</button>
   </div>
@@ -769,11 +770,11 @@
   <!-- ⚠️ 거래처 캡처 자동 등록 — 이미 있는 거래처와 비교한 뒤 등록 여부를 고르는 창 -->
   <div class="modal-bg" id="clientOcrDupModal" style="z-index:110;">
     <div class="modal-sheet" style="max-width:520px;">
-      <h2 style="margin:0 0 6px;font-size:16.5px;font-weight:900;color:#b45309;">⚠️ 이미 등록된 거래처와 비슷해요</h2>
+      <h2 id="clientOcrDupTitle" style="margin:0 0 6px;font-size:16.5px;font-weight:900;color:#b45309;">📄 인식한 거래처 내용이에요</h2>
       <div id="clientOcrDupBody" style="font-size:12.5px;color:#334155;line-height:1.6;"></div>
       <div style="display:flex;gap:8px;margin-top:12px;">
-        <button type="button" class="btn" id="clientOcrDupCancel" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">취소 (기존 유지)</button>
-        <button type="button" class="btn" id="clientOcrDupOverwrite" style="flex:1.2;background:#b45309;color:#fff;border:0;">덮어쓰기 등록</button>
+        <button type="button" class="btn" id="clientOcrDupCancel" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">취소</button>
+        <button type="button" class="btn" id="clientOcrDupOverwrite" style="flex:1.2;background:#1d4ed8;color:#fff;border:0;">등록하기</button>
       </div>
     </div>
   </div>
@@ -829,15 +830,15 @@
     let soldoutHoldPreviewPid = "";
     let soldoutReleaseHoldPid = "";
     let orderFilter = "all"; // all | pending | done
-    let adminSubTab = "orders"; // upload | orders | ledger | trash | addrbook | settings
+    let adminSubTab = "orders"; // upload | orders | ledger | trash | addrbook | bizcert | settings
     try {
       if (!_specialLink) {
         const savedTab = sessionStorage.getItem("ord_active_tab") || "";
         if (["order", "address", "history", "admin"].indexOf(savedTab) >= 0) activeTab = savedTab;
       }
       const savedSub = sessionStorage.getItem("ord_admin_subtab") || "";
-      // 📍 등록 주소(addrbook)까지 복원해야 새로고침해도 보던 탭이 유지됩니다
-      if (["upload", "orders", "ledger", "trash", "addrbook", "settings"].indexOf(savedSub) >= 0) adminSubTab = savedSub;
+      // 📍 등록 주소(addrbook)·📄 사업자등록증(bizcert)까지 복원해야 새로고침해도 보던 탭이 유지됩니다
+      if (["upload", "orders", "ledger", "trash", "addrbook", "bizcert", "settings"].indexOf(savedSub) >= 0) adminSubTab = savedSub;
     } catch (_) {}
     let selectedOrdIds = new Set(); // 접수 목록에서 체크한 주문 id
     let selectedTrashIds = new Set(); // 🗑️ 삭제 복구에서 체크한 주문 id (영구삭제용)
@@ -6611,8 +6612,13 @@
         try {
           const staticList = await loadStaticClients();
           if (!staticList) CLIENT_DB.error = "거래처 목록을 불러오지 못했어요 · 잠시 뒤 🔄 다시 시도해 주세요";
-          // DB(clients)가 기준입니다. 지운 거래처(del 표시)는 목록에서 뺍니다.
-          const list = (staticList || []).filter(function (c) { return c && typeof c === "object" && c.del !== true; });
+          // DB(clients)가 기준입니다. 지운 거래처(del 표시)·이름 없는 빈 거래처는 목록에서 뺀다
+          //  (예: 테스트 중 생긴 코드 172838 처럼 상호·약칭·주소가 모두 빈 쓰레기 항목)
+          const list = (staticList || []).filter(function (c) {
+            if (!c || typeof c !== "object" || c.del === true) return false;
+            if (!clientDisplay(c).trim() && !String(c.r || "").trim() && !String(c.a || "").trim()) return false;
+            return true;
+          });
           CLIENT_DB.list = list;
           CLIENT_DB.count = CLIENT_DB.list.length;
           rebuildClientPhoneIndex();
@@ -7099,8 +7105,10 @@
     //  · 라벨을 못 읽으면 약칭(* 상호명 대표자 전화끝자리-)에서 상호명·대표자를 다시 채웁니다
     function parseClientScreenText(rawText) {
       const out = { c: "", n: "", l: "", r: "", b: "", z: "", a: "", p: "" };
+      // 천년경영 화면은 칸 이름과 값 사이·칸과 칸 사이가 넓게 띄어 있습니다.
+      //  두 칸 이상 띄어쓰기는 '다음 칸' 경계라서 지우지 않고 "  " 로 남겨 두었다가 값를 자를 때 씁니다.
       const lines = String(rawText || "").replace(/\r/g, "\n").split("\n")
-        .map(function (s) { return s.replace(/[ \t]+/g, " ").trim(); }).filter(Boolean);
+        .map(function (s) { return s.replace(/[ \t]{2,}/g, "  ").trim(); }).filter(Boolean);
       const labelRe = function (label) {
         return new RegExp(label.split("").map(function (ch) { return ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*"; }).join(""), "i");
       };
@@ -7113,6 +7121,15 @@
         return null;
       };
       const hasLabel = function (line, labels) { return labels.some(function (l) { return labelRe(l).test(line); }); };
+      // 같은 줄에 이어 붙어 읽힌 '다음 칸 이름' — 값이 옆 칸까지 삼키지 않게 여기서 끊습니다
+      const CUT_NEXT = new RegExp(" {2,}|(?:" + ["업태", "종목", "대표자", "전화번호", "팩스번호", "휴대폰", "사업자번호", "주소", "우편번호", "거래처코드", "코드", "약칭", "지역", "담당자", "개업일자", "과세", "면세"].map(function (w) { return labelRe(w).source; }).join("|") + ")");
+      const CUT_SPACE = / {2,}/;
+      const cutValue = function (text, re) {
+        let v = String(text == null ? "" : text);
+        const m = (re || CUT_NEXT).exec(v);
+        if (m && m.index > 0) v = v.slice(0, m.index);
+        return v.replace(/^[\s:：*·\-]+/, "").replace(/[\s:：*·\-]+$/, "").trim();
+      };
       const phoneRe = /(0\d{1,2})[-\s]?(\d{3,4})[-\s]?(\d{4})/;
       const phones = [];
       const pushPhone = function (v) { if (v && phones.indexOf(v) < 0) phones.push(v); };
@@ -7120,23 +7137,45 @@
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         let v;
-        if (!out.n && (v = afterLabel(line, ["상호명", "상호"])) !== null && /[가-힣A-Za-z]/.test(v)) out.n = v.replace(/^[*\s]+/, "").trim();
-        if (!out.l && (v = afterLabel(line, ["약칭"])) !== null && /[가-힣A-Za-z0-9]/.test(v)) out.l = v.replace(/^[*\s]+/, "").trim();
-        if (!out.r && (v = afterLabel(line, ["대표자"])) !== null && /[가-힣]/.test(v)) out.r = v.replace(/^[*\s]+/, "").trim();
-        if (!out.b && (v = afterLabel(line, ["사업자번호", "사업자 번호"])) !== null) {
-          const m = String(v).match(/(\d{3})[-\s]?(\d{2})[-\s]?(\d{5})/);
-          if (m) out.b = m[1] + "-" + m[2] + "-" + m[3];
+        // *상 호 명 → 상호명 (옆 칸 '업 태 서비스업' 은 끊어 냅니다)
+        if (!out.n && (v = afterLabel(line, ["상호명", "상호"])) !== null) {
+          const nv = cutValue(v);
+          if (/[가-힣A-Za-z]/.test(nv) && !/^(업\s*태|종\s*목|대\s*표\s*자|전\s*화|팩\s*스|휴\s*대\s*폰|주\s*소|우\s*편|사\s*업\s*자|코\s*드|약\s*칭|지\s*역|메\s*모|담\s*당)/.test(nv)) out.n = nv;
         }
+        // *약 칭 → 약칭 (3CS 약칭은 '상호 대표자 전화끝자리' 라서 안의 한 칸 띄어쓰기는 그대로, 옆 칸은 끊어 냅니다)
+        if (!out.l && (v = afterLabel(line, ["약칭"])) !== null) {
+          const lv = cutValue(v, CUT_SPACE);
+          if (/[가-힣A-Za-z0-9]/.test(lv)) out.l = lv;
+        }
+        // 대 표 자 → 안홍석 (이름에 '상호' 같은 글자가 들어가도 잘리지 않게 띄어쓰기에서만 끊고 앞 2~4글자)
+        if (!out.r && (v = afterLabel(line, ["대표자"])) !== null) {
+          const rv = String(v).replace(/^[\s:：*·]+/, "").replace(/ {2,}.*$/, "").trim();
+          const rm = rv.match(/^[가-힣]{2,4}/);
+          if (rm) out.r = rm[0];
+        }
+        // 사업자번호 → 000-00-00000 (붙어 있거나 띄어 있어도 3-2-5로 맞춤)
+        if (!out.b && (v = afterLabel(line, ["사업자번호", "사업자 번호"])) !== null) {
+          const m = String(cutValue(v)).match(/(\d{3})[-\s]?(\d{2})[-\s]?(\d{5})/);
+          if (m) out.b = m[1] + "-" + m[2] + "-" + m[3];
+          else {
+            // 라벨만 있고 값이 다음 줄에 찍힌 경우
+            const nx = lines[i + 1] || "";
+            const m2 = (hasLabel(nx, ["사업자번호", "사업자 번호"]) ? "" : nx).match(/(\d{3})[-\s]?(\d{2})[-\s]?(\d{5})/);
+            if (m2) out.b = m2[1] + "-" + m2[2] + "-" + m2[3];
+          }
+        }
+        // *코 드 006926 → 코드 (앞이 00 인 6자리도 그대로 · 4~8자리까지 받아 둡니다)
         if (!out.c && hasLabel(line, ["코드"])) {
-          const m = line.match(/(?:^|[^0-9])(\d{6})(?![0-9])/);
+          const tail = String(afterLabel(line, ["코드"]) || "");
+          const m = tail.match(/(?:^|[^0-9])(\d{4,8})(?![0-9])/) || line.match(/(?:^|[^0-9])(\d{4,8})(?![0-9])/);
           if (m) out.c = m[1];
         }
         if (!out.z && hasLabel(line, ["우편번호", "우편 번호"])) {
-          const m = String(afterLabel(line, ["우편번호", "우편 번호"]) || "").match(/(\d{5})/);
+          const m = String(cutValue(afterLabel(line, ["우편번호", "우편 번호"]) || "")).match(/(\d{5})/);
           if (m) out.z = m[1];
         }
         if (!out.a && hasLabel(line, ["주소"])) {
-          const v2 = String(afterLabel(line, ["주소"]) || "").replace(/^[\s:：]+/, "").trim();
+          const v2 = String(cutValue(afterLabel(line, ["주소"]) || "")).replace(/^[\s:：]+/, "").trim();
           if (/[가-힣]/.test(v2) && !/^[\d\s-]*$/.test(v2)) { out.a = v2; addrLineIdx = i; }
         }
         if (hasLabel(line, ["전화번호", "휴대폰"])) {
@@ -7153,7 +7192,9 @@
       const all = lines.join("\n");
       if (!out.c) { const m = all.match(/(?:^|[^0-9])(\d{6})(?![0-9])/); if (m) out.c = m[1]; }
       if (!out.z) {
-        const cands = (all.match(/(?:^|[^0-9])(\d{5})(?![0-9])/g) || []).map(function (s) { const m = s.match(/\d{5}/); return m ? m[0] : ""; }).filter(Boolean);
+        // 사업자번호(000-00-00000)·전화번호 안의 5자리 조각을 우편번호로 오인하지 않게 먼저 지우고 찾습니다
+        const flat = all.replace(/\d{3}[-\s]\d{2}[-\s]\d{5}/g, " ").replace(/0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{4}/g, " ");
+        const cands = (flat.match(/(?:^|[^0-9])(\d{5})(?![0-9])/g) || []).map(function (s) { const m = s.match(/\d{5}/); return m ? m[0] : ""; }).filter(Boolean);
         const ok = cands.find(function (z) { return !out.a || isZipMatchingRegion(out.a, z); });
         if (ok) out.z = ok;
       }
@@ -7201,46 +7242,83 @@
       });
       return out;
     }
-    // 기존 등록 정보 ↔ 새로 읽은 정보를 나란히 (5항목, 다른 값은 노란 강조)
+    // 📄 인식 결과 확인 창 — 읽힌 내용을 표로 보여 주고 [등록하기]/[추가하기]를 눌러야 저장합니다
+    //  · 중복 거래처가 있으면 기존 값 칸을 하나 더 붙여 나란히 비교합니다
     function showClientDupModal(rec, dups) {
       const body = document.getElementById("clientOcrDupBody");
-      if (!body || !dups || !dups.length) return;
-      _clientOcrPending = { rec: rec, dup: dups[0] };
-      const old = dups[0].rec || {};
-      const hitTxt = Array.from(new Set([].concat.apply([], dups.map(function (d) { return d.hit; })))).join("·");
+      const list = Array.isArray(dups) ? dups : [];
+      if (!body) return;
+      _clientOcrPending = { rec: rec, dup: list[0] || null, dups: list };
+      const old = (list[0] && list[0].rec) || null;
+      const hitTxt = list.length ? Array.from(new Set([].concat.apply([], list.map(function (d) { return d.hit; })))).join("·") : "";
+      const code = String((rec && rec.c) || "").trim();
       const rows = [
-        ["코드", rec.c, old.c],
-        ["상호", rec.n, old.n],
-        ["대표자", rec.r, old.r],
-        ["사업자번호", rec.b, old.b],
-        ["전화번호", clientPhones({ p: rec.p }).join(", "), clientPhones(old).join(", ")]
+        ["코드", rec.c, old && old.c],
+        ["상호", rec.n, old && old.n],
+        ["약칭", rec.l, old && (old.d || old.l)],
+        ["대표자", rec.r, old && old.r],
+        ["사업자번호", rec.b, old && old.b],
+        ["전화번호", clientPhones({ p: rec.p }).join(", "), old && clientPhones(old).join(", ")],
+        ["우편번호", rec.z, old && old.z],
+        ["주소", rec.a, old && old.a]
       ];
       let tbl = "";
       rows.forEach(function (r) {
         const nv = String(r[1] == null ? "" : r[1]).trim();
         const ov = String(r[2] == null ? "" : r[2]).trim();
-        const diff = nv !== ov;
+        const diff = !!old && nv !== ov;
         tbl += `<tr>
-          <td style="padding:3px 5px;font-size:11.5px;font-weight:900;color:#334155;border-bottom:1px solid #e2e8f0;white-space:nowrap;">${escapeHtml(r[0])}</td>
-          <td style="padding:3px 5px;font-size:11.5px;color:#475569;border-bottom:1px solid #e2e8f0;word-break:break-all;">${escapeHtml(ov || "—")}</td>
-          <td style="padding:3px 5px;font-size:11.5px;font-weight:${diff ? "900" : "700"};color:${diff ? "#b45309" : "#0f172a"};background:${diff ? "#fef3c7" : "transparent"};border-bottom:1px solid #e2e8f0;word-break:break-all;">${escapeHtml(nv || "—")}${diff ? " ✏️" : ""}</td>
+          <td style="padding:4px 5px;font-size:11.5px;font-weight:900;color:#334155;border-bottom:1px solid #e2e8f0;white-space:nowrap;">${escapeHtml(r[0])}</td>
+          ${old ? `<td style="padding:4px 5px;font-size:11.5px;color:#475569;border-bottom:1px solid #e2e8f0;word-break:break-all;">${escapeHtml(ov || "—")}</td>` : ""}
+          <td style="padding:4px 5px;font-size:12px;font-weight:${diff ? "900" : "800"};color:${diff ? "#b45309" : "#0f172a"};background:${diff ? "#fef3c7" : "transparent"};border-bottom:1px solid #e2e8f0;word-break:break-all;">${escapeHtml(nv || "—")}${diff ? " ✏️" : ""}</td>
         </tr>`;
       });
-      body.innerHTML =
-        `<div style="font-size:12px;color:#7c2d12;line-height:1.55;background:#fff7ed;border:1px solid #fdba74;border-radius:9px;padding:7px 9px;margin-bottom:8px;">
-           기존 거래처 <b>[${escapeHtml(String(old.c || ""))}] ${escapeHtml(clientDisplay(old) || "")}</b> 와 <b>${escapeHtml(hitTxt)}</b> 이(가) 같아요.<br/>
-           ${dups.length > 1 ? `같은 항목이 겹치는 거래처가 <b>${dups.length}건</b> 있어요 · 가장 먼저 찾은 1건과 비교합니다.<br/>` : ""}
-           <b style="color:#b45309;">덮어쓰기 등록</b>을 누르면 기존 거래처를 위 새 값으로 바꿔 저장합니다.
-         </div>
-         <table style="width:100%;border-collapse:collapse;">
+      let head = "";
+      if (list.length) {
+        head = `<div style="font-size:12px;color:#7c2d12;line-height:1.55;background:#fff7ed;border:1px solid #fdba74;border-radius:9px;padding:7px 9px;margin-bottom:8px;">
+           기존 거래처 <b>[${escapeHtml(String(old && old.c || ""))}] ${escapeHtml(clientDisplay(old) || "")}</b> 와 <b>${escapeHtml(hitTxt)}</b> 이(가) 같아요.<br/>
+           ${list.length > 1 ? `같은 항목이 겹치는 거래처가 <b>${list.length}건</b> 있어요 · 가장 먼저 찾은 1건과 비교합니다.<br/>` : ""}
+           <b style="color:#b45309;">추가하기</b>를 누르면 기존 거래처는 유지하고 새 거래처로 추가 등록합니다.
+         </div>`;
+      } else {
+        head = `<div style="font-size:12px;color:#1e3a8a;line-height:1.55;background:#eff6ff;border:1px solid #93c5fd;border-radius:9px;padding:7px 9px;margin-bottom:8px;">
+           캡처에서 읽은 내용입니다. 표를 확인한 뒤 <b style="color:#1d4ed8;">등록하기</b>를 눌러 주세요. (취소하면 저장하지 않습니다)
+         </div>`;
+      }
+      if (!code) {
+        head += `<div style="font-size:12px;font-weight:900;color:#b91c1c;line-height:1.55;background:#fef2f2;border:1px solid #fecaca;border-radius:9px;padding:7px 9px;margin-bottom:8px;">
+           ⚠️ 거래처코드를 읽지 못했어요 · [취소] 후 위 <b>거래처코드</b> 입력칸에 코드를 먼저 넣어 주세요. (코드가 없으면 저장할 수 없습니다)
+         </div>`;
+      }
+      if (!CLIENT_DB.loaded) {
+        head += `<div style="font-size:12px;font-weight:900;color:#b45309;line-height:1.55;background:#fff7ed;border:1px solid #fdba74;border-radius:9px;padding:7px 9px;margin-bottom:8px;">
+           ⚠️ 거래처 DB를 아직 불러오지 않았어요 · [취소] 후 🔄 로 먼저 불러와 주세요.
+         </div>`;
+      }
+      body.innerHTML = head +
+        `<table style="width:100%;border-collapse:collapse;">
            <thead><tr>
-             <th style="text-align:left;padding:3px 5px;font-size:11px;color:#64748b;border-bottom:2px solid #cbd5e1;">비교대상</th>
-             <th style="text-align:left;padding:3px 5px;font-size:11px;color:#64748b;border-bottom:2px solid #cbd5e1;">기존 등록</th>
-             <th style="text-align:left;padding:3px 5px;font-size:11px;color:#b45309;border-bottom:2px solid #cbd5e1;">새로 읽음</th>
+             <th style="text-align:left;padding:4px 5px;font-size:11px;color:#64748b;border-bottom:2px solid #cbd5e1;">인식 항목</th>
+             ${old ? `<th style="text-align:left;padding:4px 5px;font-size:11px;color:#64748b;border-bottom:2px solid #cbd5e1;">기존 등록</th>` : ""}
+             <th style="text-align:left;padding:4px 5px;font-size:11px;color:${old ? "#b45309" : "#1d4ed8"};border-bottom:2px solid #cbd5e1;">새로 읽음</th>
            </tr></thead>
            <tbody>${tbl}</tbody>
-         </table>
-         <div style="margin-top:7px;font-size:11px;color:#64748b;line-height:1.5;">주소 — 기존: ${escapeHtml(String(old.a || "").trim() || "없음")}<br/>새로 읽음: ${escapeHtml(String(rec.a || "").trim() || "—")}</div>`;
+         </table>`;
+      const titleEl = document.getElementById("clientOcrDupTitle");
+      if (titleEl) {
+        titleEl.textContent = list.length ? "⚠️ 이미 등록된 거래처와 비슷해요" : "📄 인식한 거래처 내용이에요";
+        titleEl.style.color = list.length ? "#b45309" : "#1d4ed8";
+      }
+      const cancelBtn = document.getElementById("clientOcrDupCancel");
+      if (cancelBtn) cancelBtn.textContent = list.length ? "취소 (기존 유지)" : "취소";
+      const okBtn = document.getElementById("clientOcrDupOverwrite");
+      if (okBtn) {
+        const canSave = !!code && CLIENT_DB.loaded;
+        okBtn.textContent = !code ? "코드 입력 필요" : (!CLIENT_DB.loaded ? "DB 먼저 불러오기" : (list.length ? "추가하기" : "등록하기"));
+        okBtn.disabled = !canSave;
+        okBtn.style.opacity = canSave ? "1" : "0.55";
+        okBtn.style.background = list.length ? "#b45309" : "#1d4ed8";
+      }
       const m = document.getElementById("clientOcrDupModal");
       if (m) m.classList.add("open");
     }
@@ -7544,7 +7622,7 @@
         } catch (_) {}
         await new Promise(function (r) { setTimeout(r, 400); });
       }
-      if (activeTab === "admin" && adminSubTab === "addrbook") { try { render(); } catch (_) {} }
+      if (activeTab === "admin" && (adminSubTab === "addrbook" || adminSubTab === "bizcert")) { try { render(); } catch (_) {} }
     }
     window.autoRecommendAddrZips = autoRecommendAddrZips;
     async function loadAddrBook() {
@@ -7558,7 +7636,7 @@
         const needSql = /404|not find|does not exist|Could not find|schema cache/i.test(msg);
         ADDR_BOOK = { list: ADDR_BOOK.list, at: ADDR_BOOK.at, error: msg, needSql: needSql, loading: false, asked: true };
       }
-      if (activeTab === "admin" && adminSubTab === "addrbook") { try { render(); } catch (_) {} }
+      if (activeTab === "admin" && (adminSubTab === "addrbook" || adminSubTab === "bizcert")) { try { render(); } catch (_) {} }
     }
     window.loadAddrBook = loadAddrBook;
 
@@ -7658,14 +7736,125 @@
               <div>${cc}</div>
             </div>`;
         });
-        if (r.biz && r.biz.length) {
-          html += `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #93c5fd;font-size:11.5px;font-weight:900;color:#1d4ed8;">📄 사업자등록증 ${r.biz.length}장 <span style="font-weight:700;color:#64748b;">(누르면 크게)</span></div>
-            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">
-              ${r.biz.map(b => `<img src="${escapeHtml(String(b.img || ""))}" data-ab-biz="${escapeHtml(String(b.id || ""))}" alt="${escapeHtml(String(b.nick || "사업자등록증"))}" title="${escapeHtml(String(b.nick || "사업자등록증"))}" style="width:76px;height:58px;object-fit:cover;border:1px solid #93c5fd;border-radius:7px;cursor:zoom-in;background:#fff;" />`).join("")}
-            </div>`;
-        }
         html += `</div>`;
       });
+      html += `</div>`;
+      return html;
+    }
+
+    // ═════════ 📄 사업자등록증 — 손님이 올린 사업자등록증만 모아 보기 (등록자 전화번호 표시) ═════════
+    //  · 손님이 📍 배송지+사업자등록증 탭에서 올린 사진은 배송지와 같은 통로(전화번호+PIN)로 addresses 표에 저장됩니다.
+    //    여기서는 admin_get_addresses 응답에서 kind:"biz" 항목만 골라 등록자 전화번호와 함께 보여 줍니다.
+    //  · 🗑️ 삭제는 관리자 화면에서만 숨기는 방식입니다 (손님 원본은 그대로 · [되살리기] 가능 · PC·폰 같이 적용)
+    const BIZ_HIDE_KEY = "ord_perm_biz_ids";
+    let bizDelAskId = "";            // 🗑️ 삭제 확인 중인 사업자등록증 id
+    function bizHiddenList() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(BIZ_HIDE_KEY) || "[]");
+        return (Array.isArray(arr) ? arr : []).filter(x => x && x.id);
+      } catch (_) { return []; }
+    }
+    function setBizHiddenList(list) {
+      ordBulkWrite([[BIZ_HIDE_KEY, JSON.stringify(Array.isArray(list) ? list : [])]], []);
+    }
+    function loadBizCertRows() {
+      const hidden = new Set(bizHiddenList().map(x => String(x.id)));
+      const rows = [];
+      (ADDR_BOOK.list || []).forEach(rec => {
+        (Array.isArray(rec.addrs) ? rec.addrs : []).forEach(a => {
+          if (!isBizAddr(a)) return;
+          const id = String(a.id || "");
+          rows.push({
+            id: id,
+            phone: courierHyphenPhone(rec.phone || a.phone || ""),
+            nick: String(a.nick || a.name || "").trim(),
+            at: displayKst24(a.at || "") || displayKst24(rec.updated_at || ""),
+            img: String(a.img || ""),
+            hidden: hidden.has(id)
+          });
+        });
+      });
+      return rows.sort((x, y) => String(y.at).localeCompare(String(x.at)));
+    }
+    // 📥 사진 저장 — data: URL 을 그대로 내려받기 (안드로이드·사파리는 저장/공유 창, 카톡 브라우저는 길게 눌러 저장)
+    function saveImageDataUrl(url, name) {
+      try {
+        const s = String(url || "");
+        if (!s) { showToast("저장할 사진이 없어요"); return; }
+        const a = document.createElement("a");
+        a.href = s;
+        a.download = String(name || "사업자등록증").replace(/[\\/:*?"<>|]/g, "_") + ".jpg";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast("📥 사진 저장을 시작했어요 · 안 되면 사진을 길게 눌러 저장해 주세요", 3200);
+      } catch (_) { showToast("사진을 저장하지 못했어요 · 사진을 길게 눌러 저장해 주세요"); }
+    }
+
+    function bizCertHtml() {
+      const rows = loadBizCertRows();
+      const shown = rows.filter(r => !r.hidden);
+      const hiddenRows = rows.filter(r => r.hidden);
+      let html = `
+        <div class="card-box">
+          <h2 style="margin-bottom:6px;">📄 등록된 사업자등록증 (총 ${shown.length}건)</h2>
+          <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:8px;">손님이 <b>📍 배송지+사업자등록증</b> 탭에서 올린 사업자등록증입니다 · <b style="color:#1d4ed8;">등록자 전화번호</b>를 함께 보여 드려요${ADDR_BOOK.at ? ` · ${escapeHtml(ADDR_BOOK.at)} 기준` : ""}</div>
+          <button type="button" class="mini-btn" id="bizCertReloadBtn" style="width:100%;margin-bottom:9px;padding:9px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">${ADDR_BOOK.loading ? "⏳ 불러오는 중..." : "🔄 새로고침"}</button>
+      `;
+      if (ADDR_BOOK.error) {
+        html += `<div style="font-size:12.5px;color:#b91c1c;font-weight:800;line-height:1.5;background:#fef2f2;border:1px solid #fecaca;border-radius:9px;padding:8px 10px;">⚠️ ${escapeHtml(ADDR_BOOK.error)}</div>`;
+        if (ADDR_BOOK.needSql) {
+          html += `
+            <div style="margin-top:10px;background:#fff7ed;border:1.5px solid #fdba74;border-radius:10px;padding:10px;line-height:1.5;">
+              <div style="font-size:12.5px;font-weight:900;color:#9a3412;">한 번만 준비하면 됩니다 — Supabase SQL 1개 추가</div>
+              <div style="font-size:11.5px;color:#7c2d12;margin-top:4px;">Supabase → SQL Editor 에서 아래를 붙여넣고 RUN 하면, 이 탭에 손님들이 올린 사업자등록증이 바로 나옵니다.</div>
+              <textarea readonly rows="9" style="width:100%;box-sizing:border-box;margin-top:6px;padding:8px;border:1px solid #fdba74;border-radius:8px;font-size:11px;line-height:1.35;background:#fff;color:#0f172a;user-select:text;-webkit-user-select:text;">${escapeHtml(ADDRBOOK_SQL)}</textarea>
+              <div style="font-size:11px;color:#9a3412;margin-top:4px;">길게 눌러 복사 → SQL Editor 에 붙여넣기 → RUN</div>
+            </div>`;
+        }
+      } else if (!shown.length) {
+        html += `<div style="font-size:13px;color:#64748b;padding:14px 4px;text-align:center;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;line-height:1.6;">${ADDR_BOOK.loading ? "불러오는 중..." : "아직 올린 사업자등록증이 없어요.<br><span style=\"font-size:11.5px;color:#94a3b8;\">손님이 📍 배송지+사업자등록증 탭에서 사진을 올리면 여기에 나옵니다.</span>"}</div>`;
+      }
+      shown.forEach(r => {
+        const ph = r.phone || "(번호없음)";
+        const tel = String(ph).replace(/[^0-9]/g, "");
+        const nick = r.nick && r.nick !== "사업자등록증" ? r.nick : "상호명 미입력";
+        const isAsk = String(bizDelAskId || "") === r.id;
+        html += `
+          <div style="border:1.5px solid #93c5fd;background:#f8fbff;border-radius:13px;padding:10px 11px;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button type="button" data-bc-copy="${escapeHtml(tel)}" title="누르면 전화번호를 복사합니다" style="display:flex;align-items:baseline;gap:5px;min-width:0;padding:0;border:0;background:transparent;cursor:pointer;text-align:left;">
+                <span style="font-size:12px;font-weight:900;color:#1d4ed8;white-space:nowrap;">👤 등록자</span>
+                <span style="font-size:20px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;word-break:break-all;">${escapeHtml(ph)}</span>
+              </button>
+              ${tel ? `<a href="tel:${escapeHtml(tel)}" style="flex:0 0 auto;margin-left:auto;text-decoration:none;font-size:12px;font-weight:900;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:4px 10px;white-space:nowrap;">📞 전화</a>` : ""}
+            </div>
+            <div style="margin-top:5px;font-size:14.5px;font-weight:900;color:#0f172a;word-break:keep-all;">🏢 ${escapeHtml(nick)}</div>
+            ${r.img
+              ? `<img src="${escapeHtml(r.img)}" data-bc-zoom="${escapeHtml(r.id)}" alt="사업자등록증 사진" style="display:block;width:100%;max-height:240px;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-top:8px;cursor:zoom-in;" />
+                 <button type="button" data-bc-zoom-btn="${escapeHtml(r.id)}" style="width:100%;margin-top:6px;padding:8px;border:1px solid #93c5fd;border-radius:9px;background:#fff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;">🔍 크게 보기 · 📥 사진 저장</button>`
+              : `<div style="margin-top:8px;font-size:12px;color:#94a3b8;background:#fff;border:1px dashed #cbd5e1;border-radius:10px;padding:14px;text-align:center;">사진이 없어요</div>`}
+            <div style="margin-top:6px;font-size:11.5px;color:#64748b;font-weight:800;">🕒 등록/수정 ${escapeHtml(r.at || "-")}</div>
+            <div style="display:flex;gap:6px;margin-top:8px;">
+              <button type="button" data-bc-client="${escapeHtml(r.id)}" style="flex:1 1 auto;min-width:0;padding:9px 6px;border:1px solid #fcd34d;border-radius:9px;background:#fffbeb;color:#92400e;font-size:12px;font-weight:900;cursor:pointer;word-break:keep-all;">📒 거래처 DB에 등록하기</button>
+              <button type="button" data-bc-del="${escapeHtml(r.id)}" style="flex:0 0 auto;padding:9px 11px;border:1px solid #fca5a5;border-radius:9px;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:900;cursor:pointer;">🗑️ 삭제</button>
+            </div>
+            ${isAsk ? `<div style="margin-top:7px;padding:8px 10px;background:#fef2f2;border:1.5px solid #fca5a5;border-radius:9px;line-height:1.5;">
+              <div style="font-size:12px;font-weight:900;color:#b91c1c;">이 사업자등록증을 관리자 화면에서 지울까요?</div>
+              <div style="font-size:11px;color:#7f1d1d;margin-top:2px;">손님이 올린 원본은 그대로 두고 이 관리자 화면에서만 보이지 않게 합니다 (아래에서 되살릴 수 있어요).</div>
+              <div style="display:flex;gap:6px;margin-top:7px;">
+                <button type="button" data-bc-del-ok="${escapeHtml(r.id)}" style="flex:1;padding:8px;border:0;border-radius:8px;background:#dc2626;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;">🗑️ 지우기</button>
+                <button type="button" data-bc-del-cancel="1" style="flex:1;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#334155;font-size:12.5px;font-weight:800;cursor:pointer;">취소</button>
+              </div>
+            </div>` : ""}
+          </div>`;
+      });
+      if (hiddenRows.length) {
+        html += `<div style="margin-top:4px;padding:9px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;line-height:1.5;">
+          <div style="font-size:11.5px;color:#64748b;font-weight:800;">🗑️ 관리자 화면에서 지운 사업자등록증 ${hiddenRows.length}장</div>
+          <button type="button" id="bizCertRestoreAllBtn" style="width:100%;margin-top:6px;padding:7px;border:1px solid #93c5fd;border-radius:8px;background:#fff;color:#1d4ed8;font-size:12px;font-weight:900;cursor:pointer;">↩️ 전체 되살리기</button>
+        </div>`;
+      }
       html += `</div>`;
       return html;
     }
@@ -7738,20 +7927,23 @@
       selectedTrashIds = new Set(Array.from(selectedTrashIds).filter(id => deletedRows.some(r => r.id === id)));
       const trashAllSelected = deletedRows.length > 0 && deletedRows.every(r => selectedTrashIds.has(r.id));
 
-      // === 관리자 서브탭 (상품 올리기 / 접수 목록 / 장부·송장 / 삭제 복구) ===
+      // === 관리자 서브탭 (상품 올리기 / 접수 목록 / 장부·송장 / 삭제 복구 / 등록 주소 / 사업자등록증 / 셋팅) ===
+      //   7개라 3칸 그리드로 두면 마지막 한 칸이 비어 어색해서, 390px 에서 줄나눔이 고른 flex 로 둡니다
+      //   (한 줄에 3개씩 · 마지막 셋팅은 남은 폭을 다 씀 → 어긋나거나 잘리지 않음)
       const ADMIN_SUBS = [
         { key: "upload", label: "➕ 상품 올리기" },
         { key: "orders", label: "📦 접수 목록" },
         { key: "ledger", label: "📥 장부·송장" },
         { key: "trash", label: `🗑️ 삭제 복구 (${deletedRows.length})` },
         { key: "addrbook", label: "📍 등록 주소" },
+        { key: "bizcert", label: "📄 사업자등록증" },
         { key: "settings", label: "⚙️ 셋팅" }
       ];
       const subWrap = document.getElementById("adminSubTabs");
       if (subWrap) {
         subWrap.style.display = "block";
-        subWrap.innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
-          ADMIN_SUBS.map(t => `<button type="button" class="mini-btn" data-admin-sub="${t.key}" style="min-width:0;padding:8px 1px;font-size:9.8px;font-weight:800;white-space:normal;word-break:keep-all;line-height:1.25;letter-spacing:-0.04em;${adminSubTab === t.key ? "background:#1d4ed8;color:#fff;border-color:#1d4ed8;" : (t.key === "trash" ? "background:#fff1f2;color:#be123c;border-color:#fecaca;" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;")}">${t.label}</button>`).join("") +
+        subWrap.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:4px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
+          ADMIN_SUBS.map(t => `<button type="button" class="mini-btn" data-admin-sub="${t.key}" style="flex:1 1 calc(33.333% - 4px);min-width:0;box-sizing:border-box;padding:8px 2px;font-size:9.8px;font-weight:800;white-space:normal;word-break:keep-all;line-height:1.25;letter-spacing:-0.045em;${adminSubTab === t.key ? "background:#1d4ed8;color:#fff;border-color:#1d4ed8;" : (t.key === "trash" ? "background:#fff1f2;color:#be123c;border-color:#fecaca;" : (t.key === "bizcert" ? "background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;"))}">${t.label}</button>`).join("") +
           `</div>`;
         subWrap.querySelectorAll("[data-admin-sub]").forEach(btn => {
           btn.onclick = () => {
@@ -7945,7 +8137,7 @@
         uploadHtml += `
           <div style="border-bottom:1px solid #e2e8f0;padding:8px 0;">
             <div style="display:flex;align-items:flex-start;gap:8px;min-width:0;margin-bottom:5px;">
-              ${p.img ? `<img src="${escapeHtml(p.img)}" alt="" loading="lazy" style="width:44px;height:44px;flex:0 0 auto;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;" />` : ""}
+              ${p.img ? `<img src="${escapeHtml(p.img)}" alt="" loading="lazy" data-up-zoom="1" data-up-zoom-title="${escapeHtml(String(p.title || p.code || ""))}" title="누르면 크게 보기" style="width:44px;height:44px;flex:0 0 auto;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;cursor:zoom-in;" />` : ""}
               <div style="min-width:0;flex:1 1 auto;">
                 <div style="display:grid;grid-template-columns:84px minmax(0,1fr);gap:6px;align-items:end;">
                   <div style="min-width:0;">
@@ -8132,17 +8324,113 @@
         : (adminSubTab === "trash") ? trashHtml
         : (adminSubTab === "upload") ? uploadHtml
         : (adminSubTab === "addrbook") ? addrBookHtml(activeOrders)
+        : (adminSubTab === "bizcert") ? bizCertHtml()
         : (adminSubTab === "settings") ? settingsHtml
         : ordersHtml;
       document.getElementById("mainRoot").innerHTML = html;
-      // 📍 등록 주소 탭을 처음 열면 서버에서 한 번 불러옵니다 (무한 반복 없이 한 번만)
-      if (adminSubTab === "addrbook" && !ADDR_BOOK.asked && !ADDR_BOOK.loading) {
+      // 📍 등록 주소 · 📄 사업자등록증 탭을 처음 열면 서버에서 한 번 불러옵니다 (무한 반복 없이 한 번만)
+      if ((adminSubTab === "addrbook" || adminSubTab === "bizcert") && !ADDR_BOOK.asked && !ADDR_BOOK.loading) {
         ADDR_BOOK.asked = true;
         setTimeout(function () { try { loadAddrBook(); } catch (_) {} }, 30);
       }
       const addrBookReloadBtn = document.getElementById("addrBookReloadBtn");
       if (addrBookReloadBtn) addrBookReloadBtn.onclick = () => { ADDR_BOOK.asked = false; loadAddrBook(); };
       if (adminSubTab === "addrbook") setTimeout(function () { try { autoRecommendAddrZips(); } catch (_) {} }, 600);
+      // 📄 사업자등록증 탭: 전화번호 복사 · 사진 확대/저장 · 거래처 DB로 넘기기 · 삭제
+      if (adminSubTab === "bizcert") {
+        const bizReloadBtn = document.getElementById("bizCertReloadBtn");
+        if (bizReloadBtn) bizReloadBtn.onclick = function () { ADDR_BOOK.asked = false; loadAddrBook(); };
+        document.querySelectorAll("[data-bc-copy]").forEach(function (btn) {
+          btn.onclick = function () {
+            const d = String(btn.getAttribute("data-bc-copy") || "").replace(/\D/g, "");
+            if (!d) { showToast("전화번호가 없어요"); return; }
+            const ph = courierHyphenPhone(d);
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ph);
+              else { const ta = document.createElement("textarea"); ta.value = ph; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+            } catch (_) {}
+            showToast("📋 등록자 전화번호 " + ph + " 복사했어요", 3000);
+          };
+        });
+        const openBizZoom = function (id) {
+          const r = loadBizCertRows().find(function (x) { return String(x.id) === String(id); });
+          if (!r || !r.img) return;
+          const name = (r.nick && r.nick !== "사업자등록증" ? r.nick : "") || (r.phone || "사업자등록증");
+          window.__bizZoomAt = Date.now();
+          window.__bizZoomSave = { url: r.img, name: name };
+          window.__zoomOpenedAt = Date.now();
+          document.getElementById("zoomImg").src = r.img;
+          document.getElementById("zoomTitle").textContent = "📄 " + name + (r.phone ? " · " + r.phone : "");
+          const sb = document.getElementById("zoomSaveBtn");
+          if (sb) sb.style.display = "block";
+          document.getElementById("imgZoomModal").style.display = "flex";
+        };
+        document.querySelectorAll("[data-bc-zoom]").forEach(function (img) {
+          img.onclick = function () { openBizZoom(img.getAttribute("data-bc-zoom")); };
+        });
+        document.querySelectorAll("[data-bc-zoom-btn]").forEach(function (btn) {
+          btn.onclick = function () { openBizZoom(btn.getAttribute("data-bc-zoom-btn")); };
+        });
+        document.querySelectorAll("[data-bc-client]").forEach(function (btn) {
+          btn.onclick = function () {
+            const r = loadBizCertRows().find(function (x) { return String(x.id) === String(btn.getAttribute("data-bc-client")); });
+            if (!r) return;
+            const nm = (r.nick && r.nick !== "사업자등록증") ? r.nick : "";
+            // 📥 장부·송장 탭의 ➕ 신규 거래처 추가 입력칸을 미리 채워 드립니다 (저장은 직접 확인 후)
+            CLIENT_EDIT_CODE = "";
+            CLIENT_FORM = { c: "", n: nm, l: nm, r: "", b: "", z: "", a: "", p: r.phone || "" };
+            CLIENT_DB_Q = "";
+            adminSubTab = "ledger";
+            try { sessionStorage.setItem("ord_admin_subtab", adminSubTab); } catch (_) {}
+            render();
+            setTimeout(function () {
+              const el = document.getElementById("clientDbName");
+              if (el) { try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) { el.scrollIntoView(); } }
+            }, 60);
+            showToast("📒 거래처 DB 입력칸에 채웠어요 · 코드와 내용을 확인한 뒤 [💾 거래처 저장]을 눌러 주세요", 3800);
+          };
+        });
+        document.querySelectorAll("[data-bc-del]").forEach(function (btn) {
+          btn.onclick = function () { bizDelAskId = String(btn.getAttribute("data-bc-del") || ""); render(); };
+        });
+        document.querySelectorAll("[data-bc-del-ok]").forEach(function (btn) {
+          btn.onclick = function () {
+            const id = String(btn.getAttribute("data-bc-del-ok") || "");
+            const r = loadBizCertRows().find(function (x) { return String(x.id) === id; });
+            if (!r) return;
+            const list = bizHiddenList().filter(function (x) { return String(x.id) !== id; });
+            list.push({ id: id, phone: r.phone, nick: r.nick, at: r.at, hiddenAt: formatKst24() });
+            setBizHiddenList(list);
+            bizDelAskId = "";
+            render();
+            showToast("🗑️ 관리자 화면에서 지웠어요 · 손님 원본은 그대로 있습니다");
+          };
+        });
+        document.querySelectorAll("[data-bc-del-cancel]").forEach(function (btn) {
+          btn.onclick = function () { bizDelAskId = ""; render(); };
+        });
+        const bizRestoreAllBtn = document.getElementById("bizCertRestoreAllBtn");
+        if (bizRestoreAllBtn) bizRestoreAllBtn.onclick = function () {
+          setBizHiddenList([]);
+          render();
+          showToast("↩️ 지웠던 사업자등록증을 모두 되살렸어요");
+        };
+      }
+      // ➕ 상품 올리기 탭: 상품별 44×44 사진을 누르면 크게(확대창) · 다시 누르면 닫힘(축소)
+      if (adminSubTab === "upload") {
+        document.querySelectorAll("[data-up-zoom]").forEach(function (img) {
+          img.onclick = function (e) {
+            e.stopPropagation();
+            if ((window.__zoomGhostUntil || 0) > Date.now()) return;
+            const src = img.getAttribute("src") || "";
+            if (!src) return;
+            window.__zoomOpenedAt = Date.now();
+            document.getElementById("zoomImg").src = src;
+            document.getElementById("zoomTitle").textContent = "🛒 " + (img.getAttribute("data-up-zoom-title") || "상품 사진");
+            document.getElementById("imgZoomModal").style.display = "flex";
+          };
+        });
+      }
       const alertBtn = document.getElementById("orderAlertBtn");
       if (alertBtn) alertBtn.onclick = () => { enableOrderAlerts(); };
 
@@ -8467,23 +8755,6 @@
           render();
         };
       });
-      // 📄 등록 주소 탭의 사업자등록증 썸네일 — 누르면 확대 (길게 눌러 저장)
-      document.querySelectorAll("[data-ab-biz]").forEach(img => {
-        img.onclick = function () {
-          const id = img.getAttribute("data-ab-biz");
-          let item = null;
-          (ADDR_BOOK.list || []).forEach(rec => {
-            (Array.isArray(rec.addrs) ? rec.addrs : []).forEach(a => {
-              if (isBizAddr(a) && String(a.id || "") === String(id)) item = a;
-            });
-          });
-          if (!item || !item.img) return;
-          window.__zoomOpenedAt = Date.now();
-          document.getElementById("zoomImg").src = item.img;
-          document.getElementById("zoomTitle").textContent = String(item.nick || "사업자등록증");
-          document.getElementById("imgZoomModal").style.display = "flex";
-        };
-      });
       document.querySelectorAll("[data-save-cc]").forEach(btn => {
         btn.onclick = () => {
           const oid = btn.getAttribute("data-save-cc");
@@ -8685,18 +8956,17 @@
         CLIENT_FORM = { c: rec.c, n: rec.n, l: rec.l, r: rec.r, b: rec.b, z: rec.z, a: rec.a, p: rec.p };
         const got = [rec.c ? "코드 " + rec.c : "", rec.n ? "상호 " + rec.n : "", rec.r ? "대표 " + rec.r : "", rec.b ? "사업자 " + rec.b : "", rec.z ? "우편 " + rec.z : ""].filter(Boolean).join(" · ");
         setClientOcrStatus("✅ 인식: " + (got || "일부만 읽혔어요 — 칸을 확인해 주세요"), got ? "#047857" : "#b45309");
-        if (!rec.c) { showToast("📷 거래처코드를 읽지 못했어요 · 코드를 확인해 주세요", 3600); return; }
-        if (!rec.n && !rec.p) { showToast("📷 상호명을 읽지 못했어요 · 칸을 채운 뒤 저장해 주세요", 3600); return; }
-        if (!CLIENT_DB.loaded) { showToast("📷 거래처 DB를 먼저 불러와 주세요 (🔄) · 칸은 채워 두었습니다", 3600); return; }
         const dups = findDuplicateClients(rec);
-        if (dups.length) {
-          setClientOcrStatus("⚠️ 이미 등록된 거래처와 겹쳐요 · 아래 비교 창에서 정해 주세요", "#b45309");
-          showClientDupModal(rec, dups);
-          return;
+        if (!rec.c) {
+          setClientOcrStatus("⚠️ 거래처코드를 읽지 못했어요 · 표를 확인하고 코드를 채워 주세요", "#b45309");
+        } else if (dups.length) {
+          setClientOcrStatus("⚠️ 이미 등록된 거래처와 겹쳐요 · 표에서 확인한 뒤 정해 주세요", "#b45309");
+        } else {
+          setClientOcrStatus("📄 인식한 내용을 표로 보여 드려요 · [등록하기]를 누르면 저장합니다", "#1d4ed8");
         }
-        // ⛔ 저절로 등록하지 않습니다 — 코드·내용을 확인한 뒤 [💾 거래처 저장]을 직접 눌러 주세요
-        setClientOcrStatus("✅ 칸을 채웠어요 · 코드와 내용을 확인한 뒤 [💾 거래처 저장]을 눌러 주세요", "#047857");
-        showToast("📷 칸을 채웠어요 · 확인한 뒤 [💾 거래처 저장]을 눌러 주세요", 3800);
+        // ⛔ 저절로 등록하지 않습니다 — 인식 결과를 표로 보여 주고 [등록하기]/[추가하기]를 받습니다
+        showClientDupModal(rec, dups);
+        return;
       }
       const ocrPickBtn = document.getElementById("clientOcrPick");
       const ocrFileEl = document.getElementById("clientOcrFile");
@@ -8733,29 +9003,36 @@
           } catch (_) {}
         });
       }
-      // ⚠️ 중복 비교 창 — [취소 (기존 유지)] / [덮어쓰기 등록]
+      // ⚠️ 인식 결과 확인 창 — [취소] / [등록하기] (중복이면 [취소 (기존 유지)] / [추가하기])
       const dupCancelBtn = document.getElementById("clientOcrDupCancel");
       if (dupCancelBtn) dupCancelBtn.onclick = function () {
         const m = document.getElementById("clientOcrDupModal");
         if (m) m.classList.remove("open");
+        const had = !!(_clientOcrPending && _clientOcrPending.dup);
         _clientOcrPending = null;
-        showToast("취소했어요 · 기존 거래처를 그대로 둡니다");
+        showToast(had ? "취소했어요 · 기존 거래처를 그대로 둡니다" : "취소했어요 · 저장하지 않았어요");
       };
       const dupOverBtn = document.getElementById("clientOcrDupOverwrite");
       if (dupOverBtn) dupOverBtn.onclick = function () {
+        if (dupOverBtn.disabled) { showToast("거래처코드를 먼저 넣어 주세요"); return; }
         const m = document.getElementById("clientOcrDupModal");
         if (m) m.classList.remove("open");
         const pend = _clientOcrPending;
         _clientOcrPending = null;
         if (!pend) return;
-        // 같은 거래처(코드가 다른 상호·전화로 걸린 경우)는 기존 코드로 덮어씁니다
+        // ➕ 추가하기 — 기존 거래처는 그대로 두고, 새로 읽은 코드 그대로 별도 거래처로 저장합니다.
+        //   (코드가 완전히 같을 때만 그 코드의 거래처 내용이 갱신됩니다 — saveClientToFirestore 가 코드 기준)
         const oldCode = String((pend.dup && pend.dup.rec && pend.dup.rec.c) || "").trim();
         const newCode = String((pend.rec && pend.rec.c) || "").trim();
-        if (oldCode && newCode && oldCode !== newCode) {
+        if (newCode) {
           const codeIn = document.getElementById("clientDbCode");
-          if (codeIn) { codeIn.value = oldCode; CLIENT_FORM.c = oldCode; }
-          showToast(`기존 거래처 코드 [${oldCode}] 로 덮어씁니다`, 3600);
+          if (codeIn) { codeIn.value = newCode; CLIENT_FORM.c = newCode; }
         }
+        showToast(!pend.dup
+          ? `거래처 [${newCode}] 로 등록합니다`
+          : (oldCode && newCode && oldCode === newCode
+            ? `같은 코드 [${newCode}] 라 그 거래처 내용만 갱신합니다`
+            : `새 거래처 [${newCode || "코드 확인"}] 로 추가 등록합니다 · 기존 거래처는 그대로`), 3600);
         const saveBtn = document.getElementById("clientDbSaveBtn");
         if (saveBtn) saveBtn.click();
       };
@@ -10945,9 +11222,22 @@
       window.closeImgZoom = () => closeZoom(false);
 
       const obs = new MutationObserver(() => {
-        if (modal.style.display === "flex") resetZoom();
+        if (modal.style.display === "flex") {
+          resetZoom();
+          // 📥 사진 저장 버튼은 사업자등록증 사진을 열었을 때만 보입니다
+          const sb = document.getElementById("zoomSaveBtn");
+          if (sb && Date.now() - (window.__bizZoomAt || 0) > 800) sb.style.display = "none";
+        }
       });
       obs.observe(modal, { attributes: true, attributeFilter: ["style"] });
+
+      const zoomSaveBtn = document.getElementById("zoomSaveBtn");
+      if (zoomSaveBtn) zoomSaveBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const t = window.__bizZoomSave;
+        if (t && t.url) saveImageDataUrl(t.url, t.name);
+        else showToast("저장할 사진이 없어요");
+      });
 
       // ■ 두 손가락으로 확대/축소·확대 상태에서 끌어서 이동
       modal.addEventListener("touchstart", (e) => {
@@ -11028,6 +11318,21 @@
         e.stopPropagation();
         closeZoom(false);
       });
+      // 📷 ➕ 상품 올리기 탭의 올린 사진 미리보기 — 누르면 크게(확대) · 다시 누르면 닫힘(축소)
+      const newPrev = document.getElementById("newProdImgPreview");
+      if (newPrev) {
+        newPrev.style.cursor = "zoom-in";
+        newPrev.addEventListener("click", (e) => {
+          if ((window.__zoomGhostUntil || 0) > Date.now()) return;
+          const src = newPrev.getAttribute("src") || "";
+          if (!src) return;
+          e.stopPropagation();
+          window.__zoomOpenedAt = Date.now();
+          document.getElementById("zoomImg").src = src;
+          document.getElementById("zoomTitle").textContent = "📷 올린 상품 사진";
+          modal.style.display = "flex";
+        });
+      }
     })();
     // === 품절 해제 · 재고 설정 창 연결 ===
     (function setupStockResetModal() {
