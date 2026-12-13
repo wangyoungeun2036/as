@@ -2883,6 +2883,37 @@
       for (const c of cands) { if (c && c.hn && c.zip) return c.zip; }
       return (cands[0] && cands[0].zip) || "";
     }
+    // 우편번호 하나 + 「무엇으로 찾았는지」를 함께 고릅니다 (관리자 확정 화면에 근거로 표시)
+    function pickZipCandidate(cands) {
+      if (!Array.isArray(cands) || !cands.length) return null;
+      let cand = null;
+      for (const c of cands) { if (c && c.hn && c.zip) { cand = c; break; } }
+      if (!cand) cand = cands[0];
+      if (!cand || !cand.zip) return null;
+      return cand;
+    }
+    // 주소 하나로 추천 우편번호(확정 전)를 찾는다 — { zip, std, query } 또는 null
+    async function lookupZipCandidateForAddr(addr, opts) {
+      const clean = String(addr == null ? "" : addr).trim();
+      if (!clean) return null;
+      const fromText = extractZipFromText(clean).zip;
+      if (fromText) return { zip: fromText, std: clean, query: clean };
+      const cached = readZipCache(clean);
+      if (cached && cached.zip && isZipMatchingRegion(clean, cached.zip)) {
+        return { zip: cached.zip, std: clean, query: clean };
+      }
+      if (cached && cached.miss) return null;
+      const look = await lookupAddressCandidates(clean, opts);
+      const cand = pickZipCandidate(look.candidates);
+      if (!cand) {
+        if (look.serviceOk && !(opts && opts.noCache)) writeZipCache(clean, "");
+        return null;
+      }
+      if (!isZipMatchingRegion(clean, cand.zip)) return null;
+      if (!(opts && opts.noCache)) writeZipCache(clean, cand.zip);
+      const std = String(cand.std || cand.label || [cand.road, cand.hn].filter(Boolean).join(" ") || "").trim();
+      return { zip: cand.zip, std: std || clean, query: clean };
+    }
 
     // 무료 지도(Nominatim)에 주소 하나를 물어본다. ok=false 는 '서비스에 못 닿음'
     async function nominatimQuery(q, timeoutMs) {
@@ -3038,57 +3069,45 @@
       return true;
     }
 
-    // 주문(송장용)에서 비어 있거나 지역이 틀린 우편번호를 주소로 다시 찾아 채운다 — 실패한 건은 그냥 빈칸
+    // 주문(송장용)에서 비어 있거나 지역이 틀린 우편번호를 주소로 찾아 **추천(확정 전)** 으로만 달아 둡니다.
+    //  · addr.zip 을 함부로 덮어쓰지 않습니다 — 관리자가 주문 카드의 [확정]을 눌러야 그때 확정됩니다
+    //  · 찾은 근거(검색한 주소·표준주소)를 zipPending { zip, std, query } 에 함께 남깁니다
     async function fillMissingZips(orders, onProgress) {
-      const byOrderId = {};
-      const byAddrKey = {};
-      let filled = 0, missing = 0, i = 0;
+      const patches = {};   // 주문 id → 서버에 같이 저장할 zipPending
+      let found = 0, missing = 0, i = 0;
       const total = (orders || []).length;
       for (const o of (orders || [])) {
         if (!o || !o.addr) continue;
         i++;
-        let zip = zipOfAddr(o.addr);
-        const hadZip = !!zip;
-        if (zipNeedsFix(o.addr) && o.addr.addr) {
-          if (onProgress) onProgress(i, total);
-          zip = await resolveZipForAddr(o.addr.addr);
-        }
-        if (zip) {
-          o.addr.zip = zip;
-          if (o.id) byOrderId[o.id] = zip;
-          byAddrKey[zipCacheKey(o.addr.addr)] = zip;
-          if (!hadZip) filled++;
-        } else {
-          missing++;
-        }
+        const cur = zipOfAddr(o.addr);
+        // 이미 확정된 우편번호(비어 있지 않고 지역이 맞음)는 건드리지 않습니다
+        if (cur && !zipNeedsFix(o.addr)) continue;
+        if (!String(o.addr.addr || "").trim()) { missing++; continue; }
+        // 이미 추천을 받아 둔 주문은 또 찾지 않습니다
+        if (o.zipPending && o.zipPending.zip) continue;
+        if (onProgress) onProgress(i, total);
+        let cand = null;
+        try { cand = await lookupZipCandidateForAddr(o.addr.addr); } catch (_) { cand = null; }
+        if (!cand) { missing++; continue; }
+        const pend = { zip: cand.zip, std: cand.std || cand.query || o.addr.addr, query: cand.query || o.addr.addr };
+        o.zipPending = pend;
+        if (o.id) patches[o.id] = pend;
+        found++;
       }
-      // 화면 목록에도 남겨 두어 다음에는 다시 찾지 않게 한다
-      if (Object.keys(byOrderId).length) {
+      // 화면 목록(이 기기)에도 남겨 두고, 서버 extra 에도 올려 다른 기기·PC 에서 같이 보이게 합니다
+      if (Object.keys(patches).length) {
         const list = loadOrders();
         let changed = false;
         list.forEach(o => {
-          if (o && o.id && byOrderId[o.id] && zipNeedsFix(o.addr)) {
-            o.addr = Object.assign({}, o.addr, { zip: byOrderId[o.id] });
-            changed = true;
-          }
+          const p = o && o.id ? patches[o.id] : null;
+          if (p) { o.zipPending = p; changed = true; }
         });
         if (changed) {
           saveOrders(list);
-          // 서버에도 반영 → 다른 기기(폰·PC)에서도 같은 우편번호로 보입니다
-          list.forEach(o => { if (o && o.id && byOrderId[o.id]) saveOrderPatchToServer(o.id, { addr: o.addr }); });
+          list.forEach(o => { if (o && o.id && patches[o.id]) saveOrderPatchToServer(o.id, { zipPending: patches[o.id] }); });
         }
       }
-      if (Object.keys(byAddrKey).length) {
-        const addrs = loadAddrs();
-        let aChanged = false;
-        addrs.forEach(a => {
-          if (!a || !zipNeedsFix(a)) return;
-          const z = byAddrKey[zipCacheKey(a.addr)];
-          if (z) { a.zip = z; aChanged = true; }
-        });
-        if (aChanged) saveAddrs(addrs);
-      }
-      return { filled: filled, missing: missing };
+      return { filled: 0, missing: missing, recommended: found };
     }
 
     // ===== 📮 배송지 등록 전 주소 확인 =====
@@ -6451,6 +6470,8 @@
       if (needZip) {
         showToast("우편번호를 주소로 찾는 중...");
         res = await fillMissingZips(orders, (i, n) => showToast(`우편번호 찾는 중 ${i}/${n}...`));
+        // 자동으로 찾은 값은 추천으로만 달아 둡니다 — 관리자가 [확정]을 눌러야 송장 CSV 에 들어갑니다
+        if (res && res.recommended) showToast(`📮 추천 우편번호 ${res.recommended}건은 관리자 주문 카드에서 [확정]을 누른 뒤 CSV 에 들어갑니다`);
       }
       let lineCount = 0;
       orders.forEach(o => {
@@ -6789,7 +6810,18 @@
                       </div>
                     </div>
               <div style="color:#475569;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                ${zipOfAddr(o.addr) ? `<b style="flex:0 0 auto;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:0 5px;font-size:11.5px;">📮 [${zipOfAddr(o.addr)}]</b>` : `<button type="button" class="mini-btn" data-find-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;">📮 우편번호 찾기</button>`}
+                ${(() => {
+                  // 📮 아직 확정되지 않은 추천 우편번호가 있으면 『추천 [번호] (기준: 무엇으로 찾았는지)』와 [확정] 버튼만 보입니다
+                  const curZip = zipOfAddr(o.addr);
+                  const pend = (o.zipPending && o.zipPending.zip) ? o.zipPending : null;
+                  if (pend && pend.zip !== curZip) {
+                    return `<b style="flex:0 0 auto;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:6px;padding:0 5px;font-size:11.5px;">📮 추천 [${escapeHtml(pend.zip)}]</b>`
+                      + `<button type="button" class="mini-btn" data-confirm-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:11px;font-weight:900;padding:2px 8px;background:#1d4ed8;color:#fff;border-color:#1d4ed8;">확정</button>`
+                      + `<span style="flex:1 1 100%;min-width:0;font-size:11px;font-weight:800;color:#92400e;word-break:keep-all;">기준: ${escapeHtml(pend.std || pend.query || "")}${curZip ? ` · 현재 [${escapeHtml(curZip)}]` : ""}</span>`;
+                  }
+                  if (curZip) return `<b style="flex:0 0 auto;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:0 5px;font-size:11.5px;">📮 [${curZip}]</b>`;
+                  return `<button type="button" class="mini-btn" data-find-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;">📮 우편번호 찾기</button>`;
+                })()}
                 <span style="min-width:0;">${escapeHtml(o.addr.addr)}</span>
               </div>
               <div style="margin-top:4px;font-weight:700;line-height:1.65;${o.canceled ? 'text-decoration:line-through;color:#94a3b8;' : ''}">${itemsTxt}</div>
@@ -7220,21 +7252,39 @@
           if (!target || !target.addr || !target.addr.addr) { showToast("주소가 없어 찾을 수 없어요."); return; }
           btn.disabled = true;
           btn.textContent = "📮 찾는 중...";
-          const z = await resolveZipForAddr(target.addr.addr);
-          if (z) {
-            target.addr = Object.assign({}, target.addr, { zip: z });
+          let cand = null;
+          try { cand = await lookupZipCandidateForAddr(target.addr.addr); } catch (_) { cand = null; }
+          if (cand) {
+            // 찾은 값은 바로 넣지 않고 추천으로만 달아 둡니다 (관리자가 [확정]을 눌러야 저장)
+            const pend = { zip: cand.zip, std: cand.std || cand.query || target.addr.addr, query: cand.query || target.addr.addr };
+            target.zipPending = pend;
             saveOrders(list);
-            saveOrderPatchToServer(oid, { addr: target.addr }); // 서버에도 저장 → 다른 기기에서도 같은 우편번호
-            const addrs = loadAddrs();
-            let ch = false;
-            addrs.forEach(a => {
-              if (!zipOfAddr(a) && zipCacheKey(a.addr) === zipCacheKey(target.addr.addr)) { a.zip = z; ch = true; }
-            });
-            if (ch) saveAddrs(addrs);
-            showToast(`우편번호 ${z} 를 채웠어요.`);
+            saveOrderPatchToServer(oid, { zipPending: pend });
+            showToast(`📮 추천 [${pend.zip}] · 기준: ${pend.std}`);
           } else {
             showToast("우편번호를 찾지 못했어요. ✏️ 배송지 수정에서 직접 넣을 수 있어요.");
           }
+          render();
+        };
+      });
+      // 📮 [확정] — 관리자가 보고 맞으면 이때 addr.zip 으로 확정해 서버·손님 배송지에 저장합니다
+      document.querySelectorAll("[data-confirm-zip]").forEach(btn => {
+        btn.onclick = async () => {
+          const oid = btn.getAttribute("data-confirm-zip");
+          const list = loadOrders();
+          const target = list.find(x => x.id === oid);
+          const pend = target && target.zipPending;
+          if (!target || !pend || !pend.zip) { showToast("확정할 추천 우편번호가 없어요."); return; }
+          const prev = Object.assign({}, target.addr || {});
+          btn.disabled = true;
+          btn.textContent = "저장 중...";
+          target.addr = Object.assign({}, target.addr || {}, { zip: pend.zip });
+          target.zipPending = null;
+          saveOrders(list);
+          try { saveAddrFixFromOrder(prev, target.addr, target.ordererPhone); } catch (_) {}
+          const res = await saveOrderPatchToServer(oid, { addr: target.addr, zipPending: null });
+          if (res && res.ok) showToast(`📮 우편번호 [${pend.zip}] 확정 저장됐어요`);
+          else showToast("📮 이 기기에는 확정했어요 · 서버 저장은 안 됐어요(잠시 뒤 다시 시도해 주세요)");
           render();
         };
       });
@@ -7280,8 +7330,10 @@
               clientUnlinked: cc ? false : (rearm ? false : !!prev.clientUnlinked)
             };
             saveClientCodeForAddr(target.addr, cc);
+            // 주소를 손으로 고쳤으면 예전 주소로 찾은 추천 우편번호는 지웁니다
+            target.zipPending = null;
             saveOrders(list);
-            saveOrderPatchToServer(oid, { addr: target.addr });
+            saveOrderPatchToServer(oid, { addr: target.addr, zipPending: null });
             // 📮 손님 배송지 목록(다른 기기·손님 폰)에도 같은 주소로 바뀌게 교정표를 올립니다
             try { saveAddrFixFromOrder(prev, target.addr, target.ordererPhone); } catch (_) {}
             showToast("주문 배송지·거래처코드를 저장했어요. (손님 배송지에도 적용)");
