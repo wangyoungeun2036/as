@@ -1741,6 +1741,28 @@
       window.flushOrderKV = flushKV;
 
       // 상품설정·삭제표시·입금계좌 등 설정값 내려받기 — 기준은 언제나 서버 settings/order_prod
+      // 🔒 관리자 '➕ 상품 올리기' 폼에 사진이나 입력값이 들어 있는지 확인합니다
+      //    (입력 중에 화면을 다시 그리면 사진·가격·재고가 통째로 지워지던 원인)
+      function adminUploadFormBusy() {
+        try {
+          if (typeof activeTab === "undefined" || activeTab !== "admin") return false;
+          if (window.__newProdImgData) return true;
+          const prev = document.getElementById("newProdImgPreview");
+          if (prev && prev.style.display !== "none" && /^data:image\//.test(prev.src || "")) return true;
+          const val = (id) => {
+            const el = document.getElementById(id);
+            return el ? String(el.value == null ? "" : el.value).trim() : "";
+          };
+          const num = (id) => { const t = val(id); return t === "" ? 0 : (Number(t) || 0); };
+          if (val("newProdCode") || val("newProdTitle") || val("bulkProdInput")) return true;
+          if (num("newProdPrice") > 0 || val("newProdStock") !== "") return true;
+          if (num("newProdHalfBox") > 0 || num("newProdBox") > 0) return true;
+          const step = val("newProdStep");
+          if (step !== "" && step !== "1") return true; // 단위 기본값 1 은 '입력 없음'으로 봅니다
+        } catch (_) {}
+        return false;
+      }
+
       window.pullOrderMeta = async function() {
         try {
           const data = await getKV("ORDER_PROD");
@@ -1764,7 +1786,8 @@
           } finally {
             window.__ordSyncingFromRemote = false;
           }
-          if (typeof render === "function") render();
+          // 입력 중인 상품 폼이 있으면 화면을 덮어쓰지 않고 값만 조용히 갱신합니다
+          if (typeof render === "function" && !adminUploadFormBusy()) render();
         } catch (_) {}
       };
       window.pullOrderMetaFromSheet = window.pullOrderMeta;
@@ -1796,10 +1819,10 @@
           // 📮 주소 지역과 안 맞는 우편번호(예: 인천 주소에 01040)는 주소로 다시 찾아 자동 교정합니다
           try {
             fillMissingZips(loadOrders()).then(function () {
-              if (typeof activeTab !== "undefined" && activeTab === "admin" && typeof render === "function") render();
+              if (typeof activeTab !== "undefined" && activeTab === "admin" && typeof render === "function" && !adminUploadFormBusy()) render();
             });
           } catch (_) {}
-          if (typeof activeTab !== "undefined" && activeTab === "admin" && typeof render === "function") {
+          if (typeof activeTab !== "undefined" && activeTab === "admin" && typeof render === "function" && !adminUploadFormBusy()) {
             render();
           }
         } catch (_) {}
@@ -7641,7 +7664,7 @@
         addProdBtn.onclick = (e) => {
           // 이제 사진은 앱·웹 안에서 바로 읽어 등록합니다 (채팅으로 넘기지 않습니다)
           e.preventDefault();
-          const doSave = () => {
+          const doSave = async () => {
             if (_ocrJob && _ocrJob.fields) {
               const f = _ocrJob.fields;
               if (f.code) fillProdField("newProdCode", f.code);
@@ -7682,6 +7705,20 @@
             localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
             if (stockVal !== null) {
               saveProdConfig(id, stepQty + "개 단위", price, stepQty, boxQty, stockVal);
+            }
+            // ① 서버(Supabase)에 실제로 올라간 것을 확인한 뒤에만 '등록 완료'로 넘어갑니다
+            //    (예전에는 250ms 뒤 비동기로 올려서, 저장 직후 화면을 닫으면 상품이 사라졌습니다)
+            const doneSaveBusy = window.setBtnBusy(addProdBtn, "⏳ 서버에 올리는 중...");
+            let savedOk = true;
+            try {
+              if (typeof window.flushOrderKV === "function") await window.flushOrderKV();
+              savedOk = !window.__ordKvFailed;
+            } catch (_) { savedOk = false; }
+            doneSaveBusy();
+            if (!savedOk) {
+              // 실패하면 입력한 사진·값을 지우지 않고 그대로 둡니다 (그대로 한 번 더 누르면 다시 올립니다)
+              showToast("서버에 올리지 못했어요 · 인터넷을 확인하고 다시 한 번 저장해 주세요", 3500);
+              return;
             }
             newProdImgData = "";
             window.__newProdImgData = "";
