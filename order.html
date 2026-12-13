@@ -2572,6 +2572,27 @@
       return (cz && isZipMatchingRegion(text, cz)) ? cz : "";
     }
 
+    // ✅ **확정된** 우편번호만 돌려줍니다 (주문 카드 배지·송장 CSV·영수증용)
+    //  · zipOfAddr() 의 마지막 경로(AI가 찾아 기기 캐시에 남은 값)는 **확정이 아닙니다!**
+    //    → [확정하기]를 안 눌렀는데 ✅ 확정완료 로 뜨던 버그의 원인
+    //  · 확정으로 보는 경우는 딱 셋:
+    //    ① 관리자가 [확정하기]를 눌러 zipConfirmed=true 가 된 주문 (addr.zip 에 저장됨)
+    //    ② 주문 주소에 이미 유효한 우편번호가 저장돼 있음 (전화번호 앞자리·지역 불일치 제외)
+    //    ③ 손님이 주소 글 안에 [12345] 처럼 우편번호를 직접 적어 둠
+    function confirmedZipOfOrder(o) {
+      const a = (o && o.addr) || {};
+      const own = normalizeZip(a.zip);
+      const text = String(a.addr || "");
+      const ownText = addrZipText(a);
+      if (o && o.zipConfirmed === true && own) return own;
+      if (own && !isPhonePrefixZip(ownText, own) && (!text || isZipMatchingRegion(text, own))) return own;
+      if (text) {
+        const inText = extractZipFromText(text).zip;
+        if (inText && !isPhonePrefixZip(ownText, inText)) return inText;
+      }
+      return "";
+    }
+
     const KR_PROVINCE_PREFIX = /^(?:서울특별시|부산광역시|대구광역시|인천광역시|광주광역시|대전광역시|울산광역시|세종특별자치시|경기도|강원특별자치도|강원도|충청북도|충청남도|전북특별자치도|전라북도|전라남도|경상북도|경상남도|제주특별자치도|제주도|서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)\s+/;
 
     // 붙여 쓴 한국 주소를 띄어 쓴다 — '서울강서구국회대로7길126' → '서울 강서구 국회대로7길 126'
@@ -4485,7 +4506,7 @@
         return out.length ? out : [""];
       };
 
-      const receiptZip = zipOfAddr(orderObj.addr);
+      const receiptZip = confirmedZipOfOrder(orderObj);
       const addrLines = wrapLines("주소: " + (receiptZip ? "[" + receiptZip + "] " : "") + (orderObj.addr.addr || ""), innerW, "bold 24px 'Pretendard', sans-serif");
       const memoLines = orderObj.memo ? wrapLines("비고: " + orderObj.memo, innerW, "18px 'Pretendard', sans-serif") : [];
       // 거래처코드: 저장된 코드 → 전화번호 1건 자동매칭 순 (❌ 끊기면 빈칸 = 미등록)
@@ -6687,19 +6708,22 @@
 
     async function exportInvoiceCsv(orders) {
       const rows = [["주문번호", "주문자명", "배송지명", "배송지주소1", "배송지주소2", "배송시요청사항", "상품명", "상품수량", "배송지전화번호", "주문자HP", "주문자번화번호", "배송지우편번호1", "배송지우편번호2"]];
-      const needZip = orders.some(o => o && o.addr && (zipNeedsFix(o.addr) || !zipOfAddr(o.addr)));
+      const needZip = orders.some(o => o && o.addr && (zipNeedsFix(o.addr) || !confirmedZipOfOrder(o)));
       let res = { filled: 0, missing: 0 };
       if (needZip) {
         showToast("우편번호를 주소로 찾는 중...");
         res = await fillMissingZips(orders, (i, n) => showToast(`우편번호 찾는 중 ${i}/${n}...`));
-        // 자동으로 찾은 값은 추천으로만 달아 둡니다 — 관리자가 [확정]을 눌러야 송장 CSV 에 들어갑니다
-        if (res && res.recommended) showToast(`📮 추천 우편번호 ${res.recommended}건은 관리자 주문 카드에서 [확정]을 누른 뒤 CSV 에 들어갑니다`);
       }
+      // 자동으로 찾은 값은 추천으로만 달아 둡니다 — 관리자가 [확정하기]를 눌러야 송장 CSV 에 들어갑니다
+      const unconfirmedZipCount = orders.filter(o => o && o.addr && !confirmedZipOfOrder(o)).length;
+      if (unconfirmedZipCount) showToast(`📮 [확정하기] 전인 주문 ${unconfirmedZipCount}건은 송장 CSV 우편번호가 비어 있어요 · 주문 카드에서 확정해 주세요`, 5200);
+      else if (res && res.recommended) showToast(`📮 추천 우편번호 ${res.recommended}건은 관리자 주문 카드에서 [확정하기]를 누른 뒤 CSV 에 들어갑니다`);
       let lineCount = 0;
       orders.forEach(o => {
         const a = o.addr || {};
         const sp = courierSplitAddr(a);
-        const zp = courierZipParts(zipOfAddr(a));
+        // 송장 CSV 우편번호도 **확정된 값만** — AI 추천·캐시는 확정 전에는 빈칸
+        const zp = courierZipParts(confirmedZipOfOrder(o));
         const orderNo = courierOrderNo(o);
         const ordererName = String(a.nick || a.name || "").trim();
         const destName = String(a.name || a.nick || "").trim();
@@ -7037,11 +7061,10 @@
               <div style="color:#475569;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 ${(() => {
                   // 📮 우편번호 박스 — 확정 전에는 손님기준·ai기준을 무조건 보여 주고,
-                  //    관리자가 [확정]을 눌러야 그때 저장됩니다 (ai기준 못 찾았을 때는 수동찾기)
+                  //    관리자가 [확정하기]를 눌러야 그때 저장됩니다 (ai기준 못 찾았을 때는 수동찾기)
+                  //  ⚠️ AI 추천·기기 캐시(zipOfAddr)는 확정값으로 쓰지 않습니다 — 확정된 값만 초록 배지
                   const addrTxt = String(o.addr.addr || "");
-                  const curZip = zipOfAddr(o.addr);
-                  const ownZip = normalizeZip(o.addr && o.addr.zip);
-                  const confirmedZip = curZip || (o.zipConfirmed === true ? ownZip : "");
+                  const confirmedZip = confirmedZipOfOrder(o);
                   const pend = (o.zipPending && o.zipPending.zip) ? o.zipPending : null;
                   const addrLine = `<span style="flex:1 1 100%;min-width:0;word-break:keep-all;">${escapeHtml(addrTxt)}</span>`;
                   // ✅ 확정된 주문은 초록 배지로 한눈에 (추천 노란 배지와 구분)
@@ -7052,7 +7075,7 @@
                   const findBtn = `<button type="button" class="mini-btn" data-find-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;font-weight:900;">📮 수동찾기</button>`;
                   if (pend) {
                     return `<b style="flex:0 0 auto;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:6px;padding:0 5px;font-size:11.5px;">📮 추천 [${escapeHtml(pend.zip)}]</b>`
-                      + `<button type="button" class="mini-btn" data-confirm-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:11px;font-weight:900;padding:2px 8px;background:#1d4ed8;color:#fff;border-color:#1d4ed8;">확정</button>`
+                      + `<button type="button" class="mini-btn" data-confirm-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:11.5px;font-weight:900;padding:3px 9px;background:#4338ca;color:#fff;border-color:#4338ca;letter-spacing:-0.02em;">확정하기</button>`
                       + findBtn
                       + custRow
                       + `<span style="flex:1 1 100%;min-width:0;font-size:11px;font-weight:800;color:#92400e;word-break:keep-all;">ai기준: [${escapeHtml(pend.zip)}] ${escapeHtml(pend.std || pend.query || "")}</span>`;
@@ -7091,7 +7114,7 @@
                   <input type="text" id="oePhone_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.phone)}" placeholder="연락처" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
                   <input type="text" id="oeClientCode_${escapeHtml(o.id)}" value="${escapeHtml(getClientCodeForAddr(o.addr))}" placeholder="거래처코드" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;" />
                 </div>
-                <input type="text" id="oeZip_${escapeHtml(o.id)}" inputmode="numeric" maxlength="5" value="${escapeHtml(zipOfAddr(o.addr))}" placeholder="우편번호 5자리 (주소로 자동 조회)" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #a5f3fc;border-radius:6px;font-size:12px;margin-bottom:6px;background:#f0fdff;font-weight:800;color:#0e7490;" />
+                <input type="text" id="oeZip_${escapeHtml(o.id)}" inputmode="numeric" maxlength="5" value="${escapeHtml(confirmedZipOfOrder(o))}" placeholder="우편번호 5자리 (주소로 자동 조회)" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #a5f3fc;border-radius:6px;font-size:12px;margin-bottom:6px;background:#f0fdff;font-weight:800;color:#0e7490;" />
                 <input type="text" id="oeAddr_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.addr)}" placeholder="주소" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;margin-bottom:6px;" />
                 <button type="button" class="mini-btn" data-save-ord-addr="${escapeHtml(o.id)}" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;">수정 저장</button>
               </div>
@@ -7117,11 +7140,25 @@
                 ${isPendingProd(p) ? `<span style="background:#0f172a;color:#fff;padding:1px 5px;border-radius:5px;margin-left:4px;font-size:11.5px;font-weight:900;">⏳ 변환 대기</span>` : ""}
               </div>
             </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1.3fr 1fr;gap:6px;align-items:end;margin-bottom:6px;">
+              <div style="min-width:0;">
+                <div style="font-size:11px;font-weight:900;color:#475569;line-height:1.2;margin-bottom:3px;white-space:nowrap;">단위</div>
+                <input type="number" data-step-id="${escapeHtml(p.id)}" value="${p.stepQty}" placeholder="묶음(15)" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" title="묶음단위(개)" />
+              </div>
+              <div style="min-width:0;">
+                <div style="font-size:11px;font-weight:900;color:#475569;line-height:1.2;margin-bottom:3px;white-space:nowrap;">한박스</div>
+                <input type="number" data-box-id="${escapeHtml(p.id)}" value="${p.boxQty}" placeholder="박스(30)" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" title="한박스(개)" />
+              </div>
+              <div style="min-width:0;">
+                <div style="font-size:11px;font-weight:900;color:#475569;line-height:1.2;margin-bottom:3px;white-space:nowrap;">가격(원)</div>
+                <input type="number" data-price-id="${escapeHtml(p.id)}" value="${p.price}" placeholder="가격(원)" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" />
+              </div>
+              <div style="min-width:0;">
+                <div style="font-size:11px;font-weight:900;color:#a16207;line-height:1.2;margin-bottom:3px;white-space:nowrap;">재고</div>
+                <input type="number" min="0" data-stock-id="${escapeHtml(p.id)}" value="${(p.stock !== null && p.stock !== undefined && p.stock !== '') ? p.stock : ''}" placeholder="재고(무제한)" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;background:#fef08a;border:2px solid #eab308;border-radius:8px;font-size:12px;font-weight:800;color:#111827;" title="재고 수량 (비워두면 무제한)" />
+              </div>
+            </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <input type="number" data-step-id="${escapeHtml(p.id)}" value="${p.stepQty}" placeholder="묶음(15)" style="width:68px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" title="묶음단위(개)" />
-              <input type="number" data-box-id="${escapeHtml(p.id)}" value="${p.boxQty}" placeholder="박스(30)" style="width:68px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" title="한박스(개)" />
-              <input type="number" data-price-id="${escapeHtml(p.id)}" value="${p.price}" placeholder="가격(원)" style="flex:1;min-width:74px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" />
-              <input type="number" min="0" data-stock-id="${escapeHtml(p.id)}" value="${(p.stock !== null && p.stock !== undefined && p.stock !== '') ? p.stock : ''}" placeholder="재고(무제한)" style="width:82px;padding:6px;background:#fef08a;border:2px solid #eab308;border-radius:8px;font-size:12px;font-weight:800;color:#111827;" title="재고 수량 (비워두면 무제한)" />
               <button type="button" class="mini-btn" data-save-cfg="${escapeHtml(p.id)}">저장</button><button type="button" class="mini-btn" data-del-prod="${escapeHtml(p.id)}" style="color:#dc2626;">삭제</button>
             </div>
           </div>
@@ -9380,7 +9417,7 @@
           //  · 📋 여러 품목은 쉼표로 붙이지 않고 **한 줄에 한 품목씩**(<br>) 보여 줍니다
           const itemsTxt = (o.items || []).map(it => escapeHtml(ordItemLine(it, myOrdPriceMap))).join("<br>");
           const sel = myOrdSel.has(String(o.id));
-          const cardZip = zipOfAddr(o.addr || {});
+          const cardZip = confirmedZipOfOrder(o);
           const viewBtnStyle = o.canceled
             ? _viewBtnBase + "border:1.5px solid #f87171;background:#fee2e2;color:#b91c1c;"
             : (o.done
