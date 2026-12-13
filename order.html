@@ -602,7 +602,7 @@
       <h2 style="margin:0 0 6px;font-size:17px;font-weight:900;color:#1e3a8a;">🔑 첫 등록 안내</h2>
       <div style="font-size:13px;color:#334155;line-height:1.55;margin-bottom:10px;background:#eff6ff;border:1px solid #93c5fd;border-radius:9px;padding:9px 10px;">
         <b>첫 등록 시에는 주소록 관리를 위해 전화번호 + 4자리 PIN 설정이 필요합니다.</b><br/>
-        <span style="font-size:12px;color:#475569;">이 번호와 PIN으로 내 배송지를 서버에 보관하고, 다른 폰에서도 불러올 수 있어요. 다음 주문부터는 다시 묻지 않습니다.</span>
+        <span style="font-size:12px;color:#475569;">이 번호와 PIN으로 내 배송지를 서버에 보관합니다. <b style="color:#b45309;">핸드폰이 바뀌거나 다른 컴퓨터에서 등록된 자료를 불러오려면 전화번호 + PIN번호가 일치해야 불러올 수 있습니다.</b> 다음 주문부터는 다시 묻지 않습니다.</span>
       </div>
       <div class="field" style="margin-bottom:8px;">
         <label>내 전화번호</label>
@@ -613,7 +613,7 @@
         <input id="firstAuthPin" type="password" inputmode="numeric" maxlength="4" placeholder="숫자 4자리" autocomplete="off" />
       </div>
       <div id="firstAuthErr" style="display:none;font-size:12px;font-weight:800;color:#b91c1c;line-height:1.45;margin-top:4px;"></div>
-      <div style="font-size:11.5px;color:#64748b;line-height:1.45;margin-top:6px;">이미 등록한 번호라면 기존 PIN을 넣어 주세요 — 저장된 주소록을 같이 불러옵니다.</div>
+      <div style="font-size:11.5px;color:#64748b;line-height:1.45;margin-top:6px;">이미 등록한 번호라면 기존 PIN을 넣어 주세요 — 저장된 주소록을 같이 불러옵니다.<br/><b style="color:#9a3412;">핸드폰이 바뀌거나 다른 컴퓨터에서 등록된 자료를 불러오려면 전화번호 + PIN번호가 일치해야 불러올 수 있습니다.</b></div>
       <div style="display:flex;gap:8px;margin-top:12px;">
         <button type="button" class="btn" id="firstAuthCancelBtn" style="flex:1;padding:12px 10px;font-size:14px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전</button>
         <button type="button" class="btn btn-primary" id="firstAuthOkBtn" style="flex:1.6;padding:12px 10px;font-size:14.5px;">✓ 저장하고 계속</button>
@@ -5513,7 +5513,7 @@
                 <button type="button" class="btn btn-primary" style="width:auto;min-width:104px;max-width:40%;padding:8px 14px;font-size:12.5px;" id="pinLoadBtn">기존 배송지 불러오기</button>
                 <div style="font-size:11.5px;color:${authReady ? "#047857" : "#9a3412"};line-height:1.45;margin-top:6px;">
                   ${authReady
-                    ? "다른 폰·다른 번호의 배송지를 불러오려면 그 번호와 PIN을 넣으세요. 이 폰에 기억된 번호도 함께 바뀝니다."
+                    ? "다른 폰·다른 번호의 배송지를 불러오려면 그 번호와 PIN을 넣으세요. 이 폰에 기억된 번호도 함께 바뀝니다.<br/><b style=\"color:#9a3412;\">핸드폰이 바뀌거나 다른 컴퓨터에서 등록된 자료를 불러오려면 전화번호 + PIN번호가 일치해야 불러올 수 있습니다.</b>"
                     : (addrs.length
                       ? `이 폰에 저장된 배송지 <b>${addrs.length}개</b>는 그대로 유지되고, 새 배송지를 등록할 때 <b>내 전화번호 + 4자리 PIN</b> 설정 팝업이 떠서 서버 주소록과 함께 관리됩니다.`
                       : "처음 배송지를 등록할 때 <b>전화번호 + 4자리 PIN</b> 설정 팝업이 떠서 함께 저장돼요. 다음부터는 다시 묻지 않습니다.")}
@@ -8946,7 +8946,7 @@
         <div class="field" style="margin-top:8px;background:#fff7ed;border:1.5px solid #fdba74;border-radius:10px;padding:9px 11px;">
           <label style="color:#9a3412;">4자리 PIN 설정 (필수 · 내 배송지·주문내역 관리용)</label>
           <input id="orderPinInput" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(orderPinVal)}" placeholder="숫자 4자리" style="background:#fff;" />
-          <div style="font-size:11.5px;color:#9a3412;line-height:1.45;margin-top:5px;">처음 한 번만 넣으면 돼요. 이 번호와 PIN으로 내 배송지·주문내역을 불러오고, 다음 주문부터는 다시 묻지 않습니다.</div>
+          <div style="font-size:11.5px;color:#9a3412;line-height:1.45;margin-top:5px;">처음 한 번만 넣으면 돼요. 이 번호와 PIN으로 내 배송지·주문내역을 불러오고, 다음 주문부터는 다시 묻지 않습니다.<br/><b>핸드폰이 바뀌거나 다른 컴퓨터에서 등록된 자료를 불러오려면 전화번호 + PIN번호가 일치해야 불러올 수 있습니다.</b></div>
         </div>`}
         <div class="field" style="margin-top:8px;">
           <label>비고 (배송 메모)</label>
