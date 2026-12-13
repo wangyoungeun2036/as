@@ -7360,7 +7360,7 @@
       prods.forEach(p => {
         // 🕒 품절이면 3일 자동삭제까지 남은 날짜를 작게 보여 줍니다
         const _soldNow = isProdSoldOut(p);
-        const _soldAt = soldoutAtOf(p);
+        const _soldAt = soldOutAtOf(p);
         const _soldLeft = _soldNow && _soldAt ? Math.max(0, Math.ceil((SOLD_OUT_AUTO_DEL_MS - (Date.now() - _soldAt)) / 86400000)) : 0;
         uploadHtml += `
           <div style="border-bottom:1px solid #e2e8f0;padding:8px 0;">
