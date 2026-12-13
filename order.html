@@ -4073,19 +4073,24 @@
     function getProdConfig(id) {
       try { return JSON.parse(localStorage.getItem("ord_cfg_" + id) || "null"); } catch { return null; }
     }
-    function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout) {
+    function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
         ? (prev.stock !== undefined ? prev.stock : null)
         : ((stock === "" || stock === null) ? null : Math.max(0, Number(stock) || 0));
       const nextSoldout = soldout === undefined ? (prev.soldout === true) : (soldout === true);
+      // ✏️ 관리자가 고친 상품명·상품코드도 같이 저장 (자동인식이 틀린 경우)
+      const nextTitle = (title === undefined) ? String(prev.title || "") : String(title || "").trim();
+      const nextCode = (code === undefined) ? String(prev.code || "") : String(code || "").trim();
       localStorage.setItem("ord_cfg_" + id, JSON.stringify({
         unit: unit || "1개",
         price: Number(price) || 0,
         stepQty: Math.max(1, Number(stepQty) || 1),
         boxQty: Math.max(0, Number(boxQty) || 0),
         stock: nextStock,
-        soldout: nextSoldout
+        soldout: nextSoldout,
+        title: nextTitle,
+        code: nextCode
       }));
     }
 
@@ -4117,7 +4122,9 @@
         return {
           ...p,
           pending: isPendingProd(p),
-          code: p.code || p.id,
+          // ✏️ 관리자가 고친 상품명·상품코드가 있으면 그것이 우선 (PRODUCTS·ord_cprod_ 모두)
+          code: (cfg && cfg.code) ? String(cfg.code) : (p.code || p.id),
+          title: (cfg && cfg.title) ? String(cfg.title) : p.title,
           stepQty: (cfg && cfg.stepQty) ? Number(cfg.stepQty) : (p.stepQty || 1),
           halfBoxQty: (cfg && cfg.halfBoxQty !== undefined) ? Number(cfg.halfBoxQty) : (p.halfBoxQty || 0),
           boxQty: (cfg && cfg.boxQty !== undefined) ? Number(cfg.boxQty) : (p.boxQty || 0),
@@ -7191,9 +7198,21 @@
           <div style="border-bottom:1px solid #e2e8f0;padding:8px 0;">
             <div style="display:flex;align-items:flex-start;gap:8px;min-width:0;margin-bottom:5px;">
               ${p.img ? `<img src="${escapeHtml(p.img)}" alt="" loading="lazy" style="width:44px;height:44px;flex:0 0 auto;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;" />` : ""}
-              <div style="min-width:0;flex:1 1 auto;font-size:13px;font-weight:800;line-height:1.35;">[${escapeHtml(p.code)}] ${escapeHtml(p.title)}
-                <span style="color:#0369a1;background:#e0f2fe;padding:1px 5px;border-radius:5px;margin-left:4px;font-size:11.5px;font-weight:900;white-space:nowrap;display:inline-block;">📦 ${(p.stock !== null && p.stock !== undefined && p.stock !== '') ? "재고 " + p.stock + "개" : "재고 무한"}</span>
-                ${isPendingProd(p) ? `<span style="background:#0f172a;color:#fff;padding:1px 5px;border-radius:5px;margin-left:4px;font-size:11.5px;font-weight:900;">⏳ 변환 대기</span>` : ""}
+              <div style="min-width:0;flex:1 1 auto;">
+                <div style="display:grid;grid-template-columns:84px minmax(0,1fr);gap:6px;align-items:end;">
+                  <div style="min-width:0;">
+                    <div style="font-size:11px;font-weight:900;color:#475569;line-height:1.2;margin-bottom:3px;white-space:nowrap;">상품코드</div>
+                    <input type="text" data-code-id="${escapeHtml(p.id)}" value="${escapeHtml(p.code)}" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;font-weight:800;" />
+                  </div>
+                  <div style="min-width:0;">
+                    <div style="font-size:11px;font-weight:900;color:#475569;line-height:1.2;margin-bottom:3px;white-space:nowrap;">상품명 <span style="font-weight:700;color:#94a3b8;letter-spacing:-0.02em;">· 자동인식이 틀리면 고쳐서 저장</span></div>
+                    <input type="text" data-title-id="${escapeHtml(p.id)}" value="${escapeHtml(p.title)}" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;font-weight:800;" />
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:5px;min-width:0;">
+                  <span style="color:#0369a1;background:#e0f2fe;padding:1px 5px;border-radius:5px;font-size:11.5px;font-weight:900;white-space:nowrap;display:inline-block;">📦 ${(p.stock !== null && p.stock !== undefined && p.stock !== '') ? "재고 " + p.stock + "개" : "재고 무한"}</span>
+                  ${isPendingProd(p) ? `<span style="background:#0f172a;color:#fff;padding:1px 5px;border-radius:5px;font-size:11.5px;font-weight:900;white-space:nowrap;">⏳ 변환 대기</span>` : ""}
+                </div>
               </div>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr 1.3fr 1fr;gap:6px;align-items:end;margin-bottom:6px;">
@@ -8527,7 +8546,12 @@
           const price = document.querySelector(`[data-price-id="${id}"]`).value;
           const stockInput = document.querySelector(`[data-stock-id="${id}"]`);
           const stockVal = stockInput ? stockInput.value.trim() : "";
-          saveProdConfig(id, stepQty + "개 단위", price, stepQty, boxQty, stockVal === "" ? null : Number(stockVal));
+          // ✏️ 관리자가 고친 상품코드·상품명도 함께 저장 (자동인식이 틀린 경우)
+          const codeEl = document.querySelector(`[data-code-id="${id}"]`);
+          const titleEl = document.querySelector(`[data-title-id="${id}"]`);
+          const newCode = codeEl ? codeEl.value.trim() : undefined;
+          const newTitle = titleEl ? titleEl.value.trim() : undefined;
+          saveProdConfig(id, stepQty + "개 단위", price, stepQty, boxQty, stockVal === "" ? null : Number(stockVal), undefined, newTitle, newCode);
           // 서버에 실제로 저장된 것을 확인한 뒤에만 알립니다 (가짜 '저장했어요' 방지)
           let savedOk = true;
           try {
@@ -9822,18 +9846,18 @@
       const btn = document.getElementById("pendingFloatingBtn");
       if (!wrap || !btn) return;
       const show = activeTab === "admin" && adminUnlocked;
-      // 🔧 AS안내·🧾 주문내역 따라다니는 버튼: 관리자 화면에서는 📦 미처리 버튼과 겹치지 않게
-      //   · 손님 화면: 🧾 주문내역(위, bottom 132) / 🔧 AS안내(아래, bottom 86) — 오른쪽 🔍 검색·↻ 새로고침과 좌우 대칭
-      //   · 관리자 화면: 🧾 주문내역은 숨기고 AS안내를 미처리 버튼 위(138)로 올립니다
+      // 🔧 AS안내·🧾 주문내역 따라다니는 버튼: 관리자 화면에서는 📦 미처리 버튼과 겹치지 않게 **둘 다 숨깁니다**
       const asWrap = document.getElementById("asFloatingWrap");
       const histWrap = document.getElementById("asHistoryFloatingWrap");
+      const pendingWrap = document.getElementById("pendingFloatingWrap");
       if (!show) {
-        if (asWrap) asWrap.style.bottom = "86px";
+        if (asWrap) { asWrap.style.display = "block"; asWrap.style.bottom = "86px"; }
         if (histWrap) histWrap.style.display = "block";
         wrap.style.display = "none";
         return;
       }
-      if (asWrap) asWrap.style.bottom = "138px";
+      if (pendingWrap) pendingWrap.style.bottom = "86px";
+      if (asWrap) asWrap.style.display = "none";
       if (histWrap) histWrap.style.display = "none";
       let n = 0;
       try { n = loadVisibleOrders().filter(o => o && !o.done && !o.canceled).length; } catch (_) { n = 0; }
