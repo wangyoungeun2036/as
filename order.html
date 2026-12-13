@@ -10309,6 +10309,14 @@
     // 시작 화면: 새로고침 전에 보던 탭(관리자 서브탭 포함)을 그대로 이어서 연다
     // 🕒 품절 3일 지난 상품 자동 삭제 (이미 품절인 상품은 지금부터 카운트 시작)
     try { ensureSoldOutAt(); autoDeleteExpiredSoldOut(); } catch (_) {}
+    // ⬅️ 새로고침으로 배송지·관리자 탭이 그대로 열렸을 때도, 첫 뒤로가기는 앱을 나가지 않고 주문하기로
+    try {
+      if (activeTab !== "order" && !window.__ordTabLayer) {
+        const _l = { kind: "tab", close: function () { switchTab("order", { noHistory: true }); } };
+        window.__ordTabLayer = _l;
+        window.__ordNavPush(_l);
+      }
+    } catch (_) {}
     applyAdminBackdrop();
     switchTab(activeTab);
     // 관리자로 열려 있으면 새 주문 알림을 바로 켭니다
