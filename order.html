@@ -3363,6 +3363,31 @@
       if (!typed) return "";
       return spaceKoreanAddress(typed) || typed;
     }
+    // 🏢 아파트 브랜드 이름 — '송도더샵퍼스트파크'처럼 붙여 쓴 이름을 띄어 쓸 때 씁니다
+    //  (카카오 우편번호 검색은 '송도 더샵 퍼스트파크'처럼 띄어 써야 단지를 찾아 줍니다)
+    const APT_BRAND_WORDS = ["힐스테이트", "e편한세상", "편한세상", "래미안", "푸르지오", "아이파크", "롯데캐슬", "더샵", "자이", "센트럴", "퍼스트파크", "타워", "마을", "데시앙", "호반베르디움"];
+    // 📮 관리자 [수동찾기] 검색창에 미리 넣을 검색어 — 전화번호·상호명·동/호를 빼고 단지 이름을 띄어 씁니다
+    //   '퍼팍15 01033334444 송도더샵퍼스트파크15 1동 1305호 문앞' → '송도 더샵 퍼스트파크'
+    function daumSearchQueryForAddr(raw) {
+      let base = "";
+      try { base = zipBaseText(raw); } catch (_) { base = String(raw == null ? "" : raw); }
+      const spaced = spaceKoreanAddress(base) || base;
+      const toks = String(spaced).split(" ").filter(Boolean);
+      let nameTok = "";
+      for (let i = 0; i < toks.length; i++) {
+        const t = toks[i];
+        if (!/[가-힣]/.test(t) || t.length < 5) continue;
+        if (/(?:동|호|층|호수|번지|대로|로|길)$/.test(t)) continue;
+        if (provinceRangeOfToken(t)) continue;
+        nameTok = t;
+        break;
+      }
+      if (!nameTok) return daumQueryForAddr(raw);
+      let q = nameTok.replace(/\d{1,2}$/, "");          // 뒤 단지번호(15)는 검색을 좀혀서 빼고
+      APT_BRAND_WORDS.forEach(function (b) { q = q.split(b).join(" " + b + " "); });
+      q = q.replace(/\s+/g, " ").trim();
+      return daumQueryForAddr(q) || daumQueryForAddr(raw);
+    }
 
     // 카카오(다음) 우편번호 서비스 — t1.daumcdn.net 은 2026-12-20 종료 예정이라 kakaocdn 을 먼저 씁니다
     const DAUM_POSTCODE_SRCS = [
@@ -3389,12 +3414,12 @@
       return new Promise((resolve) => {
         _addrConfirmDone = resolve;
         const typed = String((info && info.addr) || "");
-        // 🔎 우편번호 검색창을 열 때 검색어를 미리 넣어 둡니다 (붙여 쓴 주소도 띄어서 바로 검색)
-        const daumQ = daumQueryForAddr(typed);
+        // 🔎 우편번호 검색창을 열 때 검색어를 미리 넣어 둡니다 (수동찾기는 단지명을 띄어 쓴 검색어를 씁니다)
+        const daumQ = daumQueryForAddr((info && info.searchQuery) || typed);
         const cands = (info && Array.isArray(info.candidates)) ? info.candidates : [];
         let html = `
           <div style="background:#fff7ed;border:1.5px solid #fdba74;border-radius:10px;padding:9px 11px;margin-bottom:10px;">
-            <div style="font-size:12.5px;font-weight:800;color:#9a3412;line-height:1.45;">이 주소로는 우편번호를 확실히 찾지 못했어요. 등록하기 전에 한 번만 확인해 주세요.</div>
+            <div style="font-size:12.5px;font-weight:800;color:#9a3412;line-height:1.45;">${escapeHtml((info && info.note) || "이 주소로는 우편번호를 확실히 찾지 못했어요. 등록하기 전에 한 번만 확인해 주세요.")}</div>
             <div style="font-size:13.5px;color:#0f172a;font-weight:700;margin-top:4px;word-break:keep-all;">📝 ${escapeHtml(typed)}</div>
           </div>`;
         if (cands.length) {
@@ -7475,7 +7500,7 @@
           // 📮 수동찾기 — 카카오(다음) 우편번호 검색을 바로 엽니다
           //  · 고른 값은 바로 저장하지 않고 추천(zipPending)으로만 달아 두고, 관리자가 [확정]을 눌러야 저장됩니다
           let res = null;
-          try { res = await openAddrConfirmModal({ addr: target.addr.addr, candidates: [], autoSearch: true }); } catch (_) { res = null; }
+          try { res = await openAddrConfirmModal({ addr: target.addr.addr, candidates: [], autoSearch: true, searchQuery: daumSearchQueryForAddr(target.addr.addr), note: "카카오 우편번호 검색에서 정확한 주소를 골라 주세요 · 고른 값은 추천으로만 달리고 [확정]을 눌러야 저장됩니다" }); } catch (_) { res = null; }
           if (!res || (res.action !== "pick" && res.action !== "search")) return;
           const zip = normalizeZip(res.zip || (res.cand && res.cand.zip));
           if (!zip) { showToast("우편번호를 읽지 못했어요. 다시 찾아 주세요."); return; }
