@@ -6567,7 +6567,7 @@
         const parts = String(key || "").split("|");
         const phone = parts[0] || "";
         const idx = Number(parts[1]);
-        const rec = (ADDR_BOOK.list || []).find(x => clientDigits(x.phone || "") === clientDigits(phone));
+        const rec = (ADDR_BOOK.list || []).find(x => phoneMapKey(x.phone || "") === phoneMapKey(phone));
         const list = (rec && Array.isArray(rec.addrs)) ? rec.addrs : [];
         return { phone: clientDigits(phone), a: list[idx] || null };
       };
@@ -6711,8 +6711,8 @@
     }
     // 이 번호가 저장해 둔 배송지·우편번호 (사업자등록증 카드에서 함께 보여 주기)
     function phoneAddrZipListHtml(phone) {
-      const d = clientDigits(phone || "");
-      const rec = (ADDR_BOOK.list || []).find(function (x) { return clientDigits(x.phone || "") === d; });
+      const d = phoneMapKey(phone || "");
+      const rec = (ADDR_BOOK.list || []).find(function (x) { return phoneMapKey(x.phone || "") === d; });
       const all = (rec && Array.isArray(rec.addrs)) ? rec.addrs : [];
       const rows = [];
       all.forEach(function (a, idx) {
