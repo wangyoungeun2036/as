@@ -1838,7 +1838,7 @@
     function sheetPhone(raw) { return normPhone(raw); }
     // === ☁️ Firestore 실시간 동기화 (웹 관리자에서 고친 값이 다른 기기·손님 화면으로 퍼짐) ===
     (function setupOrderFirestoreSync() {
-      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_addr_", "ord_phone_", "ord_bank", "ord_notice", "ord_client_codes"];
+      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_addr_", "ord_phone_", "ord_bank", "ord_notice", "ord_client_codes", "ord_biz_ocr_"];
       const isSyncKey = (k) => typeof k === "string" && SYNC_PREFIXES.some(p => k.startsWith(p));
       const origSet = Storage.prototype.setItem;
       const origRem = Storage.prototype.removeItem;
@@ -9047,6 +9047,100 @@
     }
 
     // 📷 사업자등록증 상세 — 위에 사진, 아래에 데이터(전화번호·상호·시각·거래처코드 매칭·배송지 우편번호)
+    const BIZ_OCR_PREFIX = "ord_biz_ocr_";
+    function loadBizOcr(id) {
+      if (!id) return null;
+      try {
+        const raw = localStorage.getItem(BIZ_OCR_PREFIX + String(id));
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) { return null; }
+    }
+    function saveBizOcr(id, obj) {
+      if (!id) return;
+      try {
+        localStorage.setItem(BIZ_OCR_PREFIX + String(id), JSON.stringify(obj || {}));
+      } catch (_) {}
+    }
+    function parseBizCertText(text) {
+      const out = { bizNo: "", name: "", ceo: "", addr: "", bizType: "", bizItem: "", email: "" };
+      const raw = String(text || "");
+      const lines = raw.split(/[\n\r]+/).map(function (s) { return s.replace(/\s+/g, " ").trim(); }).filter(Boolean);
+      const flat = lines.join("\n");
+      // 1) 메일주소 (있으면 변환, 없으면 빈칸)
+      const em = flat.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+      if (em) out.email = em[0];
+      // 2) 사업자등록번호 (3-2-5, 공백/오인식 하이픈 보정)
+      const cleanNum = flat.replace(/(\d)\s*[-–—]\s*(\d)/g, "$1-$2");
+      const bm = cleanNum.match(/(\d{3})\s*-\s*(\d{2})\s*-\s*(\d{5})/);
+      if (bm) {
+        out.bizNo = bm[1] + "-" + bm[2] + "-" + bm[3];
+      } else {
+        const regLine = lines.find(function (l) { return /등\s*[록즉]\s*번\s*호/.test(l); }) || "";
+        const digits = regLine.replace(/\D/g, "");
+        if (digits.length === 10) out.bizNo = digits.slice(0, 3) + "-" + digits.slice(3, 5) + "-" + digits.slice(5);
+      }
+      const afterColon = function (s, re) {
+        let v = String(s || "").replace(re, "").replace(/^[\s:：.\-]+/, "").trim();
+        return v;
+      };
+      lines.forEach(function (l, idx) {
+        const nextLine = (lines[idx + 1] || "").trim();
+        if (!out.name && /^(?:상\s*호(?:\s*\(\s*법\s*인\s*명\s*\))?|법\s*인\s*명)\s*[:：]?/.test(l)) {
+          let v = afterColon(l, /^(?:상\s*호(?:\s*\(\s*법\s*인\s*명\s*\))?|법\s*인\s*명)\s*[:：]?/);
+          if (!v && nextLine) v = nextLine;
+          out.name = v.replace(/\s*\([^)]*\)\s*$/, "").trim();
+        }
+        if (!out.ceo && /^(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/.test(l)) {
+          let v = afterColon(l, /^(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/);
+          if (!v && nextLine) v = nextLine;
+          v = v.split(/생\s*년\s*월\s*일|주\s*민/)[0].trim();
+          out.ceo = v;
+        }
+        if (!out.addr && /(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/.test(l)) {
+          let v = afterColon(l, /^.*?(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/);
+          if (!v && nextLine) v = nextLine;
+          out.addr = v;
+        }
+        if (/업\s*태/.test(l) || /종\s*목/.test(l)) {
+          const tm = l.match(/업\s*태[\s:：\]]*([^\[\n]*?)(?=\s*[\[\(]?\s*종\s*목|$)/);
+          if (tm && !out.bizType) {
+            let tv = tm[1].replace(/[\[\]]/g, "").trim();
+            if (!tv && /^업\s*태\s*[:：]?$/.test(l) && nextLine && !/종\s*목/.test(nextLine)) tv = nextLine;
+            if (tv) out.bizType = tv;
+          }
+          const im = l.match(/종\s*목[\s:：\]]*(.*)$/);
+          if (im && !out.bizItem) {
+            let iv = im[1].replace(/[\[\]]/g, "").trim();
+            if (!iv && /^.*종\s*목\s*[:：]?$/.test(l) && nextLine && !/공\s*동\s*사\s*업\s*자/.test(nextLine)) iv = nextLine;
+            if (iv) out.bizItem = iv;
+          }
+        }
+      });
+      return out;
+    }
+    async function recognizeBizCertImage(imgSrc) {
+      if (!imgSrc) return { ok: false, fields: parseBizCertText("") };
+      let text = "";
+      if (typeof isWebHostPage === "function" && !isWebHostPage() && typeof ocrWithBackend === "function") {
+        try { text = await ocrWithBackend(imgSrc, "screen"); } catch (_) {}
+      }
+      if (!text && typeof loadImgEl === "function" && typeof ocrWithTesseract === "function") {
+        try {
+          const im = await loadImgEl(imgSrc);
+          const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+          const scale = Math.min(2, Math.max(1, 1400 / Math.max(w, h)));
+          const cv = document.createElement("canvas");
+          cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
+          const cx = cv.getContext("2d");
+          cx.fillStyle = "#ffffff";
+          cx.fillRect(0, 0, cv.width, cv.height);
+          cx.filter = "grayscale(1) contrast(1.35)";
+          cx.drawImage(im, 0, 0, cv.width, cv.height);
+          text = await ocrWithTesseract(cv);
+        } catch (_) {}
+      }
+      return { ok: !!String(text || "").trim(), text: text || "", fields: parseBizCertText(text) };
+    }
     function openBizDetail(id) {
       const r = loadBizCertRows().find(function (x) { return String(x.id) === String(id); });
       const box = document.getElementById("bizDetailBody");
@@ -9055,7 +9149,8 @@
       window.__bizDetailId = String(r.id || "");
       const ph = r.phone || "(번호없음)";
       const tel = String(ph).replace(/[^0-9]/g, "");
-      const nick = r.nick && r.nick !== "사업자등록증" ? r.nick : "상호 미입력";
+      const savedOcr = loadBizOcr(r.id) || {};
+      const dispName = (savedOcr.name && savedOcr.name.trim()) ? savedOcr.name.trim() : ((r.nick && r.nick !== "사업자등록증") ? r.nick : "상호 미입력");
       box.innerHTML = `
         <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;">
           <span style="font-size:12px;font-weight:900;color:#1d4ed8;">👤 등록자</span>
@@ -9063,10 +9158,27 @@
           ${tel ? `<a href="tel:${escapeHtml(tel)}" style="margin-left:auto;text-decoration:none;font-size:12px;font-weight:900;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:4px 10px;white-space:nowrap;">📞 전화</a>` : ""}
         </div>
         ${r.img
-          ? `<img src="${escapeHtml(r.img)}" alt="사업자등록증 사진" style="display:block;width:100%;max-height:46vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-top:8px;" />
+          ? `<img src="${escapeHtml(r.img)}" alt="사업자등록증 사진" style="display:block;width:100%;max-height:42vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-top:8px;" />
              <button type="button" data-bd-save="1" style="width:100%;margin-top:6px;padding:8px;border:1px solid #93c5fd;border-radius:9px;background:#fff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;">📥 사진 저장</button>`
           : `<div style="margin-top:8px;font-size:12px;color:#94a3b8;background:#fff;border:1px dashed #cbd5e1;border-radius:10px;padding:14px;text-align:center;">사진이 없어요</div>`}
-        <div style="margin-top:8px;font-size:14px;font-weight:900;color:#0f172a;word-break:keep-all;">🏢 ${escapeHtml(nick)}</div>
+        <div style="margin-top:8px;padding:10px;border:1px solid #bfdbfe;border-radius:10px;background:#f8fafc;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
+            <span style="font-size:12.5px;font-weight:900;color:#1d4ed8;">🤖 사업자등록증 자동 인식</span>
+            <button type="button" id="bdReOcrBtn" style="padding:4px 9px;border:1px solid #93c5fd;border-radius:7px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:900;cursor:pointer;">🔄 다시 인식</button>
+          </div>
+          <div id="bdOcrStatus" style="font-size:11.5px;font-weight:800;color:#0f766e;margin-bottom:6px;display:none;"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px;">
+            <div><label style="font-size:11px;color:#64748b;font-weight:800;">사업자등록번호</label><input id="bdOcrBizNo" value="${escapeHtml(savedOcr.bizNo || "")}" placeholder="000-00-00000" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /></div>
+            <div><label style="font-size:11px;color:#64748b;font-weight:800;">상호</label><input id="bdOcrName" value="${escapeHtml(savedOcr.name || (r.nick && r.nick !== "사업자등록증" ? r.nick : ""))}" placeholder="상호" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /></div>
+            <div><label style="font-size:11px;color:#64748b;font-weight:800;">대표자</label><input id="bdOcrCeo" value="${escapeHtml(savedOcr.ceo || "")}" placeholder="대표자" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /></div>
+            <div><label style="font-size:11px;color:#64748b;font-weight:800;">메일주소 (없으면 빈칸)</label><input id="bdOcrEmail" value="${escapeHtml(savedOcr.email || "")}" placeholder="없으면 빈칸" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /></div>
+            <div><label style="font-size:11px;color:#64748b;font-weight:800;">업태</label><input id="bdOcrType" value="${escapeHtml(savedOcr.bizType || "")}" placeholder="업태" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /></div>
+            <div><label style="font-size:11px;color:#64748b;font-weight:800;">업종</label><input id="bdOcrItem" value="${escapeHtml(savedOcr.bizItem || "")}" placeholder="업종(종목)" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /></div>
+          </div>
+          <div style="margin-top:6px;"><label style="font-size:11px;color:#64748b;font-weight:800;">주소</label><input id="bdOcrAddr" value="${escapeHtml(savedOcr.addr || "")}" placeholder="사업장 소재지" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /></div>
+          <button type="button" id="bdOcrSaveBtn" style="width:100%;margin-top:7px;padding:7px;border:1px solid #1d4ed8;border-radius:8px;background:#1d4ed8;color:#fff;font-size:12px;font-weight:900;cursor:pointer;">💾 인식 내용 저장</button>
+        </div>
+        <div style="margin-top:8px;font-size:14px;font-weight:900;color:#0f172a;word-break:keep-all;">🏢 ${escapeHtml(dispName)}</div>
         <div style="margin-top:4px;font-size:11.5px;color:#64748b;font-weight:800;">🕒 등록/수정 ${escapeHtml(r.at || "-")}</div>
         ${phoneClientBlockHtml(null, ph)}
         ${phoneAddrZipListHtml(ph)}
@@ -9077,6 +9189,52 @@
       modal.classList.add("open");
       try { bindPhoneClientBlocks(); } catch (_) {}
       try { bindAddrZipButtons(); } catch (_) {}
+      const readOcrInputs = function () {
+        return {
+          bizNo: (document.getElementById("bdOcrBizNo")?.value || "").trim(),
+          name: (document.getElementById("bdOcrName")?.value || "").trim(),
+          ceo: (document.getElementById("bdOcrCeo")?.value || "").trim(),
+          addr: (document.getElementById("bdOcrAddr")?.value || "").trim(),
+          bizType: (document.getElementById("bdOcrType")?.value || "").trim(),
+          bizItem: (document.getElementById("bdOcrItem")?.value || "").trim(),
+          email: (document.getElementById("bdOcrEmail")?.value || "").trim()
+        };
+      };
+      const runBizOcrNow = async function (autoSave) {
+        if (!r.img) return;
+        const st = document.getElementById("bdOcrStatus");
+        if (st) { st.style.display = "block"; st.style.color = "#0f766e"; st.textContent = "🔍 사진에서 사업자등록증 글자를 읽는 중..."; }
+        const res = await recognizeBizCertImage(r.img);
+        if (String(window.__bizDetailId || "") !== String(r.id)) return;
+        const f = res.fields || {};
+        const setIf = function (fid, val) {
+          const el = document.getElementById(fid);
+          if (el && val) el.value = val;
+        };
+        setIf("bdOcrBizNo", f.bizNo);
+        setIf("bdOcrName", f.name);
+        setIf("bdOcrCeo", f.ceo);
+        setIf("bdOcrAddr", f.addr);
+        setIf("bdOcrType", f.bizType);
+        setIf("bdOcrItem", f.bizItem);
+        const emEl = document.getElementById("bdOcrEmail");
+        if (emEl) emEl.value = f.email || "";
+        const hasAny = !!(f.bizNo || f.name || f.ceo || f.addr || f.bizType || f.bizItem || f.email);
+        if (st) {
+          st.style.color = hasAny ? "#047857" : "#b45309";
+          st.textContent = hasAny ? "✅ 자동 인식 완료 · 틀린 글자가 있으면 고쳐서 저장하세요" : "⚠️ 글자를 못 읽었어요 · 직접 입력하거나 다시 인식을 눌러 주세요";
+        }
+        if (autoSave && hasAny) saveBizOcr(r.id, readOcrInputs());
+      };
+      const reOcrBtn = document.getElementById("bdReOcrBtn");
+      if (reOcrBtn) reOcrBtn.onclick = function () { runBizOcrNow(false); };
+      const ocrSaveBtn = document.getElementById("bdOcrSaveBtn");
+      if (ocrSaveBtn) ocrSaveBtn.onclick = function () {
+        saveBizOcr(r.id, readOcrInputs());
+        showToast("사업자등록증 인식 내용을 저장했어요.");
+      };
+      const hasSavedOcr = !!(savedOcr.bizNo || savedOcr.ceo || savedOcr.addr || savedOcr.bizType || savedOcr.bizItem);
+      if (r.img && !hasSavedOcr) { runBizOcrNow(true); }
       const saveBtn = box.querySelector("[data-bd-save]");
       if (saveBtn) saveBtn.onclick = function () {
         const nm = (r.nick && r.nick !== "사업자등록증" ? r.nick : "") || ph;
@@ -9084,7 +9242,8 @@
       };
       const clientBtn = box.querySelector("[data-bd-client]");
       if (clientBtn) clientBtn.onclick = function () {
-        fillClientFormFromBiz(r);
+        const cur = readOcrInputs();
+        fillClientFormFromBiz(r, cur);
         closeBizDetail();
       };
       const delBtn = box.querySelector("[data-bd-del]");
@@ -9105,10 +9264,11 @@
       if (id) { try { openBizDetail(id); } catch (_) {} }
     };
     // 상세에서 [📒 거래처 DB에 등록하기] — 이 탭의 ➕ 신규 거래처 추가 칸을 채우고 그쪽으로 이동
-    function fillClientFormFromBiz(r) {
-      const nm = (r.nick && r.nick !== "사업자등록증") ? r.nick : "";
+    function fillClientFormFromBiz(r, ocr) {
+      const o = ocr || loadBizOcr(r && r.id) || {};
+      const nm = (o.name && o.name.trim()) ? o.name.trim() : ((r.nick && r.nick !== "사업자등록증") ? r.nick : "");
       CLIENT_EDIT_CODE = "";
-      CLIENT_FORM = { c: "", n: nm, l: nm, r: "", b: "", z: "", a: "", p: r.phone || "" };
+      CLIENT_FORM = { c: "", n: nm, l: nm, r: o.ceo || "", b: o.bizNo || "", z: "", a: o.addr || "", p: r.phone || "" };
       CLIENT_DB_Q = "";
       render();
       setTimeout(function () {
