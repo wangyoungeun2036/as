@@ -3453,15 +3453,26 @@
       if (m) return "https://player.vimeo.com/video/" + m[1];
       return "";
     }
+    // 📥 사진 저장 버튼은 메뉴얼(매뉴얼) 관련 항목에서만 보여줍니다
+    function isManualItem(item) {
+      if (!item) return false;
+      const cat = String(item.category || "");
+      const catLabel = (typeof getCatName === "function") ? String(getCatName(cat) || "") : "";
+      const hay = cat + " " + catLabel + " " + String(item.title || "") + " " + String(item.id || "");
+      return /매뉴얼|메뉴얼/.test(hay);
+    }
     function photoBlockHtml(item, src, kind) {
       const title = escapeHtml((item && item.title) || "사진");
       const s = escapeHtml(src);
       const click = kind === "main" ? ' onclick="openLightbox(this.src)"' : "";
+      const saveBtn = isManualItem(item)
+        ? `<a class="btn save-photo-btn" href="${s}" download="${title}.jpg" style="text-decoration:none;margin-top:8px;background:#f8fafc;border-color:#cbd5e1;font-weight:800;">📥 사진 저장</a>`
+        : "";
       return `
         <div class="media-box" style="margin:0 0 12px;">
           <img src="${s}" alt="${title}"${click} loading="lazy" decoding="async" />
           <div class="media-hint">사진을 누르면 크게 볼 수 있어요</div>
-          <a class="btn save-photo-btn" href="${s}" download="${title}.jpg" style="text-decoration:none;margin-top:8px;background:#f8fafc;border-color:#cbd5e1;font-weight:800;">📥 사진 저장</a>
+          ${saveBtn}
         </div>
       `;
     }
