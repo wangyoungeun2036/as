@@ -6362,6 +6362,7 @@
       };
       const bulkZipHint = document.getElementById("bulkZipHint");
       const fZipInp = document.getElementById("fZip");
+      let bulkAutoZip = "";   // 붙여넣기 칸이 자동으로 넣은 우편번호 (손님이 직접 고치면 그대로 둠)
       if (bulkEl) bulkEl.addEventListener("input", () => {
         const hit = extractZipFromText(bulkEl.value);
         if (bulkZipHint) {
@@ -6373,7 +6374,13 @@
             bulkZipHint.textContent = "";
           }
         }
-        if (hit.zip && fZipInp && !fZipInp.value) fZipInp.value = hit.zip;
+        // 칸 채우기는 전화번호를 뺀 뒤의 파싱 결과로 — 폰 앞자리(01033)를 우편번호로 넣지 않습니다
+        let pz = "";
+        try { pz = String(parseBulkAddress(bulkEl.value).zip || ""); } catch (_) { pz = ""; }
+        if (fZipInp && (!fZipInp.value || fZipInp.value === bulkAutoZip)) {
+          fZipInp.value = pz;
+          bulkAutoZip = pz;
+        }
       });
 
       // 주소를 고쳐 쓰면 지난번 ai기준 표시는 지우고 안내 문구로 돌립니다
@@ -8306,16 +8313,16 @@
       const counts = Object.create(null);
       (allOrders || []).forEach(o => {
         [String((o.addr && o.addr.phone) || ""), String(o.ordererPhone || "")].forEach(ph => {
-          const d = String(ph || "").replace(/\D/g, "");
+          const d = normPhone(ph);   // 앞 0을 뗀 키로 통일 (public.addresses 키와 같은 꼴)
           if (d) counts[d] = (counts[d] || 0) + 1;
         });
       });
       const rows = ADDR_BOOK.list.map(rec => {
         const phone = String(rec.phone || "");
-        const d = phone.replace(/\D/g, "");
+        const d = normPhone(phone);
         const all = Array.isArray(rec.addrs) ? rec.addrs : [];
         // 📄 사업자등록증(kind:"biz")은 배송지와 따로 모아 썸네일로 보여 줍니다
-        return { rec: rec, phone: d, n: counts[d] || 0, addrs: all.filter(x => !isBizAddr(x)), biz: all.filter(isBizAddr), at: String(rec.updated_at || "") };
+        return { rec: rec, phone: d, phoneRaw: phone, n: counts[d] || 0, addrs: all.filter(x => !isBizAddr(x)), biz: all.filter(isBizAddr), at: String(rec.updated_at || "") };
       }).sort((a, b) => {
         if ((a.n > 0) !== (b.n > 0)) return a.n > 0 ? 1 : -1;   // 🆕 미주문 먼저
         if (a.n !== b.n) return a.n - b.n;
@@ -8347,7 +8354,7 @@
         html += `
           <div style="border:1px solid ${isNew ? "#fcd34d" : "#e2e8f0"};background:${isNew ? "#fffbeb" : "#fff"};border-radius:12px;padding:9px 11px;margin-bottom:8px;">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span style="font-size:15px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;">${escapeHtml(r.phone || "(번호없음)")}</span>
+              <span style="font-size:15px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;">${escapeHtml(courierHyphenPhone(r.phoneRaw) || "(번호없음)")}</span>
               ${isNew
                 ? `<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:900;white-space:nowrap;">🆕 미주문 신규</span>`
                 : `<span style="background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:900;white-space:nowrap;">주문 ${r.n}건</span>`}
