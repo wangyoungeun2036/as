@@ -6371,7 +6371,6 @@
               ? `✅ <b>내 전화번호 ${escapeHtml(authPhoneText)}</b> · PIN ●●●● (자동 연동)`
               : `🔑 처음 올릴 때 <b>전화번호 + 4자리 PIN</b> 설정 창이 뜹니다. (배송지와 같이 쓰여요)`}
           </div>
-          <div class="field"><label>상호 · 지점명 (선택)</label><input id="bizNameIn" placeholder="예: 포포클로우 서울점" /></div>
           <input type="file" id="bizFileIn" accept="image/*,.pdf,application/pdf" style="display:none" />
           <button type="button" class="mini-btn" id="bizPickBtn" style="width:100%;padding:12px;font-size:14.5px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">🖼️ 사진 · PDF 선택</button>
           <div id="bizStatus" style="font-size:11.5px;color:#0f766e;font-weight:800;margin-top:6px;line-height:1.5;"></div>
@@ -6415,7 +6414,7 @@
           fr.readAsDataURL(file);
         });
       };
-      const addBizItem = async function (dataUrl) {
+      const addBizItem = async function (dataUrl, ocrRes, chosenNick) {
         if (loadBizItems().length >= MAX_BIZ) { showToast(`사업자등록증은 ${MAX_BIZ}개까지 올릴 수 있어요`); return; }
         const auth0 = loadCustomerAuth();
         if (!(auth0.phone && String(auth0.pin || "").length === 4)) {
@@ -6423,13 +6422,9 @@
           if (!got) { bizSetStatus(""); return; }
         }
         const auth = loadCustomerAuth();
-        const nameIn = document.getElementById("bizNameIn");
-        let nick = String((nameIn && nameIn.value) || "").trim() || "사업자등록증";
-        bizSetStatus("🔍 사업자등록증 글자를 자동 인식하는 중...");
-        let ocrRes = null;
-        try { ocrRes = await recognizeBizCertImage(dataUrl); } catch (_) {}
         const f = (ocrRes && ocrRes.fields) || {};
-        if (nick === "사업자등록증" && f.name) nick = f.name;
+        const nick = String(chosenNick || f.name || "").trim() || "사업자등록증";
+        if (nick && nick !== "사업자등록증") f.name = nick;
         const item = { id: "biz_" + Date.now(), kind: "biz", nick: nick, name: nick, phone: formatAuthPhone(auth.phone), addr: "", zip: "", img: dataUrl, at: formatKst24() };
         saveAddrs(loadAddrs().concat([item]));
         if (f.bizNo || f.name || f.ceo || f.addr || f.bizType || f.bizItem || f.email) {
@@ -6441,7 +6436,7 @@
         showToast(f.bizNo ? "사업자등록증을 등록하고 자동 인식했어요" : "사업자등록증을 올렸어요");
         render();
       };
-      const openBizConfirmModal = function (dataUrl, nickPreview) {
+      const openBizConfirmModal = function (dataUrl, detectedName) {
         return new Promise(function (resolve) {
           let m = document.getElementById("bizUploadConfirmModal");
           if (!m) {
@@ -6452,8 +6447,11 @@
             m.innerHTML = `
               <div class="modal-sheet" style="max-width:440px;">
                 <h2 style="margin:0 0 6px;font-size:16px;font-weight:900;color:#1d4ed8;">📄 사업자등록증을 등록하시겠습니까?</h2>
-                <div id="bizConfirmNick" style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:8px;"></div>
-                <img id="bizConfirmImg" src="" alt="미리보기" style="display:block;width:100%;max-height:46vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:10px;" />
+                <div style="margin-bottom:8px;">
+                  <label style="display:block;font-size:11.5px;font-weight:800;color:#475569;margin-bottom:3px;">상호 (자동 인식 · 필요하면 고칠 수 있어요)</label>
+                  <input id="bizConfirmNickIn" placeholder="사업자등록증 상호" style="width:100%;padding:8px 10px;border:1.5px solid #93c5fd;border-radius:8px;font-size:13.5px;font-weight:800;color:#0f172a;" />
+                </div>
+                <img id="bizConfirmImg" src="" alt="미리보기" style="display:block;width:100%;max-height:44vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:10px;" />
                 <div style="display:flex;gap:8px;">
                   <button type="button" id="bizConfirmNo" class="btn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">취소</button>
                   <button type="button" id="bizConfirmYes" class="btn btn-primary" style="flex:1;">✅ 등록하기</button>
@@ -6462,11 +6460,13 @@
             document.body.appendChild(m);
           }
           document.getElementById("bizConfirmImg").src = dataUrl;
-          document.getElementById("bizConfirmNick").textContent = "상호·지점명: " + (nickPreview || "미입력");
+          const nickIn = document.getElementById("bizConfirmNickIn");
+          if (nickIn) nickIn.value = detectedName || "";
           m.classList.add("open");
           const done = function (ok) {
+            const val = nickIn ? String(nickIn.value || "").trim() : "";
             m.classList.remove("open");
-            resolve(ok);
+            resolve(ok ? { ok: true, nick: val } : { ok: false, nick: "" });
           };
           document.getElementById("bizConfirmNo").onclick = function () { done(false); };
           document.getElementById("bizConfirmYes").onclick = function () { done(true); };
@@ -6514,11 +6514,14 @@
         try {
           const d = isPdf ? await renderBizPdfPage1(f) : await compressBizImage(f);
           bizFileIn.value = "";
-          const nameIn = document.getElementById("bizNameIn");
-          const nickPreview = String((nameIn && nameIn.value) || "").trim();
-          const ok = await openBizConfirmModal(d, nickPreview);
-          if (!ok) { bizSetStatus(""); return; }
-          await addBizItem(d);
+          bizSetStatus("🔍 사업자등록증 상호를 읽는 중...");
+          let ocrRes = null;
+          try { ocrRes = await recognizeBizCertImage(d); } catch (_) {}
+          bizSetStatus("");
+          const detectedName = (ocrRes && ocrRes.fields && ocrRes.fields.name) || "";
+          const ans = await openBizConfirmModal(d, detectedName);
+          if (!ans || !ans.ok) { bizSetStatus(""); return; }
+          await addBizItem(d, ocrRes, ans.nick);
         } catch (err) {
           bizFileIn.value = "";
           bizSetStatus("");
