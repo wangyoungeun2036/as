@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1100">
+<title>QA 390 확인용</title>
+<style>
+  html,body{margin:0;background:#0b1220;font-family:sans-serif}
+  .row{display:flex;gap:16px;padding:12px;align-items:flex-start}
+  .lab{color:#e2e8f0;font-size:12px;margin-bottom:6px;font-weight:700}
+  iframe{width:390px;height:900px;border:0;background:#fff;display:block;border-radius:6px}
+</style>
+<script>
+  // 390px 확인용 임시 페이지 — 손님 주문내역 배지 모양을 보기 위한 테스트 주문을 이 브라우저에만 심습니다.
+  (function () {
+    var now = Date.now();
+    var orders = [{
+      id: "o_" + now,
+      date: "2026-12-13 16:00",
+      createdAt: "2026-12-13T16:00:00+09:00",
+      orderSeqNo: "2026-12-13.001",
+      done: false,
+      canceled: false,
+      deliveryType: "택배",
+      ordererPhone: "010-0000-0000",
+      addr: { nick: "테스트가게", name: "테스트", phone: "010-0000-0000", addr: "서울특별시 중구 세종대로 110", zip: "04524" },
+      items: [
+        { code: "927636", title: "치이카와 커플 자석 키링", unit: "60개 단위", qty: 60, price: 4100 },
+        { code: "927635", title: "치이카와 구름 히퍼", unit: "48개 단위", qty: 48, price: 7000 }
+      ],
+      memo: ""
+    }];
+    try {
+      localStorage.setItem("ord_orders", JSON.stringify(orders));
+      localStorage.setItem("ord_my_order_ids", JSON.stringify(orders.map(function (o) { return o.id; })));
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body>
+  <div class="row">
+    <div>
+      <div class="lab">주문하기 · 390px</div>
+      <iframe id="f1" src="order.html"></iframe>
+    </div>
+    <div>
+      <div class="lab">손님 주문내역 · 390px</div>
+      <iframe id="f2" src="order.html"></iframe>
+    </div>
+  </div>
+</body>
+</html>
