@@ -6486,13 +6486,14 @@
             </div>
           </div>
       `;
+      const cardPriceMap = ordPriceLookupMap();
       if (!filteredOrders.length) {
         ordersHtml += `<div style="font-size:13px;color:#64748b;">표시할 주문이 없어요.</div>`;
       } else {
         filteredOrders.forEach(o => {
-          // 📦 관리자 접수 목록 카드: 품목마다 [상품코드]를 앞에 붙여 보여 줍니다
-          //  · 수량은 손님 화면과 같게 "(20개)"로만 표시합니다 ("(20개 단위 × 20)"은 400개처럼 헷갈려서 2026-12-13에 변경)
-          const itemsTxt = o.items.map(it => `${(it.code || it.id) ? "[" + (it.code || it.id) + "] " : ""}${it.title} (${it.qty}개)`).join(", ");
+          // 📦 관리자 접수 목록 카드: 품목마다 [상품코드]를 앞에 붙이고 "수량 × 단가"로 보여 줍니다
+          //  · 예: "[927639] 4종 짱구 파스텔 시계 (20개 × 5,100원)" ("(20개 × 가격문의)"는 단가 0 품목)
+          const itemsTxt = o.items.map(it => ordItemLine(it, cardPriceMap)).join(", ");
           // 🏷️ 거래처코드가 연결된 주문은 주문자 줄에 [코드] 약칭을 함께 보여 줍니다
           const cardCode = effectiveClientCode(o);
           const cardCodeRec = cardCode ? CLIENT_DB.byCode[cardCode] : null;
@@ -8341,6 +8342,42 @@
     function myOrdTotal(o) {
       return Number((o && o.total) || 0) || ((o && o.items) || []).reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 0), 0);
     }
+    // 💰 품목 단가 찾기: 주문에 담긴 단가 → (옛 주문처럼 단가가 비었을 때) 상품 목록·설정의 현재 단가
+    function ordPriceLookupMap() {
+      const map = new Map();
+      try {
+        (typeof getMergedProducts === "function" ? getMergedProducts() : []).forEach(p => {
+          if (!p) return;
+          const price = Number(p.price || 0);
+          if (!(price > 0)) return;
+          [p.id, p.code].forEach(k => {
+            const key = String(k == null ? "" : k).trim();
+            if (key && !map.has(key)) map.set(key, price);
+          });
+        });
+      } catch (_) {}
+      return map;
+    }
+    // 📝 품목 한 줄 표기: "[927639] 4종 짱구 파스텔 시계 (20개 × 5,100원)"
+    //  · 단가가 0이면 "(20개 × 가격문의)"
+    //  · 옛 주문처럼 단가가 아예 비어 있고 상품 목록에도 없으면 "(20개)"로 안전하게
+    function ordItemLine(it, priceMap) {
+      const qty = Number((it && it.qty) || 0);
+      const codeKey = String((it && (it.code || it.id)) || "").trim();
+      const head = (codeKey ? "[" + codeKey + "] " : "") + String((it && it.title) || "");
+      const raw = it ? it.price : undefined;
+      const hasRaw = !(raw === undefined || raw === null || String(raw).trim() === "");
+      let unit = hasRaw ? Number(raw) : 0;
+      let known = hasRaw;
+      if (!hasRaw && codeKey) {
+        const m = priceMap || ordPriceLookupMap();
+        if (m.has(codeKey)) { unit = Number(m.get(codeKey)) || 0; known = true; }
+      }
+      const qtyTxt = qty + "개";
+      if (unit > 0) return head + " (" + qtyTxt + " × " + unit.toLocaleString("ko-KR") + "원)";
+      if (known) return head + " (" + qtyTxt + " × 가격문의)";
+      return head + " (" + qtyTxt + ")";
+    }
     // 체크한 주문 수를 화면(전체 선택 · N건 선택 · 삭제 버튼)에 다시 반영합니다
     function refreshMyOrdSelUI() {
       const boxes = document.querySelectorAll("[data-myord-sel]");
@@ -8451,9 +8488,11 @@
       } else {
         // 🎨 보기 버튼 색: 처리완료=초록(영수증) · 접수완료=파랑(주문서) · 주문취소=연한 빨강(주문서)
         const _viewBtnBase = "flex:1 1 100%;display:block;width:100%;padding:13px 16px;border-radius:11px;font-size:15.5px;font-weight:900;letter-spacing:-0.01em;text-align:center;cursor:pointer;";
+        const myOrdPriceMap = ordPriceLookupMap();
         myOrders.forEach(o => {
           const total = myOrdTotal(o);
-          const itemsTxt = (o.items || []).map(it => `${(it.code || it.id) ? "[" + (it.code || it.id) + "] " : ""}${it.title} (${it.qty}개)`).join(", ");
+          // 🧾 손님 주문내역 카드: 관리자 접수 목록과 같게 "수량 × 단가"로 표시합니다
+          const itemsTxt = (o.items || []).map(it => ordItemLine(it, myOrdPriceMap)).join(", ");
           const sel = myOrdSel.has(String(o.id));
           const cardZip = zipOfAddr(o.addr || {});
           const viewBtnStyle = o.canceled
