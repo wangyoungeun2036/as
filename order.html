@@ -609,6 +609,22 @@
     </div>
   </div>
 
+  <!-- 🏦 [✅ 최종 주문서 제출] 성공 직후에만 뜨는 계좌번호 복사 확인 (예 / 아니오) -->
+  <div class="modal-bg" id="bankCopyAskModal" style="z-index:102;align-items:center;padding:16px;">
+    <div class="modal-sheet" style="max-width:430px;border-radius:16px;padding:16px;">
+      <h2 style="margin:0 0 9px;font-size:16.5px;font-weight:900;color:#1d4ed8;text-align:center;line-height:1.35;">🏦 계좌를 복사하시겠습니까?</h2>
+      <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:10px;padding:12px;text-align:center;line-height:1.55;">
+        <div id="bankCopyAskHead" style="font-size:13.5px;font-weight:900;color:#1d4ed8;"></div>
+        <div id="bankCopyAskAccount" style="font-size:19px;font-weight:900;letter-spacing:0.3px;color:#0f172a;margin-top:2px;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;"></div>
+      </div>
+      <div style="font-size:12px;color:#64748b;line-height:1.5;margin-top:9px;text-align:center;">복사한 계좌번호를 <b>입금 화면</b>에 붙여넣으시면 됩니다.</div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button type="button" class="btn" id="bankCopyAskNoBtn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;padding:12px 10px;font-size:14.5px;">아니오</button>
+        <button type="button" class="btn" id="bankCopyAskYesBtn" style="flex:1.6;background:#1d4ed8;color:#fff;border:0;padding:12px 10px;font-size:15px;font-weight:900;">예 (복사)</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-bg" id="adminPwConfirmModal" style="z-index:99;">
     <div class="modal-sheet" style="max-width:440px;">
       <h2 id="adminPwConfirmTitle" style="margin:0 0 8px;font-size:16.5px;font-weight:900;color:#1e3a8a;">🔒 관리자 비밀번호 확인</h2>
@@ -6528,7 +6544,8 @@
         filteredOrders.forEach(o => {
           // 📦 관리자 접수 목록 카드: 품목마다 [상품코드]를 앞에 붙이고 "수량 × 단가"로 보여 줍니다
           //  · 예: "[927639] 4종 짱구 파스텔 시계 (20개 × 5,100원)" ("(20개 × 가격문의)"는 단가 0 품목)
-          const itemsTxt = o.items.map(it => ordItemLine(it, cardPriceMap)).join(", ");
+          //  · 📋 여러 품목은 쉼표로 붙이지 않고 **한 줄에 한 품목씩**(<br>) 보여 줍니다
+          const itemsTxt = o.items.map(it => escapeHtml(ordItemLine(it, cardPriceMap))).join("<br>");
           // 🏷️ 거래처코드가 연결된 주문은 주문자 줄에 [코드] 약칭을 함께 보여 줍니다
           const cardCode = effectiveClientCode(o);
           const cardCodeRec = cardCode ? CLIENT_DB.byCode[cardCode] : null;
@@ -6575,7 +6592,7 @@
                 ${zipOfAddr(o.addr) ? `<b style="flex:0 0 auto;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:0 5px;font-size:11.5px;">📮 [${zipOfAddr(o.addr)}]</b>` : `<button type="button" class="mini-btn" data-find-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;">📮 우편번호 찾기</button>`}
                 <span style="min-width:0;">${escapeHtml(o.addr.addr)}</span>
               </div>
-              <div style="margin-top:4px;font-weight:700;${o.canceled ? 'text-decoration:line-through;color:#94a3b8;' : ''}">${escapeHtml(itemsTxt)}</div>
+              <div style="margin-top:4px;font-weight:700;line-height:1.65;${o.canceled ? 'text-decoration:line-through;color:#94a3b8;' : ''}">${itemsTxt}</div>
               ${o.itemsEdited ? `<div style="margin-top:2px;font-size:11.5px;color:#b45309;font-weight:800;">✏️ 수량 변경됨${o.itemsEditAt ? " · " + escapeHtml(displayKst24(o.itemsEditAt)) : ""}</div>` : ""}
               ${(() => {
                 // 💰 합계: 가격문의(단가 0) 품목이 섞였거나 금액이 0이면 "가격 문의"로 보여 줍니다
@@ -8182,6 +8199,77 @@
       document.getElementById("receiptModal").classList.remove("open");
     }
 
+    // 🏦 [✅ 최종 주문서 제출] 이 성공한 직후에만 뜨는 "계좌를 복사하시겠습니까?" 확인 창
+    //  · 과거 주문내역·관리자에서 영수증(주문서)을 다시 열 때는 뜨지 않습니다 (finishSubmittedOrder 안에서만 호출)
+    //  · 계좌번호가 등록돼 있지 않으면 뜨지 않습니다 (숫자 0자리)
+    let _bankCopyAskInfo = null;
+    let _bankCopyAskBusy = false;
+    function askBankCopyAfterOrder() {
+      const modal = document.getElementById("bankCopyAskModal");
+      if (!modal) return false;
+      let info = { bank: "", holder: "", account: "" };
+      try { info = loadBank() || info; } catch (_) {}
+      const digits = String(info.account || "").replace(/\D/g, "");
+      if (!digits) { modal.classList.remove("open"); _bankCopyAskInfo = null; return false; }
+      _bankCopyAskInfo = info;
+      _bankCopyAskBusy = false;
+      const head = document.getElementById("bankCopyAskHead");
+      if (head) {
+        const h = [info.bank, info.holder].filter(Boolean).join(" ").trim();
+        head.textContent = h;
+        head.style.display = h ? "block" : "none";
+      }
+      const accEl = document.getElementById("bankCopyAskAccount");
+      if (accEl) accEl.textContent = String(info.account || "").trim();  // 저장한 그대로 보여 줍니다 (은행마다 다른 자리 끊기)
+      const yes = document.getElementById("bankCopyAskYesBtn");
+      if (yes) { yes.disabled = false; yes.style.opacity = ""; yes.textContent = "예 (복사)"; }
+      modal.classList.add("open");
+      return true;
+    }
+    function bankCopyAskFallbackToast() {
+      showToast("자동 복사가 안 되는 화면이에요 · 주문서 아래 [📋 계좌번호 복사]를 눌러 주세요", 4200);
+      try {
+        const box = document.getElementById("receiptBankBox");
+        if (box && box.style.display !== "none") box.scrollIntoView({ block: "center", behavior: "smooth" });
+      } catch (_) {}
+    }
+    (function setupBankCopyAskModal() {
+      const modal = document.getElementById("bankCopyAskModal");
+      if (!modal) return;
+      // [아니오] → 팝업만 닫고 접수 완료 주문서 화면은 그대로 둡니다 (아래 📋 계좌번호 복사 버튼은 계속 쓸 수 있어요)
+      const no = document.getElementById("bankCopyAskNoBtn");
+      if (no) no.onclick = () => {
+        modal.classList.remove("open");
+        _bankCopyAskBusy = false;
+      };
+      // [예 (복사)] → 계좌번호 숫자만 복사하고 토스트
+      const yes = document.getElementById("bankCopyAskYesBtn");
+      if (yes) yes.onclick = async () => {
+        if (_bankCopyAskBusy) return;
+        _bankCopyAskBusy = true;
+        const info = _bankCopyAskInfo || (function () { try { return loadBank() || {}; } catch (_) { return {}; } })();
+        const digits = String(info.account || "").replace(/\D/g, "");
+        yes.disabled = true;
+        yes.style.opacity = "0.7";
+        yes.textContent = "복사 중...";
+        let ok = false;
+        try { ok = await copyPlainText(digits); } catch (_) { ok = false; }
+        if (!ok && digits) {
+          try { await navigator.clipboard.writeText(digits); ok = true; } catch (_) {}
+        }
+        _bankCopyAskBusy = false;
+        yes.disabled = false;
+        yes.style.opacity = "";
+        yes.textContent = "예 (복사)";
+        modal.classList.remove("open");
+        if (ok) showToast("✅ 계좌번호가 복사되었습니다!");
+        else bankCopyAskFallbackToast();
+      };
+      modal.onclick = (ev) => {
+        if (ev.target === modal) { modal.classList.remove("open"); _bankCopyAskBusy = false; }
+      };
+    })();
+
     // [← 이전] : 아직 서버에 저장하지 않았으므로 되돌릴 것이 없습니다. 장바구니 그대로 수정 화면으로.
     function backToEditFromReceipt(stockIssue) {
       closeReceiptModal();
@@ -8244,6 +8332,9 @@
       showToast(res && res.duplicate ? "이미 접수된 주문이에요" : "주문서가 정상 접수되었습니다!");
       render();
       try { window.pullOrderMeta(); } catch (_) {}
+      // 🏦 방금 [✅ 최종 주문서 제출]이 성공한 이 순간에만 "계좌를 복사하시겠습니까?"를 물어봅니다
+      //    (과거 주문내역·관리자에서 영수증을 다시 열 때는 뜨지 않습니다 · 계좌번호가 없으면 뜨지 않습니다)
+      try { askBankCopyAfterOrder(); } catch (_) {}
     }
 
     // [✅ 최종 주문서 제출] : 여기서 처음으로 서버에 접수됩니다 (관리자 알림은 이 순간에만 울립니다)
@@ -8552,7 +8643,8 @@
         myOrders.forEach(o => {
           const total = myOrdTotal(o);
           // 🧾 손님 주문내역 카드: 관리자 접수 목록과 같게 "수량 × 단가"로 표시합니다
-          const itemsTxt = (o.items || []).map(it => ordItemLine(it, myOrdPriceMap)).join(", ");
+          //  · 📋 여러 품목은 쉼표로 붙이지 않고 **한 줄에 한 품목씩**(<br>) 보여 줍니다
+          const itemsTxt = (o.items || []).map(it => escapeHtml(ordItemLine(it, myOrdPriceMap))).join("<br>");
           const sel = myOrdSel.has(String(o.id));
           const cardZip = zipOfAddr(o.addr || {});
           const viewBtnStyle = o.canceled
@@ -8582,7 +8674,7 @@
                 ${cardZip ? `<b style="flex:0 0 auto;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:0 5px;font-size:11.5px;">📮 [${escapeHtml(cardZip)}]</b>` : ""}
                 <span style="min-width:0;">${escapeHtml(o.addr?.addr || "")}</span>
               </div>
-              <div style="margin-top:6px;font-size:13.5px;font-weight:800;color:#0f172a;word-break:keep-all;overflow-wrap:anywhere;">${escapeHtml(itemsTxt)}</div>
+              <div style="margin-top:6px;font-size:13.5px;font-weight:800;color:#0f172a;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere;">${itemsTxt}</div>
               <div style="margin-top:4px;font-size:14px;font-weight:900;color:#1d4ed8;">합계: ${total.toLocaleString("ko-KR")}원</div>
               <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" data-cust-receipt="${escapeHtml(o.id)}" style="${viewBtnStyle}">${viewBtnLabel}</button>
