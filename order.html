@@ -9537,11 +9537,17 @@
           }
         }
       }
+      if (out.name) {
+        out.name = out.name.replace(/["'”’`]+$/g, "").trim();
+      }
       if (out.ceo) {
         out.ceo = out.ceo
           .replace(/\s*외\s*[|lI1!]\s*[명영]/g, " 외 1명")
           .replace(/\s*외\s*(\d+)\s*[명영]/g, " 외 $1명")
+          .replace(/["'”’`]+$/g, "")
           .trim();
+        // 무료 OCR이 작은 한글 이름을 'man', 'aa' 등 짧은 영문으로 잘못 읽은 경우 비움
+        if (/^[a-zA-Z]{1,5}$/.test(out.ceo)) out.ceo = "";
       }
       if (out.bizType) {
         // [업태] 네모칸 테두리가 EE, EH, E1 또는 '업태도매'처럼 붙어 읽히는 오인식 제거
@@ -9624,9 +9630,9 @@
                   const sum = integ[r2 + x2 + 1] - integ[r1 + x2 + 1] - integ[r2 + x1] + integ[r1 + x1];
                   const localMean = sum / area;
                   const g = gray[y * W + x];
-                  // 배경(그림자·워터마크)은 흰색으로 날리고, 글자 획은 부드러운 회색 명암을 살려(LSTM 최적화) 끊김 방지
-                  const bg = localMean - 5;
-                  const v = g >= bg ? 255 : Math.max(0, Math.min(255, Math.round((g - (bg - 55)) * 255 / 55)));
+                  // 배경(그림자·워터마크)은 흰색으로 날리고, 작은 흐린 글자도 진하게 남도록 명암 폭(75) 확보
+                  const bg = localMean - 3;
+                  const v = g >= bg ? 255 : Math.max(0, Math.min(255, Math.round((g - (bg - 75)) * 255 / 75)));
                   const idx = (y * W + x) * 4;
                   d[idx] = d[idx + 1] = d[idx + 2] = v;
                 }
@@ -9650,10 +9656,10 @@
               f1 = fRot;
             }
           }
-          // 2차: 재인식 버튼 등에서 fast가 아니고 1차가 4초 이내일 때만 상단 정보 영역 보충
+          // 2차: 재인식 버튼 등에서 fast가 아니고 1차가 4초 이내일 때만 상단 정보 영역을 크게(1800px) 보충
           if (!fast && (Date.now() - t0) < 4000 && (!f1.bizNo || !f1.name || !f1.ceo || !f1.addr || !f1.bizType || !f1.bizItem)) {
-            const sy = Math.round(h * 0.10), sh = Math.round(h * 0.54);
-            const cv2 = buildCleanCanvas(0, sy, w, sh, 1400, 0);
+            const sy = Math.round(h * 0.08), sh = Math.round(h * 0.56);
+            const cv2 = buildCleanCanvas(0, sy, w, sh, 1800, 0);
             const text2 = await window.__ordOcrWithTesseract(cv2, { psm: "6" });
             if (text2) text = text + "\n" + text2;
           }
