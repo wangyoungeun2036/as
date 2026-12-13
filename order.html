@@ -784,14 +784,14 @@
     let soldoutHoldPreviewPid = "";
     let soldoutReleaseHoldPid = "";
     let orderFilter = "all"; // all | pending | done
-    let adminSubTab = "orders"; // upload | orders | ledger | trash
+    let adminSubTab = "orders"; // upload | orders | ledger | trash | settings
     try {
       if (!_specialLink) {
         const savedTab = sessionStorage.getItem("ord_active_tab") || "";
         if (["order", "address", "history", "admin"].indexOf(savedTab) >= 0) activeTab = savedTab;
       }
       const savedSub = sessionStorage.getItem("ord_admin_subtab") || "";
-      if (["upload", "orders", "ledger", "trash"].indexOf(savedSub) >= 0) adminSubTab = savedSub;
+      if (["upload", "orders", "ledger", "trash", "settings"].indexOf(savedSub) >= 0) adminSubTab = savedSub;
     } catch (_) {}
     let selectedOrdIds = new Set(); // 접수 목록에서 체크한 주문 id
     let selectedTrashIds = new Set(); // 🗑️ 삭제 복구에서 체크한 주문 id (영구삭제용)
@@ -3467,6 +3467,8 @@
         if (editBtn) editBtn.onclick = () => closeAddrConfirm({ action: "edited" });
         const skipBtn = document.getElementById("addrConfirmSkipBtn");
         if (skipBtn) skipBtn.onclick = () => closeAddrConfirm({ action: "skip" });
+        // 🔎 주문 카드의 [📮 수동찾기]로 열었을 때는 카카오(다음) 우편번호 검색관을 바로 띄웁니다
+        if (info && info.autoSearch && searchBtn) setTimeout(() => { try { searchBtn.click(); } catch (_) {} }, 80);
       });
     }
 
@@ -6893,13 +6895,14 @@
         { key: "upload", label: "➕ 상품 올리기" },
         { key: "orders", label: "📦 접수 목록" },
         { key: "ledger", label: "📥 장부·송장" },
-        { key: "trash", label: `🗑️ 삭제 복구 (${deletedRows.length})` }
+        { key: "trash", label: `🗑️ 삭제 복구 (${deletedRows.length})` },
+        { key: "settings", label: "⚙️ 셋팅" }
       ];
       const subWrap = document.getElementById("adminSubTabs");
       if (subWrap) {
         subWrap.style.display = "block";
-        subWrap.innerHTML = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
-          ADMIN_SUBS.map(t => `<button type="button" class="mini-btn" data-admin-sub="${t.key}" style="padding:9px 2px;font-size:10.5px;font-weight:800;white-space:normal;word-break:keep-all;line-height:1.3;${adminSubTab === t.key ? "background:#1d4ed8;color:#fff;border-color:#1d4ed8;" : (t.key === "trash" ? "background:#fff1f2;color:#be123c;border-color:#fecaca;" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;")}">${t.label}</button>`).join("") +
+        subWrap.innerHTML = `<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
+          ADMIN_SUBS.map(t => `<button type="button" class="mini-btn" data-admin-sub="${t.key}" style="min-width:0;padding:8px 1px;font-size:9.8px;font-weight:800;white-space:normal;word-break:keep-all;line-height:1.25;letter-spacing:-0.04em;${adminSubTab === t.key ? "background:#1d4ed8;color:#fff;border-color:#1d4ed8;" : (t.key === "trash" ? "background:#fff1f2;color:#be123c;border-color:#fecaca;" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;")}">${t.label}</button>`).join("") +
           `</div>`;
         subWrap.querySelectorAll("[data-admin-sub]").forEach(btn => {
           btn.onclick = () => { adminSubTab = btn.getAttribute("data-admin-sub"); try { sessionStorage.setItem("ord_admin_subtab", adminSubTab); } catch (_) {} render(); };
@@ -7008,19 +7011,31 @@
                     </div>
               <div style="color:#475569;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 ${(() => {
-                  // 📮 아직 확정되지 않은 추천 우편번호가 있으면 『추천 [번호]』와 손님기준/ai기준 비교, [확정] 버튼이 보입니다
+                  // 📮 우편번호 박스 — 확정 전에는 손님기준·ai기준을 무조건 보여 주고,
+                  //    관리자가 [확정]을 눌러야 그때 저장됩니다 (ai기준 못 찾았을 때는 수동찾기)
+                  const addrTxt = String(o.addr.addr || "");
                   const curZip = zipOfAddr(o.addr);
+                  const ownZip = normalizeZip(o.addr && o.addr.zip);
+                  const confirmedZip = curZip || (o.zipConfirmed === true ? ownZip : "");
                   const pend = (o.zipPending && o.zipPending.zip) ? o.zipPending : null;
-                  if (pend && pend.zip !== curZip) {
+                  const addrLine = `<span style="flex:1 1 100%;min-width:0;word-break:keep-all;">${escapeHtml(addrTxt)}</span>`;
+                  // ✅ 확정된 주문은 초록 배지로 한눈에 (추천 노란 배지와 구분)
+                  if (confirmedZip) {
+                    return `<b style="flex:0 0 auto;background:#dcfce7;color:#15803d;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:11.5px;font-weight:900;">✅ 확정완료 [${escapeHtml(confirmedZip)}]</b>` + addrLine;
+                  }
+                  const custRow = `<span style="flex:1 1 100%;min-width:0;font-size:11px;font-weight:800;color:#0f766e;word-break:keep-all;">손님기준: ${escapeHtml(addrTxt)}</span>`;
+                  const findBtn = `<button type="button" class="mini-btn" data-find-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;font-weight:900;">📮 수동찾기</button>`;
+                  if (pend) {
                     return `<b style="flex:0 0 auto;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:6px;padding:0 5px;font-size:11.5px;">📮 추천 [${escapeHtml(pend.zip)}]</b>`
                       + `<button type="button" class="mini-btn" data-confirm-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:11px;font-weight:900;padding:2px 8px;background:#1d4ed8;color:#fff;border-color:#1d4ed8;">확정</button>`
-                      + `<span style="flex:1 1 100%;min-width:0;font-size:11px;font-weight:800;color:#0f766e;word-break:keep-all;">손님기준: ${escapeHtml(o.addr.addr || "")}</span>`
-                      + `<span style="flex:1 1 100%;min-width:0;font-size:11px;font-weight:800;color:#92400e;word-break:keep-all;">ai기준: ${escapeHtml(pend.std || pend.query || "")}${curZip ? ` · 현재 [${escapeHtml(curZip)}]` : ""}</span>`;
+                      + findBtn
+                      + custRow
+                      + `<span style="flex:1 1 100%;min-width:0;font-size:11px;font-weight:800;color:#92400e;word-break:keep-all;">ai기준: [${escapeHtml(pend.zip)}] ${escapeHtml(pend.std || pend.query || "")}</span>`;
                   }
-                  if (curZip) return `<b style="flex:0 0 auto;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:0 5px;font-size:11.5px;">📮 [${curZip}]</b>`;
-                  return `<button type="button" class="mini-btn" data-find-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;">📮 우편번호 찾기</button>`;
+                  return findBtn
+                    + custRow
+                    + `<span style="flex:1 1 100%;min-width:0;font-size:11px;font-weight:800;color:#b91c1c;word-break:keep-all;">ai기준: 주소를 찾지 못했어요 (수동찾기 해주세요)</span>`;
                 })()}
-                <span style="min-width:0;">${escapeHtml(o.addr.addr)}</span>
               </div>
               <div style="margin-top:4px;font-weight:700;line-height:1.65;${o.canceled ? 'text-decoration:line-through;color:#94a3b8;' : ''}">${itemsTxt}</div>
               ${o.itemsEdited ? `<div style="margin-top:2px;font-size:11.5px;color:#b45309;font-weight:800;">✏️ 수량 변경됨${o.itemsEditAt ? " · " + escapeHtml(displayKst24(o.itemsEditAt)) : ""}</div>` : ""}
@@ -7090,10 +7105,11 @@
       const bankInfo = loadBank();
       uploadHtml += `</div></div>`;
 
-      // 📦 접수 목록: 입금 계좌 (영수증 그림에는 안 들어가고, 주문서 아래 복사 버튼에 쓰입니다)
-      ordersHtml += `
+      // ⚙️ 셋팅 탭: 입금 계좌 · 새 주문 알림을 한곳에 모았습니다 (기능은 그대로)
+      let settingsHtml = `
         <div class="card-box">
           <h2>🏦 입금 계좌번호</h2>
+          <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:8px;">주문서(접수완료) 아래 <b>📋 계좌번호 복사</b> 버튼에 쓰입니다 · 영수증 그림에는 안 들어갑니다</div>
           <div class="grid-2">
             <div class="field"><label>은행명</label><input id="bankNameIn" value="${escapeHtml(bankInfo.bank || "")}" placeholder="예: 국민은행" /></div>
             <div class="field"><label>예금주</label><input id="bankHolderIn" value="${escapeHtml(bankInfo.holder || "")}" placeholder="예: 왕영은" /></div>
@@ -7200,14 +7216,19 @@
           <div style="font-size:12px;color:#9a3412;line-height:1.6;">· 🗑️ 삭제는 주문을 <b>이 관리자 화면과 CSV에서만</b> 숨깁니다(손님 주문내역은 그대로).<br>· 숨긴 주문은 여기 모이고, 누르면 바로 되살아납니다.<br>· <b>🗑️ 영구삭제</b>는 이 목록에서까지 완전히 지우며 <b>되살릴 수 없습니다</b> (PC·폰·미니앱 모두 적용).</div>
         </div>`;
 
-      // 🔔 새 주문 알림 카드 — 관리자 탭 맨 아래(입금 계좌번호 카드보다 아래)에 둡니다
+      // 🔔 새 주문 알림 카드 — ⚙️ 셋팅 탭으로 옮겼습니다
       const alertHtml = `
         <div class="card-box" style="text-align:center;">
           <h2 style="margin-bottom:6px;">🔔 새 주문 알림</h2>
           <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:9px;">이 화면을 띄워 두면 새 주문이 오는 즉시 알려 드려요 · 다른 탭에 두면 조금 늦을 수 있어요</div>
           <div style="display:flex;justify-content:center;">${alertBadgeHtml()}</div>
         </div>`;
-      const html = ((adminSubTab === "ledger") ? ledgerHtml : (adminSubTab === "trash" ? trashHtml : (adminSubTab === "upload" ? uploadHtml : ordersHtml))) + alertHtml;
+      settingsHtml += alertHtml;
+      const html = (adminSubTab === "ledger") ? ledgerHtml
+        : (adminSubTab === "trash") ? trashHtml
+        : (adminSubTab === "upload") ? uploadHtml
+        : (adminSubTab === "settings") ? settingsHtml
+        : ordersHtml;
       document.getElementById("mainRoot").innerHTML = html;
       const alertBtn = document.getElementById("orderAlertBtn");
       if (alertBtn) alertBtn.onclick = () => { enableOrderAlerts(); };
@@ -7451,20 +7472,21 @@
           const list = loadOrders();
           const target = list.find(x => x.id === oid);
           if (!target || !target.addr || !target.addr.addr) { showToast("주소가 없어 찾을 수 없어요."); return; }
-          btn.disabled = true;
-          btn.textContent = "📮 찾는 중...";
-          let cand = null;
-          try { cand = await lookupZipCandidateForAddr(target.addr.addr); } catch (_) { cand = null; }
-          if (cand) {
-            // 찾은 값은 바로 넣지 않고 추천으로만 달아 둡니다 (관리자가 [확정]을 눌러야 저장)
-            const pend = { zip: cand.zip, std: cand.std || cand.query || target.addr.addr, query: cand.query || target.addr.addr };
-            target.zipPending = pend;
-            saveOrders(list);
-            saveOrderPatchToServer(oid, { zipPending: pend });
-            showToast(`📮 추천 [${pend.zip}] · ai기준: ${pend.std}`);
-          } else {
-            showToast("우편번호를 찾지 못했어요. ✏️ 배송지 수정에서 직접 넣을 수 있어요.");
-          }
+          // 📮 수동찾기 — 카카오(다음) 우편번호 검색을 바로 엽니다
+          //  · 고른 값은 바로 저장하지 않고 추천(zipPending)으로만 달아 두고, 관리자가 [확정]을 눌러야 저장됩니다
+          let res = null;
+          try { res = await openAddrConfirmModal({ addr: target.addr.addr, candidates: [], autoSearch: true }); } catch (_) { res = null; }
+          if (!res || (res.action !== "pick" && res.action !== "search")) return;
+          const zip = normalizeZip(res.zip || (res.cand && res.cand.zip));
+          if (!zip) { showToast("우편번호를 읽지 못했어요. 다시 찾아 주세요."); return; }
+          const std = res.action === "search"
+            ? String(res.addr || "").trim()
+            : String((res.cand && (res.cand.std || res.cand.label)) || "").trim();
+          const pend = { zip: zip, std: std || target.addr.addr, query: "수동찾기" };
+          target.zipPending = pend;
+          saveOrders(list);
+          saveOrderPatchToServer(oid, { zipPending: pend });
+          showToast(`📮 수동찾기 [${zip}] · 아래 [확정]을 누르면 저장됩니다`, 3200);
           render();
         };
       });
@@ -7481,10 +7503,12 @@
           btn.textContent = "저장 중...";
           target.addr = Object.assign({}, target.addr || {}, { zip: pend.zip });
           target.zipPending = null;
+          target.zipConfirmed = true;
+          target.zipConfirmedAt = formatKst24();
           saveOrders(list);
           try { saveAddrFixFromOrder(prev, target.addr, target.ordererPhone); } catch (_) {}
-          const res = await saveOrderPatchToServer(oid, { addr: target.addr, zipPending: null });
-          if (res && res.ok) showToast(`📮 우편번호 [${pend.zip}] 확정 저장됐어요`);
+          const res = await saveOrderPatchToServer(oid, { addr: target.addr, zipPending: null, zipConfirmed: true, zipConfirmedAt: target.zipConfirmedAt });
+          if (res && res.ok) showToast(`✅ 확정완료 [${pend.zip}] · 우편번호가 저장됐어요`);
           else showToast("📮 이 기기에는 확정했어요 · 서버 저장은 안 됐어요(잠시 뒤 다시 시도해 주세요)");
           render();
         };
