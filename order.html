@@ -6733,21 +6733,15 @@
           if (isPdf) {
             entries = await renderBizPdfAllPages(f);
           } else {
-            // 1) 모바일 1~2초 속도를 위해 1100px 단일 인식 + 최대 3.5초 제한
+            // 관리자창 '다시 인식'과 동일한 이미지(d) + 동일한 1·2차 보충 방식으로 통일
+            const d = await compressBizImage(f);
             let ocrRes = null;
             try {
-              const rawUrl = await new Promise(function (res, rej) {
-                const fr = new FileReader();
-                fr.onload = function () { res(String(fr.result || "")); };
-                fr.onerror = function () { rej(new Error("read")); };
-                fr.readAsDataURL(f);
-              });
               ocrRes = await Promise.race([
-                recognizeBizCertImage(rawUrl, { fast: true }),
-                new Promise(function (res) { setTimeout(function () { res(null); }, 5000); })
+                recognizeBizCertImage(d),
+                new Promise(function (res) { setTimeout(function () { res(null); }, 12000); })
               ]);
             } catch (_) {}
-            const d = await compressBizImage(f);
             if (ocrRes && ocrRes.fields && ocrRes.fields.addr && typeof lookupZipCandidateForAddr === "function") {
               let zipOk = false;
               try {
