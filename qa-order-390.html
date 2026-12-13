@@ -1,15 +1,60 @@
 <!DOCTYPE html>
 <html lang="ko">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>QA 390 (임시)</title>
+<head><meta charset="utf-8"><title>QA 390 - 상품 주문서</title>
 <style>
-  html, body { margin: 0; padding: 0; background: #0f172a; }
-  iframe { display: block; width: 390px; height: 1400px; border: 0; margin: 0 auto; background: #fff; }
-</style>
-</head>
+  body{margin:0;padding:10px;background:#e5e7eb;font-family:sans-serif}
+  .row{display:flex;gap:12px;align-items:flex-start}
+  iframe{width:390px;height:1400px;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+  .tools{margin-bottom:8px;display:flex;gap:8px;flex-wrap:wrap}
+  .tools button{padding:6px 10px;font-size:12px}
+</style></head>
 <body>
-  <iframe id="f" src="order.html?owner=1&v=5b7971d" title="order 390"></iframe>
+<div class="tools">
+  <button type="button" id="btnPre">테스트1: 확정 전 상태 보기 (기기 캐시에 22009 있음)</button>
+  <button type="button" id="btnCache">테스트1b: 캐시 값 확인</button>
+</div>
+<div class="row">
+  <iframe id="f390" src="./order.html?owner=1&v=5b7971d" title="390"></iframe>
+</div>
+<script>
+  // 확인용 '화면 상태'만 바꿉니다. 저장(localStorage)·서버·실제 주문은 건드리지 않고,
+  // 이 프레임이 쓰는 함수를 메모리 안에서만 바꿔 그립니다.
+  function frame() {
+    var f = document.getElementById('f390');
+    return { f: f, w: f.contentWindow, d: f.contentDocument };
+  }
+  document.getElementById('btnPre').onclick = function () {
+    var o = frame(), w = o.w;
+    if (!w || !w.loadOrders) { alert('아직 준비 안 됨'); return; }
+    var mem = JSON.parse(JSON.stringify(w.loadOrders()));
+    var row = null;
+    mem.forEach(function (x) { if (x.orderSeqNo === '20261213.003') row = x; });
+    if (!row) { alert('.003 주문 없음'); return; }
+    // 확정 전 상태로 되돌립니다: addr.zip 은 전화번호 앞자리(01033), 확정 표시 없음, 추천만 있음
+    row.addr = Object.assign({}, row.addr, { zip: '01033' });
+    delete row.zipConfirmed;
+    delete row.zipConfirmedAt;
+    row.zipPending = { zip: '22009', std: '인천 연수구 컨벤시아대로252번길 30', query: '송도더샵퍼스트파크15단지' };
+    // 버그 조건: 기기 localStorage 캐시에 22009 가 들어 있는 상태
+    var cache = {};
+    cache[String(row.addr.addr || '').replace(/[()\[\]{}]/g, ' ').replace(/\s+/g, ' ').trim()] = { zip: '22009', std: '인천 연수구 컨벤시아대로252번길 30', at: Date.now() };
+    w.readZipCache = function (a) {
+      var k = String(a == null ? '' : a).replace(/[()\[\]{}]/g, ' ').replace(/\s+/g, ' ').trim();
+      return cache[k] || null;
+    };
+    w.writeZipCache = function () {};
+    w.loadOrders = function () { return mem; };
+    w.render();
+  };
+  document.getElementById('btnCache').onclick = function () {
+    var o = frame(), w = o.w;
+    if (!w || !w.loadOrders) return;
+    var row = w.loadOrders().filter(function (x) { return x.orderSeqNo === '20261213.003'; })[0];
+    var conf = w.confirmedZipOfOrder ? w.confirmedZipOfOrder(row) : 'NO_FN';
+    var ofA = w.zipOfAddr ? w.zipOfAddr(row.addr) : 'NO_FN';
+    alert('zip=' + (row.addr.zip || '(빈칸)') + ' / zipConfirmed=' + (row.zipConfirmed === true) +
+      '\nzipOfAddr(캐시 포함)=' + ofA + ' / confirmedZipOfOrder=' + (conf || '(없음)'));
+  };
+</script>
 </body>
 </html>
