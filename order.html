@@ -9375,38 +9375,69 @@
       lines.forEach(function (l, idx) {
         const nextLine = (lines[idx + 1] || "").trim();
         const cleanL = l.replace(/^[\s|.\[\]·•\-_]+/, "");
-        if (!out.name && /(?:상\s*호(?:\s*\(\s*법\s*인\s*명\s*\))?|법\s*인\s*명)\s*[:：]?/.test(cleanL) && !/공\s*동\s*사\s*업\s*자|대\s*표\s*자/.test(cleanL)) {
-          let v = afterColon(cleanL, /^.*?(?:상\s*호(?:\s*\(\s*법\s*인\s*명\s*\))?|법\s*인\s*명)\s*[:：]?/);
+        // 라벨 글자 사이 띄어쓰기가 아주 넓어도 잡히도록 앞부분 공백 제거본도 같이 비교
+        const colonIdx = cleanL.search(/[:：]/);
+        const headNoSpace = (colonIdx >= 0 ? cleanL.slice(0, colonIdx) : cleanL).replace(/\s+/g, "");
+        if (!out.name && (/(?:상\s*호(?:\s*\(\s*법\s*인\s*명\s*\))?|법\s*인\s*명)\s*[:：]?/.test(cleanL) || /^(?:상호|싱호|법인명)/.test(headNoSpace)) && !/공\s*동\s*사\s*업\s*자|대\s*표\s*자/.test(cleanL)) {
+          let v = colonIdx >= 0 ? cleanL.slice(colonIdx + 1).trim() : afterColon(cleanL, /^.*?(?:상\s*호(?:\s*\(\s*법\s*인\s*명\s*\))?|법\s*인\s*명)\s*[:：]?/);
           if (!v && nextLine) v = nextLine;
           v = v.replace(/\s*\([^)]*\)\s*$/, "").trim();
           if (v && !/^\(?일반과세자|간이과세자|면세/.test(v)) out.name = v;
         }
-        if (!out.ceo && /(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/.test(cleanL) && !/공\s*동\s*사\s*업\s*자/.test(cleanL)) {
-          let v = afterColon(cleanL, /^.*?(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/);
+        if (!out.ceo && (/(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/.test(cleanL) || /^(?:대표자성명|성명|성영|대표자)/.test(headNoSpace) || /생\s*년\s*월\s*일/.test(cleanL)) && !/공\s*동\s*사\s*업\s*자/.test(cleanL)) {
+          let v = "";
+          if (/^(?:대\s*표\s*자|성\s*[명영])/.test(headNoSpace) && colonIdx >= 0) {
+            v = cleanL.slice(colonIdx + 1).trim();
+          } else if (/(?:대\s*표\s*자\s*성\s*명|성\s*[명영]|대\s*표\s*자)/.test(cleanL)) {
+            v = afterColon(cleanL, /^.*?(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*[명영](?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/);
+          } else if (/생\s*년\s*월\s*일/.test(cleanL) && colonIdx >= 0) {
+            v = cleanL.slice(colonIdx + 1).trim();
+          }
           if (!v && nextLine) v = nextLine;
           v = v.split(/생\s*년\s*월\s*일|주\s*민/)[0].trim();
           if (v && !/메일주소|없으면\s*빈칸|사업자등록/.test(v)) out.ceo = v;
         }
-        if (!out.addr && /(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/.test(cleanL)) {
-          let v = afterColon(cleanL, /^.*?(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/);
+        if (!out.addr && (/(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/.test(cleanL) || /소재지/.test(headNoSpace))) {
+          let v = colonIdx >= 0 ? cleanL.slice(colonIdx + 1).trim() : afterColon(cleanL, /^.*?(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/);
           if (!v && nextLine) v = nextLine;
           out.addr = v;
         }
-        if (/업\s*태/.test(cleanL) || /종\s*목/.test(cleanL)) {
-          const tm = cleanL.match(/업\s*태[\s:：\]]*([^\[\n]*?)(?=\s*[\[\(]?\s*종\s*목|$)/);
-          if (tm && !out.bizType) {
-            let tv = tm[1].replace(/[\[\]]/g, "").trim();
-            if (!tv && /^업\s*태\s*[:：]?$/.test(cleanL) && nextLine && !/종\s*목/.test(nextLine)) tv = nextLine;
-            if (tv) out.bizType = tv;
-          }
-          const im = cleanL.match(/종\s*목[\s:：\]]*(.*)$/);
-          if (im && !out.bizItem) {
-            let iv = im[1].replace(/[\[\]]/g, "").trim();
-            if (!iv && /^.*종\s*목\s*[:：]?$/.test(cleanL) && nextLine && !/공\s*동\s*사\s*업\s*자/.test(nextLine)) iv = nextLine;
-            if (iv) out.bizItem = iv;
+        if (/업\s*태/.test(cleanL) || /종\s*목/.test(cleanL) || /사\s*업\s*의\s*종\s*류/.test(cleanL)) {
+          const itemSplitRe = /\s*(?:[\[\(]?\s*(?:종\s*[목독]|중\s*목|공\s*목)\s*[\]\)]?|(?:\bEE\b|\[\s*\]))\s*/;
+          const parts = cleanL.split(itemSplitRe);
+          if (parts.length >= 2) {
+            let leftPart = parts[0].replace(/^.*?(?:업\s*태|사\s*업\s*의\s*종\s*류)[\s:：\]|]*/, "").replace(/[\[\]|]/g, "").trim();
+            let rightPart = parts.slice(1).join(" ").replace(/^[\s:：\]|]+/, "").replace(/[\[\]|]/g, "").trim();
+            if (leftPart && !out.bizType) out.bizType = leftPart;
+            if (rightPart && !out.bizItem) out.bizItem = rightPart;
+          } else {
+            const tm = cleanL.match(/업\s*태[\s:：\]|]*([^\[\n]*?)(?=\s*[\[\(]?\s*종\s*목|$)/);
+            if (tm && !out.bizType) {
+              let tv = tm[1].replace(/[\[\]|]/g, "").trim();
+              if (!tv && /^업\s*태\s*[:：]?$/.test(cleanL) && nextLine && !/종\s*목/.test(nextLine)) tv = nextLine;
+              if (tv) out.bizType = tv;
+            }
+            const im = cleanL.match(/종\s*목[\s:：\]|]*(.*)$/);
+            if (im && !out.bizItem) {
+              let iv = im[1].replace(/[\[\]|]/g, "").trim();
+              if (!iv && /^.*종\s*목\s*[:：]?$/.test(cleanL) && nextLine && !/공\s*동\s*사\s*업\s*자/.test(nextLine)) iv = nextLine;
+              if (iv) out.bizItem = iv;
+            }
           }
         }
       });
+      // 줄 순서 보정: 등록번호 다음 줄에 콜론(:)이 있고 상호가 비었으면 상호로 채움
+      if (!out.name) {
+        const regIdx = lines.findIndex(function (l) { return /(\d{3})\s*-\s*(\d{2})\s*-\s*(\d{5})/.test(l.replace(/(\d)\s*[-–—]\s*(\d)/g, "$1-$2")); });
+        if (regIdx >= 0 && regIdx + 1 < lines.length) {
+          const cand = lines[regIdx + 1];
+          const ci = cand.search(/[:：]/);
+          if (ci >= 0 && !/성\s*명|생\s*년|개\s*업|소\s*재\s*지/.test(cand)) {
+            const v = cand.slice(ci + 1).trim();
+            if (v && v.length <= 40) out.name = v;
+          }
+        }
+      }
       return out;
     }
     async function recognizeBizCertImage(imgSrc) {
