@@ -6596,6 +6596,16 @@
         }
         const auth = loadCustomerAuth();
         const now = Date.now();
+        for (let idx = 0; idx < slice.length; idx++) {
+          const ent = slice[idx];
+          const f = (ent.ocrRes && ent.ocrRes.fields) || {};
+          if (f.addr && !f.zip && typeof lookupZipSmart === "function") {
+            try {
+              const hit = await lookupZipSmart(f.addr);
+              if (hit && hit.zip) f.zip = hit.zip;
+            } catch (_) {}
+          }
+        }
         const newItems = slice.map(function (ent, idx) {
           const f = (ent.ocrRes && ent.ocrRes.fields) || {};
           const bizName = String(ent.bizName || f.name || "").trim();
@@ -9501,7 +9511,10 @@
             <div><label style="font-size:11px;color:#64748b;font-weight:800;">업태</label><input id="bdOcrType" value="${escapeHtml(savedOcr.bizType || "")}" placeholder="업태" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /></div>
             <div><label style="font-size:11px;color:#64748b;font-weight:800;">업종</label><input id="bdOcrItem" value="${escapeHtml(savedOcr.bizItem || "")}" placeholder="업종(종목)" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /></div>
           </div>
-          <div style="margin-top:6px;"><label style="font-size:11px;color:#64748b;font-weight:800;">주소</label><input id="bdOcrAddr" value="${escapeHtml(savedOcr.addr || "")}" placeholder="사업장 소재지" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /></div>
+          <div style="display:grid;grid-template-columns:1fr 110px;gap:6px;margin-top:6px;">
+            <div><label style="font-size:11px;color:#64748b;font-weight:800;">주소</label><input id="bdOcrAddr" value="${escapeHtml(savedOcr.addr || "")}" placeholder="사업장 소재지" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /></div>
+            <div><label style="font-size:11px;color:#64748b;font-weight:800;">우편번호</label><div style="display:flex;gap:4px;"><input id="bdOcrZip" value="${escapeHtml(savedOcr.zip || "")}" maxlength="5" placeholder="우편번호" style="width:100%;min-width:0;padding:6px 6px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /><button type="button" id="bdOcrZipBtn" style="flex:0 0 auto;padding:6px 7px;border:1px solid #a5f3fc;border-radius:7px;background:#ecfeff;color:#0e7490;font-size:11px;font-weight:900;cursor:pointer;">🔎</button></div></div>
+          </div>
           <button type="button" id="bdOcrSaveBtn" style="width:100%;margin-top:7px;padding:7px;border:1px solid #1d4ed8;border-radius:8px;background:#1d4ed8;color:#fff;font-size:12px;font-weight:900;cursor:pointer;">💾 인식 내용 저장</button>
         </div>
         <div style="margin-top:8px;font-size:14px;font-weight:900;color:#0f172a;word-break:keep-all;">🏢 ${escapeHtml(dispName)}</div>
@@ -9521,10 +9534,32 @@
           name: (document.getElementById("bdOcrName")?.value || "").trim(),
           ceo: (document.getElementById("bdOcrCeo")?.value || "").trim(),
           addr: (document.getElementById("bdOcrAddr")?.value || "").trim(),
+          zip: (document.getElementById("bdOcrZip")?.value || "").trim(),
           bizType: (document.getElementById("bdOcrType")?.value || "").trim(),
           bizItem: (document.getElementById("bdOcrItem")?.value || "").trim(),
           email: (document.getElementById("bdOcrEmail")?.value || "").trim()
         };
+      };
+      const lookupBizZipNow = async function (addrText) {
+        const a = String(addrText || "").trim();
+        if (!a || typeof lookupZipSmart !== "function") return "";
+        try {
+          const hit = await lookupZipSmart(a);
+          if (hit && hit.zip) {
+            const zEl = document.getElementById("bdOcrZip");
+            if (zEl && String(window.__bizDetailId || "") === String(r.id)) zEl.value = hit.zip;
+            return hit.zip;
+          }
+        } catch (_) {}
+        return "";
+      };
+      const zipFindBtn = document.getElementById("bdOcrZipBtn");
+      if (zipFindBtn) zipFindBtn.onclick = async function () {
+        const a = (document.getElementById("bdOcrAddr")?.value || "").trim();
+        if (!a) { showToast("주소를 먼저 입력해 주세요"); return; }
+        const z = await lookupBizZipNow(a);
+        if (z) showToast("우편번호 " + z + " 를 찾았어요");
+        else showToast("주소에 맞는 우편번호를 찾지 못했어요");
       };
       const runBizOcrNow = async function (autoSave) {
         if (!r.img) return;
@@ -9545,6 +9580,7 @@
         setIf("bdOcrItem", f.bizItem);
         const emEl = document.getElementById("bdOcrEmail");
         if (emEl) emEl.value = f.email || "";
+        if (f.addr) await lookupBizZipNow(f.addr);
         const hasAny = !!(f.bizNo || f.name || f.ceo || f.addr || f.bizType || f.bizItem || f.email);
         if (st) {
           st.style.color = hasAny ? "#047857" : "#b45309";
@@ -9594,7 +9630,7 @@
       const o = ocr || loadBizOcr(r && r.id) || {};
       const nm = (o.name && o.name.trim()) ? o.name.trim() : ((r.nick && r.nick !== "사업자등록증") ? r.nick : "");
       CLIENT_EDIT_CODE = "";
-      CLIENT_FORM = { c: "", n: nm, l: nm, r: o.ceo || "", b: o.bizNo || "", z: "", a: o.addr || "", p: r.phone || "" };
+      CLIENT_FORM = { c: "", n: nm, l: nm, r: o.ceo || "", b: o.bizNo || "", z: o.zip || "", a: o.addr || "", p: r.phone || "" };
       CLIENT_DB_Q = "";
       render();
       setTimeout(function () {
