@@ -509,7 +509,7 @@
 
   <nav class="tabs">
     <button type="button" class="tab-btn active" data-tab="order">🛒 주문하기</button>
-    <button type="button" class="tab-btn" data-tab="address">📍 배송지 (<span id="addrCountBadge">0</span>/15)</button>
+    <button type="button" class="tab-btn tab-long" data-tab="address" id="tabAddress">📍 배송지+사업자등록증 (<span id="addrCountBadge">0</span>/15)</button>
     <button type="button" class="tab-btn" data-tab="admin">📋 관리자</button>
   </nav>
 
@@ -5855,6 +5855,23 @@
         });
       }
       html += `</div>`;
+      // 📄 사업자등록증 (최대 15개) — 배송지와 함께 PIN 으로 서버에 보관되어 사장님 📍 등록 주소에서도 보입니다
+      html += `
+        <div class="card-box">
+          <h2>📄 사업자등록증 (${bizList.length}/${MAX_BIZ}개)</h2>
+          <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:8px;">사업자등록증 사진을 올려 두면 사장님이 확인할 수 있어요 · 처음 한 번만 전화번호·PIN 확인</div>
+          <div class="field"><label>상호 · 지점명 (선택)</label><input id="bizNameIn" placeholder="예: 포포클로우 서울점" /></div>
+          <input type="file" id="bizFileIn" accept="image/*" style="display:none" />
+          <button type="button" class="mini-btn" id="bizPickBtn" style="width:100%;padding:11px;font-size:14px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">🖼️ 사업자등록증 사진 선택</button>
+          <div id="bizStatus" style="font-size:11.5px;color:#0f766e;font-weight:800;margin-top:6px;line-height:1.5;"></div>
+          ${bizList.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin-top:9px;">
+            ${bizList.map(b => `<div style="position:relative;border:1px solid #cbd5e1;border-radius:9px;overflow:hidden;background:#fff;">
+              <img src="${escapeHtml(String(b.img || ""))}" data-biz-zoom="${escapeHtml(String(b.id || ""))}" style="width:100%;height:80px;object-fit:cover;display:block;cursor:zoom-in;" />
+              <div style="padding:3px 5px;font-size:10.5px;font-weight:800;color:#334155;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(String(b.nick || "사업자등록증"))}</div>
+              <button type="button" data-biz-del="${escapeHtml(String(b.id || ""))}" style="position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:999px;border:1px solid #fca5a5;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:900;cursor:pointer;line-height:1;">✕</button>
+            </div>`).join("")}
+          </div>` : `<div style="font-size:12.5px;color:#94a3b8;margin-top:6px;">아직 올린 사업자등록증이 없어요.</div>`}
+        </div>`;
       document.getElementById("mainRoot").innerHTML = html;
 
       
@@ -6028,6 +6045,89 @@
           document.getElementById("fMemo").value = target.memo || "";
           document.getElementById("saveAddrBtn").textContent = "선택한 배송지 수정 저장";
           window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
+
+      // 📄 사업자등록증 — 사진 선택 → 900px 이하 JPEG 압축 → 배송지와 같은 전화번호·PIN 통로로 저장
+      const bizPickBtn = document.getElementById("bizPickBtn");
+      const bizFileIn = document.getElementById("bizFileIn");
+      const bizStatusEl = document.getElementById("bizStatus");
+      const bizSetStatus = function (msg, color) { if (bizStatusEl) { bizStatusEl.textContent = msg || ""; bizStatusEl.style.color = color || "#0f766e"; } };
+      const compressBizImage = function (file) {
+        return new Promise(function (res, rej) {
+          const fr = new FileReader();
+          fr.onload = function () {
+            const im = new Image();
+            im.onload = function () {
+              try {
+                const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+                const scale = Math.min(1, 900 / Math.max(1, Math.max(w, h)));
+                const cv = document.createElement("canvas");
+                cv.width = Math.max(1, Math.round(w * scale));
+                cv.height = Math.max(1, Math.round(h * scale));
+                const ctx = cv.getContext("2d");
+                ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+                ctx.drawImage(im, 0, 0, cv.width, cv.height);
+                let out = cv.toDataURL("image/jpeg", 0.7);
+                if (out.length > 220000) out = cv.toDataURL("image/jpeg", 0.5);
+                res(out);
+              } catch (e) { rej(e); }
+            };
+            im.onerror = function () { rej(new Error("img")); };
+            im.src = String(fr.result || "");
+          };
+          fr.onerror = function () { rej(new Error("read")); };
+          fr.readAsDataURL(file);
+        });
+      };
+      const addBizItem = async function (dataUrl) {
+        if (loadBizItems().length >= MAX_BIZ) { showToast(`사업자등록증은 ${MAX_BIZ}개까지 올릴 수 있어요`); return; }
+        const auth0 = loadCustomerAuth();
+        if (!(auth0.phone && String(auth0.pin || "").length === 4)) {
+          const got = await openFirstAuthModal("");
+          if (!got) { bizSetStatus(""); return; }
+        }
+        const auth = loadCustomerAuth();
+        const nameIn = document.getElementById("bizNameIn");
+        const nick = String((nameIn && nameIn.value) || "").trim() || "사업자등록증";
+        const item = { id: "biz_" + Date.now(), kind: "biz", nick: nick, name: nick, phone: formatAuthPhone(auth.phone), addr: "", zip: "", img: dataUrl, at: formatKst24() };
+        saveAddrs(loadAddrs().concat([item]));
+        const res = await remoteSaveAddrs(auth.phone, auth.pin, loadAddrs());
+        if (res && res.ok) bizSetStatus("✅ 저장했어요 · 사장님 화면에도 보입니다", "#047857");
+        else bizSetStatus("📱 이 기기에는 저장했어요 · 서버 저장은 안 됐어요(잠시 뒤 다시 시도)", "#b45309");
+        showToast("사업자등록증을 올렸어요");
+        render();
+      };
+      if (bizPickBtn && bizFileIn) bizPickBtn.onclick = function () { bizFileIn.click(); };
+      if (bizFileIn) bizFileIn.onchange = async function () {
+        const f = bizFileIn.files && bizFileIn.files[0];
+        if (!f) return;
+        bizSetStatus("🖼️ 사진 준비 중...");
+        try {
+          const d = await compressBizImage(f);
+          await addBizItem(d);
+        } catch (_) { showToast("사진을 읽지 못했어요"); }
+        bizFileIn.value = "";
+      };
+      document.querySelectorAll("[data-biz-del]").forEach(btn => {
+        btn.onclick = async function () {
+          const id = btn.getAttribute("data-biz-del");
+          saveAddrs(loadAddrs().filter(a => String(a.id || "") !== String(id)));
+          const auth = loadCustomerAuth();
+          if (auth.phone && String(auth.pin || "").length === 4) { try { await remoteSaveAddrs(auth.phone, auth.pin, loadAddrs()); } catch (_) {} }
+          showToast("사업자등록증을 지웠어요");
+          render();
+        };
+      });
+      document.querySelectorAll("[data-biz-zoom]").forEach(img => {
+        img.onclick = function () {
+          const id = img.getAttribute("data-biz-zoom");
+          const item = loadBizItems().find(b => String(b.id || "") === String(id));
+          if (!item || !item.img) return;
+          window.__zoomOpenedAt = Date.now();
+          document.getElementById("zoomImg").src = item.img;
+          document.getElementById("zoomTitle").textContent = String(item.nick || "사업자등록증");
+          document.getElementById("imgZoomModal").style.display = "flex";
         };
       });
 
@@ -7447,7 +7547,9 @@
       const rows = ADDR_BOOK.list.map(rec => {
         const phone = String(rec.phone || "");
         const d = phone.replace(/\D/g, "");
-        return { rec: rec, phone: d, n: counts[d] || 0, addrs: Array.isArray(rec.addrs) ? rec.addrs : [], at: String(rec.updated_at || "") };
+        const all = Array.isArray(rec.addrs) ? rec.addrs : [];
+        // 📄 사업자등록증(kind:"biz")은 배송지와 따로 모아 썸네일로 보여 줍니다
+        return { rec: rec, phone: d, n: counts[d] || 0, addrs: all.filter(x => !isBizAddr(x)), biz: all.filter(isBizAddr), at: String(rec.updated_at || "") };
       }).sort((a, b) => {
         if ((a.n > 0) !== (b.n > 0)) return a.n > 0 ? 1 : -1;   // 🆕 미주문 먼저
         if (a.n !== b.n) return a.n - b.n;
@@ -7530,6 +7632,12 @@
               <div>${cc}</div>
             </div>`;
         });
+        if (r.biz && r.biz.length) {
+          html += `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #93c5fd;font-size:11.5px;font-weight:900;color:#1d4ed8;">📄 사업자등록증 ${r.biz.length}장 <span style="font-weight:700;color:#64748b;">(누르면 크게)</span></div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">
+              ${r.biz.map(b => `<img src="${escapeHtml(String(b.img || ""))}" data-ab-biz="${escapeHtml(String(b.id || ""))}" alt="${escapeHtml(String(b.nick || "사업자등록증"))}" title="${escapeHtml(String(b.nick || "사업자등록증"))}" style="width:76px;height:58px;object-fit:cover;border:1px solid #93c5fd;border-radius:7px;cursor:zoom-in;background:#fff;" />`).join("")}
+            </div>`;
+        }
         html += `</div>`;
       });
       html += `</div>`;
@@ -8331,6 +8439,23 @@
           const n = await confirmAddrZipEverywhere(phone, a, zip);
           showToast(n ? `✅ 우편번호 확정완료 [${zip}] · 주문 ${n}건에도 함께 저장했어요` : `✅ 우편번호 확정완료 [${zip}] · 배송지에 저장했어요`);
           render();
+        };
+      });
+      // 📄 등록 주소 탭의 사업자등록증 썸네일 — 누르면 확대 (길게 눌러 저장)
+      document.querySelectorAll("[data-ab-biz]").forEach(img => {
+        img.onclick = function () {
+          const id = img.getAttribute("data-ab-biz");
+          let item = null;
+          (ADDR_BOOK.list || []).forEach(rec => {
+            (Array.isArray(rec.addrs) ? rec.addrs : []).forEach(a => {
+              if (isBizAddr(a) && String(a.id || "") === String(id)) item = a;
+            });
+          });
+          if (!item || !item.img) return;
+          window.__zoomOpenedAt = Date.now();
+          document.getElementById("zoomImg").src = item.img;
+          document.getElementById("zoomTitle").textContent = String(item.nick || "사업자등록증");
+          document.getElementById("imgZoomModal").style.display = "flex";
         };
       });
       document.querySelectorAll("[data-save-cc]").forEach(btn => {
