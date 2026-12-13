@@ -4674,10 +4674,10 @@
           if (p.boxQty && Number(p.boxQty) > 0) unitParts.push("한박스 " + p.boxQty + "개");
           const priceStr = (Number(p.price) || 0).toLocaleString("ko-KR") + "원";
           const noticeText =
-            "위 상품 입고\n\n" +
+            "위 상품 입고  " + priceStr + "\n\n" +
             "🔖 상품코드: " + p.code + "\n" +
-            "🔢 주문단위: " + unitParts.join(" · ") + "\n" +
-            "💰 개당가격: " + priceStr + "\n\n" +
+            p.title + "\n" +
+            "🔢 주문단위: " + unitParts.join(" · ") + "\n\n\n" +
             "👉 바로 주문하기 링크\n" +
             "https://wangyoungeun2036.github.io/as/order.html?item=" + encodeURIComponent(p.code || p.id);
           let copied = false;
