@@ -54,8 +54,23 @@
       gap: 8px;
     }
     .topbar > div { min-width: 0; flex: 1 1 auto; }
-    .topbar h1 { margin: 0; font-size: 17px; font-weight: 800; white-space: nowrap; }
+    .topbar h1 { margin: 0; font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .topbar .sub { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topbar-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+    .as-top-btn {
+      flex: 0 0 auto;
+      white-space: nowrap;
+      padding: 8px 11px;
+      border-radius: 999px;
+      border: 2px solid #94a3b8;
+      background: #1e293b;
+      color: #e2e8f0;
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.1;
+      text-decoration: none;
+      box-shadow: 0 3px 10px rgba(0,0,0,.28);
+    }
     .history-top-btn {
       flex: 0 0 auto;
       white-space: nowrap;
@@ -74,6 +89,7 @@
       .topbar { padding: 10px 12px; gap: 6px; }
       .topbar h1 { font-size: 16px; }
       .history-top-btn { padding: 7px 10px; font-size: 12.5px; }
+      .as-top-btn { padding: 7px 9px; font-size: 12px; }
     }
     .tabs {
       display: grid;
@@ -475,7 +491,10 @@
       <h1>🛒 상품 주문서</h1>
       <div class="sub">배송지 최대 15개 저장</div>
     </div>
-    <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});">🧾 주문내역</button>
+    <div class="topbar-actions">
+      <a class="as-top-btn" href="https://wangyoungeun2036.github.io/as/" target="_blank" rel="noopener noreferrer">🔧 AS안내</a>
+      <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});">🧾 주문내역</button>
+    </div>
   </header>
 
   <nav class="tabs">
