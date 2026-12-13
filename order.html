@@ -6756,7 +6756,7 @@
               try {
                 ocrRes = await Promise.race([
                   recognizeBizCertImage(d),
-                  new Promise(function (res) { setTimeout(function () { res(null); }, 12000); })
+                  new Promise(function (res) { setTimeout(function () { res(null); }, 30000); })
                 ]);
               } catch (_) {}
               if (ocrRes && ocrRes.fields && ocrRes.fields.addr && typeof lookupZipCandidateForAddr === "function") {
@@ -9479,7 +9479,7 @@
           v = v.replace(/\s*\([^)]*\)\s*$/, "").trim();
           if (v && !/^\(?(?:일반과세자|간이과세자|면세|법인명|법인영|단체명)\)?$/.test(v)) out.name = v;
         }
-        if (!out.ceo && (/(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：|｜]?/.test(cleanL) || /^(?:대표자성명|성명|성영|대표자|명$)/.test(headNoSpace)) && !/공\s*동\s*사\s*업\s*자|생\s*년\s*월\s*일/.test(cleanL)) {
+        if (!out.ceo && (/(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：|｜]?/.test(cleanL) || /^(?:대표자성명|성명|성영|대표자|명$)/.test(headNoSpace)) && !/공\s*동\s*사\s*업\s*자/.test(cleanL) && !/^생\s*년\s*월\s*일/.test(headNoSpace)) {
           let v = "";
           if (/^(?:대\s*표\s*자|성\s*[명영]|명$)/.test(headNoSpace) && colonIdx >= 0) {
             v = cleanBizVal(cleanL.slice(colonIdx + 1));
@@ -9587,7 +9587,7 @@
           .replace(/^[\s\-:：|｜\[\]()]+/, "")
           .replace(/\s{2,}/g, " ")
           .trim();
-        if (/게[임잉]\s*용\s*품.*인\s*형.*장\s*난\s*감/.test(out.bizItem)) {
+        if (/게[임잉]\s*용\s*[품구].*인\s*형.*장\s*난\s*감/.test(out.bizItem)) {
           out.bizItem = "게임용품, 인형 및 장난감 소매업";
         }
       }
@@ -9696,13 +9696,17 @@
               f1 = fRot;
             }
           }
-          // 2차: 재인식 버튼 등에서 fast가 아니고 1차가 4초 이내일 때만 상단 정보 영역을 양옆 여백 제외하고 크게(2200px) 보충
-          if (!fast && (Date.now() - t0) < 4500 && (!f1.bizNo || !f1.name || !f1.ceo || !f1.addr || !f1.bizType || !f1.bizItem)) {
+          // 2차: 1차가 9초 이내일 때 상단 정보 영역을 양옆 여백 제외하고 크게(2200px) 보충 (한글 상호가 영문/기호로 깨진 경우도 재시도)
+          const nameLooksBroken = !f1.name || /^[·•.\-\sA-Za-z0-9()]+$/.test(f1.name);
+          if (!fast && (Date.now() - t0) < 9000 && (!f1.bizNo || nameLooksBroken || !f1.ceo || !f1.addr || !f1.bizType || !f1.bizItem)) {
             const sx = Math.round(w * 0.06), sw = Math.round(w * 0.88);
             const sy = Math.round(h * 0.12), sh = Math.round(h * 0.46);
             const cv2 = buildCleanCanvas(sx, sy, sw, sh, 2200, 0);
             const text2 = await window.__ordOcrWithTesseract(cv2, { psm: "6" });
-            if (text2) text = text + "\n" + text2;
+            if (text2) {
+              // 2차 상단 확대판이 더 선명하므로 앞쪽에 붙여서 정상 한글이 우선 채택되게 함
+              text = text2 + "\n" + text;
+            }
           }
         } catch (_) {}
       }
