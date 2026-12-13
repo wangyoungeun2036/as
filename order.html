@@ -6605,11 +6605,25 @@
         for (let idx = 0; idx < slice.length; idx++) {
           const ent = slice[idx];
           const f = (ent.ocrRes && ent.ocrRes.fields) || {};
-          if (f.addr && !f.zip && typeof lookupZipSmart === "function") {
+          if (f.addr && typeof lookupZipSmart === "function") {
+            let zipOk = false;
             try {
               const hit = await lookupZipSmart(f.addr);
-              if (hit && hit.zip) f.zip = hit.zip;
+              if (hit && hit.zip && /^\d{5}$/.test(String(hit.zip).trim())) {
+                f.zip = String(hit.zip).trim();
+                zipOk = true;
+              }
             } catch (_) {}
+            if (!zipOk) {
+              // 우편번호 조회가 안 되는 주소는 등록하지 않음
+              f.addr = "";
+              f.zip = "";
+              f._addrRejected = true;
+            }
+          } else if (f.addr && !/^\d{5}$/.test(String(f.zip || "").trim())) {
+            f.addr = "";
+            f.zip = "";
+            f._addrRejected = true;
           }
         }
         const newItems = slice.map(function (ent, idx) {
@@ -9613,24 +9627,55 @@
         setIf("bdOcrBizNo", f.bizNo);
         setIf("bdOcrName", f.name);
         setIf("bdOcrCeo", f.ceo);
-        setIf("bdOcrAddr", f.addr);
         setIf("bdOcrType", f.bizType);
         setIf("bdOcrItem", f.bizItem);
         const emEl = document.getElementById("bdOcrEmail");
         if (emEl) emEl.value = f.email || "";
-        if (f.addr) await lookupBizZipNow(f.addr);
+        let addrDropped = false;
+        if (f.addr) {
+          const z = await lookupBizZipNow(f.addr);
+          if (z && /^\d{5}$/.test(String(z).trim())) {
+            setIf("bdOcrAddr", f.addr);
+          } else {
+            // 우편번호 조회 안 되면 주소 등록하지 않음
+            const aEl = document.getElementById("bdOcrAddr");
+            const zEl = document.getElementById("bdOcrZip");
+            if (aEl) aEl.value = "";
+            if (zEl) zEl.value = "";
+            f.addr = "";
+            addrDropped = true;
+          }
+        }
         const hasAny = !!(f.bizNo || f.name || f.ceo || f.addr || f.bizType || f.bizItem || f.email);
         if (st) {
-          st.style.color = hasAny ? "#047857" : "#b45309";
-          st.textContent = hasAny ? "✅ 자동 인식 완료 · 틀린 글자가 있으면 고쳐서 저장하세요" : "⚠️ 글자를 못 읽었어요 · 직접 입력하거나 다시 인식을 눌러 주세요";
+          st.style.color = hasAny ? (addrDropped ? "#b45309" : "#047857") : "#b45309";
+          st.textContent = hasAny
+            ? (addrDropped ? "⚠️ 주소는 우편번호 조회가 안 돼 등록하지 않았어요 · 나머지 확인 후 저장하세요" : "✅ 자동 인식 완료 · 틀린 글자가 있으면 고쳐서 저장하세요")
+            : "⚠️ 글자를 못 읽었어요 · 직접 입력하거나 다시 인식을 눌러 주세요";
         }
         if (autoSave && hasAny) saveBizOcr(r.id, readOcrInputs());
       };
       const reOcrBtn = document.getElementById("bdReOcrBtn");
       if (reOcrBtn) reOcrBtn.onclick = function () { runBizOcrNow(false); };
       const ocrSaveBtn = document.getElementById("bdOcrSaveBtn");
-      if (ocrSaveBtn) ocrSaveBtn.onclick = function () {
-        saveBizOcr(r.id, readOcrInputs());
+      if (ocrSaveBtn) ocrSaveBtn.onclick = async function () {
+        const cur = readOcrInputs();
+        if (cur.addr && !/^\d{5}$/.test(cur.zip || "")) {
+          const z = await lookupBizZipNow(cur.addr);
+          if (z && /^\d{5}$/.test(String(z).trim())) {
+            cur.zip = String(z).trim();
+          } else {
+            showToast("⚠️ 우편번호 조회가 안 되는 주소는 등록하지 않아요");
+            cur.addr = "";
+            cur.zip = "";
+            const aEl = document.getElementById("bdOcrAddr");
+            const zEl = document.getElementById("bdOcrZip");
+            if (aEl) aEl.value = "";
+            if (zEl) zEl.value = "";
+            return;
+          }
+        }
+        saveBizOcr(r.id, cur);
         showToast("사업자등록증 인식 내용을 저장했어요.");
       };
       const hasSavedOcr = !!(savedOcr.bizNo || savedOcr.ceo || savedOcr.addr || savedOcr.bizType || savedOcr.bizItem);
@@ -9641,8 +9686,17 @@
         saveImageDataUrl(r.img, nm);
       };
       const clientBtn = box.querySelector("[data-bd-client]");
-      if (clientBtn) clientBtn.onclick = function () {
+      if (clientBtn) clientBtn.onclick = async function () {
         const cur = readOcrInputs();
+        if (cur.addr && !/^\d{5}$/.test(cur.zip || "")) {
+          const z = await lookupBizZipNow(cur.addr);
+          if (z && /^\d{5}$/.test(String(z).trim())) {
+            cur.zip = String(z).trim();
+          } else {
+            showToast("⚠️ 우편번호 조회가 안 되는 주소는 등록할 수 없어요");
+            return;
+          }
+        }
         fillClientFormFromBiz(r, cur);
         closeBizDetail();
       };
