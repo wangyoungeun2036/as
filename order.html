@@ -367,10 +367,14 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
       margin-bottom: 4px;
+      flex-wrap: nowrap;
     }
-    .addr-nick { font-weight: 800; font-size: 14px; }
-    .small-actions { display: flex; gap: 6px; }
+    .addr-nick { font-weight: 800; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .small-actions { display: flex; gap: 5px; flex: 0 0 auto; flex-wrap: nowrap; }
+    /* ⭐/수정/삭제 버튼이 '수/정'처럼 두 줄로 꺾이지 않게 */
+    .small-actions > * { white-space: nowrap; flex: 0 0 auto; }
     .mini-btn {
       border: 1px solid var(--border);
       background: #fff;
@@ -5539,7 +5543,6 @@
                   ${a.isDefault
                     ? `<span style="display:inline-block;padding:5px 8px;border-radius:8px;border:1px solid #fcd34d;background:#fef3c7;color:#92400e;font-size:11.5px;font-weight:900;white-space:nowrap;">⭐ 기본 배송지</span>`
                     : `<button type="button" class="mini-btn" data-set-default-addr="${escapeHtml(a.id)}" style="background:#fffbeb;color:#b45309;border-color:#fcd34d;font-weight:900;">⭐ 기본 설정</button>`}
-                  <button type="button" class="mini-btn" data-pick-addr="${escapeHtml(a.id)}">선택</button>
                   <button type="button" class="mini-btn" data-edit-addr="${escapeHtml(a.id)}">수정</button>
                   <button type="button" class="mini-btn" data-del-addr="${escapeHtml(a.id)}" style="color:#dc2626;">삭제</button>
                 </div>
