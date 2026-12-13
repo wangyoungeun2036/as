@@ -9546,7 +9546,7 @@
         }
       }
       if (out.name) {
-        out.name = out.name.replace(/["'”’`]+$/g, "").replace(/\s+[iIl|｜ㅣ│┃]+$/g, "").trim();
+        out.name = out.name.replace(/["'”’`]+$/g, "").replace(/\s+[iIl|｜ㅣ│┃{}[\]()]+$/g, "").trim();
       }
       if (out.ceo) {
         out.ceo = out.ceo
@@ -9688,10 +9688,11 @@
               f1 = fRot;
             }
           }
-          // 2차: 재인식 버튼 등에서 fast가 아니고 1차가 4초 이내일 때만 상단 정보 영역을 크게(1800px) 보충
-          if (!fast && (Date.now() - t0) < 4000 && (!f1.bizNo || !f1.name || !f1.ceo || !f1.addr || !f1.bizType || !f1.bizItem)) {
-            const sy = Math.round(h * 0.08), sh = Math.round(h * 0.56);
-            const cv2 = buildCleanCanvas(0, sy, w, sh, 1800, 0);
+          // 2차: 재인식 버튼 등에서 fast가 아니고 1차가 4초 이내일 때만 상단 정보 영역을 양옆 여백 제외하고 크게(2200px) 보충
+          if (!fast && (Date.now() - t0) < 4500 && (!f1.bizNo || !f1.name || !f1.ceo || !f1.addr || !f1.bizType || !f1.bizItem)) {
+            const sx = Math.round(w * 0.06), sw = Math.round(w * 0.88);
+            const sy = Math.round(h * 0.12), sh = Math.round(h * 0.46);
+            const cv2 = buildCleanCanvas(sx, sy, sw, sh, 2200, 0);
             const text2 = await window.__ordOcrWithTesseract(cv2, { psm: "6" });
             if (text2) text = text + "\n" + text2;
           }
