@@ -632,9 +632,10 @@
       <h2 style="margin:0 0 4px;font-size:17px;font-weight:900;color:#0e7490;">📮 이 내용으로 등록할까요?</h2>
       <div style="font-size:12px;color:#64748b;margin-bottom:8px;line-height:1.45;">붙여넣은 내용을 자동으로 나누었습니다. 맞는지 확인해 주세요.</div>
       <div id="addrPreviewBody" style="border-top:1px solid #e2e8f0;"></div>
-      <div style="display:flex;gap:8px;margin-top:14px;">
-        <button type="button" class="btn" id="addrPreviewEditBtn" style="flex:1;padding:12px 10px;font-size:14px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">✏️ 수정하기</button>
-        <button type="button" class="btn btn-accent" id="addrPreviewOkBtn" style="flex:1.6;padding:12px 10px;font-size:14.5px;">✅ 네, 맞아요 · 등록</button>
+      <div style="display:flex;flex-wrap:nowrap;gap:6px;margin-top:14px;">
+        <button type="button" class="btn" id="addrPreviewCancelBtn" style="flex:0.8 0 0;min-width:0;padding:11px 5px;font-size:12.5px;font-weight:800;white-space:nowrap;background:#fff;color:#64748b;border:1px solid #cbd5e1;">취소</button>
+        <button type="button" class="btn" id="addrPreviewEditBtn" style="flex:1 0 0;min-width:0;padding:11px 5px;font-size:12.5px;white-space:nowrap;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">✏️ 수정하기</button>
+        <button type="button" class="btn btn-accent" id="addrPreviewOkBtn" style="flex:1.55 0 0;min-width:0;padding:11px 5px;font-size:12.5px;white-space:nowrap;">✅ 네, 맞아요 · 등록</button>
       </div>
     </div>
   </div>
@@ -3609,6 +3610,7 @@
     // ✅ 배송지 등록 전 최종 확인 창 (자동으로 나눈 닉네임·받는분·연락처·우편번호·주소·비고)
     let _addrPreviewDone = null;
     let _addrPreviewZip = "";
+    // ✅ 취소 · ✏️ 수정하기 · ✅ 등록 — 결과를 { ok, cancel } 로 돌려줍니다
     function closeAddrPreview(ok) {
       const m = document.getElementById("addrPreviewModal");
       if (m) m.classList.remove("open");
@@ -3616,7 +3618,9 @@
       const zip = _addrPreviewZip;
       _addrPreviewDone = null;
       _addrPreviewZip = "";
-      if (fn) fn({ ok: !!ok, zip: ok ? zip : "" });
+      if (!fn) return;
+      if (ok && typeof ok === "object") { fn(Object.assign({ zip: zip }, ok)); return; }
+      fn({ ok: !!ok, zip: ok ? zip : "" });
     }
     function openAddrPreview(info) {
       return new Promise((resolve) => {
@@ -3681,6 +3685,9 @@
         if (okBtn) okBtn.onclick = () => closeAddrPreview(true);
         const editBtn = document.getElementById("addrPreviewEditBtn");
         if (editBtn) editBtn.onclick = () => closeAddrPreview(false);
+        // 취소 — 등록도, 수정칸 열기도 하지 않고 창만 닫습니다
+        const cancelBtn = document.getElementById("addrPreviewCancelBtn");
+        if (cancelBtn) cancelBtn.onclick = () => closeAddrPreview({ ok: false, cancel: true });
         const modalEl = document.getElementById("addrPreviewModal");
         if (modalEl) modalEl.classList.add("open");
       });
@@ -6509,6 +6516,8 @@
         // ✅ 등록 전 최종 확인: 자동으로 나눈 내용이 맞는지 보고 등록 (수정하기를 누르면 직접 입력칸을 펼칩니다)
         const previewOk = await openAddrPreview({ nick, name, phone, addr, memo, zip, zipSrc: zipSrc, zipStd: zipStd });
         if (!previewOk || !previewOk.ok) {
+          // 취소: 아무것도 등록하지 않고 창만 닫았으니 여기서 끝냅니다 (수정칸도 열지 않음)
+          if (previewOk && previewOk.cancel) { showToast("등록을 취소했어요"); return; }
           // ✏️ 수정하기: 방금 나눈 값을 직접 입력칸에 그대로 채워 두고 펼칩니다 (고쳐서 다시 누르면 등록)
           setAddrExtraOpen(true);
           const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ""; };
@@ -10478,7 +10487,7 @@
             // 뒤로가기로 닫혀도 기다리던 흐름이 멈추지 않게 '취소'로 알려 줍니다
             try {
               if (el.id === "firstAuthModal") closeFirstAuth(null);
-              else if (el.id === "addrPreviewModal") closeAddrPreview(false);
+              else if (el.id === "addrPreviewModal") closeAddrPreview({ ok: false, cancel: true });
               else if (el.id === "addrConfirmModal") closeAddrConfirm({ action: "cancel" });
             } catch (_) {}
           });
@@ -10691,7 +10700,7 @@
       // ✅ 등록 전 최종 확인 (배송지 탭과 같은 확인 창)
       const previewOk = await openAddrPreview({ nick, name, phone, addr, memo, zip });
       if (!previewOk || !previewOk.ok) {
-        showToast("내용을 고친 뒤 다시 등록을 눌러 주세요.");
+        if (!(previewOk && previewOk.cancel)) showToast("내용을 고친 뒤 다시 등록을 눌러 주세요.");
         return null;
       }
       if (previewOk.zip) zip = previewOk.zip;
