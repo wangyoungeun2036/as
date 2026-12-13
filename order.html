@@ -1804,7 +1804,7 @@
     function sheetPhone(raw) { return normPhone(raw); }
     // === ☁️ Firestore 실시간 동기화 (웹 관리자에서 고친 값이 다른 기기·손님 화면으로 퍼짐) ===
     (function setupOrderFirestoreSync() {
-      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_addr_", "ord_bank", "ord_notice", "ord_client_codes"];
+      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_addr_", "ord_phone_", "ord_bank", "ord_notice", "ord_client_codes"];
       const isSyncKey = (k) => typeof k === "string" && SYNC_PREFIXES.some(p => k.startsWith(p));
       const origSet = Storage.prototype.setItem;
       const origRem = Storage.prototype.removeItem;
@@ -6408,6 +6408,9 @@
         const v = String(map[keys[i]] || "").trim();
         if (v) return v;
       }
+      // 📞 등록 주소·사업자등록증 탭에서 저장한 「전화번호별 거래처」도 같은 기준으로 씁니다
+      const rec = phoneClientRecord(addr.phone || "");
+      if (rec && rec.code && !rec.unlinked) return String(rec.code).trim();
       return "";
     }
     function saveClientCodeForAddr(addr, code) {
@@ -6440,6 +6443,201 @@
         });
         if (changed) saveAddrs(addrs);
       } catch (_) {}
+    }
+
+    // ===== 📞 전화번호별 거래처 매칭 =====
+    //  · 📦 접수 목록 · 📍 등록 주소 · 📄 사업자등록증 세 탭이 같은 값을 보고, 어느 탭에서 저장·끊기를 해도
+    //    kv_store(ORDER_PROD)의 ord_phone_client 하나로 함께 움직입니다 (PC·폰·미니앱 공통)
+    const PHONE_CLIENT_KEY = "ord_phone_client";
+    function loadPhoneClientMap() {
+      try {
+        const o = JSON.parse(localStorage.getItem(PHONE_CLIENT_KEY) || "{}");
+        return (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
+      } catch (_) { return {}; }
+    }
+    function phoneClientRecord(phone) {
+      const d = clientDigits(phone || "");
+      if (!d) return null;
+      const rec = loadPhoneClientMap()[d];
+      return (rec && typeof rec === "object") ? rec : null;
+    }
+    function writePhoneClientMap(map) {
+      try { ordBulkWrite([[PHONE_CLIENT_KEY, JSON.stringify(map || {})]], []); } catch (_) {}
+    }
+    // 전화번호 매칭만 저장 (주문 패치 없이) — 접수 목록의 개별 저장·끊기에서 부릅니다
+    function setPhoneClientOnly(phone, code, unlinked) {
+      const d = clientDigits(phone || "");
+      if (!d) return false;
+      const map = loadPhoneClientMap();
+      const clean = String(code || "").trim();
+      if (unlinked) map[d] = { unlinked: true, at: formatKst24() };
+      else if (clean) map[d] = { code: clean, name: clientNameForCode(clean) || "", at: formatKst24() };
+      else delete map[d];
+      writePhoneClientMap(map);
+      return true;
+    }
+    // 📌 어느 탭에서든 [코드 저장]/[✕ 끊기] — 전화번호 매칭 + 그 번호의 주문들까지 한 번에 맞춥니다
+    async function applyPhoneClientCode(phone, code) {
+      const d = clientDigits(phone || "");
+      if (!d) return 0;
+      const clean = String(code || "").trim();
+      const map = loadPhoneClientMap();
+      const nm = clean ? (clientNameForCode(clean) || "") : "";
+      if (clean) map[d] = { code: clean, name: nm, at: formatKst24() };
+      else map[d] = { unlinked: true, at: formatKst24() };
+      writePhoneClientMap(map);
+      // 같은 번호(받는분 번호 또는 주문자 번호)로 접수된 주문들도 함께 맞춥니다
+      const list = loadOrders();
+      const jobs = [];
+      list.forEach(function (o) {
+        if (!o || !o.id || !o.addr) return;
+        const d1 = clientDigits(o.addr.phone || "");
+        const d2 = clientDigits(o.ordererPhone || o.phone || "");
+        if (d1 !== d && d2 !== d) return;
+        const next = Object.assign({}, o.addr);
+        if (clean) { next.clientCode = clean; next.clientName = nm; delete next.clientUnlinked; }
+        else { next.clientCode = ""; next.clientName = ""; next.clientUnlinked = true; }
+        if (JSON.stringify(next) === JSON.stringify(o.addr)) return;
+        o.addr = next;
+        jobs.push(o);
+      });
+      if (jobs.length) {
+        saveOrders(list);
+        for (let i = 0; i < jobs.length; i++) {
+          try { await saveOrderPatchToServer(jobs[i].id, { addr: jobs[i].addr }); } catch (_) {}
+        }
+      }
+      return jobs.length;
+    }
+
+    // 📌 거래처코드 입력·저장·끊기 버튼 연결 (📍 등록 주소 · 📄 사업자등록증 공통)
+    function bindPcPicks() {
+      document.querySelectorAll("[data-pc-pick]").forEach(function (b) {
+        b.onclick = async function () {
+          const d = b.getAttribute("data-pc-pick");
+          const code = String(b.getAttribute("data-pc-code") || "").trim();
+          if (!code) return;
+          const n = await applyPhoneClientCode(d, code);
+          showToast(`거래처코드(${code}) 저장! 주문 ${n}건·세 탭에 함께 반영했어요`, 3400);
+          render();
+        };
+      });
+    }
+    function bindPhoneClientBlocks() {
+      document.querySelectorAll("[data-pc-save]").forEach(function (btn) {
+        btn.onclick = async function () {
+          const d = btn.getAttribute("data-pc-save");
+          const inp = document.querySelector('[data-pc-input="' + d + '"]');
+          const typed = ((inp && inp.value) || "").trim();
+          if (!typed) {
+            const n = await applyPhoneClientCode(d, "");
+            showToast(n ? `매칭을 끊었어요 · 주문 ${n}건과 세 탭에 함께 반영했어요` : "매칭을 끊었어요 · 세 탭 모두 자동매칭 안 함", 3200);
+            render();
+            return;
+          }
+          const looksLikeCode = /^[0-9][0-9\-_]*$/.test(typed);
+          if (CLIENT_DB.byCode[typed] || looksLikeCode) {
+            const n = await applyPhoneClientCode(d, typed);
+            const nm = clientNameForCode(typed);
+            showToast(`거래처코드(${typed}${nm ? " · " + nm : ""}) 저장! 주문 ${n}건·세 탭에 함께 반영했어요`, 3600);
+            render();
+            return;
+          }
+          // 이름·약칭이면 그 검색어로 거래처 후보를 보여 줍니다
+          const rows = clientSearch(typed, 8);
+          const box = document.querySelector('[data-pc-out="' + d + '"]');
+          if (!box) return;
+          box.style.display = "block";
+          box.innerHTML = rows.length
+            ? rows.map(function (c) {
+                return `<button type="button" class="mini-btn" data-pc-pick="${escapeHtml(d)}" data-pc-code="${escapeHtml(String(c.c || ""))}" style="display:block;width:100%;text-align:left;margin-bottom:4px;background:#fff;color:#1d4ed8;border-color:#93c5fd;white-space:normal;word-break:keep-all;line-height:1.35;font-size:11.5px;">[${escapeHtml(String(c.c || ""))}] ${escapeHtml(clientDisplay(c) || "")}${c.a ? `<br><span style="font-size:10.5px;color:#64748b;">${escapeHtml(String(c.a))}</span>` : ""}</button>`;
+              }).join("")
+            : `<div style="font-size:11.5px;color:#94a3b8;line-height:1.45;">찾는 거래처가 없어요 · 코드를 직접 넣어 주세요</div>`;
+          bindPcPicks();
+        };
+      });
+      document.querySelectorAll("[data-pc-unlink]").forEach(function (btn) {
+        btn.onclick = async function () {
+          const d = btn.getAttribute("data-pc-unlink");
+          const n = await applyPhoneClientCode(d, "");
+          showToast(n ? `✕ 매칭을 끊었어요 · 주문 ${n}건과 세 탭에 함께 반영했어요` : "✕ 매칭을 끊었어요 · 세 탭 모두 자동매칭 안 함", 3200);
+          render();
+        };
+      });
+      document.querySelectorAll("[data-pc-input]").forEach(function (inp) {
+        inp.addEventListener("keydown", function (ev) {
+          if (ev.key !== "Enter") return;
+          ev.preventDefault();
+          const d = inp.getAttribute("data-pc-input");
+          const b = document.querySelector('[data-pc-save="' + d + '"]');
+          if (b) b.click();
+        });
+      });
+      bindPcPicks();
+    }
+
+    // 📌 거래처코드 매칭 블록 (📦 접수 목록과 같은 모양) — 전화번호 기준
+    function phoneClientBlockHtml(sampleAddr, phone) {
+      const d = clientDigits(phone || "");
+      if (!d) return "";
+      const ph = formatAuthPhone(d);
+      const base = Object.assign({}, sampleAddr || {});
+      if (!base.phone) base.phone = ph;
+      if (!base.name) base.name = base.nick || "";
+      const m = resolveClientMatch({ addr: base, ordererPhone: d });
+      const nameOf = function (code) { try { return clientNameOf(code) || ""; } catch (_) { return ""; } };
+      let html = `<div style="margin-top:7px;padding:7px 8px;border:1px solid #e2e8f0;border-radius:9px;background:#f8fafc;">`;
+      if (m.manual) {
+        html += `<div style="margin-bottom:5px;"><span style="font-size:11.5px;font-weight:800;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:1px 6px;line-height:1.6;">📌 저장된 코드 ${escapeHtml(m.manual)}${nameOf(m.manual) ? " · " + escapeHtml(nameOf(m.manual)) : ""}</span></div>`;
+      } else if (m.auto) {
+        const c = m.same[0] || {};
+        html += `<div style="margin-bottom:5px;"><span style="font-size:11.5px;font-weight:800;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:1px 6px;line-height:1.6;">✅ 자동매칭: ${escapeHtml(String(c.c || ""))} ${escapeHtml(clientShortName(c))}</span></div>`;
+      } else if (m.unlinked) {
+        html += `<div style="margin-bottom:5px;"><span style="font-size:11.5px;font-weight:800;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:1px 6px;line-height:1.6;">🚫 매칭 끊김 · 자동매칭 안 함</span></div>`;
+      } else if (m.needPick) {
+        html += `<div style="font-size:11.5px;font-weight:900;color:#c2410c;line-height:1.45;margin-bottom:4px;">⚠️ 이 번호 사업자 ${m.matches.length}곳 — 골라 주세요</div>`;
+      } else {
+        html += `<div style="font-size:11.5px;color:#64748b;font-weight:800;margin-bottom:4px;">❓ 거래처 미매칭</div>`;
+      }
+      if (m.needPick) {
+        const cands = (m.same.length ? m.same : m.matches).slice(0, 4);
+        html += `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:5px;">` + cands.map(function (c) {
+          return `<button type="button" class="mini-btn" data-pc-pick="${escapeHtml(d)}" data-pc-code="${escapeHtml(String(c.c || ""))}" data-pc-name="${escapeHtml(clientShortName(c))}" style="text-align:left;background:#fff;color:#9a3412;border-color:#fdba74;white-space:normal;word-break:keep-all;line-height:1.35;padding:4px 6px;font-size:11px;">[${escapeHtml(String(c.c || ""))}] ${escapeHtml(clientShortName(c))}</button>`;
+        }).join("") + `</div>`;
+      }
+      html += `<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+          <input type="text" data-pc-input="${escapeHtml(d)}" value="${escapeHtml(m.code || "")}" placeholder="거래처코드 또는 거래처명" enterkeyhint="search" autocomplete="off" style="flex:1 1 120px;min-width:0;padding:5px 8px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;background:#fff;" />
+          <button type="button" class="mini-btn" data-pc-save="${escapeHtml(d)}" style="background:#0f172a;color:#fff;border-color:#0f172a;font-weight:900;">코드 저장</button>
+          <button type="button" class="mini-btn" data-pc-unlink="${escapeHtml(d)}" style="background:#fff;color:#b91c1c;border-color:#fca5a5;">✕ 끊기</button>
+        </div>
+        <div data-pc-out="${escapeHtml(d)}" style="display:none;margin-top:5px;max-height:180px;overflow:auto;"></div>`;
+      return html + `</div>`;
+    }
+    // 이 번호가 저장해 둔 배송지·우편번호 (사업자등록증 카드에서 함께 보여 주기)
+    function phoneAddrZipListHtml(phone) {
+      const d = clientDigits(phone || "");
+      const rec = (ADDR_BOOK.list || []).find(function (x) { return clientDigits(x.phone || "") === d; });
+      const all = (rec && Array.isArray(rec.addrs)) ? rec.addrs : [];
+      const rows = [];
+      all.forEach(function (a, idx) {
+        if (isBizAddr(a) || !String(a.addr || "").trim()) return;
+        const nick = String(a.nick || a.name || "배송지");
+        const fixed = confirmedZipOfAddr(d, a);
+        const pend = fixed ? null : addrZipPendingOf(d, a);
+        const key = escapeHtml(d + "|" + idx);
+        let badge = "";
+        if (fixed) badge = `<b style="background:#dcfce7;color:#15803d;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:900;white-space:nowrap;">✅ 우편번호 [${escapeHtml(fixed)}]</b>`;
+        else if (pend) badge = `<b style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:6px;padding:0 5px;font-size:11px;white-space:nowrap;">📮 추천 [${escapeHtml(pend.zip)}]</b><button type="button" class="mini-btn" data-ab-confirm="${key}" style="font-size:11px;font-weight:900;padding:3px 8px;background:#4338ca;color:#fff;border-color:#4338ca;">확정하기</button>`;
+        else badge = `<b style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;border-radius:6px;padding:0 5px;font-size:11px;white-space:nowrap;">📮 미확정</b><button type="button" class="mini-btn" data-ab-find="${key}" style="font-size:11px;padding:3px 8px;background:#fff7ed;color:#c2410c;border-color:#fdba74;font-weight:900;">수동찾기</button>`;
+        rows.push(`<div style="margin-top:5px;padding-top:5px;border-top:1px dashed #cbd5e1;">
+          <div style="font-size:12px;color:#334155;line-height:1.45;word-break:keep-all;"><b style="color:#0f172a;">📍 ${escapeHtml(nick)}</b> · ${escapeHtml(String(a.addr || ""))}</div>
+          <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:3px;">${badge}</div>
+        </div>`);
+      });
+      if (!rows.length) return "";
+      return `<div style="margin-top:7px;padding:7px 8px;border:1px solid #bae6fd;border-radius:9px;background:#f0f9ff;">
+        <div style="font-size:11.5px;font-weight:900;color:#0e7490;">📍 이 번호로 저장한 배송지 · 우편번호</div>${rows.join("")}
+      </div>`;
     }
     // ===== 📒 거래처 DB (3,947건) — 전화번호 자동 매칭 =====
     //  · 3,947건은 Supabase `clients` 테이블에 있고, 관리자 비밀번호(RPC)로만 받아옵니다.
@@ -6721,7 +6919,9 @@
     function resolveClientMatch(o) {
       const addr = (o && o.addr) || {};
       const manual = (getClientCodeForAddr(addr) || "").trim();
-      const unlinked = !!addr.clientUnlinked && !manual;
+      // 📞 등록 주소·사업자등록증 탭에서 끊은 번호도 같은 기준으로 봅니다
+      const phRec = phoneClientRecord(addr.phone || (o && (o.ordererPhone || o.phone)) || "");
+      const unlinked = (!!addr.clientUnlinked || !!(phRec && phRec.unlinked && !phRec.code)) && !manual;
       const matches = unlinked ? [] : findClientsForOrder(o);
       // 주소가 뚜렷하게 같은 후보만 추립니다.
       //  · 거래처 DB에 주소가 없는 경우(918건)만 상호(사업자명)가 분명히 같은지로 보태 확인합니다
@@ -6763,6 +6963,8 @@
       const clientName = clientNameForOrderSave(target.addr, clean);
       target.addr = Object.assign({}, target.addr, { clientCode: clean, clientUnlinked: !clean, clientName: clientName });
       saveClientCodeForAddr(target.addr, clean);
+      // 📞 전화번호 매칭도 함께 저장 → 📍 등록 주소·📄 사업자등록증 탭에 바로 보입니다
+      try { setPhoneClientOnly(target.addr.phone || target.ordererPhone, clean, !clean); } catch (_) {}
       saveOrders(list);
       saveOrderPatchToServer(oid, { addr: target.addr });
       // 📮 거래처코드·약칭도 손님 배송지 목록에 바로 반영되게 교정표를 갱신합니다
@@ -6777,6 +6979,7 @@
       if (!target) return false;
       target.addr = Object.assign({}, target.addr, { clientCode: "", clientUnlinked: !!on, clientName: "" });
       if (on) saveClientCodeForAddr(target.addr, "");
+      try { setPhoneClientOnly(target.addr.phone || target.ordererPhone, "", !!on); } catch (_) {}
       saveOrders(list);
       saveOrderPatchToServer(oid, { addr: target.addr });
       return true;
@@ -7709,6 +7912,7 @@
                 : `<span style="background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:900;white-space:nowrap;">주문 ${r.n}건</span>`}
               <span style="margin-left:auto;font-size:11px;color:#64748b;white-space:nowrap;">배송지 ${r.addrs.length}개</span>
             </div>
+            ${phoneClientBlockHtml(r.addrs[0] || null, r.phone)}
         `;
         if (!r.addrs.length) {
           html += `<div style="font-size:12px;color:#94a3b8;margin-top:4px;">등록된 배송지가 없어요.</div>`;
@@ -7866,6 +8070,8 @@
                  <button type="button" data-bc-zoom-btn="${escapeHtml(r.id)}" style="width:100%;margin-top:6px;padding:8px;border:1px solid #93c5fd;border-radius:9px;background:#fff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;">🔍 크게 보기 · 📥 사진 저장</button>`
               : `<div style="margin-top:8px;font-size:12px;color:#94a3b8;background:#fff;border:1px dashed #cbd5e1;border-radius:10px;padding:14px;text-align:center;">사진이 없어요</div>`}
             <div style="margin-top:6px;font-size:11.5px;color:#64748b;font-weight:800;">🕒 등록/수정 ${escapeHtml(r.at || "-")}</div>
+            ${phoneAddrZipListHtml(r.phone)}
+            ${phoneClientBlockHtml(null, r.phone)}
             <div style="display:flex;gap:6px;margin-top:8px;">
               <button type="button" data-bc-client="${escapeHtml(r.id)}" style="flex:1 1 auto;min-width:0;padding:9px 6px;border:1px solid #fcd34d;border-radius:9px;background:#fffbeb;color:#92400e;font-size:12px;font-weight:900;cursor:pointer;word-break:keep-all;">📒 거래처 DB에 등록하기</button>
               <button type="button" data-bc-del="${escapeHtml(r.id)}" style="flex:0 0 auto;padding:9px 11px;border:1px solid #fca5a5;border-radius:9px;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:900;cursor:pointer;">🗑️ 삭제</button>
@@ -8367,6 +8573,8 @@
       const addrBookReloadBtn = document.getElementById("addrBookReloadBtn");
       if (addrBookReloadBtn) addrBookReloadBtn.onclick = () => { ADDR_BOOK.asked = false; loadAddrBook(); };
       if (adminSubTab === "addrbook") setTimeout(function () { try { autoRecommendAddrZips(); } catch (_) {} }, 600);
+      // 📌 📍 등록 주소 · 📄 사업자등록증 카드의 거래처코드 입력·저장·끊기 버튼
+      if (adminSubTab === "addrbook" || adminSubTab === "bizcert") { try { bindPhoneClientBlocks(); } catch (_) {} }
       // 📄 사업자등록증 탭: 전화번호 복사 · 사진 확대/저장 · 거래처 DB로 넘기기 · 삭제
       if (adminSubTab === "bizcert") {
         const bizReloadBtn = document.getElementById("bizCertReloadBtn");
