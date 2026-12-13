@@ -6752,6 +6752,21 @@
               ]);
             } catch (_) {}
             const d = await compressBizImage(f);
+            if (ocrRes && ocrRes.fields && ocrRes.fields.addr && typeof lookupZipSmart === "function") {
+              let zipOk = false;
+              try {
+                const hit = await lookupZipSmart(ocrRes.fields.addr);
+                if (hit && hit.zip && /^\d{5}$/.test(String(hit.zip).trim())) {
+                  ocrRes.fields.zip = String(hit.zip).trim();
+                  zipOk = true;
+                }
+              } catch (_) {}
+              if (!zipOk) {
+                ocrRes.fields.addr = "";
+                ocrRes.fields.zip = "";
+                ocrRes.fields._addrRejected = true;
+              }
+            }
             const detectedName = (ocrRes && ocrRes.fields && ocrRes.fields.name) || "";
             entries = [{ img: d, ocrRes: ocrRes, nick: detectedName }];
           }
@@ -9514,6 +9529,12 @@
             break;
           }
         }
+      }
+      if (out.ceo) {
+        out.ceo = out.ceo
+          .replace(/\s*외\s*[|lI1!]\s*[명영]/g, " 외 1명")
+          .replace(/\s*외\s*(\d+)\s*[명영]/g, " 외 $1명")
+          .trim();
       }
       if (out.bizType) {
         // [업태] 네모칸 테두리가 EE, EH, E1 등으로 읽히는 오인식 제거
