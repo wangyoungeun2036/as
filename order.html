@@ -9554,7 +9554,10 @@
         document.addEventListener("paste", function (ev) {
           try {
             const sub = String(adminSubTab || "");
-            if (!(activeTab === "admin" && adminUnlocked && (sub === "ledger" || sub === "bizcert"))) return;
+            // 📷 붙여넣기 박스(OCR 카드)가 이 화면에 떠 있으면 받습니다 — 장부·송장 · 사업자등록증 탭
+            //  (탭 이름이 바뀌어도 박스가 보이면 그대로 동작하게, 박스 존재를 먼저 봅니다)
+            const zoneOn = !!document.getElementById("clientOcrDrop");
+            if (!(activeTab === "admin" && adminUnlocked && (zoneOn || sub === "ledger" || sub === "bizcert"))) return;
             const items = (ev.clipboardData && ev.clipboardData.items) || [];
             for (let i = 0; i < items.length; i++) {
               if (items[i].type && items[i].type.indexOf("image") === 0) {
