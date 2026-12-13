@@ -5,10 +5,34 @@
   body{margin:0;padding:10px;background:#e5e7eb;font-family:sans-serif}
   .row{display:flex;gap:12px;align-items:flex-start}
   iframe{width:390px;height:900px;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+  .tools{margin-bottom:8px}
+  .tools button{padding:6px 10px;font-size:12px}
 </style></head>
 <body>
+<div class="tools"><button type="button" id="btnNF">테스트: ai 못 찾음 상태로 보기</button></div>
 <div class="row">
   <iframe id="f390" src="./order.html?qa=390" title="390"></iframe>
 </div>
+<script>
+  // 확인용 화면 상태만 바꿉니다 (서버·저장값은 그대로): 이 프레임의 주문 목록에서만
+  // 20261213.003 의 추천을 지우고, 그 주소의 우편번호 캐시를 안 보는 것으로 바꿔 그립니다.
+  document.getElementById('btnNF').onclick = function () {
+    var f = document.getElementById('f390');
+    var w = f.contentWindow;
+    if (!w || !w.loadOrders) return;
+    var list = w.loadOrders().map(function (o) {
+      var c = JSON.parse(JSON.stringify(o));
+      if (c.orderSeqNo === '20261213.003') {
+        c.zipPending = null;
+        c.addr = Object.assign({}, c.addr, { zip: '' });
+      }
+      return c;
+    });
+    w.loadOrders = function () { return JSON.parse(JSON.stringify(list)); };
+    w.readZipCache = function () { return null; };
+    w.writeZipCache = function () {};
+    w.render();
+  };
+</script>
 </body>
 </html>
