@@ -9546,14 +9546,14 @@
         }
       }
       if (out.name) {
-        out.name = out.name.replace(/["'”’`]+$/g, "").replace(/\s+[iIl|]+$/g, "").trim();
+        out.name = out.name.replace(/["'”’`]+$/g, "").replace(/\s+[iIl|｜ㅣ│┃]+$/g, "").trim();
       }
       if (out.ceo) {
         out.ceo = out.ceo
           .replace(/\s*외\s*[|lI1!]\s*[명영]/g, " 외 1명")
           .replace(/\s*외\s*(\d+)\s*[명영]/g, " 외 $1명")
           .replace(/["'”’`]+$/g, "")
-          .replace(/\s+[iIl|]+$/g, "")
+          .replace(/\s+[iIl|｜ㅣ│┃]+$/g, "")
           .trim();
         // 무료 OCR이 작은 한글 이름을 'man', 'aa' 등 짧은 영문으로 잘못 읽은 경우 비움
         if (/^[a-zA-Z]{1,5}$/.test(out.ceo)) out.ceo = "";
