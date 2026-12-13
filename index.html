@@ -3099,8 +3099,8 @@
             ${isAdmin ? `<div style="display:flex;gap:6px;"><button type="button" class="btn" id="editItemBtn">수정</button><button type="button" class="btn btn-danger" id="deleteItemBtn">삭제</button></div>` : ""}
           </div>
 
-          ${mediaHtml}
           ${warnHtml}
+          ${mediaHtml}
           ${relPreviewHtml}
           ${(item.mallUrl && document.getElementById("staticMall_" + item.id)) ? `<div class="mall-slot" data-mall-id="${escapeHtml(item.id)}"></div>` : ""}
           ${(item.mallUrl && isAdmin) ? `<button type="button" id="unlinkMallBtn" class="btn" style="margin-top:-4px;margin-bottom:12px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 부품몰 링크 끊기</button>` : ""}
