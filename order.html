@@ -498,7 +498,6 @@
       <div class="sub">배송지 최대 15개 저장</div>
     </div>
     <div class="topbar-actions">
-      <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});">🧾 주문내역</button>
     </div>
   </header>
 
@@ -9578,10 +9577,19 @@
       const btn = document.getElementById("pendingFloatingBtn");
       if (!wrap || !btn) return;
       const show = activeTab === "admin" && adminUnlocked;
-      // 🔧 AS안내 따라다니는 버튼: 관리자 화면에서는 📦 미처리 버튼 위로 올려 겹치지 않게 합니다
+      // 🔧 AS안내·🧾 주문내역 따라다니는 버튼: 관리자 화면에서는 📦 미처리 버튼과 겹치지 않게
+      //   · 손님 화면: 🧾 주문내역(위, bottom 132) / 🔧 AS안내(아래, bottom 86) — 오른쪽 🔍 검색·↻ 새로고침과 좌우 대칭
+      //   · 관리자 화면: 🧾 주문내역은 숨기고 AS안내를 미처리 버튼 위(138)로 올립니다
       const asWrap = document.getElementById("asFloatingWrap");
-      if (asWrap) asWrap.style.bottom = show ? "146px" : "86px";
-      if (!show) { wrap.style.display = "none"; return; }
+      const histWrap = document.getElementById("asHistoryFloatingWrap");
+      if (!show) {
+        if (asWrap) asWrap.style.bottom = "86px";
+        if (histWrap) histWrap.style.display = "block";
+        wrap.style.display = "none";
+        return;
+      }
+      if (asWrap) asWrap.style.bottom = "138px";
+      if (histWrap) histWrap.style.display = "none";
       let n = 0;
       try { n = loadVisibleOrders().filter(o => o && !o.done && !o.canceled).length; } catch (_) { n = 0; }
       btn.textContent = n > 0 ? `📦 미처리 ${n}건` : "✅ 미처리 0건";
@@ -9901,6 +9909,9 @@
       } catch (_) {}
     })();
   </script>
+  <div id="asHistoryFloatingWrap" style="position:fixed;left:14px;bottom:132px;z-index:70;">
+    <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});">🧾 주문내역</button>
+  </div>
   <div id="asFloatingWrap" style="position:fixed;left:14px;bottom:86px;z-index:70;">
     <a class="as-top-btn" href="https://wangyoungeun2036.github.io/as/" target="_blank" rel="noopener noreferrer">🔧 AS안내</a>
   </div>
