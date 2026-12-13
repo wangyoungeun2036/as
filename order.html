@@ -9512,10 +9512,10 @@
           for (let k = regIdx + 1; k < endIdx; k++) {
             let cand = lines[k].trim();
             if (!cand || /성\s*[명영]|생\s*년|개\s*업|소\s*재\s*지|등\s*록\s*번\s*호/.test(cand)) continue;
-            const ci = cand.search(/[:：;]/);
-            let v = ci >= 0 ? cand.slice(ci + 1) : cand.replace(/^.*?(?:상\s*호|싱\s*호|법\s*인\s*[명영](?:\s*\([^)]*\))?)\s*[:：;.\-|｜]*/i, "");
-            // 라벨 앞 두 글자('상 호'가 깨진 '시 호' 등) + 공백 제거
-            v = v.replace(/^[상싱시]\s*[호회효]\s*[:：;.\-|｜]*/g, "").replace(/^[\s:：;.\-|｜]+/, "").trim();
+            const ci = cand.search(/[:：;、]/);
+            let v = ci >= 0 ? cand.slice(ci + 1) : cand.replace(/^.*?(?:상\s*호|싱\s*호|법\s*인\s*[명영](?:\s*\([^)]*\))?)\s*[:：;.\-|｜、]*/i, "");
+            // 라벨 앞 두 글자('상 호'가 깨진 '딜 호', '시 호' 등) + 구분기호 제거
+            v = v.replace(/^[가-힣]{1,2}\s*[호회효]\s*[:：;.\-|｜、]*/g, "").replace(/^[\s:：;.\-|｜、]+/, "").trim();
             if (v && v.length <= 40 && !/^\(?(?:일반과세자|간이과세자|면세)\)?$/.test(v)) {
               out.name = v;
               break;
