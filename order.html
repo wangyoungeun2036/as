@@ -9392,9 +9392,11 @@
         const digits = regLine.replace(/\D/g, "");
         if (digits.length === 10) out.bizNo = digits.slice(0, 3) + "-" + digits.slice(3, 5) + "-" + digits.slice(5);
       }
+      const cleanBizVal = function (v) {
+        return String(v || "").replace(/^[\s:：.\-|｜\[\]()（）]+/, "").replace(/[\s|｜]+$/, "").trim();
+      };
       const afterColon = function (s, re) {
-        let v = String(s || "").replace(re, "").replace(/^[\s:：.\-|｜]+/, "").replace(/[\s|｜]+$/, "").trim();
-        return v;
+        return cleanBizVal(String(s || "").replace(re, ""));
       };
       lines.forEach(function (l, idx) {
         const nextLine = (lines[idx + 1] || "").trim();
@@ -9402,28 +9404,28 @@
         // 라벨 글자 사이 띄어쓰기가 아주 넓어도 잡히도록 앞부분 공백 제거본도 같이 비교
         const colonIdx = cleanL.search(/[:：|｜]/);
         const headNoSpace = (colonIdx >= 0 ? cleanL.slice(0, colonIdx) : cleanL).replace(/\s+/g, "");
-        if (!out.name && (/(?:상\s*호(?:\s*\([^)]*\))?|법\s*인\s*[명영])\s*[:：|｜]?/.test(cleanL) || /^(?:상호|싱호|법인명|법인영)/.test(headNoSpace)) && !/공\s*동\s*사\s*업\s*자|대\s*표\s*자/.test(cleanL)) {
-          let v = colonIdx >= 0 ? cleanL.slice(colonIdx + 1).replace(/^[\s:：|｜]+/, "").trim() : afterColon(cleanL, /^.*?(?:상\s*호(?:\s*\([^)]*\))?|법\s*인\s*[명영])\s*[:：|｜]?/);
-          if (!v && nextLine) v = nextLine.replace(/^[\s|｜]+|[\s|｜]+$/g, "").trim();
-          v = v.replace(/\s*\([^)]*\)\s*$/, "").replace(/[\s|｜]+$/, "").trim();
-          if (v && !/^\(?(?:일반과세자|간이과세자|면세|법인명|법인영)\)?$/.test(v)) out.name = v;
+        if (!out.name && (/(?:상\s*호(?:\s*\([^)]*\))?|법\s*인\s*[명영](?:\s*\([^)]*\))?)\s*[:：|｜]?/.test(cleanL) || /^(?:상호|싱호|법인명|법인영)/.test(headNoSpace)) && !/공\s*동\s*사\s*업\s*자|대\s*표\s*자/.test(cleanL)) {
+          let v = colonIdx >= 0 ? cleanBizVal(cleanL.slice(colonIdx + 1)) : afterColon(cleanL, /^.*?(?:상\s*호(?:\s*\([^)]*\))?|법\s*인\s*[명영](?:\s*\([^)]*\))?)\s*[:：|｜]?/);
+          if (!v && nextLine) v = cleanBizVal(nextLine);
+          v = v.replace(/\s*\([^)]*\)\s*$/, "").trim();
+          if (v && !/^\(?(?:일반과세자|간이과세자|면세|법인명|법인영|단체명)\)?$/.test(v)) out.name = v;
         }
-        if (!out.ceo && (/(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/.test(cleanL) || /^(?:대표자성명|성명|성영|대표자)/.test(headNoSpace) || /생\s*년\s*월\s*일/.test(cleanL)) && !/공\s*동\s*사\s*업\s*자/.test(cleanL)) {
+        if (!out.ceo && (/(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：|｜]?/.test(cleanL) || /^(?:대표자성명|성명|성영|대표자)/.test(headNoSpace) || /생\s*년\s*월\s*일/.test(cleanL)) && !/공\s*동\s*사\s*업\s*자/.test(cleanL)) {
           let v = "";
           if (/^(?:대\s*표\s*자|성\s*[명영])/.test(headNoSpace) && colonIdx >= 0) {
-            v = cleanL.slice(colonIdx + 1).trim();
+            v = cleanBizVal(cleanL.slice(colonIdx + 1));
           } else if (/(?:대\s*표\s*자\s*성\s*명|성\s*[명영]|대\s*표\s*자)/.test(cleanL)) {
-            v = afterColon(cleanL, /^.*?(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*[명영](?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/);
+            v = afterColon(cleanL, /^.*?(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*[명영](?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：|｜]?/);
           } else if (/생\s*년\s*월\s*일/.test(cleanL) && colonIdx >= 0) {
-            v = cleanL.slice(colonIdx + 1).trim();
+            v = cleanBizVal(cleanL.slice(colonIdx + 1));
           }
-          if (!v && nextLine) v = nextLine;
+          if (!v && nextLine) v = cleanBizVal(nextLine);
           v = v.split(/생\s*년\s*월\s*일|주\s*민/)[0].trim();
           if (v && !/메일주소|없으면\s*빈칸|사업자등록/.test(v)) out.ceo = v;
         }
-        if (!out.addr && (/(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/.test(cleanL) || /소재지/.test(headNoSpace))) {
-          let v = colonIdx >= 0 ? cleanL.slice(colonIdx + 1).trim() : afterColon(cleanL, /^.*?(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/);
-          if (!v && nextLine) v = nextLine;
+        if (!out.addr && (/(?:(?:사\s*업\s*장|본\s*점)\s*)?소\s*재\s*지\s*[:：|｜]?/.test(cleanL) || /소재지/.test(headNoSpace))) {
+          let v = colonIdx >= 0 ? cleanBizVal(cleanL.slice(colonIdx + 1)) : afterColon(cleanL, /^.*?(?:(?:사\s*업\s*장|본\s*점)\s*)?소\s*재\s*지\s*[:：|｜]?/);
+          if (!v && nextLine) v = cleanBizVal(nextLine);
           out.addr = v;
         }
         if (/업\s*태/.test(cleanL) || /종\s*목/.test(cleanL) || /사\s*업\s*의\s*종\s*류/.test(cleanL)) {
@@ -9475,19 +9477,40 @@
         try {
           const im = await window.__ordLoadImgEl(imgSrc);
           const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
-          // 손님들이 메일을 아래 여백에 적는 경우도 있어 전체를 확대·선명화해서 읽고, 필요한 항목만 추출
-          const scale = Math.min(3, Math.max(1.6, 2600 / Math.max(w, h)));
-          const cv = document.createElement("canvas");
-          cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
-          const cx = cv.getContext("2d");
-          cx.fillStyle = "#ffffff";
-          cx.fillRect(0, 0, cv.width, cv.height);
-          cx.imageSmoothingEnabled = true;
-          cx.imageSmoothingQuality = "high";
-          cx.filter = "grayscale(1) contrast(1.85) brightness(1.06)";
-          cx.drawImage(im, 0, 0, cv.width, cv.height);
-          // 표 형식(사업자등록증명)도 왼쪽 라벨·오른쪽 값이 같은 줄에 묶이도록 PSM 6(단일 블록 가로 줄 읽기) 사용
-          text = await window.__ordOcrWithTesseract(cv, { psm: "6" });
+          const buildCleanCanvas = function (sx, sy, sw, sh, targetMax) {
+            const scale = Math.min(3, Math.max(1.6, targetMax / Math.max(sw, sh)));
+            const cv = document.createElement("canvas");
+            cv.width = Math.round(sw * scale); cv.height = Math.round(sh * scale);
+            const cx = cv.getContext("2d");
+            cx.fillStyle = "#ffffff";
+            cx.fillRect(0, 0, cv.width, cv.height);
+            cx.imageSmoothingEnabled = true;
+            cx.imageSmoothingQuality = "high";
+            cx.drawImage(im, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+            // 연한 회색 '열람용' 워터마크·초록 배경 패턴을 흰색으로 날리고 진한 글자만 강조
+            try {
+              const idata = cx.getImageData(0, 0, cv.width, cv.height);
+              const d = idata.data;
+              for (let i = 0; i < d.length; i += 4) {
+                const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+                const v = lum > 175 ? 255 : Math.max(0, Math.round((lum - 40) * 1.45));
+                d[i] = d[i + 1] = d[i + 2] = v;
+              }
+              cx.putImageData(idata, 0, 0);
+            } catch (_) {}
+            return cv;
+          };
+          // 1차: 전체 영역 읽기 (이메일·전체 양식)
+          const cv1 = buildCleanCanvas(0, 0, w, h, 2600);
+          text = await window.__ordOcrWithTesseract(cv1, { psm: "6" });
+          let f1 = parseBizCertText(text);
+          // 2차: 등록번호·상호·대표자·주소·업태·업종 중 빠진 항목이 있으면 상단 정보 영역(10%~64%)만 3배 확대해 다시 읽어 보충
+          if (!f1.bizNo || !f1.name || !f1.ceo || !f1.addr || !f1.bizType || !f1.bizItem) {
+            const sy = Math.round(h * 0.10), sh = Math.round(h * 0.54);
+            const cv2 = buildCleanCanvas(0, sy, w, sh, 2800);
+            const text2 = await window.__ordOcrWithTesseract(cv2, { psm: "6" });
+            if (text2) text = text + "\n" + text2;
+          }
         } catch (_) {}
       }
       return { ok: !!String(text || "").trim(), text: text || "", fields: parseBizCertText(text) };
