@@ -6402,8 +6402,8 @@
               try {
                 const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
                 const maxDim = Math.max(1, Math.max(w, h));
-                // 큰 사진·작은 사진 모두 2000px 기준으로 맞춰 저장 (아주 작은 사진은 최대 2.5배)
-                const scale = maxDim >= 2000 ? (2000 / maxDim) : Math.min(2.5, 2000 / maxDim);
+                // 어차피 구글 드라이브로 옮겨 보관하므로 큰 사진은 원본 해상도 유지, 1600px 미만 작은 사진만 확대 저장
+                const scale = maxDim >= 1600 ? 1 : Math.min(2.5, 1600 / maxDim);
                 const cv = document.createElement("canvas");
                 cv.width = Math.max(1, Math.round(w * scale));
                 cv.height = Math.max(1, Math.round(h * scale));
