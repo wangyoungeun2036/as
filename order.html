@@ -9567,8 +9567,51 @@
       else renderAdminTab();
       try { updateSearchFab(); } catch (_) {}
       refreshPendingBadge();
+      try { refreshHistoryFab(); } catch (_) {}
       updateCartBar();
     }
+
+    // 🧾 주문내역 따라다니는 버튼 — 손님 주문 중 **미입금(⏳ 입금대기중) 건수**를 함께 보여 줍니다
+    //  · 미입금 = 아직 처리완료(done)도 아니고 취소(canceled)도 아닌 내 최근 주문
+    function refreshHistoryFab() {
+      const btn = document.getElementById("floatingHistoryBtn");
+      if (!btn) return;
+      let n = 0;
+      try {
+        const addrs = loadAddrs();
+        const myPhones = new Set(addrs.map(a => String(a.phone || "").replace(/\D/g, "")).filter(Boolean));
+        let myIds = new Set();
+        try { myIds = new Set(JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]")); } catch (_) {}
+        const hidden = loadMyOrdHidden();
+        n = loadOrders().filter(isOrderFresh).filter(o => {
+          if (!o || o.canceled || o.done) return false;
+          if (hidden.has(String(o.id))) return false;
+          if (myIds.has(o.id)) return true;
+          const op = String((o.addr && o.addr.phone) || "").replace(/\D/g, "");
+          return !!op && myPhones.has(op);
+        }).length;
+      } catch (_) { n = 0; }
+      btn.textContent = n > 0 ? `🧾 주문내역 · 미입금 ${n}건` : "🧾 주문내역";
+      btn.title = n > 0 ? `입금대기중 주문 ${n}건` : "주문내역";
+      if (n > 0) {
+        // 💸 미입금이 있으면 빨간 강조 — 손님이 바로 알아보게
+        btn.style.background = "#fee2e2";
+        btn.style.borderColor = "#ef4444";
+        btn.style.color = "#b91c1c";
+        btn.style.boxShadow = "0 0 0 3px rgba(239,68,68,.28), 0 4px 12px rgba(15,23,42,.18)";
+      } else if (activeTab === "history") {
+        btn.style.background = "#fde047";
+        btn.style.borderColor = "#ca8a04";
+        btn.style.color = "#713f12";
+        btn.style.boxShadow = "0 0 0 3px rgba(234,179,8,.45), 0 4px 12px rgba(15,23,42,.15)";
+      } else {
+        btn.style.background = "#fef08a";
+        btn.style.borderColor = "#eab308";
+        btn.style.color = "#713f12";
+        btn.style.boxShadow = "0 4px 12px rgba(234,179,8,.35)";
+      }
+    }
+    window.refreshHistoryFab = refreshHistoryFab;
 
     // === 📦 미처리 주문 따라다니는 버튼 (관리자 탭 · 잠금 해제 상태에서만) ===
     // 스크롤해도 왼쪽 아래에 떠 있고, 누르면 📦 접수 목록 · 미처리 필터로 바로 이동합니다.
