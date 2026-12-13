@@ -629,13 +629,24 @@
 
   <div class="modal-bg" id="addrPreviewModal" style="z-index:99;">
     <div class="modal-sheet" style="max-width:440px;">
-      <h2 style="margin:0 0 4px;font-size:17px;font-weight:900;color:#0e7490;">📮 이 내용으로 등록할까요?</h2>
-      <div style="font-size:12px;color:#64748b;margin-bottom:8px;line-height:1.45;">붙여넣은 내용을 자동으로 나누었습니다. 맞는지 확인해 주세요.</div>
+      <h2 id="addrPreviewTitle" style="margin:0 0 4px;font-size:17px;font-weight:900;color:#0e7490;">📮 이 내용으로 등록할까요?</h2>
+      <div id="addrPreviewLead" style="font-size:12px;color:#64748b;margin-bottom:8px;line-height:1.45;">붙여넣은 내용을 자동으로 나누었습니다. 맞는지 확인해 주세요.</div>
       <div id="addrPreviewBody" style="border-top:1px solid #e2e8f0;"></div>
-      <div style="display:flex;flex-wrap:nowrap;gap:6px;margin-top:14px;">
-        <button type="button" class="btn" id="addrPreviewCancelBtn" style="flex:0.8 0 0;min-width:0;padding:11px 5px;font-size:12.5px;font-weight:800;white-space:nowrap;background:#fff;color:#64748b;border:1px solid #cbd5e1;">취소</button>
-        <button type="button" class="btn" id="addrPreviewEditBtn" style="flex:1 0 0;min-width:0;padding:11px 5px;font-size:12.5px;white-space:nowrap;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">✏️ 수정하기</button>
-        <button type="button" class="btn btn-accent" id="addrPreviewOkBtn" style="flex:1.55 0 0;min-width:0;padding:11px 5px;font-size:12.5px;white-space:nowrap;">✅ 네, 맞아요 · 등록</button>
+      <div id="addrPreviewAsk" style="margin-top:12px;padding:9px 11px;border-radius:10px;background:#ecfeff;border:1.5px solid #a5f3fc;font-size:13.5px;font-weight:900;color:#0e7490;line-height:1.45;word-break:keep-all;">AI가 검색한 주소와 일치합니까?</div>
+      <div style="display:flex;flex-wrap:nowrap;gap:8px;margin-top:12px;">
+        <button type="button" class="btn" id="addrPreviewNoBtn" style="flex:1 0 0;min-width:0;padding:12px 6px;font-size:13.5px;font-weight:900;white-space:nowrap;background:#fff;color:#b45309;border:1.5px solid #fdba74;">아니요</button>
+        <button type="button" class="btn btn-accent" id="addrPreviewOkBtn" style="flex:1.6 0 0;min-width:0;padding:12px 6px;font-size:13.5px;white-space:nowrap;">예 · 등록하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="addrNoModal" style="z-index:100;">
+    <div class="modal-sheet" style="max-width:440px;">
+      <h2 style="margin:0 0 6px;font-size:16.5px;font-weight:900;color:#b45309;">어떻게 할까요?</h2>
+      <div style="font-size:13.5px;color:#334155;line-height:1.6;word-break:keep-all;">삭제(취소)할까요? 직접 등록할까요?</div>
+      <div style="display:flex;flex-wrap:nowrap;gap:8px;margin-top:14px;">
+        <button type="button" class="btn" id="addrNoDeleteBtn" style="flex:1 0 0;min-width:0;padding:12px 6px;font-size:13px;font-weight:900;white-space:nowrap;background:#fff1f2;color:#be123c;border:1.5px solid #fecaca;">🗑️ 삭제(취소)</button>
+        <button type="button" class="btn" id="addrNoEditBtn" style="flex:1.25 0 0;min-width:0;padding:12px 6px;font-size:13px;font-weight:900;white-space:nowrap;background:#eff6ff;color:#1d4ed8;border:1.5px solid #bfdbfe;">✏️ 직접 등록하기</button>
       </div>
     </div>
   </div>
@@ -2571,11 +2582,14 @@
       const orig = text;
       let zip = "";
       // 휴대폰 번호가 같이 들어 있으면 01040 같은 '전화번호 앞자리'는 우편번호로 쓰지 않습니다
-      const hasMobile = /(?:^|[^0-9])01[016789][-\s]?\d{3,4}[-\s]?\d{4}(?:[^0-9]|$)/.test(orig);
+      const hasMobile = /(?:^|[^0-9])01[016789][-.\s]?\d{3,4}[-.\s]?\d{4}(?=$|[^0-9])/.test(orig)
+        || /(?:^|[^0-9])01[016789]\d{5,8}(?=$|[^0-9])/.test(orig);
       const accept = (d) => {
         const z = normalizeZip(d);
         if (!z) return false;
         if (hasMobile && /^01[016789]/.test(z)) return false;
+        // 01로 시작하는 5자리가 더 긴 숫자(휴대폰 번호)의 일부면 우편번호가 아닙니다
+        if (/^01[016789]/.test(z) && new RegExp("(?:^|[^0-9])" + z + "[0-9]{2,6}(?=$|[^0-9])").test(orig)) return false;
         // 주소의 시도(서울·인천…)와 우편번호 지역이 다르면 잘못된 번호로 보고 버립니다
         if (!isZipMatchingRegion(orig.replace(d, " "), z)) return false;
         return true;
@@ -2719,7 +2733,7 @@
           const bare = full.replace(/(?:구|시|군)$/, "");
           if (bare.length < 2) return;
           aliases.forEach(function (pn) {
-            const re = new RegExp("(" + pn + ")\\s*" + bare + "(?![가-힣]?(?:구|시|군)|로|길|대로|번길|가)", "g");
+            const re = new RegExp("(" + pn + ")\\s*" + bare + "(?![가-힣]?(?:구|시|군|동|읍|면|리)|로|길|대로|번길|가)", "g");
             s = s.replace(re, "$1 " + full + " ");
           });
         });
@@ -2736,7 +2750,7 @@
         if (t.indexOf(bare) !== 0) continue;
         const rest = t.slice(bare.length);
         if (!rest) continue;
-        if (/^(?:로|길|대로|번길|가|번|구|시|군)/.test(rest)) continue;   // 도로명·이미 붙은 접미사는 그대로
+        if (/^(?:로|길|대로|번길|가|동|읍|면|리|번|구|시|군)/.test(rest)) continue;   // 도로명·이미 붙은 접미사(동·읍·면·리 포함)는 그대로
         if (/^\d/.test(rest)) continue;                                  // '종로3가'처럼 동·가 이름의 숫자는 끊지 않음
         return KR_BARE_DISTRICTS[bare] + " " + rest;
       }
@@ -3610,7 +3624,8 @@
     // ✅ 배송지 등록 전 최종 확인 창 (자동으로 나눈 닉네임·받는분·연락처·우편번호·주소·비고)
     let _addrPreviewDone = null;
     let _addrPreviewZip = "";
-    // ✅ 취소 · ✏️ 수정하기 · ✅ 등록 — 결과를 { ok, cancel } 로 돌려줍니다
+    let _addrNoDone = null;   // '아니요' 다음 창(삭제/직접등록)의 닫기 처리
+    // ✅ 예 · 등록하기 / 아니요(삭제·직접등록) — 결과를 { ok, cancel, edit } 로 돌려줍니다
     function closeAddrPreview(ok) {
       const m = document.getElementById("addrPreviewModal");
       if (m) m.classList.remove("open");
@@ -3622,49 +3637,91 @@
       if (ok && typeof ok === "object") { fn(Object.assign({ zip: zip }, ok)); return; }
       fn({ ok: !!ok, zip: ok ? zip : "" });
     }
+    // 🗑️ '아니요' 를 누르면 한 번 더 묻습니다 — 삭제(취소) / 직접 등록하기
+    function openAddrNoModal() {
+      return new Promise((resolve) => {
+        const m = document.getElementById("addrNoModal");
+        const delBtn = document.getElementById("addrNoDeleteBtn");
+        const editBtn = document.getElementById("addrNoEditBtn");
+        let settled = false;
+        let mo = null;
+        const finish = (v) => {
+          if (settled) return;
+          settled = true;
+          _addrNoDone = null;
+          if (delBtn) delBtn.onclick = null;
+          if (editBtn) editBtn.onclick = null;
+          if (mo) { try { mo.disconnect(); } catch (_) {} }
+          if (m) m.classList.remove("open");
+          resolve(v);
+        };
+        // 뒤로가기·바깥으로 닫혀도 흐름이 멈추지 않게 '취소'로 알려 줍니다
+        if (m && typeof MutationObserver !== "undefined") {
+          mo = new MutationObserver(function () { if (!m.classList.contains("open")) finish("cancel"); });
+          mo.observe(m, { attributes: true, attributeFilter: ["class"] });
+        }
+        _addrNoDone = finish;
+        if (delBtn) delBtn.onclick = () => finish("delete");
+        if (editBtn) editBtn.onclick = () => finish("edit");
+        if (m) m.classList.add("open");
+      });
+    }
+
+    // 📮 등록 전 확인 창
+    //  · 입력 주소 / 우편번호 / AI 검색 주소를 나란히 보여 주고 "AI가 검색한 주소와 일치합니까?" 를 묻습니다
+    //  · 예 · 등록하기 → { ok:true, zip }  · 아니요 → { ok:false, cancel:true } 또는 { ok:false, edit:true }
     function openAddrPreview(info) {
       return new Promise((resolve) => {
         _addrPreviewDone = resolve;
         const i = info || {};
+        const zip = String(i.zip || "");
+        const aiAddr = String(i.zipStd || "").trim();
+        const inputAddr = String(i.inputAddr || i.addr || "").trim();
+        const aiFound = !!zip || !!aiAddr;
         const zipSrcTxt = (function () {
-          const z = String(i.zip || "");
-          if (!z) return "";
-          if (i.zipSrc === "text") return "📮 " + z + " (손님이 직접 적은 번호)";
-          if (i.zipSrc === "ai") return "📮 " + z + " (AI 자동조회" + (i.zipStd ? ": " + String(i.zipStd) : "") + ") · 다르면 [수정하기]";
-          if (i.zipSrc === "cache") return "📮 " + z + " (이 기기에서 예전에 찾은 번호 · 다르면 [수정하기])";
-          if (i.zipSrc === "pick" || i.zipSrc === "search") return "📮 " + z + " (주소에서 직접 고른 번호)";
-          return "📮 " + z;
+          if (!zip) return "";
+          if (i.zipSrc === "text") return "📮 " + zip + " (손님이 직접 적은 번호)";
+          if (i.zipSrc === "ai") return "📮 " + zip + " (AI 자동조회)";
+          if (i.zipSrc === "cache") return "📮 " + zip + " (이 기기에서 예전에 찾은 번호)";
+          if (i.zipSrc === "pick" || i.zipSrc === "search") return "📮 " + zip + " (주소에서 직접 고른 번호)";
+          return "📮 " + zip;
         })();
         const rows = [
-          ["닉네임", String(i.nick || "")],
-          ["받는 분", String(i.name || "")],
-          ["연락처", String(i.phone || "")],
-          ["우편번호", zipSrcTxt || "찾지 못함 · 등록 후 확인"],
-          ["주소", String(i.addr || "")],
-          ["비고", String(i.memo || "")]
+          { k: "text", label: "닉네임", value: String(i.nick || "") },
+          { k: "text", label: "받는 분", value: String(i.name || "") },
+          { k: "text", label: "연락처", value: String(i.phone || "") },
+          { k: "text", label: "입력 주소", value: inputAddr },
+          { k: "zip", label: "우편번호", value: zipSrcTxt },
+          { k: "ai", label: "AI 검색 주소", value: aiAddr || (zip ? "—" : "찾지 못함 · 입력한 주소로 등록합니다") },
+          { k: "text", label: "비고", value: String(i.memo || "") }
         ];
         const bodyEl = document.getElementById("addrPreviewBody");
         if (bodyEl) {
-          bodyEl.innerHTML = rows.map(function (r, idx) {
-            const has = !!r[1];
-            const isZip = idx === 3;
-            let cell = has ? escapeHtml(r[1]) : '없음';
+          bodyEl.innerHTML = rows.map(function (r) {
+            const has = !!String(r.value || "").trim();
+            const isZip = r.k === "zip";
+            const isAi = r.k === "ai";
+            if (r.k === "text" && r.label === "비고" && !has) return "";
+            let cell = has ? escapeHtml(r.value) : '없음';
             if (isZip && !has) {
               cell = '<span style="color:#b45309;font-weight:800;">찾지 못함</span>'
                 + '<button type="button" id="addrPreviewZipBtn" style="margin-left:5px;padding:4px 9px;border-radius:999px;border:1px solid #fdba74;background:#fff7ed;color:#c2410c;font-size:11.5px;font-weight:900;cursor:pointer;">📮 바로 검색</button>';
             }
-            return '<div style="display:flex;gap:8px;padding:8px 0;border-bottom:1px solid #e2e8f0;align-items:flex-start;">' +
-              '<span style="flex:0 0 58px;font-size:12px;font-weight:800;color:#64748b;line-height:1.5;">' + r[0] + '</span>' +
-              '<span id="' + (isZip ? 'addrPreviewZipCell' : '') + '" style="flex:1;min-width:0;font-size:13.5px;font-weight:' + (has ? '900' : '700') + ';color:' + (has ? '#0f172a' : '#94a3b8') + ';word-break:keep-all;line-height:1.45;">' + cell + '</span>' +
+            const labelCell = '<span style="flex:0 0 ' + (isAi ? '72px' : '58px') + ';font-size:12px;font-weight:800;color:' + (isAi ? '#0e7490' : '#64748b') + ';line-height:1.5;">' + r.label + '</span>';
+            const valueStyle = isAi
+              ? 'flex:1;min-width:0;font-size:14.5px;font-weight:900;color:' + (has && aiAddr ? '#0e7490' : '#94a3b8') + ';word-break:keep-all;line-height:1.5;background:' + (aiAddr ? '#ecfeff' : 'transparent') + ';border-radius:8px;padding:' + (aiAddr ? '5px 8px' : '0') + ';'
+              : 'flex:1;min-width:0;font-size:13.5px;font-weight:' + (has ? '900' : '700') + ';color:' + (has ? '#0f172a' : '#94a3b8') + ';word-break:keep-all;line-height:1.45;';
+            return '<div style="display:flex;gap:8px;padding:8px 0;border-bottom:1px solid ' + (isAi ? '#a5f3fc' : '#e2e8f0') + ';align-items:flex-start;">' +
+              labelCell +
+              '<span id="' + (isZip ? 'addrPreviewZipCell' : '') + '" style="' + valueStyle + '">' + cell + '</span>' +
               '</div>';
           }).join("");
-          // 📮 바로 검색 — 등록을 막지 않고 이 자리에서 우편번호를 다시 찾아 봅니다
           const zipBtn = document.getElementById("addrPreviewZipBtn");
           if (zipBtn) zipBtn.onclick = async function () {
             zipBtn.disabled = true;
             zipBtn.textContent = "⏳ 찾는 중...";
             let r2 = null;
-            try { r2 = await openAddrConfirmModal({ addr: i.addr, candidates: [], autoSearch: true, searchQuery: daumSearchQueryForAddr(i.addr), note: "카카오 우편번호 검색에서 정확한 주소를 골라 주세요 · 고른 번호로 등록합니다" }); } catch (_) { r2 = null; }
+            try { r2 = await openAddrConfirmModal({ addr: inputAddr || i.addr, candidates: [], autoSearch: true, searchQuery: daumSearchQueryForAddr(inputAddr || i.addr), note: "카카오 우편번호 검색에서 정확한 주소를 골라 주세요 · 고른 번호로 등록합니다" }); } catch (_) { r2 = null; }
             zipBtn.disabled = false;
             zipBtn.textContent = "📮 바로 검색";
             if (!r2 || (r2.action !== "pick" && r2.action !== "search")) return;
@@ -3681,13 +3738,28 @@
             showToast("📮 우편번호 " + z + " · 이 번호로 등록합니다", 2600);
           };
         }
+        // 질문 문구 — AI 가 찾았으면 주소 대조를, 못 찾았으면 입력 내용 확인을 묻습니다
+        const askEl = document.getElementById("addrPreviewAsk");
+        if (askEl) askEl.textContent = aiFound ? "AI가 검색한 주소와 일치합니까?" : "입력한 내용으로 등록할까요?";
+        const titleEl = document.getElementById("addrPreviewTitle");
+        if (titleEl) titleEl.textContent = aiFound ? "📮 AI가 찾은 주소와 같습니까?" : "📮 이 내용으로 등록할까요?";
+        const leadEl = document.getElementById("addrPreviewLead");
+        if (leadEl) leadEl.textContent = aiFound
+          ? "입력 주소와 AI(카카오)가 찾은 주소를 비교해 보세요. 다르면 [아니요]를 눌러 주세요."
+          : "붙여넣은 내용을 자동으로 나누었습니다. 맞는지 확인해 주세요.";
+
         const okBtn = document.getElementById("addrPreviewOkBtn");
         if (okBtn) okBtn.onclick = () => closeAddrPreview(true);
-        const editBtn = document.getElementById("addrPreviewEditBtn");
-        if (editBtn) editBtn.onclick = () => closeAddrPreview(false);
-        // 취소 — 등록도, 수정칸 열기도 하지 않고 창만 닫습니다
-        const cancelBtn = document.getElementById("addrPreviewCancelBtn");
-        if (cancelBtn) cancelBtn.onclick = () => closeAddrPreview({ ok: false, cancel: true });
+        const noBtn = document.getElementById("addrPreviewNoBtn");
+        if (noBtn) noBtn.onclick = async () => {
+          if (noBtn.disabled) return;
+          noBtn.disabled = true;
+          let pick = "cancel";
+          try { pick = await openAddrNoModal(); } catch (_) { pick = "cancel"; }
+          noBtn.disabled = false;
+          if (pick === "edit") { closeAddrPreview({ ok: false, edit: true }); return; }
+          closeAddrPreview({ ok: false, cancel: true });
+        };
         const modalEl = document.getElementById("addrPreviewModal");
         if (modalEl) modalEl.classList.add("open");
       });
@@ -3840,7 +3912,7 @@
     async function verifyAddrZip(typedAddr, opts) {
       // zipSrc: 손님이 직접 적음(text) · 기기 캐시(cache) · AI 자동조회(ai) · 주소 선택(pick/search) · 없음("")
       //  · opts.noCache: 등록 버튼을 누를 때는 예전 실패 기억(miss)·낡은 캐시를 무시하고 한 번 더 새로 찾아봅니다
-      const out = { zip: "", addr: String(typedAddr || "").trim(), proceed: true, checked: false, zipSrc: "", zipStd: "" };
+      const out = { zip: "", addr: String(typedAddr || "").trim(), inputAddr: String(typedAddr || "").trim(), proceed: true, checked: false, zipSrc: "", zipStd: "" };
       if (!out.addr) return out;
       const inText = extractZipFromText(out.addr).zip;
       if (inText) { out.zip = inText; out.checked = true; out.zipSrc = "text"; return out; }
@@ -3917,10 +3989,7 @@
       // 0-0) 안내용 머리말 줄('예시)' · '예시2)' · '예시 3.' · '예)')은 무시합니다
       text = text.replace(/^\s*예\s*시?\s*\d*\s*[)\]：:.]?\s*(?:\n|$)/, "");
 
-      // 0-1) 주소에 이미 들어 있는 우편번호는 즉시 뽑아 두고 주소 글자에서는 지운다
-      const zipHit = extractZipFromText(text);
-      text = zipHit.text;
-      let zip = zipHit.zip;
+      let zip = "";
 
       // 1) 전화번호 먼저 정확히 뽑아낸다 (주소 안의 숫자·점·하이픈은 건드리지 않는다)
       const fmtPhone = (d) => {
@@ -3945,6 +4014,12 @@
       });
       const phone = phones[0] || "";
       const extraPhones = phones.slice(1);
+
+      // 1-1) 우편번호는 **전화번호를 지운 뒤** 뽑습니다
+      //      (01099998888 의 앞 5자리 01099 가 우편번호로 잡히던 문제)
+      const zipHit = extractZipFromText(text);
+      text = zipHit.text;
+      zip = zipHit.zip;
 
       // 2) 조각으로 나눈다: 줄바꿈, 점, 슬래시, 쉼표, 파이프, 세미콜론, 가운뎃점, 탭, 공백 2칸 이상
       const chunks = [];
@@ -6445,13 +6520,17 @@
           phone = phone || p.phone || "";
           addr = p.addr || bulkRaw;
           memo = memo || p.memo || "";
-          if (!zip && p.zip) zip = p.zip;
+          // 붙여넣은 내용에 우편번호가 없으면 입력칸에 남아 있던 예전 값(초안)은 버립니다
+          zip = p.zip || "";
+          zipSrc = zip ? "text" : "";
+          if (zipEl) zipEl.value = zip;
         }
         if (!addr) {
           showToast("주소를 입력해 주세요.");
           return;
         }
         addr = spaceKoreanAddress(addr);   // 붙여 써도 띄어 쓴 주소로 저장 (우편번호 검색·송장용)
+        const typedAddr0 = addr;           // 손님이 준 그대로의 주소 (AI가 다듬기 전 · 확인 창의 '입력 주소')
         if (!name) name = nick || addr.split(/\s+/).slice(0, 2).join(" ") || "배송지";
         if (!nick) nick = name;   // 닉네임은 받는 분과 같게
         if (!nick) nick = "배송지";
@@ -6460,12 +6539,12 @@
         // 📮 등록 전 주소 확인: 우편번호로 주소가 맞는지 확인하고, 애매하면 손님에게 바로 묻는다
         if (!zip) zip = extractZipFromText(addr).zip;
         let zipMiss = false;
+        let v = null;   // 주소 확인 결과 (아래 확인 창에서도 씀)
         if (!zip) {
           const saveBtnEl = document.getElementById("saveAddrBtn");
           const saveLabel = saveBtnEl ? saveBtnEl.textContent : "";
           if (saveBtnEl) { saveBtnEl.disabled = true; saveBtnEl.textContent = "📮 주소 확인 중..."; }
           if (zipEl) zipEl.placeholder = "주소로 확인 중...";
-          let v;
           try {
             v = await verifyAddrZip(addr, { noCache: true });
           } finally {
@@ -6514,10 +6593,18 @@
         }
 
         // ✅ 등록 전 최종 확인: 자동으로 나눈 내용이 맞는지 보고 등록 (수정하기를 누르면 직접 입력칸을 펼칩니다)
-        const previewOk = await openAddrPreview({ nick, name, phone, addr, memo, zip, zipSrc: zipSrc, zipStd: zipStd });
+        const previewOk = await openAddrPreview({ nick, name, phone, addr, inputAddr: (v && v.inputAddr) || typedAddr0, memo, zip, zipSrc: zipSrc, zipStd: zipStd });
         if (!previewOk || !previewOk.ok) {
-          // 취소: 아무것도 등록하지 않고 창만 닫았으니 여기서 끝냅니다 (수정칸도 열지 않음)
-          if (previewOk && previewOk.cancel) { showToast("등록을 취소했어요"); return; }
+          // 🗑️ 삭제(취소): 아무것도 등록하지 않고, 입력한 내용도 비웁니다
+          if (previewOk && previewOk.cancel) {
+            ["fNick", "fName", "fPhone", "fAddr", "fMemo", "fZip"].forEach(function (id) {
+              const el = document.getElementById(id); if (el) el.value = "";
+            });
+            const bulkEl = document.getElementById("bulkAddrInput");
+            if (bulkEl) bulkEl.value = "";
+            showToast("취소했어요 · 입력한 내용을 지웠어요");
+            return;
+          }
           // ✏️ 수정하기: 방금 나눈 값을 직접 입력칸에 그대로 채워 두고 펼칩니다 (고쳐서 다시 누르면 등록)
           setAddrExtraOpen(true);
           const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ""; };
@@ -10682,8 +10769,8 @@
       // 📮 등록 전 주소 확인 (배송지 탭과 같은 로직)
       if (!zip) zip = extractZipFromText(addr).zip;
       let zipMiss = false;
+      let v = null;   // 주소 확인 결과 (아래 확인 창에서도 씀)
       if (!zip) {
-        let v = null;
         try { v = await verifyAddrZip(addr, { noCache: true }); } catch (_) { v = null; }
         if (!v || !v.proceed) {
           if (v && v.edited) showToast("주소를 고친 뒤 다시 등록을 눌러 주세요.");
@@ -10698,8 +10785,9 @@
       }
 
       // ✅ 등록 전 최종 확인 (배송지 탭과 같은 확인 창)
-      const previewOk = await openAddrPreview({ nick, name, phone, addr, memo, zip });
+      const previewOk = await openAddrPreview({ nick, name, phone, addr, inputAddr: (v && v.inputAddr) || addr, memo, zip, zipSrc: v && v.zipSrc, zipStd: v && v.zipStd });
       if (!previewOk || !previewOk.ok) {
+        if (previewOk && previewOk.edit) { setAddrExtraOpen(true); showToast("직접 입력칸에서 고친 뒤 배송지 등록을 눌러 주세요."); return null; }
         if (!(previewOk && previewOk.cancel)) showToast("내용을 고친 뒤 다시 등록을 눌러 주세요.");
         return null;
       }
