@@ -6615,6 +6615,12 @@
               const hit = await lookupZipCandidateForAddr(f.addr);
               if (hit && hit.zip && /^\d{5}$/.test(String(hit.zip).trim())) {
                 f.zip = String(hit.zip).trim();
+                if (hit.std && /[가-힣]/.test(hit.std)) {
+                  const rawA = String(f.addr || "").trim();
+                  const tailM = rawA.match(/(?:,\s*|\s+)(\d+\s*층.*|\d+\s*동.*|\d+\s*호.*|\([^)]*\).*)$/);
+                  const tail = tailM ? String(tailM[1] || "").trim() : "";
+                  f.addr = (tail && !hit.std.includes(tail)) ? (hit.std + " " + tail) : hit.std;
+                }
                 zipOk = true;
               }
             } catch (_) {}
@@ -6752,6 +6758,12 @@
                 const hit = await lookupZipCandidateForAddr(ocrRes.fields.addr);
                 if (hit && hit.zip && /^\d{5}$/.test(String(hit.zip).trim())) {
                   ocrRes.fields.zip = String(hit.zip).trim();
+                  if (hit.std && /[가-힣]/.test(hit.std)) {
+                    const rawA = String(ocrRes.fields.addr || "").trim();
+                    const tailM = rawA.match(/(?:,\s*|\s+)(\d+\s*층.*|\d+\s*동.*|\d+\s*호.*|\([^)]*\).*)$/);
+                    const tail = tailM ? String(tailM[1] || "").trim() : "";
+                    ocrRes.fields.addr = (tail && !hit.std.includes(tail)) ? (hit.std + " " + tail) : hit.std;
+                  }
                   zipOk = true;
                 }
               } catch (_) {}
