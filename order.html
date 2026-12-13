@@ -2536,22 +2536,23 @@
       if (!k) return null;
       const c = loadZipCache()[k];
       if (!c) return null;
-      if (typeof c === "string") return { zip: normalizeZip(c), at: 0 };
+      if (typeof c === "string") return { zip: normalizeZip(c), std: "", at: 0 };
       const z = normalizeZip(c.zip);
       const at = Number(c.at) || 0;
-      if (!z && Date.now() - at < ZIP_RETRY_MS) return { zip: "", at: at, miss: true };
-      if (z && !isZipMatchingRegion(addr, z)) return { zip: "", at: at, miss: true }; // 지역 불일치 캐시는 버림
-      return { zip: z, at: at };
+      if (!z && Date.now() - at < ZIP_RETRY_MS) return { zip: "", std: "", at: at, miss: true };
+      if (z && !isZipMatchingRegion(addr, z)) return { zip: "", std: "", at: at, miss: true }; // 지역 불일치 캐시는 버림
+      return { zip: z, std: String(c.std || ""), at: at };
     }
-    function writeZipCache(addr, zip) {
+    function writeZipCache(addr, zip, std) {
       const k = zipCacheKey(addr);
       if (!k) return;
       const z = normalizeZip(zip);
       if (z && !isZipMatchingRegion(addr, z)) return; // 지역이 맞는 우편번호만 저장
       // 못 찾은 주소(zip "")도 6시간 동안은 다시 묻지 않게 남깁니다
+      //  · 함께 찾은 표준주소(std)도 같이 남겨 [🔎 주소로 찾기]·ai기준 표시에 다시 씁니다
       try {
         const c = loadZipCache();
-        c[k] = { zip: z, at: Date.now() };
+        c[k] = { zip: z, std: z ? String(std == null ? "" : std) : "", at: Date.now() };
         localStorage.setItem(ZIP_CACHE_KEY, JSON.stringify(c));
       } catch (_) {}
     }
@@ -3048,10 +3049,10 @@
       const clean = String(addr == null ? "" : addr).trim();
       if (!clean) return null;
       const fromText = extractZipFromText(clean).zip;
-      if (fromText) return { zip: fromText, std: clean, query: clean };
+      if (fromText) return { zip: fromText, std: "", query: clean };
       const cached = readZipCache(clean);
       if (cached && cached.zip && isZipMatchingRegion(clean, cached.zip)) {
-        return { zip: cached.zip, std: clean, query: clean };
+        return { zip: cached.zip, std: String(cached.std || ""), query: clean };
       }
       if (cached && cached.miss) return null;
       const look = await lookupAddressCandidates(clean, opts);
@@ -3061,9 +3062,9 @@
         return null;
       }
       if (!isZipMatchingRegion(clean, cand.zip)) return null;
-      if (!(opts && opts.noCache)) writeZipCache(clean, cand.zip);
       const std = String(cand.std || cand.label || [cand.road, cand.hn].filter(Boolean).join(" ") || "").trim();
-      return { zip: cand.zip, std: std || clean, query: clean };
+      if (!(opts && opts.noCache)) writeZipCache(clean, cand.zip, std);
+      return { zip: cand.zip, std: std, query: clean };
     }
 
     // 무료 지도(Nominatim)에 주소 하나를 물어본다. ok=false 는 '서비스에 못 닿음'
@@ -3259,7 +3260,11 @@
       const found = pickZipFromCandidates(look.candidates);
       const zip = (found && isZipMatchingRegion(clean, found)) ? found : "";
       if (!zip && !look.serviceOk) return ""; // 못 닿았으면 '못 찾음'으로 저장하지 않는다
-      if (!(opts && opts.noCache)) writeZipCache(clean, zip);
+      // 함께 찾은 표준주소도 캐시에 남겨 [🔎 주소로 찾기]의 ai기준 표시에 다시 씁니다
+      if (!(opts && opts.noCache)) {
+        const chosen = (look.candidates || []).find(function (c) { return c && c.zip === zip; });
+        writeZipCache(clean, zip, zip && chosen ? String(chosen.std || chosen.label || "").trim() : "");
+      }
       return zip;
     }
 
@@ -5401,6 +5406,39 @@
       });
     }
 
+    // 📮 배송지 폼의 「ai기준」 표시 — AI가 찾은 우편번호와 표준주소를 바로 보여 줍니다
+    //  · found = { zip, std } → `ai기준: [21654] 인천광역시 남동구 논현고잔로 102`
+    //  · found = null        → `ai기준: 주소를 찾지 못했어요`
+    function showAddrAiZip(found) {
+      const box = document.getElementById("fZipAi");
+      const guide = document.getElementById("fZipGuide");
+      if (!box) return;
+      const zip = normalizeZip(found && found.zip);
+      box.style.display = "block";
+      box.style.borderRadius = "8px";
+      box.style.padding = "4px 7px";
+      box.style.wordBreak = "keep-all";
+      if (zip) {
+        const std = String((found && found.std) || "").trim();
+        box.style.background = "#fef3c7";
+        box.style.border = "1px solid #fcd34d";
+        box.style.color = "#92400e";
+        box.innerHTML = `<b style="font-weight:900;">ai기준: [${escapeHtml(zip)}]</b>${std ? " " + escapeHtml(std) : ""}`;
+      } else {
+        box.style.background = "#fef2f2";
+        box.style.border = "1px solid #fecaca";
+        box.style.color = "#b91c1c";
+        box.innerHTML = `ai기준: 주소를 찾지 못했어요`;
+      }
+      if (guide) guide.style.display = "none";
+    }
+    function hideAddrAiZip() {
+      const box = document.getElementById("fZipAi");
+      const guide = document.getElementById("fZipGuide");
+      if (box) { box.style.display = "none"; box.innerHTML = ""; }
+      if (guide) guide.style.display = "block";
+    }
+
     function renderAddressTab() {
       const addrs = loadAddrs().slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
       const selId = getSelectedAddrId();
@@ -5429,7 +5467,8 @@
                 <input id="fZip" inputmode="numeric" maxlength="5" placeholder="예: 07782" style="flex:1;min-width:0;" />
                 <button type="button" class="mini-btn" id="zipLookupBtn" style="flex:0 0 auto;padding:8px 10px;background:#ecfeff;color:#0e7490;border-color:#a5f3fc;">🔎 주소로 찾기</button>
               </div>
-              <div style="font-size:11px;color:#64748b;margin-top:4px;">주소를 넣고 <b>🔎 주소로 찾기</b>를 누르면 자동으로 채워집니다. 송장등록용 CSV에 이 번호가 들어가요.</div>
+              <div style="font-size:11px;color:#64748b;margin-top:4px;" id="fZipGuide">주소를 넣고 <b>🔎 주소로 찾기</b>를 누르면 자동으로 채워집니다. 송장등록용 CSV에 이 번호가 들어가요.</div>
+              <div id="fZipAi" style="display:none;margin-top:4px;font-size:11.5px;font-weight:800;line-height:1.45;"></div>
             </div>
             <div class="field"><label>비고 (배송 메모)</label><input id="fMemo" placeholder="예: 카운터에 놔주세요" /></div>
           </div>
@@ -5580,6 +5619,10 @@
         if (hit.zip && fZipInp && !fZipInp.value) fZipInp.value = hit.zip;
       });
 
+      // 주소를 고쳐 쓰면 지난번 ai기준 표시는 지우고 안내 문구로 돌립니다
+      const fAddrInp = document.getElementById("fAddr");
+      if (fAddrInp) fAddrInp.addEventListener("input", () => { hideAddrAiZip(); });
+
       // 📮 주소로 우편번호 찾기
       const zipLookupBtn = document.getElementById("zipLookupBtn");
       if (zipLookupBtn) zipLookupBtn.onclick = async () => {
@@ -5588,6 +5631,7 @@
         const inText = extractZipFromText(addrNow + " " + bulkNow).zip;
         if (inText) {
           if (fZipInp) fZipInp.value = inText;
+          showAddrAiZip({ zip: inText, std: "" });
           showToast(`주소에 있던 우편번호 ${inText} 를 넣었어요.`);
           return;
         }
@@ -5598,11 +5642,14 @@
         const prevTxt = zipLookupBtn.textContent;
         zipLookupBtn.textContent = "🔎 찾는 중...";
         try {
-          const z = await resolveZipForAddr(target);
-          if (z) {
-            if (fZipInp) fZipInp.value = z;
-            showToast(`우편번호 ${z} 를 찾았어요.`);
+          // 🔎 AI 조회 — 우편번호와 함께 찾은 **표준주소**도 받아 바로 보여 줍니다 (ai기준)
+          const cand = await lookupZipCandidateForAddr(target, { noCache: false });
+          if (cand && cand.zip) {
+            if (fZipInp) fZipInp.value = cand.zip;
+            showAddrAiZip(cand);
+            showToast(`우편번호 ${cand.zip} 를 찾았어요.`);
           } else {
+            showAddrAiZip(null);
             showToast("우편번호를 찾지 못했어요. 직접 입력해 주세요.");
           }
         } finally {
@@ -5640,7 +5687,17 @@
           document.getElementById("fPhone").value = target.phone;
           document.getElementById("fAddr").value = target.addr;
           const fZipEl2 = document.getElementById("fZip");
-          if (fZipEl2) fZipEl2.value = zipOfAddr(target);
+          if (fZipEl2) {
+            const z = zipOfAddr(target);
+            fZipEl2.value = z;
+            // 저장된 배송지·기기 캐시에 표준주소가 있으면 ai기준으로 같이 보여 줍니다
+            if (z) {
+              const c = readZipCache(String(target.addr || ""));
+              showAddrAiZip({ zip: z, std: (c && c.zip === z && c.std) ? c.std : "" });
+            } else {
+              hideAddrAiZip();
+            }
+          }
           document.getElementById("fMemo").value = target.memo || "";
           document.getElementById("saveAddrBtn").textContent = "선택한 배송지 수정 저장";
           window.scrollTo({ top: 0, behavior: "smooth" });
