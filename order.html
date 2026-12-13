@@ -6378,14 +6378,29 @@
             <button type="button" class="mini-btn" id="bizPdfBtn" style="padding:12px 6px;font-size:14px;background:#f0fdf4;color:#047857;border-color:#86efac;font-weight:900;">📄 PDF 선택</button>
           </div>
           <div id="bizStatus" style="font-size:11.5px;color:#0f766e;font-weight:800;margin-top:6px;line-height:1.5;"></div>
-          ${bizList.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px;margin-top:10px;">
-            ${bizList.map(b => `<div style="position:relative;border:1px solid #cbd5e1;border-radius:9px;overflow:hidden;background:#fff;">
-              ${b.img
-                ? `<img src="${escapeHtml(String(b.img || ""))}" data-biz-zoom="${escapeHtml(String(b.id || ""))}" style="width:100%;height:96px;object-fit:cover;display:block;cursor:zoom-in;" />`
-                : `<a href="${escapeHtml(String(b.drive_url || "#"))}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:96px;background:#f0fdf4;color:#047857;text-decoration:none;font-size:11px;font-weight:900;text-align:center;padding:6px;">📁 구글 드라이브<br/>보관됨</a>`}
-              <div style="padding:4px 6px;font-size:11px;font-weight:800;color:#334155;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(String(b.nick || "사업자등록증"))}</div>
-              <button type="button" data-biz-del="${escapeHtml(String(b.id || ""))}" style="position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:999px;border:1px solid #fca5a5;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:900;cursor:pointer;line-height:1;">✕</button>
-            </div>`).join("")}
+          ${bizList.length ? `<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+            ${bizList.map(b => {
+              const o = loadBizOcr(b.id) || {};
+              const dispName = (o.name && o.name.trim()) ? o.name.trim() : (b.nick || "사업자등록증");
+              const dispBizNo = (o.bizNo && o.bizNo.trim()) ? o.bizNo.trim() : "";
+              const dispCeo = (o.ceo && o.ceo.trim()) ? o.ceo.trim() : "";
+              const dispZip = (o.zip && o.zip.trim()) ? o.zip.trim() : (b.zip || "");
+              const dispAddr = (o.addr && o.addr.trim()) ? o.addr.trim() : (b.addr || "");
+              return `<div style="position:relative;display:flex;gap:10px;align-items:stretch;border:1.5px solid #cbd5e1;border-radius:10px;padding:8px;background:#fff;">
+                <div style="flex:0 0 74px;border-radius:7px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">
+                  ${b.img
+                    ? `<img src="${escapeHtml(String(b.img || ""))}" data-biz-zoom="${escapeHtml(String(b.id || ""))}" style="width:74px;height:90px;object-fit:cover;display:block;cursor:zoom-in;" />`
+                    : `<a href="${escapeHtml(String(b.drive_url || "#"))}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:74px;height:90px;background:#f0fdf4;color:#047857;text-decoration:none;font-size:10.5px;font-weight:900;text-align:center;padding:4px;">📁 드라이브<br/>보관됨</a>`}
+                </div>
+                <div style="flex:1;min-width:0;padding-right:24px;font-size:12px;line-height:1.45;color:#334155;">
+                  <div style="font-size:13.5px;font-weight:900;color:#0f172a;margin-bottom:2px;word-break:break-word;">${escapeHtml(dispName)}</div>
+                  <div><b style="color:#475569;">사업자번호</b> ${dispBizNo ? escapeHtml(dispBizNo) : `<span style="color:#94a3b8;">미인식</span>`}</div>
+                  <div><b style="color:#475569;">대표자</b> ${dispCeo ? escapeHtml(dispCeo) : `<span style="color:#94a3b8;">미인식</span>`}</div>
+                  <div style="word-break:break-word;"><b style="color:#475569;">주소</b> ${dispAddr ? `${dispZip ? `[${escapeHtml(dispZip)}] ` : ""}${escapeHtml(dispAddr)}` : `<span style="color:#94a3b8;">미인식</span>`}</div>
+                </div>
+                <button type="button" data-biz-del="${escapeHtml(String(b.id || ""))}" style="position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:999px;border:1px solid #fca5a5;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:900;cursor:pointer;line-height:1;">✕</button>
+              </div>`;
+            }).join("")}
           </div>` : `<div style="font-size:12.5px;color:#94a3b8;margin-top:8px;">아직 올린 사업자등록증이 없어요.</div>`}
         </div>`;
       document.getElementById("mainRoot").innerHTML = html;
