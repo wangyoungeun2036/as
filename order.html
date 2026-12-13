@@ -9455,15 +9455,15 @@
         // 라벨 글자 사이 띄어쓰기가 아주 넓어도 잡히도록 앞부분 공백 제거본도 같이 비교
         const colonIdx = cleanL.search(/[:：|｜]/);
         const headNoSpace = (colonIdx >= 0 ? cleanL.slice(0, colonIdx) : cleanL).replace(/\s+/g, "");
-        if (!out.name && (/(?:상\s*호(?:\s*\([^)]*\))?|법\s*인\s*[명영](?:\s*\([^)]*\))?)\s*[:：|｜]?/.test(cleanL) || /^(?:상호|싱호|법인명|법인영)/.test(headNoSpace)) && !/공\s*동\s*사\s*업\s*자|대\s*표\s*자/.test(cleanL)) {
+        if (!out.name && (/(?:상\s*호(?:\s*\([^)]*\))?|법\s*인\s*[명영](?:\s*\([^)]*\))?)\s*[:：|｜]?/.test(cleanL) || /^(?:상호|싱호|법인명|법인영|호$)/.test(headNoSpace)) && !/공\s*동\s*사\s*업\s*자|대\s*표\s*자/.test(cleanL)) {
           let v = colonIdx >= 0 ? cleanBizVal(cleanL.slice(colonIdx + 1)) : afterColon(cleanL, /^.*?(?:상\s*호(?:\s*\([^)]*\))?|법\s*인\s*[명영](?:\s*\([^)]*\))?)\s*[:：|｜]?/);
           if (!v && nextLine) v = cleanBizVal(nextLine);
           v = v.replace(/\s*\([^)]*\)\s*$/, "").trim();
           if (v && !/^\(?(?:일반과세자|간이과세자|면세|법인명|법인영|단체명)\)?$/.test(v)) out.name = v;
         }
-        if (!out.ceo && (/(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：|｜]?/.test(cleanL) || /^(?:대표자성명|성명|성영|대표자)/.test(headNoSpace) || /생\s*년\s*월\s*일/.test(cleanL)) && !/공\s*동\s*사\s*업\s*자/.test(cleanL)) {
+        if (!out.ceo && (/(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：|｜]?/.test(cleanL) || /^(?:대표자성명|성명|성영|대표자|명$)/.test(headNoSpace) || /생\s*년\s*월\s*일/.test(cleanL)) && !/공\s*동\s*사\s*업\s*자/.test(cleanL)) {
           let v = "";
-          if (/^(?:대\s*표\s*자|성\s*[명영])/.test(headNoSpace) && colonIdx >= 0) {
+          if (/^(?:대\s*표\s*자|성\s*[명영]|명$)/.test(headNoSpace) && colonIdx >= 0) {
             v = cleanBizVal(cleanL.slice(colonIdx + 1));
           } else if (/(?:대\s*표\s*자\s*성\s*명|성\s*[명영]|대\s*표\s*자)/.test(cleanL)) {
             v = afterColon(cleanL, /^.*?(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*[명영](?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：|｜]?/);
@@ -9477,6 +9477,9 @@
         if (!out.addr && (/(?:(?:사\s*업\s*장|본\s*점)\s*)?소\s*재\s*지\s*[:：|｜]?/.test(cleanL) || /소재지/.test(headNoSpace))) {
           let v = colonIdx >= 0 ? cleanBizVal(cleanL.slice(colonIdx + 1)) : afterColon(cleanL, /^.*?(?:(?:사\s*업\s*장|본\s*점)\s*)?소\s*재\s*지\s*[:：|｜]?/);
           if (!v && nextLine) v = cleanBizVal(nextLine);
+          else if (v && nextLine && !/[:：]|사\s*업\s*의\s*종\s*류|업\s*태|종\s*목|본\s*점|개\s*업/.test(nextLine) && nextLine.length <= 28) {
+            v = (v + " " + cleanBizVal(nextLine)).trim();
+          }
           out.addr = v;
         }
         if (/업\s*태/.test(cleanL) || /종\s*목/.test(cleanL) || /사\s*업\s*의\s*종\s*류/.test(cleanL)) {
@@ -9569,34 +9572,63 @@
         try {
           const im = await window.__ordLoadImgEl(imgSrc);
           const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
-          const buildCleanCanvas = function (sx, sy, sw, sh, targetMax) {
+          const buildCleanCanvas = function (sx, sy, sw, sh, targetMax, rotDeg) {
             const maxDim = Math.max(sw, sh);
             // 큰 파일(targetMax 이상)은 원본 크기 유지(최대 2400px), 작은 파일은 targetMax까지 확대
             const scale = maxDim >= targetMax ? Math.min(1, 2400 / maxDim) : Math.min(2.5, targetMax / Math.max(1, maxDim));
+            const cw = Math.round(sw * scale), ch = Math.round(sh * scale);
             const cv = document.createElement("canvas");
-            cv.width = Math.round(sw * scale); cv.height = Math.round(sh * scale);
+            cv.width = (rotDeg === 90 || rotDeg === 270) ? ch : cw;
+            cv.height = (rotDeg === 90 || rotDeg === 270) ? cw : ch;
             const cx = cv.getContext("2d");
             cx.fillStyle = "#ffffff";
             cx.fillRect(0, 0, cv.width, cv.height);
             cx.imageSmoothingEnabled = true;
             cx.imageSmoothingQuality = "high";
-            cx.drawImage(im, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
-            // 사진 평균 밝기를 기준으로 배경(그림자 진 종이·열람용 워터마크)을 흰색으로, 글자만 검게 강조
+            if (rotDeg) {
+              cx.save();
+              cx.translate(cv.width / 2, cv.height / 2);
+              cx.rotate(rotDeg * Math.PI / 180);
+              cx.drawImage(im, sx, sy, sw, sh, -cw / 2, -ch / 2, cw, ch);
+              cx.restore();
+            } else {
+              cx.drawImage(im, sx, sy, sw, sh, 0, 0, cw, ch);
+            }
+            // 적분 이미지(Integral Image) 기반 지역 적응형 이진화: 그림자·빛반사·초록무늬·열람용 워터마크 제거 (O(N))
             try {
-              const idata = cx.getImageData(0, 0, cv.width, cv.height);
+              const W = cv.width, H = cv.height;
+              const idata = cx.getImageData(0, 0, W, H);
               const d = idata.data;
-              let sum = 0, cnt = 0;
-              for (let i = 0; i < d.length; i += 16) {
-                sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-                cnt++;
+              const gray = new Uint8Array(W * H);
+              for (let p = 0, i = 0; p < gray.length; p++, i += 4) {
+                gray[p] = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0;
               }
-              const avgLum = cnt ? (sum / cnt) : 200;
-              const bgCut = Math.max(115, Math.min(205, avgLum - 18));
-              const darkCut = Math.max(20, bgCut - 95);
-              for (let i = 0; i < d.length; i += 4) {
-                const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-                const v = lum >= bgCut ? 255 : Math.max(0, Math.round((lum - darkCut) * 255 / Math.max(1, bgCut - darkCut)));
-                d[i] = d[i + 1] = d[i + 2] = v;
+              const integ = new Int32Array((W + 1) * (H + 1));
+              for (let y = 1; y <= H; y++) {
+                let rowSum = 0;
+                const gOff = (y - 1) * W;
+                const iOff = y * (W + 1);
+                const pOff = (y - 1) * (W + 1);
+                for (let x = 1; x <= W; x++) {
+                  rowSum += gray[gOff + x - 1];
+                  integ[iOff + x] = integ[pOff + x] + rowSum;
+                }
+              }
+              const r = Math.max(12, Math.min(28, Math.round(Math.min(W, H) * 0.018)));
+              for (let y = 0; y < H; y++) {
+                const y1 = Math.max(0, y - r), y2 = Math.min(H - 1, y + r);
+                const r1 = y1 * (W + 1), r2 = (y2 + 1) * (W + 1);
+                for (let x = 0; x < W; x++) {
+                  const x1 = Math.max(0, x - r), x2 = Math.min(W - 1, x + r);
+                  const area = (x2 - x1 + 1) * (y2 - y1 + 1);
+                  const sum = integ[r2 + x2 + 1] - integ[r1 + x2 + 1] - integ[r2 + x1] + integ[r1 + x1];
+                  const localMean = sum / area;
+                  const g = gray[y * W + x];
+                  // 지역 평균보다 11 이상 어두우면 진한 글자(검정), 나머지는 종이/그림자/워터마크(흰색)
+                  const v = g < (localMean - 11) ? 0 : 255;
+                  const idx = (y * W + x) * 4;
+                  d[idx] = d[idx + 1] = d[idx + 2] = v;
+                }
               }
               cx.putImageData(idata, 0, 0);
             } catch (_) {}
@@ -9604,13 +9636,23 @@
           };
           // 1차: 전체 영역 읽기 (1600px로 글자 크기 확보 + 단일 패스로 멈춤 방지)
           const t0 = Date.now();
-          const cv1 = buildCleanCanvas(0, 0, w, h, 1600);
+          const cv1 = buildCleanCanvas(0, 0, w, h, 1600, 0);
           text = await window.__ordOcrWithTesseract(cv1, { psm: "6" });
           let f1 = parseBizCertText(text);
+          // 90도 옆으로 누운 사진(가로로 찍힌 경우 등) 자동 대응: 1차에서 번호·상호·주소가 모두 안 잡히면 90도 회전 시도
+          if (!f1.bizNo && !f1.name && !f1.addr && (Date.now() - t0) < 3500) {
+            const cvRot = buildCleanCanvas(0, 0, w, h, 1400, 90);
+            const textRot = await window.__ordOcrWithTesseract(cvRot, { psm: "6" });
+            const fRot = parseBizCertText(textRot);
+            if (fRot.bizNo || fRot.name || fRot.addr) {
+              text = textRot;
+              f1 = fRot;
+            }
+          }
           // 2차: 재인식 버튼 등에서 fast가 아니고 1차가 4초 이내일 때만 상단 정보 영역 보충
           if (!fast && (Date.now() - t0) < 4000 && (!f1.bizNo || !f1.name || !f1.ceo || !f1.addr || !f1.bizType || !f1.bizItem)) {
             const sy = Math.round(h * 0.10), sh = Math.round(h * 0.54);
-            const cv2 = buildCleanCanvas(0, sy, w, sh, 1400);
+            const cv2 = buildCleanCanvas(0, sy, w, sh, 1400, 0);
             const text2 = await window.__ordOcrWithTesseract(cv2, { psm: "6" });
             if (text2) text = text + "\n" + text2;
           }
