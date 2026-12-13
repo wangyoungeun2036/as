@@ -6494,6 +6494,9 @@
     //  · 📦 접수 목록 · 📍 등록 주소 · 📄 사업자등록증 세 탭이 같은 값을 보고, 어느 탭에서 저장·끊기를 해도
     //    kv_store(ORDER_PROD)의 ord_phone_client 하나로 함께 움직입니다 (PC·폰·미니앱 공통)
     const PHONE_CLIENT_KEY = "ord_phone_client";
+    // 전화번호 키 — 서버 addresses 는 앞 0 없이(1000001234), 손님 화면은 010-0000-1234 로 쓰기므로
+    // 앞 0 을 떼어 같은 사람이면 항상 같은 키가 되게 맞춥니다
+    function phoneMapKey(phone) { return clientDigits(phone || "").replace(/^0+/, ""); }
     function loadPhoneClientMap() {
       try {
         const o = JSON.parse(localStorage.getItem(PHONE_CLIENT_KEY) || "{}");
@@ -6501,9 +6504,10 @@
       } catch (_) { return {}; }
     }
     function phoneClientRecord(phone) {
-      const d = clientDigits(phone || "");
+      const d = phoneMapKey(phone);
       if (!d) return null;
-      const rec = loadPhoneClientMap()[d];
+      const map = loadPhoneClientMap();
+      const rec = map[d] || map["0" + d];
       return (rec && typeof rec === "object") ? rec : null;
     }
     function writePhoneClientMap(map) {
@@ -6511,9 +6515,10 @@
     }
     // 전화번호 매칭만 저장 (주문 패치 없이) — 접수 목록의 개별 저장·끊기에서 부릅니다
     function setPhoneClientOnly(phone, code, unlinked) {
-      const d = clientDigits(phone || "");
+      const d = phoneMapKey(phone);
       if (!d) return false;
       const map = loadPhoneClientMap();
+      delete map["0" + d];
       const clean = String(code || "").trim();
       if (unlinked) map[d] = { unlinked: true, at: formatKst24() };
       else if (clean) map[d] = { code: clean, name: clientNameForCode(clean) || "", at: formatKst24() };
@@ -6523,10 +6528,11 @@
     }
     // 📌 어느 탭에서든 [코드 저장]/[✕ 끊기] — 전화번호 매칭 + 그 번호의 주문들까지 한 번에 맞춥니다
     async function applyPhoneClientCode(phone, code) {
-      const d = clientDigits(phone || "");
+      const d = phoneMapKey(phone);
       if (!d) return 0;
       const clean = String(code || "").trim();
       const map = loadPhoneClientMap();
+      delete map["0" + d];
       const nm = clean ? (clientNameForCode(clean) || "") : "";
       if (clean) map[d] = { code: clean, name: nm, at: formatKst24() };
       else map[d] = { unlinked: true, at: formatKst24() };
@@ -6536,8 +6542,8 @@
       const jobs = [];
       list.forEach(function (o) {
         if (!o || !o.id || !o.addr) return;
-        const d1 = clientDigits(o.addr.phone || "");
-        const d2 = clientDigits(o.ordererPhone || o.phone || "");
+        const d1 = phoneMapKey(o.addr.phone || "");
+        const d2 = phoneMapKey(o.ordererPhone || o.phone || "");
         if (d1 !== d && d2 !== d) return;
         const next = Object.assign({}, o.addr);
         if (clean) { next.clientCode = clean; next.clientName = nm; delete next.clientUnlinked; }
