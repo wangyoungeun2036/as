@@ -418,6 +418,16 @@
       line-height: 1.45;
       background: #f8fafc;
     }
+    /* 📦 관리자 접수 목록 카드: 아래 동작 버튼 6개를 3열 × 2행 균등 격자로 (390px에서도 한 줄 유지) */
+    .ord-act-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+    .ord-act-grid > .mini-btn {
+      width: 100%; min-width: 0; margin: 0; box-sizing: border-box;
+      padding: 9px 0; font-size: 11.5px; font-weight: 800; letter-spacing: -0.04em;
+      white-space: nowrap; text-align: center; line-height: 1.25;
+    }
+    @media (max-width: 400px) {
+      .ord-act-grid > .mini-btn { font-size: 11.5px; padding: 9px 0; }
+    }
     /* 🖨️ 80mm 영수증 프린터 인쇄: 여백 0 → 크롬/엣지 머리글·바닥글(about:blank · 1/2 · 날짜) 자동 제거, 좌우 여백으로 인한 축소 없음 */
     @page { size: 80mm auto; margin: 0 !important; }
     @media print {
@@ -6532,7 +6542,7 @@
               ${o.itemsEdited ? `<div style="margin-top:2px;font-size:11.5px;color:#b45309;font-weight:800;">✏️ 수량 변경됨${o.itemsEditAt ? " · " + escapeHtml(displayKst24(o.itemsEditAt)) : ""}</div>` : ""}
               ${o.doneAt ? `<div style="margin-top:4px;font-size:11.5px;color:#15803d;">처리시각: ${escapeHtml(displayKst24(o.doneAt))}</div>` : ''}
               ${clientMatchBlockHtml(o)}
-              <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <div class="ord-act-grid">
                 <button type="button" class="mini-btn" data-edit-ord-addr="${escapeHtml(o.id)}">✏️ 배송지 수정</button>
                 ${o.canceled ? "" : `<button type="button" class="mini-btn" data-edit-ord-qty="${escapeHtml(o.id)}" style="background:#fffbeb;color:#b45309;border-color:#fcd34d;font-weight:900;">✏️ 수량변경</button>`}
                 <button type="button" class="mini-btn" data-open-receipt="${escapeHtml(o.id)}" style="background:${o.canceled ? '#fef2f2' : '#eff6ff'};color:${o.canceled ? '#b91c1c' : '#1d4ed8'};border-color:${o.canceled ? '#fca5a5' : '#93c5fd'};">🧾 명세서 JPG</button>
