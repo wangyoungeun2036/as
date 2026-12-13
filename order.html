@@ -6748,7 +6748,7 @@
               });
               ocrRes = await Promise.race([
                 recognizeBizCertImage(rawUrl, { fast: true }),
-                new Promise(function (res) { setTimeout(function () { res(null); }, 3500); })
+                new Promise(function (res) { setTimeout(function () { res(null); }, 5000); })
               ]);
             } catch (_) {}
             const d = await compressBizImage(f);
@@ -9592,9 +9592,9 @@
             } catch (_) {}
             return cv;
           };
-          // 1차: 전체 영역 읽기 (업로드 시에는 1100px 단일 패스로 1~2초 처리)
+          // 1차: 전체 영역 읽기 (1600px로 글자 크기 확보 + 단일 패스로 멈춤 방지)
           const t0 = Date.now();
-          const cv1 = buildCleanCanvas(0, 0, w, h, fast ? 1100 : 1600);
+          const cv1 = buildCleanCanvas(0, 0, w, h, 1600);
           text = await window.__ordOcrWithTesseract(cv1, { psm: "6" });
           let f1 = parseBizCertText(text);
           // 2차: 재인식 버튼 등에서 fast가 아니고 1차가 4초 이내일 때만 상단 정보 영역 보충
