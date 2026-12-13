@@ -3140,7 +3140,7 @@
       if (wait > 0) await new Promise(r => setTimeout(r, wait));
       _zipLastCallAt = Date.now();
       const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
-      const ms = timeoutMs || 4000;
+      const ms = timeoutMs || 7000;
       const timer = setTimeout(() => { try { if (ctrl) ctrl.abort(); } catch (_) {} }, ms);
       try {
         const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=kr&limit=5&accept-language=ko&q=" + encodeURIComponent(q);
@@ -3163,7 +3163,7 @@
     // 백엔드가 없으면(웹페이지) null 을 돌려주어 아래 직접 조회로 넘어갑니다.
     async function fetchZipCandidatesFromBackend(q, timeoutMs) {
       try {
-        const ms = timeoutMs || 4000;
+        const ms = timeoutMs || 7000;
         const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
         const timer = setTimeout(() => { try { if (ctrl) ctrl.abort(); } catch (_) {} }, ms);
         const res = await Promise.race([
@@ -3192,7 +3192,7 @@
       if (wait > 0) await new Promise(r => setTimeout(r, wait));
       _zipLastCallAt = Date.now();
       const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
-      const ms = timeoutMs || 4000;
+      const ms = timeoutMs || 7000;
       const timer = setTimeout(() => { try { if (ctrl) ctrl.abort(); } catch (_) {} }, ms);
       try {
         const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=ko&lat="
@@ -3410,12 +3410,15 @@
 
     // ✅ 배송지 등록 전 최종 확인 창 (자동으로 나눈 닉네임·받는분·연락처·우편번호·주소·비고)
     let _addrPreviewDone = null;
+    let _addrPreviewZip = "";
     function closeAddrPreview(ok) {
       const m = document.getElementById("addrPreviewModal");
       if (m) m.classList.remove("open");
       const fn = _addrPreviewDone;
+      const zip = _addrPreviewZip;
       _addrPreviewDone = null;
-      if (fn) fn(!!ok);
+      _addrPreviewZip = "";
+      if (fn) fn({ ok: !!ok, zip: ok ? zip : "" });
     }
     function openAddrPreview(info) {
       return new Promise((resolve) => {
@@ -3440,13 +3443,41 @@
         ];
         const bodyEl = document.getElementById("addrPreviewBody");
         if (bodyEl) {
-          bodyEl.innerHTML = rows.map(function (r) {
+          bodyEl.innerHTML = rows.map(function (r, idx) {
             const has = !!r[1];
+            const isZip = idx === 3;
+            let cell = has ? escapeHtml(r[1]) : '없음';
+            if (isZip && !has) {
+              cell = '<span style="color:#b45309;font-weight:800;">찾지 못함</span>'
+                + '<button type="button" id="addrPreviewZipBtn" style="margin-left:5px;padding:4px 9px;border-radius:999px;border:1px solid #fdba74;background:#fff7ed;color:#c2410c;font-size:11.5px;font-weight:900;cursor:pointer;">📮 바로 검색</button>';
+            }
             return '<div style="display:flex;gap:8px;padding:8px 0;border-bottom:1px solid #e2e8f0;align-items:flex-start;">' +
               '<span style="flex:0 0 58px;font-size:12px;font-weight:800;color:#64748b;line-height:1.5;">' + r[0] + '</span>' +
-              '<span style="flex:1;min-width:0;font-size:13.5px;font-weight:' + (has ? '900' : '700') + ';color:' + (has ? '#0f172a' : '#94a3b8') + ';word-break:keep-all;line-height:1.45;">' + (has ? escapeHtml(r[1]) : '없음') + '</span>' +
+              '<span id="' + (isZip ? 'addrPreviewZipCell' : '') + '" style="flex:1;min-width:0;font-size:13.5px;font-weight:' + (has ? '900' : '700') + ';color:' + (has ? '#0f172a' : '#94a3b8') + ';word-break:keep-all;line-height:1.45;">' + cell + '</span>' +
               '</div>';
           }).join("");
+          // 📮 바로 검색 — 등록을 막지 않고 이 자리에서 우편번호를 다시 찾아 봅니다
+          const zipBtn = document.getElementById("addrPreviewZipBtn");
+          if (zipBtn) zipBtn.onclick = async function () {
+            zipBtn.disabled = true;
+            zipBtn.textContent = "⏳ 찾는 중...";
+            let r2 = null;
+            try { r2 = await openAddrConfirmModal({ addr: i.addr, candidates: [], autoSearch: true, searchQuery: daumSearchQueryForAddr(i.addr), note: "카카오 우편번호 검색에서 정확한 주소를 골라 주세요 · 고른 번호로 등록합니다" }); } catch (_) { r2 = null; }
+            zipBtn.disabled = false;
+            zipBtn.textContent = "📮 바로 검색";
+            if (!r2 || (r2.action !== "pick" && r2.action !== "search")) return;
+            const z = normalizeZip(r2.zip || (r2.cand && r2.cand.zip));
+            if (!z) { showToast("우편번호를 읽지 못했어요 · 다시 찾아 주세요"); return; }
+            i.zip = z;
+            _addrPreviewZip = z;
+            const cell = document.getElementById("addrPreviewZipCell");
+            if (cell) {
+              cell.style.color = "#0f172a";
+              cell.style.fontWeight = "900";
+              cell.innerHTML = "📮 " + escapeHtml(z) + " <span style=\"font-size:11px;color:#0e7490;font-weight:800;\">(직접 찾은 번호)</span>";
+            }
+            showToast("📮 우편번호 " + z + " · 이 번호로 등록합니다", 2600);
+          };
         }
         const okBtn = document.getElementById("addrPreviewOkBtn");
         if (okBtn) okBtn.onclick = () => closeAddrPreview(true);
@@ -3601,15 +3632,17 @@
 
     // 등록 전 확인: 확실한 우편번호를 찾으면 주소·우편번호를 채워 돌려주고,
     // 애매하거나 못 찾으면 손님에게 고르게 한다. proceed=false 면 등록을 잠시 멈춘다.
-    async function verifyAddrZip(typedAddr) {
+    async function verifyAddrZip(typedAddr, opts) {
       // zipSrc: 손님이 직접 적음(text) · 기기 캐시(cache) · AI 자동조회(ai) · 주소 선택(pick/search) · 없음("")
+      //  · opts.noCache: 등록 버튼을 누를 때는 예전 실패 기억(miss)·낡은 캐시를 무시하고 한 번 더 새로 찾아봅니다
       const out = { zip: "", addr: String(typedAddr || "").trim(), proceed: true, checked: false, zipSrc: "", zipStd: "" };
       if (!out.addr) return out;
       const inText = extractZipFromText(out.addr).zip;
       if (inText) { out.zip = inText; out.checked = true; out.zipSrc = "text"; return out; }
-      const cached = readZipCache(out.addr);
+      const useCache = !(opts && opts.noCache);
+      const cached = useCache ? readZipCache(out.addr) : null;
       if (cached && cached.zip) { out.zip = cached.zip; out.checked = true; out.zipSrc = "cache"; out.zipStd = String(cached.std || ""); return out; }
-      const look = await lookupAddressCandidates(out.addr);
+      const look = await lookupAddressCandidates(out.addr, opts);
       const cands = look.candidates || [];
       const conf = pickBestCandidate(cands, out.addr);
       if (conf) {
@@ -6229,7 +6262,7 @@
           if (zipEl) zipEl.placeholder = "주소로 확인 중...";
           let v;
           try {
-            v = await verifyAddrZip(addr);
+            v = await verifyAddrZip(addr, { noCache: true });
           } finally {
             if (saveBtnEl) { saveBtnEl.disabled = false; saveBtnEl.textContent = saveLabel; }
             if (zipEl) zipEl.placeholder = "예: 07782";
@@ -6277,7 +6310,7 @@
 
         // ✅ 등록 전 최종 확인: 자동으로 나눈 내용이 맞는지 보고 등록 (수정하기를 누르면 직접 입력칸을 펼칩니다)
         const previewOk = await openAddrPreview({ nick, name, phone, addr, memo, zip, zipSrc: zipSrc, zipStd: zipStd });
-        if (!previewOk) {
+        if (!previewOk || !previewOk.ok) {
           // ✏️ 수정하기: 방금 나눈 값을 직접 입력칸에 그대로 채워 두고 펼칩니다 (고쳐서 다시 누르면 등록)
           setAddrExtraOpen(true);
           const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ""; };
@@ -6294,7 +6327,9 @@
         }
 
         if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "등록 중..."; }
+        // 📮 확인 창에서 [바로 검색]으로 찾은 번호가 있으면 그 번호로 등록합니다
         const wasEditing = !!editingAddrId;
+        if (previewOk.zip && previewOk.zip !== zip) { zip = previewOk.zip; zipSrc = "pick"; if (zipEl) zipEl.value = zip; }
         let sheetError = "";
         let mergedCount = 0;
         let keepServerList = false;   // 15개가 꽉 차 서버 배송지를 다 담지 못하면 서버 목록은 그대로 둡니다
@@ -8775,6 +8810,11 @@
           render();
           showToast("↩️ 지웠던 사업자등록증을 모두 되살렸어요");
         };
+        // 상세 창이 열려 있으면 그 안의 매칭·우편번호 표시도 같이 새로 그립니다
+        const bizDetailOpenEl = document.getElementById("bizDetailModal");
+        if (bizDetailOpenEl && bizDetailOpenEl.classList.contains("open") && String(window.__bizDetailId || "")) {
+          try { openBizDetail(window.__bizDetailId); } catch (_) {}
+        }
       }
       // ➕ 상품 올리기 탭: 상품별 44×44 사진을 누르면 크게(확대창) · 다시 누르면 닫힘(축소)
       if (adminSubTab === "upload") {
@@ -10427,7 +10467,7 @@
       let zipMiss = false;
       if (!zip) {
         let v = null;
-        try { v = await verifyAddrZip(addr); } catch (_) { v = null; }
+        try { v = await verifyAddrZip(addr, { noCache: true }); } catch (_) { v = null; }
         if (!v || !v.proceed) {
           if (v && v.edited) showToast("주소를 고친 뒤 다시 등록을 눌러 주세요.");
           return null;
@@ -10442,10 +10482,11 @@
 
       // ✅ 등록 전 최종 확인 (배송지 탭과 같은 확인 창)
       const previewOk = await openAddrPreview({ nick, name, phone, addr, memo, zip });
-      if (!previewOk) {
+      if (!previewOk || !previewOk.ok) {
         showToast("내용을 고친 뒤 다시 등록을 눌러 주세요.");
         return null;
       }
+      if (previewOk.zip) zip = previewOk.zip;
 
       const rec = { id: "a_" + Date.now(), nick, name, phone, addr, memo, zip, isDefault: !list.some(a => a && a.isDefault) };
       // 같은 배송지가 이미 있으면 새로 쌓지 않고 그걸 선택합니다
