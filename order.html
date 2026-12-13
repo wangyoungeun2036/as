@@ -9566,6 +9566,7 @@
           .replace(/^업\s*태\s*[:：|｜]*/g, "")
           .replace(/^[\s\-:：|｜\[\]()]+/, "")
           .replace(/\s+[iIl|]+$/g, "")
+          .replace(/도\s*매\s*및\s*[a-zA-Z0-9]{2,6}$/, "도매 및 소매업")
           .trim();
       }
       if (out.bizItem) {
