@@ -7197,6 +7197,13 @@
       return jobs.length;
     }
     function bindAddrClientBlocks() {
+      // ❓ 미매칭 / ✅ 매칭완료 탭
+      document.querySelectorAll("[data-ab-filter]").forEach(function (b) {
+        b.onclick = function () {
+          ADDR_BOOK.filter = String(b.getAttribute("data-ab-filter") || "miss");
+          render();
+        };
+      });
       document.querySelectorAll("[data-ab-client-pick]").forEach(function (btn) {
         btn.onclick = function () {
           const code = String(btn.getAttribute("data-ab-code") || "").trim();
@@ -7222,6 +7229,8 @@
             showToast(typed
               ? `거래처코드(${typed}) 저장! 이 배송지${n ? " · 주문 " + n + "건" : ""}에만 반영했어요`
               : `매칭을 끊었어요${n ? " · 주문 " + n + "건" : ""}`, 3200);
+            // 저장하면 ✅ 매칭완료 탭으로, 끊으면 ❓ 미매칭 탭으로 넘어갑니다
+            ADDR_BOOK.filter = typed ? "done" : "miss";
             render();
           } finally { btn.__busy = 0; }
         };
@@ -7234,6 +7243,7 @@
           try {
             const n = await saveAddrClientCode(key, "");
             showToast(`✕ 이 배송지의 매칭을 끊었어요${n ? " · 주문 " + n + "건" : ""}`, 3000);
+            ADDR_BOOK.filter = "miss";
             render();
           } finally { btn.__busy = 0; }
         };
@@ -8515,11 +8525,30 @@
         return b.at.localeCompare(a.at);
       });
       const newCount = rows.filter(r => r.n === 0).length;
+      // ✅ 배송지(주소) 단위 매칭 현황 — 미매칭/매칭완료 탭
+      let missN = 0, doneN = 0;
+      rows.forEach(r => r.addrs.forEach(a => { if (addrClientCodeFor(a)) doneN++; else missN++; }));
+      const flt = (ADDR_BOOK.filter === "done" || ADDR_BOOK.filter === "all") ? ADDR_BOOK.filter : "miss";
+      const passFlt = function (a) {
+        const has = !!addrClientCodeFor(a);
+        if (flt === "done") return has;
+        if (flt === "all") return true;
+        return !has;
+      };
+      const tabBtn = function (key, label, n, onColor) {
+        const on = flt === key;
+        return `<button type="button" data-ab-filter="${key}" class="mini-btn" style="flex:1 1 0;min-width:0;padding:8px 4px;font-size:12px;font-weight:900;white-space:nowrap;${on ? "background:" + onColor + ";color:#fff;border-color:" + onColor + ";" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;"}">${label} (${n})</button>`;
+      };
       let html = `
         <div class="card-box">
           <h2 style="margin-bottom:6px;">📍 등록 주소 (${rows.length}명)</h2>
           <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:8px;">손님이 <b>주문 없이 먼저 등록</b>한 배송지까지 모두 보입니다 · <b style="color:#b45309;">🆕 미주문 신규 ${newCount}명</b>${ADDR_BOOK.at ? ` · ${escapeHtml(ADDR_BOOK.at)} 기준` : ""}</div>
           <button type="button" class="mini-btn" id="addrBookReloadBtn" style="width:100%;margin-bottom:8px;padding:8px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">${ADDR_BOOK.loading ? "⏳ 불러오는 중..." : "🔄 등록 주소 새로고침"}</button>
+          <div style="display:flex;gap:5px;margin-bottom:8px;">
+            ${tabBtn("miss", "❓ 미매칭", missN, "#c2410c")}
+            ${tabBtn("done", "✅ 매칭완료", doneN, "#15803d")}
+            ${tabBtn("all", "전체", missN + doneN, "#1d4ed8")}
+          </div>
       `;
       if (ADDR_BOOK.error) {
         html += `<div style="font-size:12.5px;color:#b91c1c;font-weight:800;line-height:1.5;background:#fef2f2;border:1px solid #fecaca;border-radius:9px;padding:8px 10px;">⚠️ ${escapeHtml(ADDR_BOOK.error)}</div>`;
@@ -8537,6 +8566,8 @@
       }
       rows.forEach(r => {
         const isNew = r.n === 0;
+        const visIdx = r.addrs.map(function (a, i) { return i; }).filter(function (i) { return passFlt(r.addrs[i]); });
+        if (!visIdx.length) return;   // 이 탭에 보여 줄 배송지가 없는 손님은 건너뜀
         html += `
           <div style="border:1px solid ${isNew ? "#fcd34d" : "#e2e8f0"};background:${isNew ? "#fffbeb" : "#fff"};border-radius:12px;padding:9px 11px;margin-bottom:8px;">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -8551,7 +8582,8 @@
         if (!r.addrs.length) {
           html += `<div style="font-size:12px;color:#94a3b8;margin-top:4px;">등록된 배송지가 없어요.</div>`;
         }
-        r.addrs.forEach((a, aidx) => {
+        visIdx.forEach(function (aidx) {
+          const a = r.addrs[aidx];
           const nick = String((a && (a.nick || a.name)) || "배송지");
           const ph = String((a && a.phone) || "");
           const ad = String((a && a.addr) || "");
