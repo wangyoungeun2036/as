@@ -6505,7 +6505,7 @@
                   </button>`}
                 </span>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:4px;margin-bottom:4px;border-bottom:1px solid #cbd5e1;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:4px;margin-bottom:4px;border-bottom:1px solid #93c5fd;">
                 <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1 1 auto;flex-wrap:wrap;">
                   <span style="flex:0 0 auto;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">👤 주문자</span>
                   <span style="font-size:14.5px;font-weight:900;color:#0f172a;white-space:nowrap;">${escapeHtml(o.ordererPhone || o.addr.phone || "")}</span>
@@ -8425,7 +8425,6 @@
               <span id="myOrdSelCount" style="margin-left:auto;font-size:12.5px;font-weight:900;color:#991b1b;">${myOrdSel.size}건 선택</span>
             </div>
             <button type="button" id="myOrdSelDelBtn" style="display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:#dc2626;color:#fff;font-size:14.5px;font-weight:900;letter-spacing:-0.01em;cursor:pointer;">🗑️ 선택 삭제 (${myOrdSel.size}건)</button>
-            <div style="margin-top:7px;font-size:11.5px;color:#9f1239;line-height:1.5;">손님 폰 화면에서만 지워져요 · 매장 접수 목록·재고·매출 장부는 그대로입니다.</div>
           </div>
         `;
       }
@@ -8438,6 +8437,7 @@
           const total = myOrdTotal(o);
           const itemsTxt = (o.items || []).map(it => `${it.title} (${it.qty}개)`).join(", ");
           const sel = myOrdSel.has(String(o.id));
+          const cardZip = zipOfAddr(o.addr || {});
           const viewBtnStyle = o.canceled
             ? _viewBtnBase + "border:1.5px solid #f87171;background:#fee2e2;color:#b91c1c;"
             : (o.done
@@ -8446,22 +8446,25 @@
           const viewBtnLabel = o.canceled ? "📄 주문서 보기" : (o.done ? "🧾 영수증 보기" : "📄 주문서 보기");
           html += `
             <div class="order-row myord-card" style="${o.canceled ? 'background:#f8fafc;border-color:#cbd5e1;opacity:.9;' : (o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#f8fafc;border-color:#cbd5e1;')}box-shadow:${sel ? "0 0 0 2px #fca5a5 inset" : "0 0 0 1px transparent inset"};">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px;">
-                <div style="display:flex;align-items:flex-start;gap:8px;min-width:0;">
-                  <label style="flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:32px;height:32px;margin-top:-2px;border:1.5px solid #cbd5e1;border-radius:9px;background:#fff;cursor:pointer;">
-                    <input type="checkbox" data-myord-sel="${escapeHtml(o.id)}" ${sel ? "checked" : ""} title="선택" style="width:20px;height:20px;margin:0;accent-color:#dc2626;cursor:pointer;" />
-                  </label>
-                  <div style="min-width:0;">
-                    <div style="font-size:12px;font-weight:700;color:#64748b;">${escapeHtml(displayKst24(o.date))} ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">🏍️ 퀵 요청</span>' : ''}${o.orderSeqNo ? `<span style="display:inline-block;background:#0f172a;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:6px;margin-left:4px;">No.${escapeHtml(o.orderSeqNo)}</span>` : ''}</div>
-                    <div style="margin-top:1px;line-height:1.3;word-break:keep-all;">
-                      <span style="font-size:16.5px;font-weight:900;color:#0f172a;letter-spacing:-0.2px;">${escapeHtml(o.addr?.nick || "")}</span>
-                      <span style="font-size:15.5px;font-weight:800;color:#1d4ed8;margin-left:8px;white-space:nowrap;">${escapeHtml(o.addr?.phone || "")}</span>
-                    </div>
-                  </div>
-                </div>
-                <span style="font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;${o.canceled ? 'background:#334155;color:#fff;' : (o.done ? 'background:#dcfce7;color:#15803d;' : 'background:#dbeafe;color:#1d4ed8;')}">${o.canceled ? '🚫 주문취소' : (o.done ? '✅ 처리완료' : '📩 접수완료')}</span>
+              <div style="display:flex;align-items:center;gap:5px;margin-bottom:4px;min-width:0;">
+                <input type="checkbox" data-myord-sel="${escapeHtml(o.id)}" ${sel ? "checked" : ""} title="선택" style="width:19px;height:19px;flex:0 0 auto;margin:0;accent-color:#dc2626;cursor:pointer;" />
+                <span style="font-size:11px;font-weight:700;color:#64748b;white-space:nowrap;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(displayKst24(o.date))}</span>
+                ${o.orderSeqNo ? `<span style="display:inline-block;background:#0f172a;color:#fff;font-size:10px;font-weight:900;padding:1px 5px;border-radius:6px;white-space:nowrap;flex:0 0 auto;letter-spacing:-0.02em;">No.${escapeHtml(o.orderSeqNo)}</span>` : ''}
+                <span style="margin-left:auto;display:flex;align-items:center;flex:0 0 auto;"><span style="display:inline-block;font-size:11.5px;font-weight:900;padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid transparent;${o.canceled ? 'background:#334155;color:#fff;' : (o.done ? 'background:#dcfce7;color:#15803d;border-color:#86efac;' : 'background:#dbeafe;color:#1d4ed8;border-color:#93c5fd;')}">${o.canceled ? '🚫 주문취소' : (o.done ? '✅ 처리완료' : '📩 접수완료')}</span></span>
               </div>
-              <div style="font-size:12.5px;color:#475569;">${escapeHtml(o.addr?.name || "")} · ${escapeHtml(o.addr?.addr || "")}</div>
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding-bottom:4px;margin-bottom:5px;border-bottom:1px solid #93c5fd;">
+                <span style="flex:0 0 auto;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">👤 주문자</span>
+                <span style="font-size:14.5px;font-weight:900;color:#0f172a;white-space:nowrap;">${escapeHtml(o.ordererPhone || o.addr?.phone || "")}</span>
+                <span style="margin-left:auto;display:flex;align-items:center;flex:0 0 auto;">${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:10.5px;font-weight:900;padding:1px 6px;border-radius:6px;white-space:nowrap;">🏍️ 퀵</span>' : '<span style="display:inline-block;background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;font-size:10.5px;font-weight:900;padding:1px 6px;border-radius:6px;white-space:nowrap;">📦 택배</span>'}</span>
+              </div>
+              <div style="display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;word-break:keep-all;">
+                <span style="flex:0 0 auto;background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">📦 받는자</span>
+                <span style="font-size:17px;font-weight:900;color:#0f172a;letter-spacing:-0.2px;">${escapeHtml(o.addr?.nick || "")}</span>
+              </div>
+              <div style="margin-top:2px;color:#475569;display:flex;align-items:center;gap:5px;flex-wrap:wrap;word-break:keep-all;">
+                ${cardZip ? `<b style="flex:0 0 auto;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:0 5px;font-size:11.5px;">📮 [${escapeHtml(cardZip)}]</b>` : ""}
+                <span style="min-width:0;">${escapeHtml(o.addr?.addr || "")}</span>
+              </div>
               <div style="margin-top:6px;font-size:13.5px;font-weight:800;color:#0f172a;">${escapeHtml(itemsTxt)}</div>
               <div style="margin-top:4px;font-size:14px;font-weight:900;color:#1d4ed8;">합계: ${total.toLocaleString("ko-KR")}원</div>
               <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
