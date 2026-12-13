@@ -1987,6 +1987,7 @@
           _myOrdPullAt = Date.now();
           try { localStorage.setItem("ord_my_pull_at", String(_myOrdPullAt)); } catch (_) {}
           applyServerMyOrders(data.orders, auth.phone);
+          try { if (typeof refreshHistoryFab === "function") refreshHistoryFab(); } catch (_) {}
           if (typeof activeTab !== "undefined" && activeTab === "history" && typeof render === "function") {
             render();
           }
@@ -2280,7 +2281,13 @@
 
     // 페이지를 처음 열 때(새로고침 포함) — 신호 1건을 먼저 읽어 바뀐 것만 받아 옵니다
     async function orderSyncStart(opts) {
-      const o = opts || {};
+      const o = Object.assign({}, opts || {});
+      try {
+        if (sessionStorage.getItem("ord_force_sync") === "1") {
+          sessionStorage.removeItem("ord_force_sync");
+          o.force = true;
+        }
+      } catch (_) {}
       const isAdmin = Boolean(sessionStorage.getItem("ord_admin_pw"));
       if (_pingSeen === null) { const p = loadPingSeen(); if (p) _pingSeen = p; }
       const prev = _pingSeen;
@@ -2297,6 +2304,7 @@
       if (prodChanged || o.force) { try { await window.pullOrderMeta(); } catch (_) {} }
       if (ordersChanged || o.force) {
         await pullOrdersAndDetectNew(isAdmin);
+        try { if (typeof refreshHistoryFab === "function") refreshHistoryFab(); } catch (_) {}
       } else if (!isAdmin) {
         // 손님 기기: 남의 주문 캐시는 지우고, 내 주문 캐시가 없을 때만 한 번 받아 둡니다
         let has = false;
@@ -2311,7 +2319,8 @@
         } catch (_) {}
         if (!has) await pullOrdersAndDetectNew(isAdmin);
         // 🧹 내 주문 캐시가 있어도 서버와 한 번 맞춰 봅니다 — 서버에 없는 옛 테스트 주문 정리 (5분에 한 번)
-        else { try { await refreshMyOrdersFromServer(); } catch (_) {} }
+        else { try { await refreshMyOrdersFromServer(!!o.force); } catch (_) {} }
+        try { if (typeof refreshHistoryFab === "function") refreshHistoryFab(); } catch (_) {}
       }
       savePingSeen(ping);
       return { ok: true };
@@ -5153,6 +5162,7 @@
         const data = await remoteMyOrders(auth.phone, auth.pin);
         if (!data || data.ok !== true || !Array.isArray(data.orders)) return false;
         applyServerMyOrders(data.orders, auth.phone);
+        try { if (typeof refreshHistoryFab === "function") refreshHistoryFab(); } catch (_) {}
         if (typeof activeTab !== "undefined" && activeTab === "history" && typeof render === "function") {
           try { render(); } catch (_) {}
         }
@@ -12323,16 +12333,23 @@
       let n = 0;
       try {
         const addrs = loadAddrs();
-        const myPhones = new Set(addrs.map(a => String(a.phone || "").replace(/\D/g, "")).filter(Boolean));
+        const myPhones = new Set(addrs.map(a => normPhone(a.phone)).filter(Boolean));
+        try {
+          const auth = loadCustomerAuth();
+          if (auth && auth.phone) myPhones.add(normPhone(auth.phone));
+          const ordPh = normPhone(localStorage.getItem("ord_orderer_phone") || "");
+          if (ordPh) myPhones.add(ordPh);
+        } catch (_) {}
         let myIds = new Set();
-        try { myIds = new Set(JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]")); } catch (_) {}
+        try { myIds = new Set(JSON.parse(localStorage.getItem("ord_my_order_ids") || "[]").map(String)); } catch (_) {}
         const hidden = loadMyOrdHidden();
         n = loadOrders().filter(isOrderFresh).filter(o => {
           if (!o || o.canceled || o.done) return false;
           if (hidden.has(String(o.id))) return false;
-          if (myIds.has(o.id)) return true;
-          const op = String((o.addr && o.addr.phone) || "").replace(/\D/g, "");
-          return !!op && myPhones.has(op);
+          if (myIds.has(String(o.id))) return true;
+          const op = normPhone((o.addr && o.addr.phone) || "");
+          const oph = normPhone(o.phone || o.ordererPhone || "");
+          return (!!op && myPhones.has(op)) || (!!oph && myPhones.has(oph));
         }).length;
       } catch (_) { n = 0; }
       btn.textContent = n > 0 ? `🧾 주문내역 · 미입금 ${n}건` : "🧾 주문내역";
@@ -12741,7 +12758,7 @@
     <a class="as-top-btn" href="https://wangyoungeun2036.github.io/as/" target="_blank" rel="noopener noreferrer">🔧 AS안내</a>
   </div>
   <div style="position:fixed;right:14px;bottom:86px;z-index:70;">
-    <button type="button" onclick="this.innerHTML='⏳ 새로고침 중'; this.disabled=true; setTimeout(function(){location.reload();}, 60);" style="padding:7px 12px;border-radius:999px;border:2px solid #eab308;background:#facc15;color:#111827;font-size:12.5px;font-weight:900;letter-spacing:-0.01em;box-shadow:0 4px 12px rgba(234,179,8,.45), 0 1px 3px rgba(15,23,42,.22);cursor:pointer;">↻ 새로고침</button>
+    <button type="button" onclick="this.innerHTML='⏳ 새로고침 중'; this.disabled=true; try{sessionStorage.setItem('ord_force_sync','1');}catch(_){} setTimeout(function(){location.reload();}, 60);" style="padding:7px 12px;border-radius:999px;border:2px solid #eab308;background:#facc15;color:#111827;font-size:12.5px;font-weight:900;letter-spacing:-0.01em;box-shadow:0 4px 12px rgba(234,179,8,.45), 0 1px 3px rgba(15,23,42,.22);cursor:pointer;">↻ 새로고침</button>
   </div>
   <div id="pendingFloatingWrap" style="display:none;position:fixed;left:14px;bottom:86px;z-index:70;">
     <button type="button" id="pendingFloatingBtn" onclick="jumpToPendingOrders()" style="padding:13px 18px;border-radius:999px;border:2px solid #fdba74;background:#fff7ed;color:#c2410c;font-size:15.5px;font-weight:900;box-shadow:0 4px 12px rgba(15,23,42,.18);cursor:pointer;backdrop-filter:blur(4px);white-space:nowrap;">📦 미처리 0건</button>
