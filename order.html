@@ -6372,8 +6372,8 @@
               : `🔑 처음 올릴 때 <b>전화번호 + 4자리 PIN</b> 설정 창이 뜹니다. (배송지와 같이 쓰여요)`}
           </div>
           <div class="field"><label>상호 · 지점명 (선택)</label><input id="bizNameIn" placeholder="예: 포포클로우 서울점" /></div>
-          <input type="file" id="bizFileIn" accept="image/*" style="display:none" />
-          <button type="button" class="mini-btn" id="bizPickBtn" style="width:100%;padding:12px;font-size:14.5px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">🖼️ 사업자등록증 사진 선택</button>
+          <input type="file" id="bizFileIn" accept="image/*,.pdf,application/pdf" style="display:none" />
+          <button type="button" class="mini-btn" id="bizPickBtn" style="width:100%;padding:12px;font-size:14.5px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">🖼️ 사진 · PDF 선택</button>
           <div id="bizStatus" style="font-size:11.5px;color:#0f766e;font-weight:800;margin-top:6px;line-height:1.5;"></div>
           ${bizList.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px;margin-top:10px;">
             ${bizList.map(b => `<div style="position:relative;border:1px solid #cbd5e1;border-radius:9px;overflow:hidden;background:#fff;">
@@ -6473,22 +6473,60 @@
           m.onclick = function (ev) { if (ev.target === m) done(false); };
         });
       };
+      const renderBizPdfPage1 = async function (file) {
+        if (typeof window.__ordIsWebHostPage === "function" && !window.__ordIsWebHostPage()) {
+          throw new Error("miniapp_pdf");
+        }
+        if (!window.pdfjsLib) {
+          await new Promise(function (res, rej) {
+            const s = document.createElement("script");
+            s.src = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
+            s.onload = res;
+            s.onerror = function () { rej(new Error("pdfjs")); };
+            document.head.appendChild(s);
+          });
+        }
+        if (!window.pdfjsLib) throw new Error("pdfjs");
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+        const buf = await file.arrayBuffer();
+        const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+        const page = await pdf.getPage(1);
+        const vp0 = page.getViewport({ scale: 1 });
+        const scale = Math.min(2.5, 1200 / Math.max(1, vp0.width, vp0.height));
+        const vp = page.getViewport({ scale: scale });
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(vp.width));
+        cv.height = Math.max(1, Math.round(vp.height));
+        const cx = cv.getContext("2d");
+        cx.fillStyle = "#ffffff";
+        cx.fillRect(0, 0, cv.width, cv.height);
+        await page.render({ canvasContext: cx, viewport: vp }).promise;
+        let out = cv.toDataURL("image/jpeg", 0.8);
+        if (out.length > 220000) out = cv.toDataURL("image/jpeg", 0.6);
+        return out;
+      };
       if (bizPickBtn && bizFileIn) bizPickBtn.onclick = function () { bizFileIn.click(); };
       if (bizFileIn) bizFileIn.onchange = async function () {
         const f = bizFileIn.files && bizFileIn.files[0];
         if (!f) return;
-        bizSetStatus("🖼️ 사진 준비 중...");
+        const isPdf = (f.type === "application/pdf") || /\.pdf$/i.test(f.name || "");
+        bizSetStatus(isPdf ? "📄 PDF 첫 페이지를 이미지로 변환하는 중..." : "🖼️ 사진 준비 중...");
         try {
-          const d = await compressBizImage(f);
+          const d = isPdf ? await renderBizPdfPage1(f) : await compressBizImage(f);
           bizFileIn.value = "";
           const nameIn = document.getElementById("bizNameIn");
           const nickPreview = String((nameIn && nameIn.value) || "").trim();
           const ok = await openBizConfirmModal(d, nickPreview);
           if (!ok) { bizSetStatus(""); return; }
           await addBizItem(d);
-        } catch (_) {
+        } catch (err) {
           bizFileIn.value = "";
-          showToast("사진을 읽지 못했어요");
+          bizSetStatus("");
+          if (err && err.message === "miniapp_pdf") {
+            showToast("PDF는 웹 주소에서 올리면 바로 인식돼요 · 앱에서는 사진(캡처)으로 올려 주세요", 3800);
+          } else {
+            showToast(isPdf ? "PDF 파일을 읽지 못했어요" : "사진을 읽지 못했어요");
+          }
         }
       };
       document.querySelectorAll("[data-biz-del]").forEach(btn => {
