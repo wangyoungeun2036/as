@@ -7648,6 +7648,10 @@
       }
 
       // 파란 라벨(꽉 찬 사각형) 찾기
+      //  사진을 900px로 줄여도 작은 라벨이 예전 기준(w>=80 · h>=40 · area>=4000)에 걸려
+      //  통째로 넘어가던 문제가 있어 기준을 w>=45 · h>=25 · area>=1200 · fill>=0.62 로 낮췄습니다.
+      //  (파란 픽셀 기준은 그대로 두어 배경의 잡다한 색은 걸러집니다)
+      //  대신 라벨에 붙어 온 배경(가장자리 밀도가 낮은 줄)은 tightenLabelRect 로 잘라 냅니다.
       function findLabelRect(data, W, H) {
         const mask = new Uint8Array(W * H);
         for (let p = 0, i = 0; p < W * H; p++, i += 4) {
@@ -7675,9 +7679,9 @@
             if (y < H - 1 && mask[p + W] && !seen[p + W]) { seen[p + W] = 1; stack[sp++] = p + W; }
           }
           const w = maxX - minX + 1, h = maxY - minY + 1;
-          if (w < 80 || h < 40 || area < 4000) continue;
+          if (w < 45 || h < 25 || area < 1200) continue;
           const fill = area / (w * h);
-          if (fill < 0.7) continue;
+          if (fill < 0.62) continue;
           let white = 0;
           for (let y = minY; y <= maxY; y += 2) {
             for (let x = minX; x <= maxX; x += 2) {
@@ -7688,9 +7692,37 @@
           const whRatio = white / Math.max(1, (w * h) / 4);
           if (whRatio < 0.04) continue;
           const score = area * fill * (1 + Math.min(whRatio, 0.4));
-          if (!best || score > best.score) best = { score: score, x: minX, y: minY, w: w, h: h };
+          if (!best || score > best.score) best = { score: score, x: minX, y: minY, w: w, h: h, area: area };
         }
-        return best;
+        if (!best) return null;
+        return tightenLabelRect(mask, W, best);
+      }
+
+      // 라벨에 붙어 온 배경(가장자리 밀도가 낮은 줄)을 잘라 '라벨만' 남깁니다
+      function tightenLabelRect(mask, W, rect) {
+        let x0 = rect.x, y0 = rect.y, x1 = rect.x + rect.w - 1, y1 = rect.y + rect.h - 1;
+        const minD = Math.max(0.25, Math.min(0.6, (rect.area / (rect.w * rect.h)) * 0.55));
+        const colDens = function (x) {
+          let c = 0;
+          for (let y = y0; y <= y1; y++) if (mask[y * W + x]) c++;
+          return c / Math.max(1, y1 - y0 + 1);
+        };
+        const rowDens = function (y) {
+          let c = 0;
+          for (let x = x0; x <= x1; x++) if (mask[y * W + x]) c++;
+          return c / Math.max(1, x1 - x0 + 1);
+        };
+        let guard = 0;
+        while (x1 - x0 > 30 && colDens(x0) < minD && guard++ < 500) x0++;
+        guard = 0;
+        while (x1 - x0 > 30 && colDens(x1) < minD && guard++ < 500) x1--;
+        guard = 0;
+        while (y1 - y0 > 20 && rowDens(y0) < minD && guard++ < 500) y0++;
+        guard = 0;
+        while (y1 - y0 > 20 && rowDens(y1) < minD && guard++ < 500) y1--;
+        const w = x1 - x0 + 1, h = y1 - y0 + 1;
+        if (w < 45 || h < 25) return rect; // 너무 줄면 원래 라벨을 그대로 씁니다
+        return { score: rect.score, x: x0, y: y0, w: w, h: h, area: rect.area };
       }
 
       function clearBorderInk(bin, w, h) {
@@ -7717,16 +7749,18 @@
         }
       }
 
-      // 파란 라벨 → 흰 바탕 · 검은 글씨(2배 확대) 캔버스
+      // 파란 라벨 → 흰 바탕 · 검은 글씨(3배 확대) 캔버스
       function makeOcrCanvas(imgEl) {
         const W = imgEl.naturalWidth || imgEl.width;
         const H = imgEl.naturalHeight || imgEl.height;
+        const S = 3; // 라벨을 3배로 키워 작은 글자도 또렷하게 읽히게 합니다
         const src = document.createElement("canvas");
         src.width = W; src.height = H;
         const sctx = src.getContext("2d", { willReadFrequently: true });
         sctx.drawImage(imgEl, 0, 0, W, H);
         const sd = sctx.getImageData(0, 0, W, H).data;
         const rect = findLabelRect(sd, W, H);
+        // 라벨을 찾았으면 '그 라벨 영역만' 잘라 넘깁니다 (배경 진열대 글자가 섞이지 않게)
         const x0 = rect ? rect.x : 0;
         const y0 = rect ? rect.y : 0;
         const bw = rect ? rect.w : W;
@@ -7740,39 +7774,39 @@
           }
         }
         if (rect) clearBorderInk(bin, bw, bh);
-        // ① 라벨을 2배로 키우고 흰 여백을 둔 '원본 색' 그림 (가장 잘 읽힘)
+        // ① 라벨을 3배로 키우고 흰 여백을 둔 '원본 색' 그림 (가장 잘 읽힘)
         const pad = 30;
         const colorCanvas = document.createElement("canvas");
-        colorCanvas.width = bw * 2 + pad * 2;
-        colorCanvas.height = bh * 2 + pad * 2;
+        colorCanvas.width = bw * S + pad * 2;
+        colorCanvas.height = bh * S + pad * 2;
         const cctx = colorCanvas.getContext("2d");
         cctx.fillStyle = "#ffffff";
         cctx.fillRect(0, 0, colorCanvas.width, colorCanvas.height);
         cctx.imageSmoothingEnabled = true;
         cctx.imageSmoothingQuality = "high";
-        cctx.drawImage(imgEl, x0, y0, bw, bh, pad, pad, bw * 2, bh * 2);
+        cctx.drawImage(imgEl, x0, y0, bw, bh, pad, pad, bw * S, bh * S);
         // ② 흰 글씨를 검정으로 뒤집은 흑백 그림 (보조 수단)
         const binCanvas = document.createElement("canvas");
-        binCanvas.width = bw * 2 + pad * 2;
-        binCanvas.height = bh * 2 + pad * 2;
+        binCanvas.width = bw * S + pad * 2;
+        binCanvas.height = bh * S + pad * 2;
         const octx = binCanvas.getContext("2d");
         octx.fillStyle = "#ffffff";
         octx.fillRect(0, 0, binCanvas.width, binCanvas.height);
-        const od = octx.createImageData(bw * 2, bh * 2);
-        const ow = bw * 2;
+        const od = octx.createImageData(bw * S, bh * S);
+        const ow = bw * S;
         for (let y = 0; y < bh; y++) {
           for (let x = 0; x < bw; x++) {
             const v = bin[y * bw + x] ? 0 : 255;
-            for (let dy = 0; dy < 2; dy++) {
-              for (let dx = 0; dx < 2; dx++) {
-                const i = (((y * 2 + dy) * ow) + (x * 2 + dx)) * 4;
+            for (let dy = 0; dy < S; dy++) {
+              for (let dx = 0; dx < S; dx++) {
+                const i = (((y * S + dy) * ow) + (x * S + dx)) * 4;
                 od[i] = v; od[i + 1] = v; od[i + 2] = v; od[i + 3] = 255;
               }
             }
           }
         }
         const tmp = document.createElement("canvas");
-        tmp.width = bw * 2; tmp.height = bh * 2;
+        tmp.width = bw * S; tmp.height = bh * S;
         tmp.getContext("2d").putImageData(od, 0, 0);
         octx.drawImage(tmp, pad, pad);
         // ③ 파란 라벨 위 '흰 글씨' 전용 고대비 그림 (lum > 175 · 파란 기운이 강한 픽셀 = 파란 배경·테두리는 지움)
@@ -7787,28 +7821,28 @@
         }
         if (rect) clearBorderInk(hi, bw, bh);
         const hiCanvas = document.createElement("canvas");
-        hiCanvas.width = bw * 2 + pad * 2;
-        hiCanvas.height = bh * 2 + pad * 2;
+        hiCanvas.width = bw * S + pad * 2;
+        hiCanvas.height = bh * S + pad * 2;
         const hctx = hiCanvas.getContext("2d");
         hctx.fillStyle = "#ffffff";
         hctx.fillRect(0, 0, hiCanvas.width, hiCanvas.height);
-        const hd = hctx.createImageData(bw * 2, bh * 2);
+        const hd = hctx.createImageData(bw * S, bh * S);
         for (let y = 0; y < bh; y++) {
           for (let x = 0; x < bw; x++) {
             const v = hi[y * bw + x] ? 0 : 255;
-            for (let dy = 0; dy < 2; dy++) {
-              for (let dx = 0; dx < 2; dx++) {
-                const i = (((y * 2 + dy) * ow) + (x * 2 + dx)) * 4;
+            for (let dy = 0; dy < S; dy++) {
+              for (let dx = 0; dx < S; dx++) {
+                const i = (((y * S + dy) * ow) + (x * S + dx)) * 4;
                 hd[i] = v; hd[i + 1] = v; hd[i + 2] = v; hd[i + 3] = 255;
               }
             }
           }
         }
         const tmp2 = document.createElement("canvas");
-        tmp2.width = bw * 2; tmp2.height = bh * 2;
+        tmp2.width = bw * S; tmp2.height = bh * S;
         tmp2.getContext("2d").putImageData(hd, 0, 0);
         hctx.drawImage(tmp2, pad, pad);
-        return { color: colorCanvas, bin: binCanvas, hi: hiCanvas };
+        return { color: colorCanvas, bin: binCanvas, hi: hiCanvas, rect: rect };
       }
 
       function isWebHostPage() {
@@ -7970,16 +8004,31 @@
           reader.onload = (ev) => {
             const img = new Image();
             img.onload = () => {
-              const max = 560;
-              let w = img.width, h = img.height;
-              if (w > max || h > max) {
-                if (w >= h) { h = Math.round(h * max / w); w = max; }
-                else { w = Math.round(w * max / h); h = max; }
+              // 🔎 확대해도 선명하도록 긴 변 900px · 화질 85%로 보관합니다.
+              //    단, 미니앱 화면·백엔드가 받을 수 있는 크기(170,000자 ≈ 125KB)를 넘으면
+              //    화질을 한 단계씩 낮추고, 그래도 넘으면 크기를 줄여 '무조건' 그 안에 맞춥니다.
+              const IMG_LIMIT = 170000;
+              const encode = (max, quality) => {
+                let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+                if (w > max || h > max) {
+                  if (w >= h) { h = Math.round(h * max / w); w = max; }
+                  else { w = Math.round(w * max / h); h = max; }
+                }
+                const canvas = document.createElement("canvas");
+                canvas.width = w; canvas.height = h;
+                const cx = canvas.getContext("2d");
+                cx.imageSmoothingEnabled = true;
+                cx.imageSmoothingQuality = "high";
+                cx.drawImage(img, 0, 0, w, h);
+                return canvas.toDataURL("image/jpeg", quality);
+              };
+              const plans = [[900, 0.85], [900, 0.72], [900, 0.62], [760, 0.7], [660, 0.62], [560, 0.6]];
+              let out = "";
+              for (let pi = 0; pi < plans.length; pi++) {
+                out = encode(plans[pi][0], plans[pi][1]);
+                if (out.length <= IMG_LIMIT) break;
               }
-              const canvas = document.createElement("canvas");
-              canvas.width = w; canvas.height = h;
-              canvas.getContext("2d").drawImage(img, 0, 0, w, h);
-              newProdImgData = canvas.toDataURL("image/jpeg", 0.78);
+              newProdImgData = out;
               window.__newProdImgData = newProdImgData; // render()로 화면이 다시 그려져도 사진이 사라지지 않게 보관
               const prev = document.getElementById("newProdImgPreview");
               prev.src = newProdImgData;
