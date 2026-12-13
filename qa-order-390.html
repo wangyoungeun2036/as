@@ -5,33 +5,52 @@
   body{margin:0;padding:10px;background:#e5e7eb;font-family:sans-serif}
   .row{display:flex;gap:12px;align-items:flex-start}
   iframe{width:390px;height:900px;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
-  .tools{margin-bottom:8px}
+  .tools{margin-bottom:8px;display:flex;gap:8px;flex-wrap:wrap}
   .tools button{padding:6px 10px;font-size:12px}
 </style></head>
 <body>
-<div class="tools"><button type="button" id="btnNF">테스트: ai 못 찾음 상태로 보기</button></div>
+<div class="tools">
+  <button type="button" id="btnNF">테스트1: ai 못 찾음 상태로 보기</button>
+  <button type="button" id="btnCF">테스트2: [확정] 누른 모습 보기 (저장 안 함)</button>
+</div>
 <div class="row">
   <iframe id="f390" src="./order.html?qa=390" title="390"></iframe>
 </div>
 <script>
-  // 확인용 화면 상태만 바꿉니다 (서버·저장값은 그대로): 이 프레임의 주문 목록에서만
-  // 20261213.003 의 추천을 지우고, 그 주소의 우편번호 캐시를 안 보는 것으로 바꿔 그립니다.
-  document.getElementById('btnNF').onclick = function () {
+  // 확인용 '화면 상태'만 바꿉니다. 저장(localStorage)·서버·실제 주문은 건드리지 않고,
+  // 이 프레임이 쓰는 함수를 메모리 안에서만 바꿔 그립니다.
+  function frame() {
     var f = document.getElementById('f390');
-    var w = f.contentWindow;
+    return { f: f, w: f.contentWindow, d: f.contentDocument };
+  }
+  document.getElementById('btnNF').onclick = function () {
+    var o = frame(), w = o.w;
     if (!w || !w.loadOrders) return;
-    var list = w.loadOrders().map(function (o) {
-      var c = JSON.parse(JSON.stringify(o));
-      if (c.orderSeqNo === '20261213.003') {
-        c.zipPending = null;
-        c.addr = Object.assign({}, c.addr, { zip: '' });
-      }
+    var mem = w.loadOrders().map(function (x) {
+      var c = JSON.parse(JSON.stringify(x));
+      if (c.orderSeqNo === '20261213.003') { c.zipPending = null; c.addr = Object.assign({}, c.addr, { zip: '' }); }
       return c;
     });
-    w.loadOrders = function () { return JSON.parse(JSON.stringify(list)); };
+    w.loadOrders = function () { return mem; };
     w.readZipCache = function () { return null; };
     w.writeZipCache = function () {};
     w.render();
+  };
+  document.getElementById('btnCF').onclick = function () {
+    var o = frame(), w = o.w, d = o.d;
+    if (!w || !w.loadOrders) return;
+    var mem = w.loadOrders();
+    w.loadOrders = function () { return mem; };
+    w.saveOrders = function () {};
+    w.saveOrderPatchToServer = function () { return Promise.resolve({ ok: true }); };
+    w.saveAddrFixFromOrder = function () {};
+    var row = mem.filter(function (x) { return x.orderSeqNo === '20261213.003'; })[0];
+    if (row) { row.zipPending = { zip: '22009', std: '인천 연수구 컨벤시아대로252번길 30', query: '수동찾기' }; }
+    w.render();
+    setTimeout(function () {
+      var btns = d.querySelectorAll('[data-confirm-zip]');
+      if (btns.length) btns[0].click();
+    }, 120);
   };
 </script>
 </body>
