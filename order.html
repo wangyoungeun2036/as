@@ -1074,6 +1074,14 @@
         return { ok: true };
       }
 
+      // 📍 등록 주소 — 손님이 전화번호+PIN으로 등록한 배송지 전체 (관리자 비밀번호로만)
+      async function adminGetAddresses() {
+        const pw = adminPw();
+        if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
+        const r = await rpc("admin_get_addresses", { p_pw: pw });
+        if (!(r.json && r.json.ok)) throw rpcError(r, "등록 주소 목록을 불러오지 못했어요");
+        return Array.isArray(r.json.addresses) ? r.json.addresses : [];
+      }
       // ───────── 🪶 ping — 바뀐 것만 다시 받기 위한 버전 신호 (1건) ─────────
       async function readPing() {
         const r = await rest("ping?select=orders_ver,prod_ver,as_ver&limit=1");
@@ -1108,6 +1116,7 @@
         patchOrder: patchOrder,
         getClients: getClients,
         importClients: importClients,
+        adminGetAddresses: adminGetAddresses,
         readPing: readPing,
         bumpPing: bumpPing,
         flushPing: flushPing,
@@ -1866,8 +1875,12 @@
           } finally {
             window.__ordSyncingFromRemote = false;
           }
+          // 🕒 서버에서 받은 품절 설정도 3일 자동삭제 규칙을 한 번 돌립니다
+          try { ensureSoldOutAt(); autoDeleteExpiredSoldOut(); } catch (_) {}
           // 입력 중인 상품 폼이 있으면 화면을 덮어쓰지 않고 값만 조용히 갱신합니다
           if (typeof render === "function" && !adminUploadFormBusy()) render();
+          // 📍 등록 주소 탭을 보고 있으면 주소록도 같이 갱신
+          if (adminSubTab === "addrbook") { try { loadAddrBook(); } catch (_) {} }
         } catch (_) {}
       };
       window.pullOrderMetaFromSheet = window.pullOrderMeta;
@@ -4082,6 +4095,10 @@
       // ✏️ 관리자가 고친 상품명·상품코드도 같이 저장 (자동인식이 틀린 경우)
       const nextTitle = (title === undefined) ? String(prev.title || "") : String(title || "").trim();
       const nextCode = (code === undefined) ? String(prev.code || "") : String(code || "").trim();
+      // 🕒 품절 시작 시각 — 품절(표시 또는 재고 0)이면 처음 품절된 시각을 남기고, 풀리면 지웁니다
+      const wasSoldout = prev.soldout === true || (prev.stock !== null && prev.stock !== undefined && Number(prev.stock) <= 0);
+      const willSoldout = nextSoldout || (nextStock !== null && Number(nextStock) <= 0);
+      const nextSoldOutAt = willSoldout ? ((wasSoldout && prev.soldOutAt) ? Number(prev.soldOutAt) : Date.now()) : null;
       localStorage.setItem("ord_cfg_" + id, JSON.stringify({
         unit: unit || "1개",
         price: Number(price) || 0,
@@ -4089,10 +4106,53 @@
         boxQty: Math.max(0, Number(boxQty) || 0),
         stock: nextStock,
         soldout: nextSoldout,
+        soldOutAt: nextSoldOutAt,
         title: nextTitle,
         code: nextCode
       }));
     }
+
+    // 🕒 품절 3일 자동삭제 — [삭제] 버튼과 똑같이 ord_del_ 로 표시해 서버에 동기화합니다
+    const SOLD_OUT_AUTO_DEL_MS = 3 * 24 * 60 * 60 * 1000;
+    function soldOutAtOf(p) {
+      const cfg = getProdConfig(p && p.id) || {};
+      return Number(cfg.soldOutAt) || 0;
+    }
+    // 예전에 이미 품절이던 상품은 '지금'부터 3일 카운트를 시작합니다 (배포 직후 갑자기 지워지지 않게)
+    function ensureSoldOutAt() {
+      let changed = 0;
+      try {
+        getMergedProducts().forEach(p => {
+          if (!isProdSoldOut(p)) return;
+          const cfg = getProdConfig(p.id) || {};
+          if (Number(cfg.soldOutAt) > 0) return;
+          localStorage.setItem("ord_cfg_" + p.id, JSON.stringify(Object.assign({}, cfg, { soldOutAt: Date.now() })));
+          changed++;
+        });
+      } catch (_) {}
+      return changed;
+    }
+    function autoDeleteExpiredSoldOut() {
+      const gone = [];
+      try {
+        getMergedProducts().forEach(p => {
+          if (!isProdSoldOut(p)) return;
+          const at = soldOutAtOf(p);
+          if (!at || Date.now() - at < SOLD_OUT_AUTO_DEL_MS) return;
+          // [삭제] 버튼과 같은 방식 — ord_del_ 로 숨기고 서버(kv)로 동기화
+          try { localStorage.removeItem("ord_cprod_" + p.id); } catch (_) {}
+          localStorage.setItem("ord_del_" + p.id, "1");
+          try { localStorage.removeItem("ord_soldout_" + p.id); } catch (_) {}
+          try { delete cart[p.id]; } catch (_) {}
+          gone.push(p);
+        });
+      } catch (_) {}
+      if (gone.length) {
+        try { showToast(`🗑️ 품절 3일이 지난 상품 ${gone.length}개를 자동 삭제했어요`, 3600); } catch (_) {}
+      }
+      return gone.length;
+    }
+    window.autoDeleteExpiredSoldOut = autoDeleteExpiredSoldOut;
 
     function loadCustomProducts() {
       const list = [];
@@ -6927,6 +6987,109 @@
     };
 
 
+    // ═════════ 📍 등록 주소 — 주문 없이 먼저 등록된 손님 배송지 ═════════
+    //  · 서버 addresses 표(전화번호+PIN 별 배송지)를 관리자 비밀번호로 한 번에 받아옵니다
+    //  · 서버에 목록 함수가 아직 없으면(404) 한 번만 실행할 SQL을 보여 줍니다
+    const ADDRBOOK_SQL = `create or replace function public.admin_get_addresses(p_pw text)\nreturns jsonb language plpgsql security definer as $$\ndeclare rows_out jsonb;\nbegin\n  if not public._is_admin(p_pw) then return jsonb_build_object('ok', false, 'error', '관리자 인증 필요'); end if;\n  select coalesce(jsonb_agg(jsonb_build_object('phone', a.phone, 'addrs', a.addrs, 'updated_at', a.updated_at)), '[]'::jsonb)\n    into rows_out from public.addresses a;\n  return jsonb_build_object('ok', true, 'addresses', rows_out);\nend;\n$$;\ngrant execute on function public.admin_get_addresses(text) to anon;`;
+    let ADDR_BOOK = { list: [], at: "", error: "", needSql: false, loading: false, asked: false };
+    async function loadAddrBook() {
+      if (ADDR_BOOK.loading) return;
+      ADDR_BOOK.loading = true;
+      try {
+        const rows = await FS.adminGetAddresses();
+        ADDR_BOOK = { list: rows, at: formatKst24(), error: "", needSql: false, loading: false, asked: true };
+      } catch (e) {
+        const msg = String((e && (e.userMessage || e.message)) || "불러오지 못했어요");
+        const needSql = /404|not find|does not exist|Could not find|schema cache/i.test(msg);
+        ADDR_BOOK = { list: ADDR_BOOK.list, at: ADDR_BOOK.at, error: msg, needSql: needSql, loading: false, asked: true };
+      }
+      if (activeTab === "admin" && adminSubTab === "addrbook") { try { render(); } catch (_) {} }
+    }
+    window.loadAddrBook = loadAddrBook;
+
+    function addrBookHtml(allOrders) {
+      const counts = Object.create(null);
+      (allOrders || []).forEach(o => {
+        [String((o.addr && o.addr.phone) || ""), String(o.ordererPhone || "")].forEach(ph => {
+          const d = String(ph || "").replace(/\D/g, "");
+          if (d) counts[d] = (counts[d] || 0) + 1;
+        });
+      });
+      const rows = ADDR_BOOK.list.map(rec => {
+        const phone = String(rec.phone || "");
+        const d = phone.replace(/\D/g, "");
+        return { rec: rec, phone: d, n: counts[d] || 0, addrs: Array.isArray(rec.addrs) ? rec.addrs : [], at: String(rec.updated_at || "") };
+      }).sort((a, b) => {
+        if ((a.n > 0) !== (b.n > 0)) return a.n > 0 ? 1 : -1;   // 🆕 미주문 먼저
+        if (a.n !== b.n) return a.n - b.n;
+        return b.at.localeCompare(a.at);
+      });
+      const newCount = rows.filter(r => r.n === 0).length;
+      let html = `
+        <div class="card-box">
+          <h2 style="margin-bottom:6px;">📍 등록 주소 (${rows.length}명)</h2>
+          <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:8px;">손님이 <b>주문 없이 먼저 등록</b>한 배송지까지 모두 보입니다 · <b style="color:#b45309;">🆕 미주문 신규 ${newCount}명</b>${ADDR_BOOK.at ? ` · ${escapeHtml(ADDR_BOOK.at)} 기준` : ""}</div>
+          <button type="button" class="mini-btn" id="addrBookReloadBtn" style="width:100%;margin-bottom:8px;padding:8px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">${ADDR_BOOK.loading ? "⏳ 불러오는 중..." : "🔄 등록 주소 새로고침"}</button>
+      `;
+      if (ADDR_BOOK.error) {
+        html += `<div style="font-size:12.5px;color:#b91c1c;font-weight:800;line-height:1.5;background:#fef2f2;border:1px solid #fecaca;border-radius:9px;padding:8px 10px;">⚠️ ${escapeHtml(ADDR_BOOK.error)}</div>`;
+        if (ADDR_BOOK.needSql) {
+          html += `
+            <div style="margin-top:10px;background:#fff7ed;border:1.5px solid #fdba74;border-radius:10px;padding:10px;line-height:1.5;">
+              <div style="font-size:12.5px;font-weight:900;color:#9a3412;">한 번만 준비하면 됩니다 — Supabase SQL 1개 추가</div>
+              <div style="font-size:11.5px;color:#7c2d12;margin-top:4px;">Supabase → SQL Editor 에서 아래를 붙여넣고 RUN 하면, 이 탭에 손님들이 등록한 주소가 바로 나옵니다. (지금은 배송지 목록을 서버에서 꺼내는 함수가 아직 없습니다)</div>
+              <textarea id="addrBookSql" readonly rows="9" style="width:100%;box-sizing:border-box;margin-top:6px;padding:8px;border:1px solid #fdba74;border-radius:8px;font-size:11px;line-height:1.35;background:#fff;color:#0f172a;user-select:text;-webkit-user-select:text;">${escapeHtml(ADDRBOOK_SQL)}</textarea>
+              <div style="font-size:11px;color:#9a3412;margin-top:4px;">길게 눌러 복사 → SQL Editor 에 붙여넣기 → RUN</div>
+            </div>`;
+        }
+      } else if (!rows.length) {
+        html += `<div style="font-size:13px;color:#64748b;padding:10px 0;text-align:center;">${ADDR_BOOK.loading ? "불러오는 중..." : "아직 등록된 주소가 없어요."}</div>`;
+      }
+      rows.forEach(r => {
+        const isNew = r.n === 0;
+        html += `
+          <div style="border:1px solid ${isNew ? "#fcd34d" : "#e2e8f0"};background:${isNew ? "#fffbeb" : "#fff"};border-radius:12px;padding:9px 11px;margin-bottom:8px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span style="font-size:15px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;">${escapeHtml(r.phone || "(번호없음)")}</span>
+              ${isNew
+                ? `<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:900;white-space:nowrap;">🆕 미주문 신규</span>`
+                : `<span style="background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:900;white-space:nowrap;">주문 ${r.n}건</span>`}
+              <span style="margin-left:auto;font-size:11px;color:#64748b;white-space:nowrap;">배송지 ${r.addrs.length}개</span>
+            </div>
+        `;
+        if (!r.addrs.length) {
+          html += `<div style="font-size:12px;color:#94a3b8;margin-top:4px;">등록된 배송지가 없어요.</div>`;
+        }
+        r.addrs.forEach(a => {
+          const nick = String((a && (a.nick || a.name)) || "배송지");
+          const ph = String((a && a.phone) || "");
+          const ad = String((a && a.addr) || "");
+          const zip = zipOfAddr(a);
+          let cc = "";
+          try {
+            const m = resolveClientMatch({ addr: a || {}, ordererPhone: r.phone });
+            if (m && m.code) {
+              const rec = CLIENT_DB.byCode[m.code];
+              cc = `<span style="display:inline-block;margin-top:2px;font-size:11.5px;font-weight:900;color:#1d4ed8;">[${escapeHtml(m.code)}] ${escapeHtml(rec ? (clientDisplay(rec) || "") : String((a && a.clientName) || ""))}</span>`;
+            } else {
+              cc = `<span style="display:inline-block;margin-top:2px;font-size:11.5px;color:#b91c1c;">❌ 거래처 미매칭</span>`;
+            }
+          } catch (_) {}
+          html += `
+            <div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e2e8f0;font-size:12.5px;color:#334155;line-height:1.5;word-break:keep-all;">
+              <b style="font-size:13.5px;color:#0f172a;">${escapeHtml(nick)}</b> · ${escapeHtml(ph)}
+              ${zip ? `<b style="color:#0e7490;">📮 [${escapeHtml(zip)}]</b>` : `<span style="color:#b91c1c;font-weight:800;">📮 우편번호 없음</span>`}
+              <br/>${escapeHtml(ad)}
+              ${a && a.memo ? `<br/><span style="color:#0369a1;font-weight:700;">비고: ${escapeHtml(a.memo)}</span>` : ""}
+              <br/>${cc}
+            </div>`;
+        });
+        html += `</div>`;
+      });
+      html += `</div>`;
+      return html;
+    }
+
     function renderAdminTab() {
       if (!adminUnlocked) {
         document.getElementById("mainRoot").innerHTML = `
@@ -7001,12 +7164,13 @@
         { key: "orders", label: "📦 접수 목록" },
         { key: "ledger", label: "📥 장부·송장" },
         { key: "trash", label: `🗑️ 삭제 복구 (${deletedRows.length})` },
+        { key: "addrbook", label: "📍 등록 주소" },
         { key: "settings", label: "⚙️ 셋팅" }
       ];
       const subWrap = document.getElementById("adminSubTabs");
       if (subWrap) {
         subWrap.style.display = "block";
-        subWrap.innerHTML = `<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
+        subWrap.innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
           ADMIN_SUBS.map(t => `<button type="button" class="mini-btn" data-admin-sub="${t.key}" style="min-width:0;padding:8px 1px;font-size:9.8px;font-weight:800;white-space:normal;word-break:keep-all;line-height:1.25;letter-spacing:-0.04em;${adminSubTab === t.key ? "background:#1d4ed8;color:#fff;border-color:#1d4ed8;" : (t.key === "trash" ? "background:#fff1f2;color:#be123c;border-color:#fecaca;" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;")}">${t.label}</button>`).join("") +
           `</div>`;
         subWrap.querySelectorAll("[data-admin-sub]").forEach(btn => {
@@ -7194,6 +7358,10 @@
           <div id="priceList">
       `;
       prods.forEach(p => {
+        // 🕒 품절이면 3일 자동삭제까지 남은 날짜를 작게 보여 줍니다
+        const _soldNow = isProdSoldOut(p);
+        const _soldAt = soldoutAtOf(p);
+        const _soldLeft = _soldNow && _soldAt ? Math.max(0, Math.ceil((SOLD_OUT_AUTO_DEL_MS - (Date.now() - _soldAt)) / 86400000)) : 0;
         uploadHtml += `
           <div style="border-bottom:1px solid #e2e8f0;padding:8px 0;">
             <div style="display:flex;align-items:flex-start;gap:8px;min-width:0;margin-bottom:5px;">
@@ -7212,6 +7380,7 @@
                 <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:5px;min-width:0;">
                   <span style="color:#0369a1;background:#e0f2fe;padding:1px 5px;border-radius:5px;font-size:11.5px;font-weight:900;white-space:nowrap;display:inline-block;">📦 ${(p.stock !== null && p.stock !== undefined && p.stock !== '') ? "재고 " + p.stock + "개" : "재고 무한"}</span>
                   ${isPendingProd(p) ? `<span style="background:#0f172a;color:#fff;padding:1px 5px;border-radius:5px;font-size:11.5px;font-weight:900;white-space:nowrap;">⏳ 변환 대기</span>` : ""}
+                  ${_soldNow ? `<span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;padding:1px 5px;border-radius:5px;font-size:11px;font-weight:900;white-space:nowrap;line-height:1.35;">⏳ 품절 ${_soldLeft}일 남음 · 3일 내 미해제 시 자동삭제</span>` : ""}
                 </div>
               </div>
             </div>
@@ -7364,9 +7533,17 @@
       const html = (adminSubTab === "ledger") ? ledgerHtml
         : (adminSubTab === "trash") ? trashHtml
         : (adminSubTab === "upload") ? uploadHtml
+        : (adminSubTab === "addrbook") ? addrBookHtml(activeOrders)
         : (adminSubTab === "settings") ? settingsHtml
         : ordersHtml;
       document.getElementById("mainRoot").innerHTML = html;
+      // 📍 등록 주소 탭을 처음 열면 서버에서 한 번 불러옵니다 (무한 반복 없이 한 번만)
+      if (adminSubTab === "addrbook" && !ADDR_BOOK.asked && !ADDR_BOOK.loading) {
+        ADDR_BOOK.asked = true;
+        setTimeout(function () { try { loadAddrBook(); } catch (_) {} }, 30);
+      }
+      const addrBookReloadBtn = document.getElementById("addrBookReloadBtn");
+      if (addrBookReloadBtn) addrBookReloadBtn.onclick = () => { ADDR_BOOK.asked = false; loadAddrBook(); };
       const alertBtn = document.getElementById("orderAlertBtn");
       if (alertBtn) alertBtn.onclick = () => { enableOrderAlerts(); };
 
@@ -10130,6 +10307,8 @@
     })();
 
     // 시작 화면: 새로고침 전에 보던 탭(관리자 서브탭 포함)을 그대로 이어서 연다
+    // 🕒 품절 3일 지난 상품 자동 삭제 (이미 품절인 상품은 지금부터 카운트 시작)
+    try { ensureSoldOutAt(); autoDeleteExpiredSoldOut(); } catch (_) {}
     applyAdminBackdrop();
     switchTab(activeTab);
     // 관리자로 열려 있으면 새 주문 알림을 바로 켭니다
