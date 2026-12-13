@@ -11166,7 +11166,6 @@
   async function runAddrTests() {
     // 처음부터 서버를 막고, 관리자 세션을 비워 잠금 화면이 뜨게 합니다
     stubFetch();
-    try { sessionStorage.removeItem("ord_admin_pw"); sessionStorage.removeItem("ord_admin_unlocked"); sessionStorage.removeItem("ord_active_tab"); sessionStorage.removeItem("ord_admin_subtab"); } catch (_) {}
     await sleep(900);
     seedLocal();
     const adminTabBtn = Array.from(document.querySelectorAll(".tab-btn")).find(b => (b.textContent || "").indexOf("관리자") >= 0);
