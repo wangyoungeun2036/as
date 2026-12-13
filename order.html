@@ -6429,6 +6429,38 @@
         showToast("사업자등록증을 올렸어요");
         render();
       };
+      const openBizConfirmModal = function (dataUrl, nickPreview) {
+        return new Promise(function (resolve) {
+          let m = document.getElementById("bizUploadConfirmModal");
+          if (!m) {
+            m = document.createElement("div");
+            m.id = "bizUploadConfirmModal";
+            m.className = "modal-bg";
+            m.style.zIndex = "112";
+            m.innerHTML = `
+              <div class="modal-sheet" style="max-width:440px;">
+                <h2 style="margin:0 0 6px;font-size:16px;font-weight:900;color:#1d4ed8;">📄 사업자등록증을 등록하시겠습니까?</h2>
+                <div id="bizConfirmNick" style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:8px;"></div>
+                <img id="bizConfirmImg" src="" alt="미리보기" style="display:block;width:100%;max-height:46vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:10px;" />
+                <div style="display:flex;gap:8px;">
+                  <button type="button" id="bizConfirmNo" class="btn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">취소</button>
+                  <button type="button" id="bizConfirmYes" class="btn btn-primary" style="flex:1;">✅ 등록하기</button>
+                </div>
+              </div>`;
+            document.body.appendChild(m);
+          }
+          document.getElementById("bizConfirmImg").src = dataUrl;
+          document.getElementById("bizConfirmNick").textContent = "상호·지점명: " + (nickPreview || "미입력");
+          m.classList.add("open");
+          const done = function (ok) {
+            m.classList.remove("open");
+            resolve(ok);
+          };
+          document.getElementById("bizConfirmNo").onclick = function () { done(false); };
+          document.getElementById("bizConfirmYes").onclick = function () { done(true); };
+          m.onclick = function (ev) { if (ev.target === m) done(false); };
+        });
+      };
       if (bizPickBtn && bizFileIn) bizPickBtn.onclick = function () { bizFileIn.click(); };
       if (bizFileIn) bizFileIn.onchange = async function () {
         const f = bizFileIn.files && bizFileIn.files[0];
@@ -6436,9 +6468,16 @@
         bizSetStatus("🖼️ 사진 준비 중...");
         try {
           const d = await compressBizImage(f);
+          bizFileIn.value = "";
+          const nameIn = document.getElementById("bizNameIn");
+          const nickPreview = String((nameIn && nameIn.value) || "").trim();
+          const ok = await openBizConfirmModal(d, nickPreview);
+          if (!ok) { bizSetStatus(""); return; }
           await addBizItem(d);
-        } catch (_) { showToast("사진을 읽지 못했어요"); }
-        bizFileIn.value = "";
+        } catch (_) {
+          bizFileIn.value = "";
+          showToast("사진을 읽지 못했어요");
+        }
       };
       document.querySelectorAll("[data-biz-del]").forEach(btn => {
         btn.onclick = async function () {
