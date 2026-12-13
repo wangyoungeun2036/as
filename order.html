@@ -10377,7 +10377,7 @@
             <button type="button" class="mini-btn" id="clientDbReload" title="DB에서 다시 불러오기" style="flex:0 0 auto;background:#fff;color:#92400e;border-color:#fcd34d;">🔄</button>
           </div>
           <div id="clientDbResults" style="margin-top:6px;max-height:320px;overflow:auto;"></div>
-          <div style="margin-top:10px;border-top:1px dashed #fcd34d;padding-top:9px;">
+          <div id="clientDbFormBox" style="margin-top:10px;border-top:1px dashed #fcd34d;padding-top:9px;display:${(CLIENT_EDIT_CODE || CLIENT_FORM.c || CLIENT_FORM.n || CLIENT_FORM.r || CLIENT_FORM.b || CLIENT_FORM.a || CLIENT_FORM.p) ? "block" : "none"};">
             <div style="font-size:12.5px;font-weight:900;color:#92400e;margin-bottom:6px;">${CLIENT_EDIT_CODE ? "✏️ 거래처 수정 — [" + escapeHtml(CLIENT_EDIT_CODE) + "]" : "➕ 신규 거래처 추가"}</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;">
               <input type="text" id="clientDbCode" value="${escapeHtml(CLIENT_FORM.c)}" placeholder="거래처코드" style="min-width:0;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
