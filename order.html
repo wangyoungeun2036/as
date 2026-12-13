@@ -9471,14 +9471,12 @@
           v = v.replace(/\s*\([^)]*\)\s*$/, "").trim();
           if (v && !/^\(?(?:일반과세자|간이과세자|면세|법인명|법인영|단체명)\)?$/.test(v)) out.name = v;
         }
-        if (!out.ceo && (/(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：|｜]?/.test(cleanL) || /^(?:대표자성명|성명|성영|대표자|명$)/.test(headNoSpace) || /생\s*년\s*월\s*일/.test(cleanL)) && !/공\s*동\s*사\s*업\s*자/.test(cleanL)) {
+        if (!out.ceo && (/(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：|｜]?/.test(cleanL) || /^(?:대표자성명|성명|성영|대표자|명$)/.test(headNoSpace)) && !/공\s*동\s*사\s*업\s*자|생\s*년\s*월\s*일/.test(cleanL)) {
           let v = "";
           if (/^(?:대\s*표\s*자|성\s*[명영]|명$)/.test(headNoSpace) && colonIdx >= 0) {
             v = cleanBizVal(cleanL.slice(colonIdx + 1));
           } else if (/(?:대\s*표\s*자\s*성\s*명|성\s*[명영]|대\s*표\s*자)/.test(cleanL)) {
             v = afterColon(cleanL, /^.*?(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*[명영](?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：|｜]?/);
-          } else if (/생\s*년\s*월\s*일/.test(cleanL) && colonIdx >= 0) {
-            v = cleanBizVal(cleanL.slice(colonIdx + 1));
           }
           if (!v && nextLine && !/개\s*업|소\s*재\s*지|사\s*업\s*장|생\s*년\s*월\s*일|^\d{4}\s*년/.test(nextLine)) v = cleanBizVal(nextLine);
           v = v.split(/생\s*년\s*월\s*일|개\s*업|주\s*민/)[0].trim();
