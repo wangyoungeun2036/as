@@ -597,6 +597,30 @@
     </div>
   </div>
 
+  <div class="modal-bg modal-keyboard" id="firstAuthModal" style="z-index:99;">
+    <div class="modal-sheet" style="max-width:440px;">
+      <h2 style="margin:0 0 6px;font-size:17px;font-weight:900;color:#1e3a8a;">🔑 첫 등록 안내</h2>
+      <div style="font-size:13px;color:#334155;line-height:1.55;margin-bottom:10px;background:#eff6ff;border:1px solid #93c5fd;border-radius:9px;padding:9px 10px;">
+        <b>첫 등록 시에는 주소록 관리를 위해 전화번호 + 4자리 PIN 설정이 필요합니다.</b><br/>
+        <span style="font-size:12px;color:#475569;">이 번호와 PIN으로 내 배송지를 서버에 보관하고, 다른 폰에서도 불러올 수 있어요. 다음 주문부터는 다시 묻지 않습니다.</span>
+      </div>
+      <div class="field" style="margin-bottom:8px;">
+        <label>내 전화번호</label>
+        <input id="firstAuthPhone" type="tel" inputmode="numeric" placeholder="예: 010-1234-5678" autocomplete="tel" />
+      </div>
+      <div class="field" style="margin-bottom:4px;">
+        <label>4자리 PIN</label>
+        <input id="firstAuthPin" type="password" inputmode="numeric" maxlength="4" placeholder="숫자 4자리" autocomplete="off" />
+      </div>
+      <div id="firstAuthErr" style="display:none;font-size:12px;font-weight:800;color:#b91c1c;line-height:1.45;margin-top:4px;"></div>
+      <div style="font-size:11.5px;color:#64748b;line-height:1.45;margin-top:6px;">이미 등록한 번호라면 기존 PIN을 넣어 주세요 — 저장된 주소록을 같이 불러옵니다.</div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button type="button" class="btn" id="firstAuthCancelBtn" style="flex:1;padding:12px 10px;font-size:14px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전</button>
+        <button type="button" class="btn btn-primary" id="firstAuthOkBtn" style="flex:1.6;padding:12px 10px;font-size:14.5px;">✓ 저장하고 계속</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-bg" id="addrPreviewModal" style="z-index:99;">
     <div class="modal-sheet" style="max-width:440px;">
       <h2 style="margin:0 0 4px;font-size:17px;font-weight:900;color:#0e7490;">📮 이 내용으로 등록할까요?</h2>
@@ -5470,7 +5494,7 @@
             </div>
             <div class="field"><label>비고 (배송 메모)</label><input id="fMemo" placeholder="예: 카운터에 놔주세요" /></div>
           </div>
-          <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;padding:13px;font-size:14.5px;" id="saveAddrBtn">⚡ ${authReady ? "배송지 등록하기" : "배송지 등록하기 (전화번호·PIN은 아래 칸)"}</button>
+          <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;padding:13px;font-size:14.5px;" id="saveAddrBtn">⚡ 배송지 등록하기</button>
           <div style="margin-top:14px;border-top:1px dashed #cbd5e1;padding-top:10px;">
             <div style="background:${authReady ? "#ecfdf5" : "#fff7ed"};border:1.5px solid ${authReady ? "#86efac" : "#fdba74"};border-radius:10px;padding:9px 11px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -5491,8 +5515,8 @@
                   ${authReady
                     ? "다른 폰·다른 번호의 배송지를 불러오려면 그 번호와 PIN을 넣으세요. 이 폰에 기억된 번호도 함께 바뀝니다."
                     : (addrs.length
-                      ? `주문하거나 새 배송지를 추가할 때 <b>내 전화번호 + 4자리 PIN</b>이 함께 설정됩니다. 지금 이 폰에 저장된 배송지 <b>${addrs.length}개</b>는 그대로 유지되고, 같은 번호로 서버에 있던 배송지도 함께 불러옵니다.`
-                      : "이 폰에서는 다음부터 자동으로 기억돼요. 처음이면 위 <b>⚡ 배송지 등록하기</b>를 누를 때 이 번호·PIN이 함께 저장됩니다.")}
+                      ? `이 폰에 저장된 배송지 <b>${addrs.length}개</b>는 그대로 유지되고, 새 배송지를 등록할 때 <b>내 전화번호 + 4자리 PIN</b> 설정 팝업이 떠서 서버 주소록과 함께 관리됩니다.`
+                      : "처음 배송지를 등록할 때 <b>전화번호 + 4자리 PIN</b> 설정 팝업이 떠서 함께 저장돼요. 다음부터는 다시 묻지 않습니다.")}
                 </div>
                 ${!hasSheetApi ? `<div style="font-size:11.5px;color:#64748b;margin-top:4px;"></div>` : ""}
               </div>
@@ -5775,53 +5799,20 @@
 
         // === 전화번호 + 4자리 PIN — 첫 등록이든, 예전에 주소만 넣어 둔 폰이든 여기서 함께 설정 ===
         const needReg = !auth.phone || String(auth.pin || "").length !== 4;
-        const regPhoneEl = document.getElementById("regPhoneIn");
-        const regPinEl = document.getElementById("regPinIn");
         let remoteAuth = null;   // 이미 서버에 있는 번호인지 확인한 결과 (아래 등록에서 재사용)
         const saveLabel0 = saveBtn ? saveBtn.textContent : "";
         if (needReg) {
-          const authBox = document.getElementById("custAuthFields");
-          if (authBox) authBox.style.display = "block";
-          // 주소에 적힌 연락처가 있으면 전화번호 칸을 미리 채워 둡니다 (PIN만 넣으면 저장)
-          if (regPhoneEl) {
-            const typed = (regPhoneEl.value || "").replace(/\D/g, "");
-            const fromAddr = String(phone || "").replace(/\D/g, "");
-            if (!typed && fromAddr.length >= 9 && fromAddr.length <= 11 && fromAddr !== "0100000000") {
-              regPhoneEl.value = formatAuthPhone(fromAddr);
-            }
-          }
-          const regPhone = regPhoneEl ? (regPhoneEl.value || "").replace(/\D/g, "") : "";
-          const regPin = regPinEl ? (regPinEl.value || "").trim() : "";
-          const guideTo = (el, msg) => {
-            showToast(msg);
-            if (authBox) authBox.scrollIntoView({ behavior: "smooth", block: "center" });
-            if (el) setTimeout(() => { try { el.focus(); } catch (_) {} }, 260);
-          };
-          if (!regPhone && !regPin) {
-            guideTo(regPhoneEl, "첫 배송지 등록 시 내 전화번호와 4자리 PIN을 함께 입력해 주세요");
-            return;
-          }
-          if (!regPhone || regPhone.length < 9 || regPhone.length > 11) {
-            guideTo(regPhoneEl, "내 전화번호를 넣고 다시 눌러 주세요.");
-            return;
-          }
-          if (!/^\d{4}$/.test(regPin)) {
-            guideTo(regPinEl, "4자리 PIN을 넣고 다시 눌러 주세요.");
-            return;
-          }
-          // 이미 서버에 있는 번호면 PIN이 맞는지 먼저 확인 (틀린 PIN을 기억해 두지 않음)
+          // 🔑 첫 등록 팝업 — "주소록 관리를 위해 전화번호 + 4자리 PIN 설정이 필요합니다"
+          //  · 팝업에서 설정·확인을 마치면 **그대로 이 배송지 등록까지 이어서** 진행됩니다
           if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "번호·PIN 확인 중..."; }
-          try { remoteAuth = await remoteLoadAddrs(regPhone, regPin); } catch (_) { remoteAuth = null; }
+          let got = null;
+          try {
+            const firstPhone = (String(phone || "").replace(/\D/g, "") === "0100000000") ? "" : phone;
+            got = await openFirstAuthModal(firstPhone);
+          } catch (_) { got = null; }
           finally { if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = saveLabel0; } }
-          if (!remoteAuth) {
-            guideTo(regPinEl, "서버에 연결하지 못했어요 · 인터넷을 확인하고 다시 눌러 주세요");
-            return;
-          }
-          if (remoteAuth.ok === false) {
-            guideTo(regPinEl, "이미 등록된 번호예요 · 기존 4자리 PIN을 입력해 주세요");
-            return;
-          }
-          saveCustomerAuth(regPhone, regPin);   // 내 번호·PIN 기억 (ord_orderer_phone 도 함께)
+          if (!got) return;
+          remoteAuth = got.remote || null;
         }
 
         // ✅ 등록 전 최종 확인: 자동으로 나눈 내용이 맞는지 보고 등록 (수정하기를 누르면 직접 입력칸을 펼칩니다)
@@ -8575,6 +8566,72 @@
       btn.onclick = () => switchTab(btn.getAttribute("data-tab"));
     });
 
+    // 🔑 첫 배송지 등록 팝업 — 전화번호 + 4자리 PIN을 받아 기기에 기억하고 서버 주소록과 연결
+    //  · 이미 서버에 있는 번호 → PIN 확인 후 저장된 주소록을 같이 불러옴
+    //  · 새 번호 → 이 PIN으로 새로 설정
+    //  · 성공: { phone, pin, remote } / 취소: null
+    let _firstAuthDone = null;
+    function closeFirstAuth(result) {
+      const m = document.getElementById("firstAuthModal");
+      if (m) m.classList.remove("open");
+      const fn = _firstAuthDone;
+      _firstAuthDone = null;
+      if (fn) fn(result || null);
+    }
+    function firstAuthError(msg) {
+      const el = document.getElementById("firstAuthErr");
+      if (!el) return;
+      el.textContent = msg || "";
+      el.style.display = msg ? "block" : "none";
+    }
+    function openFirstAuthModal(prefillPhone) {
+      return new Promise((resolve) => {
+        const m = document.getElementById("firstAuthModal");
+        if (!m) { resolve(null); return; }
+        _firstAuthDone = resolve;
+        const ph = document.getElementById("firstAuthPhone");
+        const pin = document.getElementById("firstAuthPin");
+        const okBtn = document.getElementById("firstAuthOkBtn");
+        const noBtn = document.getElementById("firstAuthCancelBtn");
+        firstAuthError("");
+        if (ph) ph.value = prefillPhone ? formatAuthPhone(String(prefillPhone).replace(/\D/g, "")) : "";
+        if (pin) { pin.value = ""; pin.oninput = () => { const only = String(pin.value || "").replace(/\D/g, "").slice(0, 4); if (only !== pin.value) pin.value = only; }; }
+        if (noBtn) noBtn.onclick = () => closeFirstAuth(null);
+        if (okBtn) okBtn.onclick = async () => {
+          const phoneDigits = String((ph && ph.value) || "").replace(/\D/g, "");
+          const pinVal = String((pin && pin.value) || "").trim();
+          if (phoneDigits.length < 9 || phoneDigits.length > 11) { firstAuthError("전화번호를 정확히 넣어 주세요."); if (ph) { try { ph.focus(); } catch (_) {} } return; }
+          if (!/^\d{4}$/.test(pinVal)) { firstAuthError("4자리 PIN을 넣어 주세요."); if (pin) { try { pin.focus(); } catch (_) {} } return; }
+          okBtn.disabled = true;
+          const label = okBtn.textContent;
+          okBtn.textContent = "확인 중...";
+          try {
+            let remote = null;
+            try { remote = await remoteLoadAddrs(phoneDigits, pinVal); } catch (_) { remote = null; }
+            if (!remote) { firstAuthError("서버에 연결하지 못했어요 · 인터넷을 확인하고 다시 눌러 주세요"); return; }
+            if (remote.ok === false) {
+              firstAuthError("이미 등록된 번호예요 · 기존 4자리 PIN을 입력해 주세요");
+              if (pin) { pin.value = ""; try { pin.focus(); } catch (_) {} }
+              return;
+            }
+            saveCustomerAuth(phoneDigits, pinVal);   // 내 번호·PIN 기억 (ord_orderer_phone 도 함께)
+            // 서버에 이 번호로 저장된 주소록이 있으면 이 기기에도 합쳐 둡니다
+            try {
+              if (remote && Array.isArray(remote.addrs) && remote.addrs.length) {
+                saveAddrs(mergeAddrs(loadAddrs(), remote.addrs));
+              }
+            } catch (_) {}
+            closeFirstAuth({ phone: phoneDigits, pin: pinVal, remote: remote });
+          } finally {
+            okBtn.disabled = false;
+            okBtn.textContent = label;
+          }
+        };
+        m.classList.add("open");
+        setTimeout(() => { try { (ph && !ph.value ? ph : (pin || ph)).focus(); } catch (_) {} }, 250);
+      });
+    }
+
     // 배송지 등록 공통 로직 (배송지 탭·주문서 창에서 같이 씁니다)
     // 붙여넣은 글에서 받는 분·연락처·주소를 나누고, 등록 전에 우편번호로 주소를 확인합니다.
     async function registerAddressInline(opts) {
@@ -8787,6 +8844,15 @@
         const bulkRaw = (bulkEl && bulkEl.value ? bulkEl.value : "").trim();
         if (!bulkRaw) { showToast("주소와 연락처를 붙여넣어 주세요."); if (bulkEl) bulkEl.focus(); return; }
         if (inlineAddrSave.disabled) return;
+        // 🔑 첫 등록: 주소록 관리를 위해 전화번호 + 4자리 PIN 팝업을 먼저 띄우고,
+        //    설정·확인을 마치면 그대로 이 주소 등록까지 이어서 진행합니다 (이미 설정된 기기는 팝업 없음)
+        const authBefore = loadCustomerAuth();
+        if (!(authBefore.phone && String(authBefore.pin || "").length === 4)) {
+          let guessPhone = "";
+          try { guessPhone = String(parseBulkAddress(bulkRaw).phone || "").replace(/\D/g, ""); } catch (_) { guessPhone = ""; }
+          const got = await openFirstAuthModal(guessPhone);
+          if (!got) return;
+        }
         const label = inlineAddrSave.textContent;
         inlineAddrSave.disabled = true;
         inlineAddrSave.textContent = "📮 주소 확인 중...";
