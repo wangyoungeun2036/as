@@ -8601,7 +8601,15 @@
         document.querySelectorAll(".modal-bg").forEach(function (el) {
           // ⚠️ .modal-bg 는 open 클래스로만 열고 닫습니다 — inline display:none 을 남기면
           //    다음에 열 때도 안 보입니다 (뒤로가기로 닫을 때 특히 조심)
-          watch(el, function (e) { return e.classList.contains("open"); }, function () { try { el.classList.remove("open"); } catch (_) {} });
+          watch(el, function (e) { return e.classList.contains("open"); }, function () {
+            try { el.classList.remove("open"); } catch (_) {}
+            // 뒤로가기로 닫혀도 기다리던 흐름이 멈추지 않게 '취소'로 알려 줍니다
+            try {
+              if (el.id === "firstAuthModal") closeFirstAuth(null);
+              else if (el.id === "addrPreviewModal") closeAddrPreview(false);
+              else if (el.id === "addrConfirmModal") closeAddrConfirm({ action: "cancel" });
+            } catch (_) {}
+          });
         });
         ["imgZoomModal", "copyNoticeModal", "searchBar"].forEach(function (id) {
           const el = document.getElementById(id);
