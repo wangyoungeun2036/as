@@ -7000,7 +7000,14 @@
           ADMIN_SUBS.map(t => `<button type="button" class="mini-btn" data-admin-sub="${t.key}" style="min-width:0;padding:8px 1px;font-size:9.8px;font-weight:800;white-space:normal;word-break:keep-all;line-height:1.25;letter-spacing:-0.04em;${adminSubTab === t.key ? "background:#1d4ed8;color:#fff;border-color:#1d4ed8;" : (t.key === "trash" ? "background:#fff1f2;color:#be123c;border-color:#fecaca;" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;")}">${t.label}</button>`).join("") +
           `</div>`;
         subWrap.querySelectorAll("[data-admin-sub]").forEach(btn => {
-          btn.onclick = () => { adminSubTab = btn.getAttribute("data-admin-sub"); try { sessionStorage.setItem("ord_admin_subtab", adminSubTab); } catch (_) {} render(); };
+          btn.onclick = () => {
+            const nextSub = btn.getAttribute("data-admin-sub");
+            const prevSub = adminSubTab;
+            adminSubTab = nextSub;
+            try { sessionStorage.setItem("ord_admin_subtab", adminSubTab); } catch (_) {}
+            render();
+            ordAdminSubHistory(prevSub, nextSub);
+          };
         });
       }
 
@@ -8530,7 +8537,108 @@
       });
     }
 
-    function switchTab(tab) {
+    // ═════════ ⬅️ 폰 하단 '<' 뒤로가기 = 화면의 '← 이전' 버튼 ═════════
+    //  · 모달을 열거나 주문하기가 아닌 탭(배송지·관리자·주문내역)·관리자 서브화면으로 들어가면 history 한 칸을 쌓습니다
+    //  · 폰 뒤로가기를 누르면 popstate 가 잡아서 **페이지를 벗어나지 않고** 그 창만 닫습니다
+    //  · 화면의 ← 이전·× 버튼으로 닫을 때는 history.back() 을 한 번 같이 불러 칸을 맞춥니다 (중복 back 으로 페이지가 튀지 않게 skip 플래그)
+    const NAV = { stack: [], skip: 0, inPop: false };
+    window.__ordNavPush = function (layer) {
+      NAV.stack.push(layer);
+      try { history.pushState({ ordNav: NAV.stack.length }, ""); } catch (_) {}
+    };
+    window.__ordNavDrop = function (layer) {
+      const i = NAV.stack.indexOf(layer);
+      if (i >= 0) { NAV.stack.splice(i, 1); return true; }
+      return false;
+    };
+    window.__ordNavConsume = function (layer) {
+      if (!window.__ordNavDrop(layer)) return false;
+      NAV.skip++;
+      try { history.back(); } catch (_) { NAV.skip = Math.max(0, NAV.skip - 1); }
+      // history.back() 이 아예 안 먹는 환경에서 skip 이 남아 다음 뒤로가기를 먹지 않게 잠시 뒤 되돌립니다
+      setTimeout(function () { NAV.skip = Math.max(0, NAV.skip - 1); }, 900);
+      return true;
+    };
+    window.addEventListener("popstate", function () {
+      if (NAV.skip > 0) { NAV.skip = Math.max(0, NAV.skip - 1); return; }
+      const layer = NAV.stack.pop();
+      if (!layer) return;   // 열린 창이 없으면 브라우저 기본대로 (이전 페이지로)
+      NAV.inPop = true;
+      try { layer.close(); } catch (_) {}
+      setTimeout(function () { NAV.inPop = false; }, 0);
+    });
+    // 🔎 열린 창 감시 — .modal-bg(open 클래스)·사진 확대창·주소 안내창·검색바를 자동으로 잡습니다
+    (function () {
+      const openLayers = [];   // { el, layer }
+      function layerOf(el) {
+        const hit = openLayers.find(function (o) { return o.el === el; });
+        return hit ? hit.layer : null;
+      }
+      function ovPush(el) {
+        if (layerOf(el)) return;
+        const layer = { kind: "overlay", el: el, close: function () { try { el.classList.remove("open"); } catch (_) {} if (el.style) el.style.display = "none"; } };
+        openLayers.push({ el: el, layer: layer });
+        window.__ordNavPush(layer);
+      }
+      function ovClose(el) {
+        const i = openLayers.findIndex(function (o) { return o.el === el; });
+        if (i < 0) return;
+        const layer = openLayers[i].layer;
+        openLayers.splice(i, 1);
+        if (!NAV.inPop) window.__ordNavConsume(layer);   // 화면 버튼으로 닫은 경우만 history 한 칸 소비
+      }
+      function watch(el, isOpen) {
+        let was = isOpen(el);
+        const mo = new MutationObserver(function () {
+          const now = isOpen(el);
+          if (now === was) return;
+          was = now;
+          if (now) ovPush(el); else ovClose(el);
+        });
+        mo.observe(el, { attributes: true, attributeFilter: ["class", "style"] });
+      }
+      function boot() {
+        document.querySelectorAll(".modal-bg").forEach(function (el) {
+          watch(el, function (e) { return e.classList.contains("open"); });
+        });
+        ["imgZoomModal", "copyNoticeModal", "searchBar"].forEach(function (id) {
+          const el = document.getElementById(id);
+          if (!el) return;
+          watch(el, function (e) {
+            const d = String(e.style.display || "").toLowerCase();
+            return d !== "" && d !== "none";
+          });
+        });
+      }
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+      else boot();
+    })();
+
+    // ⬅️ 관리자 서브화면(➕ 상품 올리기·📦 접수 목록·📥 장부·🗑️ 복구·⚙️ 셋팅)도 뒤로가기로 돌아오게
+    let _ordAdminSubLayer = null;
+    function ordAdminSubHistory(prevSub, nextSub) {
+      if (!prevSub || prevSub === nextSub) return;
+      if (nextSub === "orders") {
+        const l = _ordAdminSubLayer;
+        _ordAdminSubLayer = null;
+        if (l) window.__ordNavConsume(l);
+      } else if (!_ordAdminSubLayer) {
+        const l = {
+          kind: "adminSub",
+          close: function () {
+            adminSubTab = "orders";
+            try { sessionStorage.setItem("ord_admin_subtab", "orders"); } catch (_) {}
+            render();
+          }
+        };
+        _ordAdminSubLayer = l;
+        window.__ordNavPush(l);
+      }
+    }
+
+    function switchTab(tab, opts) {
+      const _noHist = !!(opts && opts.noHistory);
+      const _prevTab = activeTab;
       activeTab = tab;
       // 📋 관리자 탭을 열면 상품 사진 글자 인식(Tesseract)을 미리 준비해 둡니다 (웹)
       if (tab === "admin") { try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} }
@@ -8557,8 +8665,21 @@
         }
       }
       render();
+      // ⬅️ 뒤로가기: 주문하기가 아닌 화면으로 들어가면 history 한 칸을 쌓고,
+      //    주문하기로 돌아오면(화면 버튼) 그 칸을 같이 소비합니다
+      if (_prevTab !== tab) {
+        const lay = window.__ordTabLayer;
+        if (tab === "order") {
+          window.__ordTabLayer = null;
+          if (lay && !_noHist) window.__ordNavConsume(lay);
+          else if (lay && _noHist) window.__ordNavDrop(lay);
+        } else if (!lay && !_noHist) {
+          const l = { kind: "tab", close: function () { switchTab("order", { noHistory: true }); } };
+          window.__ordTabLayer = l;
+          window.__ordNavPush(l);
+        }
+      }
     }
-
     const _addrConfirmCloseBtn = document.getElementById("addrConfirmCloseBtn");
     if (_addrConfirmCloseBtn) _addrConfirmCloseBtn.onclick = () => closeAddrConfirm({ action: "cancel" });
 
