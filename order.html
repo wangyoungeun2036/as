@@ -9546,23 +9546,26 @@
         }
       }
       if (out.name) {
-        out.name = out.name.replace(/["'”’`]+$/g, "").trim();
+        out.name = out.name.replace(/["'”’`]+$/g, "").replace(/\s+[iIl|]+$/g, "").trim();
       }
       if (out.ceo) {
         out.ceo = out.ceo
           .replace(/\s*외\s*[|lI1!]\s*[명영]/g, " 외 1명")
           .replace(/\s*외\s*(\d+)\s*[명영]/g, " 외 $1명")
           .replace(/["'”’`]+$/g, "")
+          .replace(/\s+[iIl|]+$/g, "")
           .trim();
         // 무료 OCR이 작은 한글 이름을 'man', 'aa' 등 짧은 영문으로 잘못 읽은 경우 비움
         if (/^[a-zA-Z]{1,5}$/.test(out.ceo)) out.ceo = "";
       }
       if (out.bizType) {
-        // [업태] 네모칸 테두리가 EE, EH, E1 또는 '업태도매'처럼 붙어 읽히는 오인식 제거
+        // [업태] 네모칸 테두리가 EE, EH, E1 또는 '의 종류 :엄태도매'처럼 붙어 읽히는 오인식 제거
         out.bizType = out.bizType
+          .replace(/^(?:.*?(?:종\s*류|업\s*[태테]|엄\s*[태테]|얼\s*[태테]))\s*[:：|｜]*\s*/, "")
           .replace(/^(?:[A-Za-z0-9]{1,3}\s+)+/, "")
           .replace(/^업\s*태\s*[:：|｜]*/g, "")
           .replace(/^[\s\-:：|｜\[\]()]+/, "")
+          .replace(/\s+[iIl|]+$/g, "")
           .trim();
       }
       if (out.bizItem) {
@@ -9570,6 +9573,7 @@
           .replace(/^(?:[A-Za-z0-9]{1,3}\s+)+/, "")
           .replace(/민형뽑기/g, "인형뽑기")
           .replace(/인형뽑7l|민형뽑7l/g, "인형뽑기")
+          .replace(/\s+[iIl|]+$/g, "")
           .trim();
       }
       return out;
