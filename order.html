@@ -41,6 +41,12 @@
          96px(장바구니 바+여유) + 따라다니는 버튼 2개 높이(78px) = 174px */
       padding-bottom: calc(174px + env(safe-area-inset-bottom));
     }
+    /* 📋 관리자로 열려 있을 때는 바탕색을 따뜻한 연노랑으로 — 손님 화면과 한눈에 구분됩니다(헷갈림 방지)
+       · 관리자 잠금이 풀린 기기에서만 붙는 표시이고, 잠그면(새로 열어 잠금 상태면) 원래 회색으로 돌아갑니다
+       · 흰 상품 카드·글씨는 그대로라 읽기 편합니다 */
+    html.admin-mode, body.admin-mode { background: #fef3c7; }
+    body.admin-mode .tabs { background: #fffbeb; }
+    body.admin-mode .tab-btn.active { background: #fef9c3; }
     .topbar {
       position: sticky;
       top: 0;
@@ -6830,6 +6836,7 @@
           sessionStorage.setItem("ord_admin_unlocked", "1");
           try { localStorage.setItem("ord_owner_device", "1"); } catch (_) {}
           adminUnlocked = true;
+          applyAdminBackdrop();
           try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} // 상품 사진 글자 인식 미리 준비
           ensureAudioCtx(); // 방금 누른 클릭으로 알림음이 바로 울리게
           showToast("관리자 모드 · 주문 목록과 거래처 DB를 불러오는 중...");
@@ -9386,7 +9393,19 @@
       });
     }
 
+    // 📋 관리자로 열려 있으면 바탕색을 따뜻한 연노랑으로 바꿉니다 (손님 화면과 헷갈리지 않게)
+    //  · 주문하기·배송지·관리자 어느 탭에 있든 같이 바뀌고, 잠금 상태(새로 열었을 때)면 원래 회색입니다
+    function applyAdminBackdrop() {
+      try {
+        const on = !!adminUnlocked;
+        document.body.classList.toggle("admin-mode", on);
+        document.documentElement.classList.toggle("admin-mode", on);
+      } catch (_) {}
+    }
+    window.applyAdminBackdrop = applyAdminBackdrop;
+
     function render() {
+      applyAdminBackdrop();
       const upWrap = document.getElementById("adminUploadWrap");
       if (upWrap) upWrap.style.display = (activeTab === "admin" && adminUnlocked && adminSubTab === "upload") ? "block" : "none";
       const subWrapEl = document.getElementById("adminSubTabs");
@@ -9682,6 +9701,7 @@
     })();
 
     // 시작 화면: 새로고침 전에 보던 탭(관리자 서브탭 포함)을 그대로 이어서 연다
+    applyAdminBackdrop();
     switchTab(activeTab);
     // 관리자로 열려 있으면 새 주문 알림을 바로 켭니다
     if (adminUnlocked) setTimeout(() => { try { startOrderWatch(); } catch (_) {} }, 600);
