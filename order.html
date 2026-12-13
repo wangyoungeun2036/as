@@ -6598,13 +6598,15 @@
         const now = Date.now();
         const newItems = slice.map(function (ent, idx) {
           const f = (ent.ocrRes && ent.ocrRes.fields) || {};
-          const nick = String(ent.nick || f.name || "").trim() || "사업자등록증";
-          if (nick && nick !== "사업자등록증") f.name = nick;
+          const bizName = String(ent.bizName || f.name || "").trim();
+          const subNick = String(ent.subNick || "").trim();
+          if (bizName) f.name = bizName;
+          const dispNick = (bizName && subNick) ? (bizName + " (" + subNick + ")") : (bizName || subNick || "사업자등록증");
           const id = "biz_" + (now + idx);
           if (f.bizNo || f.name || f.ceo || f.addr || f.bizType || f.bizItem || f.email) {
             saveBizOcr(id, f);
           }
-          return { id: id, kind: "biz", nick: nick, name: nick, phone: formatAuthPhone(auth.phone), addr: "", zip: "", img: ent.img, at: formatKst24() };
+          return { id: id, kind: "biz", nick: dispNick, name: bizName || dispNick, phone: formatAuthPhone(auth.phone), addr: "", zip: "", img: ent.img, at: formatKst24() };
         });
         saveAddrs(loadAddrs().concat(newItems));
         const res = await remoteSaveAddrs(auth.phone, auth.pin, loadAddrs());
@@ -6632,8 +6634,17 @@
                 ${entries.map(function (ent, idx) {
                   const f = (ent.ocrRes && ent.ocrRes.fields) || {};
                   return `<div style="border:1px solid #cbd5e1;border-radius:9px;padding:8px;background:#f8fafc;">
-                    <div style="font-size:11px;font-weight:800;color:#64748b;margin-bottom:3px;">${multi ? `#${idx + 1} · ` : ""}상호 ${f.bizNo ? `(${escapeHtml(f.bizNo)})` : ""}</div>
-                    <input data-bc-nick="${idx}" value="${escapeHtml(ent.nick || f.name || "")}" placeholder="사업자등록증 상호" style="width:100%;padding:7px 9px;border:1.5px solid #93c5fd;border-radius:7px;font-size:13px;font-weight:800;color:#0f172a;background:#fff;" />
+                    <div style="font-size:11px;font-weight:800;color:#64748b;margin-bottom:4px;">${multi ? `#${idx + 1} · ` : ""}${f.bizNo ? `사업자번호 ${escapeHtml(f.bizNo)}` : "사업자정보"}${f.ceo ? ` · ${escapeHtml(f.ceo)}` : ""}</div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                      <div>
+                        <label style="display:block;font-size:10.5px;font-weight:800;color:#475569;margin-bottom:2px;">상호 (자동 인식)</label>
+                        <input data-bc-biz="${idx}" value="${escapeHtml(ent.bizName != null ? ent.bizName : (ent.nick || f.name || ""))}" placeholder="상호" style="width:100%;padding:7px 8px;border:1.5px solid #93c5fd;border-radius:7px;font-size:12.5px;font-weight:800;color:#0f172a;background:#fff;" />
+                      </div>
+                      <div>
+                        <label style="display:block;font-size:10.5px;font-weight:800;color:#475569;margin-bottom:2px;">닉네임 (지점 구분·선택)</label>
+                        <input data-bc-sub="${idx}" value="${escapeHtml(ent.subNick || "")}" placeholder="예: 홍대점" style="width:100%;padding:7px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;font-weight:700;color:#0f172a;background:#fff;" />
+                      </div>
+                    </div>
                     ${f.addr ? `<div style="font-size:11px;color:#334155;margin-top:4px;line-height:1.35;">📍 ${escapeHtml(f.addr)}</div>` : ""}
                     ${!multi ? `<img src="${escapeHtml(ent.img)}" alt="미리보기" style="display:block;width:100%;max-height:36vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:8px;margin-top:7px;" />` : ""}
                   </div>`;
@@ -6648,8 +6659,10 @@
           const done = function (ok) {
             if (ok) {
               entries.forEach(function (ent, idx) {
-                const inp = m.querySelector('[data-bc-nick="' + idx + '"]');
-                if (inp) ent.nick = String(inp.value || "").trim();
+                const bInp = m.querySelector('[data-bc-biz="' + idx + '"]');
+                const sInp = m.querySelector('[data-bc-sub="' + idx + '"]');
+                if (bInp) ent.bizName = String(bInp.value || "").trim();
+                if (sInp) ent.subNick = String(sInp.value || "").trim();
               });
             }
             m.classList.remove("open");
