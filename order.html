@@ -494,11 +494,6 @@
         <img id="newProdImgPreview" src="" style="display:none;width:96px;height:96px;object-fit:cover;border-radius:10px;margin-top:6px;border:1px solid #cbd5e1;" />
         <div id="newProdOcrStatus" style="display:none;margin-top:6px;font-size:11.5px;font-weight:800;line-height:1.45;background:#f0fdfa;border:1px solid #99f6e4;border-radius:8px;padding:5px 8px;"></div>
       </div>
-      <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
-        <label>📋 상품 정보 붙여넣기 (자동 분리)</label>
-        <textarea id="bulkProdInput" rows="2" placeholder="예: 927414 키티 투명 브러시 케이스 15개 단위 한박스 30"></textarea>
-        <button type="button" class="mini-btn" id="parseBulkProdBtn" style="margin-top:6px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">코드·상품명·단위 자동 채우기</button>
-      </div>
       <div class="grid-2">
         <div class="field"><label>상품코드</label><input id="newProdCode" placeholder="예: 927414" /></div>
         <div class="field"><label>상품명</label><input id="newProdTitle" placeholder="예: 키티 투명 브러시 케이스" /></div>
@@ -514,6 +509,11 @@
         <input type="number" min="0" id="newProdStock" placeholder="비워두면 계속 주문 가능 (예: 120)" style="background:#fef08a;border:2px solid #eab308;font-weight:800;color:#111827;" />
       </div>
       <a id="addProdBtn" href="prompt:상품 주문서 앱에 새 상품 사진 올렸어요. 바로 인식해서 등록해 주세요." class="btn btn-primary" style="display:block;width:100%;text-align:center;text-decoration:none;box-sizing:border-box;">상품 올리기</a>
+      <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
+        <label>📋 상품 정보 붙여넣기 (자동 분리)</label>
+        <textarea id="bulkProdInput" rows="2" placeholder="예: 927414 키티 투명 브러시 케이스 15개 단위 한박스 30"></textarea>
+        <button type="button" class="mini-btn" id="parseBulkProdBtn" style="margin-top:6px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">코드·상품명·단위 자동 채우기</button>
+      </div>
     </div>
   </div>
   <main class="wrap" id="mainRoot"></main>
