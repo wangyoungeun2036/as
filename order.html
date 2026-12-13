@@ -6401,15 +6401,19 @@
             im.onload = function () {
               try {
                 const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
-                const scale = Math.min(1, 900 / Math.max(1, Math.max(w, h)));
+                const maxDim = Math.max(1, Math.max(w, h));
+                // 큰 파일은 원본 해상도 그대로 유지, 1600px보다 작은 파일은 1600px까지 확대 저장
+                const scale = maxDim >= 1600 ? 1 : Math.min(2.5, 1600 / maxDim);
                 const cv = document.createElement("canvas");
                 cv.width = Math.max(1, Math.round(w * scale));
                 cv.height = Math.max(1, Math.round(h * scale));
                 const ctx = cv.getContext("2d");
                 ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = "high";
                 ctx.drawImage(im, 0, 0, cv.width, cv.height);
-                let out = cv.toDataURL("image/jpeg", 0.7);
-                if (out.length > 220000) out = cv.toDataURL("image/jpeg", 0.5);
+                let out = cv.toDataURL("image/jpeg", 0.85);
+                if (out.length > 900000) out = cv.toDataURL("image/jpeg", 0.72);
                 res(out);
               } catch (e) { rej(e); }
             };
