@@ -6684,10 +6684,22 @@
           if (isPdf) {
             entries = await renderBizPdfAllPages(f);
           } else {
-            const d = await compressBizImage(f);
-            bizSetStatus("🔍 사업자등록증 상호를 읽는 중...");
+            // 1) 압축 전 원본 고화질로 먼저 글자 인식 (작은 글자 인식률 대폭 향상)
+            bizSetStatus("🔍 원본 고화질로 사업자등록증 읽는 중...");
             let ocrRes = null;
-            try { ocrRes = await recognizeBizCertImage(d); } catch (_) {}
+            try {
+              const rawUrl = await new Promise(function (res, rej) {
+                const fr = new FileReader();
+                fr.onload = function () { res(String(fr.result || "")); };
+                fr.onerror = function () { rej(new Error("read")); };
+                fr.readAsDataURL(f);
+              });
+              ocrRes = await recognizeBizCertImage(rawUrl);
+            } catch (_) {}
+            const d = await compressBizImage(f);
+            if (!ocrRes || !ocrRes.ok) {
+              try { ocrRes = await recognizeBizCertImage(d); } catch (_) {}
+            }
             const detectedName = (ocrRes && ocrRes.fields && ocrRes.fields.name) || "";
             entries = [{ img: d, ocrRes: ocrRes, nick: detectedName }];
           }
@@ -9362,33 +9374,35 @@
       };
       lines.forEach(function (l, idx) {
         const nextLine = (lines[idx + 1] || "").trim();
-        if (!out.name && /^(?:상\s*호(?:\s*\(\s*법\s*인\s*명\s*\))?|법\s*인\s*명)\s*[:：]?/.test(l)) {
-          let v = afterColon(l, /^(?:상\s*호(?:\s*\(\s*법\s*인\s*명\s*\))?|법\s*인\s*명)\s*[:：]?/);
+        const cleanL = l.replace(/^[\s|.\[\]·•\-_]+/, "");
+        if (!out.name && /(?:상\s*호(?:\s*\(\s*법\s*인\s*명\s*\))?|법\s*인\s*명)\s*[:：]?/.test(cleanL) && !/공\s*동\s*사\s*업\s*자|대\s*표\s*자/.test(cleanL)) {
+          let v = afterColon(cleanL, /^.*?(?:상\s*호(?:\s*\(\s*법\s*인\s*명\s*\))?|법\s*인\s*명)\s*[:：]?/);
           if (!v && nextLine) v = nextLine;
-          out.name = v.replace(/\s*\([^)]*\)\s*$/, "").trim();
+          v = v.replace(/\s*\([^)]*\)\s*$/, "").trim();
+          if (v && !/^\(?일반과세자|간이과세자|면세/.test(v)) out.name = v;
         }
-        if (!out.ceo && /^(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/.test(l)) {
-          let v = afterColon(l, /^(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/);
+        if (!out.ceo && /(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/.test(cleanL) && !/공\s*동\s*사\s*업\s*자/.test(cleanL)) {
+          let v = afterColon(cleanL, /^.*?(?:대\s*표\s*자\s*성\s*명(?:\s*\([^)]*\))?|성\s*명(?:\s*\([^)]*\))?|대\s*표\s*자)\s*[:：]?/);
           if (!v && nextLine) v = nextLine;
           v = v.split(/생\s*년\s*월\s*일|주\s*민/)[0].trim();
           if (v && !/메일주소|없으면\s*빈칸|사업자등록/.test(v)) out.ceo = v;
         }
-        if (!out.addr && /(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/.test(l)) {
-          let v = afterColon(l, /^.*?(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/);
+        if (!out.addr && /(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/.test(cleanL)) {
+          let v = afterColon(cleanL, /^.*?(?:사\s*업\s*장\s*)?소\s*재\s*지\s*[:：]?/);
           if (!v && nextLine) v = nextLine;
           out.addr = v;
         }
-        if (/업\s*태/.test(l) || /종\s*목/.test(l)) {
-          const tm = l.match(/업\s*태[\s:：\]]*([^\[\n]*?)(?=\s*[\[\(]?\s*종\s*목|$)/);
+        if (/업\s*태/.test(cleanL) || /종\s*목/.test(cleanL)) {
+          const tm = cleanL.match(/업\s*태[\s:：\]]*([^\[\n]*?)(?=\s*[\[\(]?\s*종\s*목|$)/);
           if (tm && !out.bizType) {
             let tv = tm[1].replace(/[\[\]]/g, "").trim();
-            if (!tv && /^업\s*태\s*[:：]?$/.test(l) && nextLine && !/종\s*목/.test(nextLine)) tv = nextLine;
+            if (!tv && /^업\s*태\s*[:：]?$/.test(cleanL) && nextLine && !/종\s*목/.test(nextLine)) tv = nextLine;
             if (tv) out.bizType = tv;
           }
-          const im = l.match(/종\s*목[\s:：\]]*(.*)$/);
+          const im = cleanL.match(/종\s*목[\s:：\]]*(.*)$/);
           if (im && !out.bizItem) {
             let iv = im[1].replace(/[\[\]]/g, "").trim();
-            if (!iv && /^.*종\s*목\s*[:：]?$/.test(l) && nextLine && !/공\s*동\s*사\s*업\s*자/.test(nextLine)) iv = nextLine;
+            if (!iv && /^.*종\s*목\s*[:：]?$/.test(cleanL) && nextLine && !/공\s*동\s*사\s*업\s*자/.test(nextLine)) iv = nextLine;
             if (iv) out.bizItem = iv;
           }
         }
@@ -9406,13 +9420,16 @@
         try {
           const im = await window.__ordLoadImgEl(imgSrc);
           const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
-          const scale = Math.min(2, Math.max(1, 1600 / Math.max(w, h)));
+          // 작은 글자(상호·대표자·업태·종목) 인식을 위해 2.5배까지 확대 + 고대비 선명화
+          const scale = Math.min(3, Math.max(1.5, 2400 / Math.max(w, h)));
           const cv = document.createElement("canvas");
           cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
           const cx = cv.getContext("2d");
           cx.fillStyle = "#ffffff";
           cx.fillRect(0, 0, cv.width, cv.height);
-          cx.filter = "grayscale(1) contrast(1.8) brightness(1.08)";
+          cx.imageSmoothingEnabled = true;
+          cx.imageSmoothingQuality = "high";
+          cx.filter = "grayscale(1) contrast(1.9) brightness(1.06)";
           cx.drawImage(im, 0, 0, cv.width, cv.height);
           text = await window.__ordOcrWithTesseract(cv);
         } catch (_) {}
