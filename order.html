@@ -7575,7 +7575,7 @@
         ["약칭", rec.l, old && (old.d || old.l)],
         ["대표자", rec.r, old && old.r],
         ["사업자번호", rec.b, old && old.b],
-        ["전화번호", clientPhones({ p: rec.p }).join(", "), old && clientPhones(old).join(", ")],
+        ["전화번호", clientPhones({ p: rec.p }).map(function (d) { return formatAuthPhone(d); }).join(", "), old && clientPhones(old).map(function (d) { return formatAuthPhone(d); }).join(", ")],
         ["우편번호", rec.z, old && old.z],
         ["주소", rec.a, old && old.a]
       ];
