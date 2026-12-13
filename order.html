@@ -11002,12 +11002,15 @@
             const prev = document.getElementById("newProdImgPreview");
             if (prev) { prev.src = ""; prev.style.display = "none"; }
             if (document.getElementById("newProdImgFile")) document.getElementById("newProdImgFile").value = "";
-            ["newProdCode", "newProdTitle", "newProdStep", "newProdBox"].forEach(function (fid) {
+            ["newProdCode", "newProdTitle", "newProdStep", "newProdHalfBox", "newProdBox", "newProdPrice", "newProdStock"].forEach(function (fid) {
               const el = document.getElementById(fid);
               if (el) el.removeAttribute("data-touched");
             });
             document.getElementById("newProdCode").value = "";
             document.getElementById("newProdTitle").value = "";
+            document.getElementById("newProdStep").value = "1";
+            if (document.getElementById("newProdHalfBox")) document.getElementById("newProdHalfBox").value = "0";
+            document.getElementById("newProdBox").value = "0";
             document.getElementById("newProdPrice").value = "0";
             if (document.getElementById("newProdStock")) document.getElementById("newProdStock").value = "";
             showToast(goodCode
