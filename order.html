@@ -7064,7 +7064,9 @@
       html += `<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
           <input type="text" data-pc-input="${escapeHtml(d)}" value="${escapeHtml(m.code || "")}" placeholder="거래처코드 또는 거래처명" enterkeyhint="search" autocomplete="off" style="flex:1 1 120px;min-width:0;padding:5px 8px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;background:#fff;" />
           <button type="button" class="mini-btn" data-pc-save="${escapeHtml(d)}" style="background:#0f172a;color:#fff;border-color:#0f172a;font-weight:900;">코드 저장</button>
-          <button type="button" class="mini-btn" data-pc-unlink="${escapeHtml(d)}" style="background:#fff;color:#b91c1c;border-color:#fca5a5;">✕ 끊기</button>
+          ${(m.code || m.manual || m.auto)
+            ? `<button type="button" class="mini-btn" data-pc-unlink="${escapeHtml(d)}" style="background:#fff;color:#b91c1c;border-color:#fca5a5;">✕ 끊기</button>`
+            : ""}
         </div>
         <div data-pc-out="${escapeHtml(d)}" style="display:none;margin-top:5px;max-height:180px;overflow:auto;"></div>`;
       return html + `</div>`;
