@@ -9558,7 +9558,9 @@
           const im = await window.__ordLoadImgEl(imgSrc);
           const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
           const buildCleanCanvas = function (sx, sy, sw, sh, targetMax) {
-            const scale = Math.min(3, Math.max(1.6, targetMax / Math.max(sw, sh)));
+            const maxDim = Math.max(sw, sh);
+            // 큰 파일(targetMax 이상)은 원본 크기 유지(최대 2400px), 작은 파일은 targetMax까지 확대
+            const scale = maxDim >= targetMax ? Math.min(1, 2400 / maxDim) : Math.min(2.5, targetMax / Math.max(1, maxDim));
             const cv = document.createElement("canvas");
             cv.width = Math.round(sw * scale); cv.height = Math.round(sh * scale);
             const cx = cv.getContext("2d");
