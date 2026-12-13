@@ -3645,6 +3645,14 @@
       return out;
     }
 
+    // 📋 주소+연락처 붙여넣기 예시 (배송지 탭 · 장바구니 처음 주소 등록에서 함께 보여 줍니다)
+    const BULK_ADDR_EXAMPLES = [
+      "예시1)\n김하나 01011112222\n서울시 강서구 국회대로7길 126\n2층 사무실앞",
+      "예시2)\n01077778888 김샛별\n국회대로7길 126",
+      "예시3)\n김샛별\n010-9999-9999\n서울 강서구 국회대로7길 126\n2층 사무실앞",
+      "예시4)\n서울 강서구 국회대로7길 126\n2층 사무실앞\n김샛별 01099999999"
+    ].join("\n\n");
+
     function parseBulkAddress(raw) {
       const orig = String(raw == null ? "" : raw);
       const EMPTY = { nick: "", name: "", phone: "", addr: "", memo: "", zip: "" };
@@ -3658,8 +3666,8 @@
         .replace(/\r\n?/g, "\n");
       if (!text.trim()) return EMPTY;
 
-      // 0-0) 안내용 '예시)' · '예)' 첫 줄은 무시합니다
-      text = text.replace(/^\s*(?:예시|예)\s*[)\]：:]?\s*\n/, "");
+      // 0-0) 안내용 머리말 줄('예시)' · '예시2)' · '예시 3.' · '예)')은 무시합니다
+      text = text.replace(/^\s*예\s*시?\s*\d*\s*[)\]：:.]?\s*(?:\n|$)/, "");
 
       // 0-1) 주소에 이미 들어 있는 우편번호는 즉시 뽑아 두고 주소 글자에서는 지운다
       const zipHit = extractZipFromText(text);
@@ -5802,6 +5810,8 @@
 서울시 강서구 국회대로7길 126
 문앞에 놔주세요"></textarea>
             <div style="font-size:11.5px;color:#64748b;margin-top:6px;">붙여넣은 내용에서 받는 분·연락처·주소·비고를 자동으로 나눠 <b>등록 전에 우편번호로 주소를 확인</b>합니다.</div>
+            <button type="button" class="mini-btn" id="bulkExToggle" style="margin-top:6px;padding:4px 9px;font-size:11.5px;background:#fff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">📋 예시 4가지 보기</button>
+            <div id="bulkExBox" style="display:none;margin-top:6px;font-size:11px;line-height:1.55;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px;color:#334155;white-space:pre-wrap;word-break:keep-all;">${escapeHtml(BULK_ADDR_EXAMPLES)}</div>
             <div id="bulkZipHint" style="display:none;font-size:11.5px;font-weight:800;color:#0e7490;background:#ecfeff;border:1px solid #a5f3fc;border-radius:8px;padding:4px 7px;margin-top:5px;"></div>
           </div>
           <div class="field"><label>닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 1호점 홍대" /></div>
@@ -5968,6 +5978,14 @@
 
       // 📮 붙여넣은 글에서 우편번호를 바로 알아채 안내 + 칸 채우기
       const bulkEl = document.getElementById("bulkAddrInput");
+      const bulkExToggle = document.getElementById("bulkExToggle");
+      if (bulkExToggle) bulkExToggle.onclick = function () {
+        const b = document.getElementById("bulkExBox");
+        if (!b) return;
+        const open = b.style.display === "none";
+        b.style.display = open ? "block" : "none";
+        bulkExToggle.textContent = open ? "📋 예시 접기" : "📋 예시 4가지 보기";
+      };
       const bulkZipHint = document.getElementById("bulkZipHint");
       const fZipInp = document.getElementById("fZip");
       if (bulkEl) bulkEl.addEventListener("input", () => {
@@ -10248,6 +10266,8 @@
 문앞에 놔주세요" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #93c5fd;border-radius:9px;font-size:13px;background:#fff;resize:vertical;"></textarea>
           <button type="button" class="btn btn-primary" id="ordInlineAddrSaveBtn" style="width:100%;margin-top:7px;padding:11px;font-size:14px;">⚡ 주소 확인 · 등록하기</button>
           <div style="font-size:11px;color:#64748b;margin-top:5px;line-height:1.45;">받는 분·연락처·주소를 자동으로 나눠 등록하고, 등록되면 바로 선택돼요. 우편번호도 함께 확인합니다.</div>
+          <button type="button" class="mini-btn" id="ordBulkExToggle" style="margin-top:6px;padding:4px 9px;font-size:11.5px;background:#fff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">📋 예시 4가지 보기</button>
+          <div id="ordBulkExBox" style="display:none;margin-top:6px;font-size:11px;line-height:1.55;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px;color:#334155;white-space:pre-wrap;word-break:keep-all;">${escapeHtml(BULK_ADDR_EXAMPLES)}</div>
         </div>`;
 
       document.getElementById("orderModalBody").innerHTML = `
@@ -10294,6 +10314,14 @@
 
       // 처음 손님: 그 자리에서 주소 확인·등록 (배송지 탭과 같은 로직)
       const inlineAddrSave = document.getElementById("ordInlineAddrSaveBtn");
+      const ordBulkExToggle = document.getElementById("ordBulkExToggle");
+      if (ordBulkExToggle) ordBulkExToggle.onclick = function () {
+        const b = document.getElementById("ordBulkExBox");
+        if (!b) return;
+        const open = b.style.display === "none";
+        b.style.display = open ? "block" : "none";
+        ordBulkExToggle.textContent = open ? "📋 예시 접기" : "📋 예시 4가지 보기";
+      };
       if (inlineAddrSave) inlineAddrSave.onclick = async () => {
         const bulkEl = document.getElementById("ordBulkAddrInput");
         const bulkRaw = (bulkEl && bulkEl.value ? bulkEl.value : "").trim();
