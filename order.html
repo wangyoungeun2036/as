@@ -6959,15 +6959,23 @@
     }
 
     // 📌 거래처코드 입력·저장·끊기 버튼 연결 (📍 등록 주소 · 📄 사업자등록증 공통)
+    // 후보를 고르면 → 입력칸에 코드를 넣기만 하고, 관리자가 [코드 저장]을 눌러야 저장됩니다
     function bindPcPicks() {
       document.querySelectorAll("[data-pc-pick]").forEach(function (b) {
-        b.onclick = async function () {
+        b.onclick = function () {
           const d = b.getAttribute("data-pc-pick");
           const code = String(b.getAttribute("data-pc-code") || "").trim();
           if (!code) return;
-          const n = await applyPhoneClientCode(d, code);
-          showToast(`거래처코드(${code}) 저장! 주문 ${n}건·세 탭에 함께 반영했어요`, 3400);
-          render();
+          const inp = document.querySelector('[data-pc-input="' + d + '"]');
+          const out = document.querySelector('[data-pc-out="' + d + '"]');
+          if (out) out.style.display = "none";   // 후보 목록은 접어 둡니다
+          if (inp) {
+            inp.value = code;
+            try { inp.focus(); } catch (_) {}
+            showToast(`거래처코드(${code})를 입력칸에 넣었습니다 · [코드 저장]을 눌러 주세요`, 2600);
+          } else {
+            showToast(`거래처코드(${code}) · [코드 저장]을 눌러 주세요`, 2600);
+          }
         };
       });
     }
@@ -7588,10 +7596,16 @@
         btn.__ccBound = 1;
         btn.onclick = function () {
           const oid = btn.getAttribute("data-cc-pick");
-          const code = btn.getAttribute("data-cc-code") || "";
-          if (applyClientCodeToOrder(oid, code)) {
-            showToast(code ? `거래처코드(${code}) 로 확정했어요.` : "거래처코드를 비웠어요.");
-            render();
+          const code = String(btn.getAttribute("data-cc-code") || "").trim();
+          if (!code) return;
+          // 바로 저장하지 않고 입력칸에만 넣습니다 — [코드 저장]을 눌러야 저장됩니다
+          const inp = qsData("data-cc-input", oid);
+          if (inp) {
+            inp.value = code;
+            try { inp.focus(); } catch (_) {}
+            showToast(`거래처코드(${code})를 입력칸에 넣었습니다 · [코드 저장]을 눌러 주세요`, 2600);
+          } else {
+            showToast(`거래처코드(${code}) · [코드 저장]을 눌러 주세요`, 2600);
           }
         };
       });
