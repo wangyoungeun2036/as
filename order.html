@@ -37,7 +37,9 @@
       font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+      /* 맨 아래 상품 카드의 +박스 버튼이 하단 장바구니 바(60px)·↻ 새로고침(37px)·🔍 검색(41px) 버튼에 가리지 않게:
+         96px(장바구니 바+여유) + 따라다니는 버튼 2개 높이(78px) = 174px */
+      padding-bottom: calc(174px + env(safe-area-inset-bottom));
     }
     .topbar {
       position: sticky;
