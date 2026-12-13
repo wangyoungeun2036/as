@@ -6605,10 +6605,10 @@
         for (let idx = 0; idx < slice.length; idx++) {
           const ent = slice[idx];
           const f = (ent.ocrRes && ent.ocrRes.fields) || {};
-          if (f.addr && typeof lookupZipSmart === "function") {
+          if (f.addr && typeof lookupZipCandidateForAddr === "function") {
             let zipOk = false;
             try {
-              const hit = await lookupZipSmart(f.addr);
+              const hit = await lookupZipCandidateForAddr(f.addr);
               if (hit && hit.zip && /^\d{5}$/.test(String(hit.zip).trim())) {
                 f.zip = String(hit.zip).trim();
                 zipOk = true;
@@ -6748,10 +6748,10 @@
               ]);
             } catch (_) {}
             const d = await compressBizImage(f);
-            if (ocrRes && ocrRes.fields && ocrRes.fields.addr && typeof lookupZipSmart === "function") {
+            if (ocrRes && ocrRes.fields && ocrRes.fields.addr && typeof lookupZipCandidateForAddr === "function") {
               let zipOk = false;
               try {
-                const hit = await lookupZipSmart(ocrRes.fields.addr);
+                const hit = await lookupZipCandidateForAddr(ocrRes.fields.addr);
                 if (hit && hit.zip && /^\d{5}$/.test(String(hit.zip).trim())) {
                   ocrRes.fields.zip = String(hit.zip).trim();
                   zipOk = true;
@@ -9519,7 +9519,7 @@
             let v = ci >= 0 ? cand.slice(ci + 1) : cand.replace(/^.*?(?:상\s*호|싱\s*호|법\s*인\s*[명영](?:\s*\([^)]*\))?)\s*[:：;.\-|｜、]*/i, "");
             // 라벨 앞 두 글자('상 호'가 깨진 '딜 호', '시 호' 등) + 구분기호 제거
             v = v.replace(/^[가-힣]{1,2}\s*[호회효]\s*[:：;.\-|｜、]*/g, "").replace(/^[\s:：;.\-|｜、]+/, "").trim();
-            if (v && v.length <= 40 && !/^\(?(?:일반과세자|간이과세자|면세)\)?$/.test(v)) {
+            if (v && v.length <= 40 && !/^\d{1,4}$/.test(v) && !/^\(?(?:일반과세자|간이과세자|면세)\)?$/.test(v)) {
               out.name = v;
               break;
             }
@@ -9606,35 +9606,48 @@
               const idata = cx.getImageData(0, 0, W, H);
               const d = idata.data;
               const gray = new Uint8Array(W * H);
+              let gSum = 0;
               for (let p = 0, i = 0; p < gray.length; p++, i += 4) {
-                gray[p] = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0;
+                const gv = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0;
+                gray[p] = gv;
+                gSum += gv;
               }
-              const integ = new Int32Array((W + 1) * (H + 1));
-              for (let y = 1; y <= H; y++) {
-                let rowSum = 0;
-                const gOff = (y - 1) * W;
-                const iOff = y * (W + 1);
-                const pOff = (y - 1) * (W + 1);
-                for (let x = 1; x <= W; x++) {
-                  rowSum += gray[gOff + x - 1];
-                  integ[iOff + x] = integ[pOff + x] + rowSum;
+              const avgLum = gray.length ? (gSum / gray.length) : 200;
+              if (avgLum >= 225) {
+                // 깨끗한 흰 바탕 디지털 이미지/PDF 캡처: 그림자 제거 필터 없이 부드러운 회색조·명암만 살짝 강조
+                for (let p = 0, i = 0; p < gray.length; p++, i += 4) {
+                  const g = gray[p];
+                  const v = g >= 232 ? 255 : Math.max(0, Math.round((g - 25) * 255 / 207));
+                  d[i] = d[i + 1] = d[i + 2] = v;
                 }
-              }
-              const r = Math.max(12, Math.min(28, Math.round(Math.min(W, H) * 0.018)));
-              for (let y = 0; y < H; y++) {
-                const y1 = Math.max(0, y - r), y2 = Math.min(H - 1, y + r);
-                const r1 = y1 * (W + 1), r2 = (y2 + 1) * (W + 1);
-                for (let x = 0; x < W; x++) {
-                  const x1 = Math.max(0, x - r), x2 = Math.min(W - 1, x + r);
-                  const area = (x2 - x1 + 1) * (y2 - y1 + 1);
-                  const sum = integ[r2 + x2 + 1] - integ[r1 + x2 + 1] - integ[r2 + x1] + integ[r1 + x1];
-                  const localMean = sum / area;
-                  const g = gray[y * W + x];
-                  // 배경(그림자·워터마크)은 흰색으로 날리고, 작은 흐린 글자도 진하게 남도록 명암 폭(75) 확보
-                  const bg = localMean - 3;
-                  const v = g >= bg ? 255 : Math.max(0, Math.min(255, Math.round((g - (bg - 75)) * 255 / 75)));
-                  const idx = (y * W + x) * 4;
-                  d[idx] = d[idx + 1] = d[idx + 2] = v;
+              } else {
+                const integ = new Int32Array((W + 1) * (H + 1));
+                for (let y = 1; y <= H; y++) {
+                  let rowSum = 0;
+                  const gOff = (y - 1) * W;
+                  const iOff = y * (W + 1);
+                  const pOff = (y - 1) * (W + 1);
+                  for (let x = 1; x <= W; x++) {
+                    rowSum += gray[gOff + x - 1];
+                    integ[iOff + x] = integ[pOff + x] + rowSum;
+                  }
+                }
+                const r = Math.max(12, Math.min(28, Math.round(Math.min(W, H) * 0.018)));
+                for (let y = 0; y < H; y++) {
+                  const y1 = Math.max(0, y - r), y2 = Math.min(H - 1, y + r);
+                  const r1 = y1 * (W + 1), r2 = (y2 + 1) * (W + 1);
+                  for (let x = 0; x < W; x++) {
+                    const x1 = Math.max(0, x - r), x2 = Math.min(W - 1, x + r);
+                    const area = (x2 - x1 + 1) * (y2 - y1 + 1);
+                    const sum = integ[r2 + x2 + 1] - integ[r1 + x2 + 1] - integ[r2 + x1] + integ[r1 + x1];
+                    const localMean = sum / area;
+                    const g = gray[y * W + x];
+                    // 배경(그림자·워터마크)은 흰색으로 날리고, 작은 흐린 글자도 진하게 남도록 명암 폭(75) 확보
+                    const bg = localMean - 3;
+                    const v = g >= bg ? 255 : Math.max(0, Math.min(255, Math.round((g - (bg - 75)) * 255 / 75)));
+                    const idx = (y * W + x) * 4;
+                    d[idx] = d[idx + 1] = d[idx + 2] = v;
+                  }
                 }
               }
               cx.putImageData(idata, 0, 0);
@@ -9732,9 +9745,9 @@
       };
       const lookupBizZipNow = async function (addrText) {
         const a = String(addrText || "").trim();
-        if (!a || typeof lookupZipSmart !== "function") return "";
+        if (!a || typeof lookupZipCandidateForAddr !== "function") return "";
         try {
-          const hit = await lookupZipSmart(a);
+          const hit = await lookupZipCandidateForAddr(a);
           if (hit && hit.zip) {
             const zEl = document.getElementById("bdOcrZip");
             if (zEl && String(window.__bizDetailId || "") === String(r.id)) zEl.value = hit.zip;
