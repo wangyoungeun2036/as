@@ -9175,22 +9175,23 @@
     async function recognizeBizCertImage(imgSrc) {
       if (!imgSrc) return { ok: false, fields: parseBizCertText("") };
       let text = "";
-      if (typeof isWebHostPage === "function" && !isWebHostPage() && typeof ocrWithBackend === "function") {
-        try { text = await ocrWithBackend(imgSrc, "screen"); } catch (_) {}
+      const isWeb = (typeof window.__ordIsWebHostPage === "function") ? window.__ordIsWebHostPage() : (/^https?:$/i.test(location.protocol || "") && /github\.io/i.test(location.hostname || ""));
+      if (!isWeb && typeof window.__ordOcrWithBackend === "function") {
+        try { text = await window.__ordOcrWithBackend(imgSrc, "screen"); } catch (_) {}
       }
-      if (!text && typeof loadImgEl === "function" && typeof ocrWithTesseract === "function") {
+      if (!text && typeof window.__ordLoadImgEl === "function" && typeof window.__ordOcrWithTesseract === "function") {
         try {
-          const im = await loadImgEl(imgSrc);
+          const im = await window.__ordLoadImgEl(imgSrc);
           const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
-          const scale = Math.min(2, Math.max(1, 1400 / Math.max(w, h)));
+          const scale = Math.min(2, Math.max(1, 1600 / Math.max(w, h)));
           const cv = document.createElement("canvas");
           cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
           const cx = cv.getContext("2d");
           cx.fillStyle = "#ffffff";
           cx.fillRect(0, 0, cv.width, cv.height);
-          cx.filter = "grayscale(1) contrast(1.35)";
+          cx.filter = "grayscale(1) contrast(1.4)";
           cx.drawImage(im, 0, 0, cv.width, cv.height);
-          text = await ocrWithTesseract(cv);
+          text = await window.__ordOcrWithTesseract(cv);
         } catch (_) {}
       }
       return { ok: !!String(text || "").trim(), text: text || "", fields: parseBizCertText(text) };
@@ -10944,7 +10945,7 @@
       //  · mode="screen" 이면 라벨(파란 박스) 없이 화면 전체를 읽습니다 (거래처 캡처용)
       async function ocrWithBackend(imgSrc, mode) {
         const dataUrl = String(imgSrc || "");
-        if (!dataUrl || dataUrl.length > 180000) return "";
+        if (!dataUrl || dataUrl.length > 260000) return "";
         const r = await fetch("api/ocr", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -10983,6 +10984,10 @@
         const out = await worker.recognize(canvas);
         return (out && out.data && out.data.text) || "";
       }
+      window.__ordIsWebHostPage = isWebHostPage;
+      window.__ordOcrWithBackend = ocrWithBackend;
+      window.__ordLoadImgEl = loadImgEl;
+      window.__ordOcrWithTesseract = ocrWithTesseract;
 
       // 📋 관리자 화면을 열어 두는 동안 Tesseract 를 미리 내려받아 워커까지 띄워 둡니다
       //   (웹에서만 — 앱은 백엔드 api/ocr 이 읽습니다. 사진을 고른 뒤 기다리는 시간을 줄입니다)
