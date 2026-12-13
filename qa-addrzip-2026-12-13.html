@@ -4078,7 +4078,7 @@
     }
     // 같은 배송지의 주문 찾기 (전화번호 + 배송지 id 또는 닉네임·주소가 같은 것)
     function findOrderForAddr(phone, a) {
-      const ph = clientDigits(phone || (a && a.phone) || "");
+      const ph = normPhone(phone || (a && a.phone) || "");
       const aid = String((a && a.id) || "");
       const anick = String((a && a.nick) || "").trim();
       const atext = String((a && a.addr) || "").trim();
@@ -4087,7 +4087,7 @@
       let hit = null;
       (Array.isArray(list) ? list : []).some(function (o) {
         if (!o || !o.addr) return false;
-        const oph = clientDigits(o.addr.phone || o.ordererPhone || o.phone || "");
+        const oph = normPhone(o.addr.phone || o.ordererPhone || o.phone || "");
         if (ph && oph && oph !== ph) return false;
         const sameId = !!aid && String(o.addr.id || "") === aid;
         const sameText = !!atext && String(o.addr.addr || "").trim() === atext;
@@ -4146,7 +4146,7 @@
         if (text && isZipMatchingRegion(text, z)) writeZipCache(text, z, "");
       } catch (_) {}
       // 같은 배송지 주문들도 함께 확정
-      const ph = clientDigits(phone || (a && a.phone) || "");
+      const ph = normPhone(phone || (a && a.phone) || "");
       const aid = String((a && a.id) || "");
       const atext = String((a && a.addr) || "").trim();
       const anick = String((a && a.nick) || "").trim();
@@ -4154,7 +4154,7 @@
       const jobs = [];
       list.forEach(function (o) {
         if (!o || !o.id || !o.addr) return;
-        const oph = clientDigits(o.addr.phone || o.ordererPhone || o.phone || "");
+        const oph = normPhone(o.addr.phone || o.ordererPhone || o.phone || "");
         if (ph && oph && oph !== ph) return;
         const sameId = !!aid && String(o.addr.id || "") === aid;
         const sameText = !!atext && String(o.addr.addr || "").trim() === atext;
