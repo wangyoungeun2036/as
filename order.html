@@ -6473,7 +6473,35 @@
           m.onclick = function (ev) { if (ev.target === m) done(false); };
         });
       };
-      const renderBizPdfPage1 = async function (file) {
+      const splitSubBranchesFromText = function (text, baseFields) {
+        const lines = String(text || "").split(/[\n\r]+/).map(function (s) { return s.replace(/\s+/g, " ").trim(); }).filter(Boolean);
+        // 종된사업장 명세서 표 형태인지 확인 (4자리 종사업장 번호 0001, 0002... 또는 '종된사업장')
+        const hasSubHeader = /종\s*된\s*사\s*업\s*장|종\s*사\s*업\s*장/.test(text);
+        if (!hasSubHeader) return [];
+        const rows = [];
+        for (let i = 0; i < lines.length; i++) {
+          const l = lines[i];
+          const m = l.match(/^(?:(\d{4})\s+)?(.+?)\s+((?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)[^\n]{6,})/);
+          if (m) {
+            const subNo = m[1] || "";
+            const namePart = m[2].replace(/^(?:상\s*호|지\s*점\s*명)\s*[:：]?\s*/, "").trim();
+            const addrPart = m[3].trim();
+            if (namePart && !/사\s*업\s*장\s*소\s*재\s*지|종\s*된\s*사\s*업\s*장/.test(namePart)) {
+              rows.push({
+                bizNo: (baseFields && baseFields.bizNo) || "",
+                name: subNo ? (namePart + " (" + subNo + ")") : namePart,
+                ceo: (baseFields && baseFields.ceo) || "",
+                addr: addrPart,
+                bizType: (baseFields && baseFields.bizType) || "",
+                bizItem: (baseFields && baseFields.bizItem) || "",
+                email: (baseFields && baseFields.email) || ""
+              });
+            }
+          }
+        }
+        return rows;
+      };
+      const renderBizPdfAllPages = async function (file) {
         if (typeof window.__ordIsWebHostPage === "function" && !window.__ordIsWebHostPage()) {
           throw new Error("miniapp_pdf");
         }
@@ -6490,38 +6518,171 @@
         window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
         const buf = await file.arrayBuffer();
         const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
-        const page = await pdf.getPage(1);
-        const vp0 = page.getViewport({ scale: 1 });
-        const scale = Math.min(2.5, 1200 / Math.max(1, vp0.width, vp0.height));
-        const vp = page.getViewport({ scale: scale });
-        const cv = document.createElement("canvas");
-        cv.width = Math.max(1, Math.round(vp.width));
-        cv.height = Math.max(1, Math.round(vp.height));
-        const cx = cv.getContext("2d");
-        cx.fillStyle = "#ffffff";
-        cx.fillRect(0, 0, cv.width, cv.height);
-        await page.render({ canvasContext: cx, viewport: vp }).promise;
-        let out = cv.toDataURL("image/jpeg", 0.8);
-        if (out.length > 220000) out = cv.toDataURL("image/jpeg", 0.6);
-        return out;
+        const total = Math.min(pdf.numPages || 1, MAX_BIZ);
+        const results = [];
+        let baseFields = { bizNo: "", name: "", ceo: "", addr: "", bizType: "", bizItem: "", email: "" };
+        for (let p = 1; p <= total; p++) {
+          bizSetStatus(`📄 PDF ${p}/${total}페이지 읽고 분리하는 중...`);
+          const page = await pdf.getPage(p);
+          const vp0 = page.getViewport({ scale: 1 });
+          const scale = Math.min(2.2, 1100 / Math.max(1, vp0.width, vp0.height));
+          const vp = page.getViewport({ scale: scale });
+          const cv = document.createElement("canvas");
+          cv.width = Math.max(1, Math.round(vp.width));
+          cv.height = Math.max(1, Math.round(vp.height));
+          const cx = cv.getContext("2d");
+          cx.fillStyle = "#ffffff";
+          cx.fillRect(0, 0, cv.width, cv.height);
+          await page.render({ canvasContext: cx, viewport: vp }).promise;
+          let imgUrl = cv.toDataURL("image/jpeg", 0.78);
+          if (imgUrl.length > 200000) imgUrl = cv.toDataURL("image/jpeg", 0.55);
+          // PDF 내장 텍스트 우선 추출 (홈택스·정부24 PDF는 100% 정확), 스캔 PDF면 이미지 OCR
+          let pageText = "";
+          try {
+            const tc = await page.getTextContent();
+            const items = (tc && tc.items) || [];
+            let lastY = null, bufLine = [];
+            const lines = [];
+            items.forEach(function (it) {
+              const y = it.transform ? Math.round(it.transform[5] / 4) : 0;
+              if (lastY !== null && Math.abs(y - lastY) > 1 && bufLine.length) {
+                lines.push(bufLine.join(" "));
+                bufLine = [];
+              }
+              if (it.str) bufLine.push(it.str);
+              lastY = y;
+            });
+            if (bufLine.length) lines.push(bufLine.join(" "));
+            pageText = lines.join("\n").trim();
+          } catch (_) {}
+          let f = pageText ? parseBizCertText(pageText) : null;
+          if (!f || (!f.bizNo && !f.name && !f.addr)) {
+            try {
+              const ocr = await recognizeBizCertImage(imgUrl);
+              pageText = (ocr && ocr.text) || pageText;
+              f = (ocr && ocr.fields) || f || parseBizCertText("");
+            } catch (_) {
+              f = f || parseBizCertText("");
+            }
+          }
+          if (p === 1) {
+            baseFields = Object.assign({}, f);
+          } else {
+            if (!f.bizNo && baseFields.bizNo) f.bizNo = baseFields.bizNo;
+            if (!f.ceo && baseFields.ceo) f.ceo = baseFields.ceo;
+            if (!f.email && baseFields.email) f.email = baseFields.email;
+          }
+          const subRows = splitSubBranchesFromText(pageText, baseFields);
+          if (subRows.length >= 2) {
+            subRows.forEach(function (sr) {
+              results.push({ img: imgUrl, ocrRes: { ok: true, text: pageText, fields: sr }, nick: sr.name || "종사업자" });
+            });
+          } else {
+            results.push({ img: imgUrl, ocrRes: { ok: true, text: pageText, fields: f }, nick: f.name || "" });
+          }
+        }
+        return results;
+      };
+      const addBizItemsBatch = async function (entries) {
+        const list = (entries || []).filter(Boolean);
+        if (!list.length) return;
+        const remain = MAX_BIZ - loadBizItems().length;
+        if (remain <= 0) { showToast(`사업자등록증은 ${MAX_BIZ}개까지 올릴 수 있어요`); return; }
+        const slice = list.slice(0, remain);
+        const auth0 = loadCustomerAuth();
+        if (!(auth0.phone && String(auth0.pin || "").length === 4)) {
+          const got = await openFirstAuthModal("");
+          if (!got) { bizSetStatus(""); return; }
+        }
+        const auth = loadCustomerAuth();
+        const now = Date.now();
+        const newItems = slice.map(function (ent, idx) {
+          const f = (ent.ocrRes && ent.ocrRes.fields) || {};
+          const nick = String(ent.nick || f.name || "").trim() || "사업자등록증";
+          if (nick && nick !== "사업자등록증") f.name = nick;
+          const id = "biz_" + (now + idx);
+          if (f.bizNo || f.name || f.ceo || f.addr || f.bizType || f.bizItem || f.email) {
+            saveBizOcr(id, f);
+          }
+          return { id: id, kind: "biz", nick: nick, name: nick, phone: formatAuthPhone(auth.phone), addr: "", zip: "", img: ent.img, at: formatKst24() };
+        });
+        saveAddrs(loadAddrs().concat(newItems));
+        const res = await remoteSaveAddrs(auth.phone, auth.pin, loadAddrs());
+        if (res && res.ok) bizSetStatus(`✅ ${newItems.length}건 등록 · 자동 인식 완료! 사장님 화면에도 바로 보입니다`, "#047857");
+        else bizSetStatus(`📱 이 기기에는 ${newItems.length}건 저장했어요 · 서버 저장은 안 됐어요`, "#b45309");
+        showToast(`${newItems.length}건의 사업자등록증을 등록했어요`);
+        render();
+      };
+      const openBizBatchConfirmModal = function (entries) {
+        return new Promise(function (resolve) {
+          let m = document.getElementById("bizUploadConfirmModal");
+          if (!m) {
+            m = document.createElement("div");
+            m.id = "bizUploadConfirmModal";
+            m.className = "modal-bg";
+            m.style.zIndex = "112";
+            document.body.appendChild(m);
+          }
+          const multi = entries.length > 1;
+          m.innerHTML = `
+            <div class="modal-sheet" style="max-width:460px;">
+              <h2 style="margin:0 0 6px;font-size:16px;font-weight:900;color:#1d4ed8;">📄 ${multi ? `총 ${entries.length}건의 사업자(지점)를 등록하시겠습니까?` : "사업자등록증을 등록하시겠습니까?"}</h2>
+              ${multi ? `<div style="font-size:11.5px;color:#475569;margin-bottom:8px;">PDF 안의 본점·종사업장을 각각 분리해 자동 인식했어요. 상호를 확인·수정할 수 있어요.</div>` : ""}
+              <div style="max-height:46vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:10px;">
+                ${entries.map(function (ent, idx) {
+                  const f = (ent.ocrRes && ent.ocrRes.fields) || {};
+                  return `<div style="border:1px solid #cbd5e1;border-radius:9px;padding:8px;background:#f8fafc;">
+                    <div style="font-size:11px;font-weight:800;color:#64748b;margin-bottom:3px;">${multi ? `#${idx + 1} · ` : ""}상호 ${f.bizNo ? `(${escapeHtml(f.bizNo)})` : ""}</div>
+                    <input data-bc-nick="${idx}" value="${escapeHtml(ent.nick || f.name || "")}" placeholder="사업자등록증 상호" style="width:100%;padding:7px 9px;border:1.5px solid #93c5fd;border-radius:7px;font-size:13px;font-weight:800;color:#0f172a;background:#fff;" />
+                    ${f.addr ? `<div style="font-size:11px;color:#334155;margin-top:4px;line-height:1.35;">📍 ${escapeHtml(f.addr)}</div>` : ""}
+                    ${!multi ? `<img src="${escapeHtml(ent.img)}" alt="미리보기" style="display:block;width:100%;max-height:36vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:8px;margin-top:7px;" />` : ""}
+                  </div>`;
+                }).join("")}
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button type="button" id="bizConfirmNo" class="btn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">취소</button>
+                <button type="button" id="bizConfirmYes" class="btn btn-primary" style="flex:1;">✅ ${multi ? `${entries.length}건 모두 등록하기` : "등록하기"}</button>
+              </div>
+            </div>`;
+          m.classList.add("open");
+          const done = function (ok) {
+            if (ok) {
+              entries.forEach(function (ent, idx) {
+                const inp = m.querySelector('[data-bc-nick="' + idx + '"]');
+                if (inp) ent.nick = String(inp.value || "").trim();
+              });
+            }
+            m.classList.remove("open");
+            resolve(ok);
+          };
+          document.getElementById("bizConfirmNo").onclick = function () { done(false); };
+          document.getElementById("bizConfirmYes").onclick = function () { done(true); };
+          m.onclick = function (ev) { if (ev.target === m) done(false); };
+        });
       };
       if (bizPickBtn && bizFileIn) bizPickBtn.onclick = function () { bizFileIn.click(); };
       if (bizFileIn) bizFileIn.onchange = async function () {
         const f = bizFileIn.files && bizFileIn.files[0];
         if (!f) return;
         const isPdf = (f.type === "application/pdf") || /\.pdf$/i.test(f.name || "");
-        bizSetStatus(isPdf ? "📄 PDF 첫 페이지를 이미지로 변환하는 중..." : "🖼️ 사진 준비 중...");
+        bizSetStatus(isPdf ? "📄 PDF 전체 페이지를 읽고 분리하는 중..." : "🖼️ 사진 준비 중...");
         try {
-          const d = isPdf ? await renderBizPdfPage1(f) : await compressBizImage(f);
+          let entries = [];
+          if (isPdf) {
+            entries = await renderBizPdfAllPages(f);
+          } else {
+            const d = await compressBizImage(f);
+            bizSetStatus("🔍 사업자등록증 상호를 읽는 중...");
+            let ocrRes = null;
+            try { ocrRes = await recognizeBizCertImage(d); } catch (_) {}
+            const detectedName = (ocrRes && ocrRes.fields && ocrRes.fields.name) || "";
+            entries = [{ img: d, ocrRes: ocrRes, nick: detectedName }];
+          }
           bizFileIn.value = "";
-          bizSetStatus("🔍 사업자등록증 상호를 읽는 중...");
-          let ocrRes = null;
-          try { ocrRes = await recognizeBizCertImage(d); } catch (_) {}
           bizSetStatus("");
-          const detectedName = (ocrRes && ocrRes.fields && ocrRes.fields.name) || "";
-          const ans = await openBizConfirmModal(d, detectedName);
-          if (!ans || !ans.ok) { bizSetStatus(""); return; }
-          await addBizItem(d, ocrRes, ans.nick);
+          const ok = await openBizBatchConfirmModal(entries);
+          if (!ok) { bizSetStatus(""); return; }
+          await addBizItemsBatch(entries);
         } catch (err) {
           bizFileIn.value = "";
           bizSetStatus("");
