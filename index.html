@@ -588,6 +588,16 @@
       flex-shrink: 0;
       background: #f8fafc;
     }
+    /* 👆 목록 썸네일(사진·안내 아이콘)을 누르면 그 항목 상세 화면으로 들어갑니다 */
+    .item-thumb.thumb-go-detail,
+    .item-doc-thumb.thumb-go-detail {
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .item-thumb.thumb-go-detail:active,
+    .item-doc-thumb.thumb-go-detail:active {
+      filter: brightness(0.9);
+    }
     .item-vid-thumb {
       width: 64px;
       min-width: 64px;
@@ -2747,10 +2757,10 @@
                   <div class="row-with-edit">
                     <div class="unified-item-box">
                       ${itemPhotoSrc(item)
-                        ? `<img class="item-thumb" src="${thumbSrc(itemPhotoSrc(item))}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" />`
+                        ? `<img class="item-thumb thumb-go-detail" src="${thumbSrc(itemPhotoSrc(item))}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" data-detail-id="${escapeHtml(item.id)}" data-detail-cat="${escapeHtml(item.category)}" />`
                         : (itemVideoSrc(item)
                           ? `<a class="item-vid-thumb" href="?id=${escapeHtml(item.id)}"><span class="play-ico">▶</span><span>영상</span></a>`
-                          : `<span class="item-doc-thumb"><span class="doc-ico">📄</span><span>안내</span></span>`)}
+                          : `<span class="item-doc-thumb thumb-go-detail" data-detail-id="${escapeHtml(item.id)}" data-detail-cat="${escapeHtml(item.category)}"><span class="doc-ico">📄</span><span>안내</span></span>`)}
                       <button type="button" class="item-card" data-id="${escapeHtml(item.id)}" data-cat="${escapeHtml(item.category)}">
                         <div class="item-info">
                           <div class="item-title">${escapeHtml(item.title)}</div>
@@ -2852,6 +2862,20 @@
               render();
             };
           });
+          // 👆 목록 썸네일을 눌러도 같은 항목 상세 화면으로 들어갑니다
+          box.querySelectorAll(".thumb-go-detail").forEach(el => {
+            el.onclick = (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const picked = all.find(it => it.id === el.getAttribute("data-detail-id"));
+              if (!picked) { showToast("항목을 찾을 수 없습니다."); return; }
+              currentCat = picked.category;
+              currentId = picked.id;
+              currentView = "detail";
+              saveNav(true);
+              render();
+            };
+          });
         };
 
         renderHomeContent();
@@ -2945,10 +2969,10 @@
                 <div class="row-with-edit">
                   <div class="unified-item-box">
                     ${itemPhotoSrc(item)
-                      ? `<img class="item-thumb" src="${thumbSrc(itemPhotoSrc(item))}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" />`
+                      ? `<img class="item-thumb thumb-go-detail" src="${thumbSrc(itemPhotoSrc(item))}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" data-detail-id="${escapeHtml(item.id)}" data-detail-cat="${escapeHtml(item.category)}" />`
                       : (itemVideoSrc(item)
                         ? `<a class="item-vid-thumb" href="?id=${escapeHtml(item.id)}"><span class="play-ico">▶</span><span>영상</span></a>`
-                        : `<span class="item-doc-thumb"><span class="doc-ico">📄</span><span>안내</span></span>`)}
+                        : `<span class="item-doc-thumb thumb-go-detail" data-detail-id="${escapeHtml(item.id)}" data-detail-cat="${escapeHtml(item.category)}"><span class="doc-ico">📄</span><span>안내</span></span>`)}
                     <button type="button" class="item-card" data-id="${escapeHtml(item.id)}">
                       <div class="item-info">
                         <div class="item-title">${escapeHtml(item.title)}</div>
@@ -2981,6 +3005,20 @@
           box.querySelectorAll(".item-card").forEach(btn => {
             btn.onclick = () => {
               currentId = btn.getAttribute("data-id");
+              currentView = "detail";
+              saveNav(true);
+              render();
+            };
+          });
+          // 👆 목록 썸네일을 눌러도 같은 항목 상세 화면으로 들어갑니다
+          box.querySelectorAll(".thumb-go-detail").forEach(el => {
+            el.onclick = (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const picked = all.find(it => it.id === el.getAttribute("data-detail-id"));
+              if (!picked) { showToast("항목을 찾을 수 없습니다."); return; }
+              currentCat = picked.category;
+              currentId = picked.id;
               currentView = "detail";
               saveNav(true);
               render();
