@@ -7045,6 +7045,7 @@
       const d = phoneMapKey(phone);
       if (!d) return 0;
       const clean = String(code || "").trim();
+      if (clean && !(CLIENT_DB.byCode || {})[clean]) return 0;   // 🚦 거래처 DB에 없는 코드는 저장하지 않습니다
       const map = loadPhoneClientMap();
       delete map["0" + d];
       const nm = clean ? (clientNameForCode(clean) || "") : "";
@@ -7153,25 +7154,28 @@
             render();
             return;
           }
-          const looksLikeCode = /^[0-9][0-9\-_]*$/.test(typed);
-          if (CLIENT_DB.byCode[typed] || looksLikeCode) {
-            const n = await applyPhoneClientCode(d, typed);
-            const nm = clientNameForCode(typed);
-            showToast(`거래처코드(${typed}${nm ? " · " + nm : ""}) 저장! 주문 ${n}건·세 탭에 함께 반영했어요`, 3600);
+          // 🔒 거래처 DB에 있는 코드만 저장합니다 — 없는 값(전화번호 뒷자리 4433 등)은 저장하지 않습니다
+          const okCode = checkClientCodeForSave(typed);
+          if (okCode.ok) {
+            const n = await applyPhoneClientCode(d, okCode.code);
+            const nm = clientNameForCode(okCode.code);
+            showToast(`거래처코드(${okCode.code}${nm ? " · " + nm : ""}) 저장! 주문 ${n}건·세 탭에 함께 반영했어요`, 3600);
             render();
             return;
           }
-          // 이름·약칭이면 그 검색어로 거래처 후보를 보여 줍니다
+          // 이름·약칭이거나 DB에 없는 값이면 그 검색어로 거래처 후보만 보여 줍니다
           const rows = clientSearch(typed, 8);
           const box = document.querySelector('[data-pc-out="' + d + '"]');
-          if (!box) return;
+          if (!box) { showToast(CLIENT_CODE_NOT_FOUND_MSG, 3400); return; }
           box.style.display = "block";
           box.innerHTML = rows.length
-            ? rows.map(function (c) {
+            ? `<div style="font-size:11px;color:#9a3412;font-weight:800;margin-bottom:3px;">🔎 거래처 DB에 없는 코드예요 · 아래에서 맞는 거래처를 골라 주세요</div>` + rows.map(function (c) {
                 return `<button type="button" class="mini-btn" data-pc-pick="${escapeHtml(d)}" data-pc-code="${escapeHtml(String(c.c || ""))}" style="display:block;width:100%;text-align:left;margin-bottom:4px;background:#fff;color:#1d4ed8;border-color:#93c5fd;white-space:normal;word-break:keep-all;line-height:1.35;font-size:11.5px;">[${escapeHtml(String(c.c || ""))}] ${escapeHtml(clientDisplay(c) || "")}${c.a ? `<br><span style="font-size:10.5px;color:#64748b;">${escapeHtml(String(c.a))}</span>` : ""}</button>`;
               }).join("")
-            : `<div style="font-size:11.5px;color:#94a3b8;line-height:1.45;">찾는 거래처가 없어요 · 코드를 직접 넣어 주세요</div>`;
+            : `<div style="font-size:11.5px;color:#b91c1c;font-weight:800;line-height:1.45;">${CLIENT_CODE_NOT_FOUND_MSG}</div>`;
           bindPcPicks();
+          showToast(rows.length ? `🔎 거래처 후보 ${rows.length}건 · 눌러서 골라 주세요` : CLIENT_CODE_NOT_FOUND_MSG, 3400);
+          return;
         };
       });
       document.querySelectorAll("[data-pc-unlink]").forEach(function (btn) {
@@ -7292,6 +7296,7 @@
       return `<div data-ab-client-block="${k}" style="margin-top:6px;padding:6px 7px;border:1px dashed #cbd5e1;border-radius:8px;background:#fcfdff;">
           <div style="margin-bottom:4px;">${badge}</div>
           ${candHtml}
+          <div data-ab-client-search="${k}" style="display:none;margin-top:4px;"></div>
           <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-top:4px;">
             <input type="text" data-ab-client-input="${k}" value="${escapeHtml(inputVal)}" placeholder="거래처코드 또는 거래처명" enterkeyhint="search" autocomplete="off" style="flex:1 1 110px;min-width:0;padding:4px 7px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;background:#fff;" />
             <button type="button" class="mini-btn" data-ab-client-save="${k}" style="flex:0 0 auto;background:#0f172a;color:#fff;border-color:#0f172a;font-weight:900;">코드 저장</button>
@@ -7314,6 +7319,7 @@
       const a = ent.a;
       if (!a) return 0;
       const clean = String(code || "").trim();
+      if (clean && !(CLIENT_DB.byCode || {})[clean]) return 0;   // 🚦 거래처 DB에 없는 코드는 저장하지 않습니다
       const nm = clean ? (clientNameForCode(clean) || "") : "";
       const prev = Object.assign({}, a);
       a.clientCode = clean;
@@ -7366,7 +7372,15 @@
           render();
         };
       });
-      document.querySelectorAll("[data-ab-client-pick]").forEach(function (btn) {
+      bindAbClientPicks(document);
+      bindAbClientSaves(document);
+    }
+
+    // 🔎 후보 버튼 — 누르면 입력칸에만 넣고, 저장은 [코드 저장]으로 한 번 더 확인합니다
+    function bindAbClientPicks(root) {
+      Array.prototype.forEach.call((root || document).querySelectorAll("[data-ab-client-pick]"), function (btn) {
+        if (btn.__abPickBound) return;
+        btn.__abPickBound = 1;
         btn.onclick = function () {
           const code = String(btn.getAttribute("data-ab-code") || "").trim();
           const key = btn.getAttribute("data-ab-client-pick");
@@ -7379,25 +7393,50 @@
           }
         };
       });
-      document.querySelectorAll("[data-ab-client-save]").forEach(function (btn) {
+    }
+
+    // 💾 [코드 저장] — 거래처 DB에 있는 코드만 저장하고, 없는 값은 저장하지 않고 검색 후보만 보여 줍니다
+    function bindAbClientSaves(root) {
+      Array.prototype.forEach.call((root || document).querySelectorAll("[data-ab-client-save]"), function (btn) {
+        if (btn.__abSaveBound) return;
+        btn.__abSaveBound = 1;
         btn.onclick = async function () {
           const key = btn.getAttribute("data-ab-client-save");
           const inp = document.querySelector('[data-ab-client-input="' + key + '"]');
           const typed = ((inp && inp.value) || "").trim();
           if (btn.__busy) return;
+          const okCode = checkClientCodeForSave(typed);
+          if (!okCode.ok) {
+            // 🚫 DB에 없는 값은 절대 저장하지 않습니다 — 찾은 후보만 보여 줍니다
+            const rows = clientSearch(typed, 8);
+            const out = document.querySelector('[data-ab-client-search="' + key + '"]');
+            if (out) {
+              out.style.display = "block";
+              out.innerHTML = rows.length
+                ? `<div style="font-size:11px;color:#9a3412;font-weight:800;margin-bottom:3px;">🔎 거래처 DB에 없는 코드예요 · 아래에서 맞는 거래처를 골라 주세요</div>` + rows.map(function (c) {
+                    return `<button type="button" class="mini-btn" data-ab-client-pick="${key}" data-ab-code="${escapeHtml(String(c.c || ""))}" style="text-align:left;background:#fff;color:#1d4ed8;border-color:#93c5fd;white-space:normal;word-break:keep-all;line-height:1.35;padding:4px 6px;font-size:11px;">[${escapeHtml(String(c.c || ""))}] ${escapeHtml(clientDisplay(c) || "")}</button>`;
+                  }).join("")
+                : `<div style="font-size:11.5px;color:#b91c1c;font-weight:800;line-height:1.45;">${CLIENT_CODE_NOT_FOUND_MSG}</div>`;
+              bindAbClientPicks(out);
+            }
+            showToast(rows.length ? `🔎 거래처 후보 ${rows.length}건 · 눌러서 골라 주세요` : CLIENT_CODE_NOT_FOUND_MSG, 3400);
+            return;
+          }
           btn.__busy = 1;
           try {
-            const n = await saveAddrClientCode(key, typed);
-            showToast(typed
-              ? `거래처코드(${typed}) 저장! 이 배송지${n ? " · 주문 " + n + "건" : ""}에만 반영했어요`
+            const n = await saveAddrClientCode(key, okCode.code);
+            showToast(okCode.code
+              ? `거래처코드(${okCode.code}) 저장! 이 배송지${n ? " · 주문 " + n + "건" : ""}에만 반영했어요`
               : `매칭을 끊었어요${n ? " · 주문 " + n + "건" : ""}`, 3200);
             // 저장하면 ✅ 매칭완료 탭으로, 끊으면 ❓ 미매칭 탭으로 넘어갑니다
-            ADDR_BOOK.filter = typed ? "done" : "miss";
+            ADDR_BOOK.filter = okCode.code ? "done" : "miss";
             render();
           } finally { btn.__busy = 0; }
         };
       });
-      document.querySelectorAll("[data-ab-client-unlink]").forEach(function (btn) {
+      Array.prototype.forEach.call((root || document).querySelectorAll("[data-ab-client-unlink]"), function (btn) {
+        if (btn.__abUnlinkBound) return;
+        btn.__abUnlinkBound = 1;
         btn.onclick = async function () {
           const key = btn.getAttribute("data-ab-client-unlink");
           if (btn.__busy) return;
@@ -7758,6 +7797,7 @@
       const target = list.find(function (x) { return x && x.id === oid; });
       if (!target) return false;
       const clean = String(code == null ? "" : code).trim();
+      if (clean && !(CLIENT_DB.byCode || {})[clean]) return false;   // 🚦 거래처 DB에 없는 코드는 저장하지 않습니다
       const prevAddr = Object.assign({}, target.addr || {});
       const clientName = clientNameForOrderSave(target.addr, clean);
       target.addr = Object.assign({}, target.addr, { clientCode: clean, clientUnlinked: !clean, clientName: clientName });
@@ -7869,6 +7909,20 @@
     }
 
     // 3,947건 검색: 상호·대표자·코드·주소·전화번호
+    // 🚦 저장 전 확인 — 거래처 DB(CLIENT_DB.byCode)에 실제로 있는 코드만 저장합니다
+    //   (없는 값(예: 전화번호 뒷자리 4433)을 코드로 저장해 엉뚱하게 매칭되던 문제 방지)
+    //   빈 값은 '매칭 끊기'로 통과합니다.
+    const CLIENT_CODE_NOT_FOUND_MSG = "거래처 DB에 없는 코드예요 · 먼저 거래처 DB에 등록해 주세요";
+    function checkClientCodeForSave(raw) {
+      const t = String(raw == null ? "" : raw).trim();
+      if (!t) return { ok: true, code: "", empty: true };
+      const by = (CLIENT_DB && CLIENT_DB.byCode) ? CLIENT_DB.byCode : {};
+      if (by[t]) return { ok: true, code: String(by[t].c || t) };
+      const noDash = t.replace(/[\s\-_]/g, "");
+      if (noDash && by[noDash]) return { ok: true, code: String(by[noDash].c || noDash) };
+      return { ok: false, code: "", query: t };
+    }
+
     function clientSearch(q, limit) {
       const term = String(q == null ? "" : q).trim().toLowerCase();
       const lim = limit || 25;
@@ -7965,14 +8019,15 @@
             render();
             return;
           }
-          // 코드(숫자)면 바로 저장, 이름·약칭이면 그 검색어에 맞는 거래처만 아래에 보여 줍니다
-          const looksLikeCode = /^[0-9][0-9\-_]*$/.test(typed);
-          if (CLIENT_DB.byCode[typed] || looksLikeCode) {
-            if (!applyClientCodeToOrder(oid, typed)) return;
-            showToast(`거래처코드(${typed}) 저장! 다음 주문에도 자동 입력됩니다.`);
+          // 🔒 거래처 DB에 있는 코드만 저장합니다 — 없는 값은 저장하지 않고 후보만 보여 줍니다
+          const okCode = checkClientCodeForSave(typed);
+          if (okCode.ok) {
+            if (!applyClientCodeToOrder(oid, okCode.code)) return;
+            showToast(`거래처코드(${okCode.code}) 저장! 다음 주문에도 자동 입력됩니다.`);
             render();
             return;
           }
+          if (!clientSearch(typed, 20).length) showToast(CLIENT_CODE_NOT_FOUND_MSG, 3400);
           ccRunCardSearch(oid, typed);
         };
       });
@@ -9902,7 +9957,15 @@
       document.querySelectorAll("[data-save-cc]").forEach(btn => {
         btn.onclick = () => {
           const oid = btn.getAttribute("data-save-cc");
-          const code = (document.getElementById("quickCC_" + oid)?.value || "").trim();
+          const typedCC = (document.getElementById("quickCC_" + oid)?.value || "").trim();
+          const okCC = checkClientCodeForSave(typedCC);
+          if (!okCC.ok) {
+            // 🚫 거래처 DB에 없는 값은 저장하지 않습니다
+            const rows = clientSearch(typedCC, 8);
+            showToast(rows.length ? `🔎 거래처 후보 ${rows.length}건 · 거래처 칸에서 골라 주세요` : CLIENT_CODE_NOT_FOUND_MSG, 3400);
+            return;
+          }
+          const code = okCC.code;
           const list = loadOrders();
           const target = list.find(x => x.id === oid);
           if (target) {
@@ -9922,7 +9985,15 @@
           const target = list.find(x => x.id === oid);
           if (target) {
             const prev = target.addr || {};
-            const cc = (document.getElementById("oeClientCode_" + oid)?.value || "").trim();
+            const typedCC = (document.getElementById("oeClientCode_" + oid)?.value || "").trim();
+            const okCC = checkClientCodeForSave(typedCC);
+            if (!okCC.ok) {
+              // 🚫 거래처 DB에 없는 값은 저장하지 않습니다
+              const rows = clientSearch(typedCC, 8);
+              showToast(rows.length ? `🔎 거래처 후보 ${rows.length}건 · 거래처 칸에서 골라 주세요` : CLIENT_CODE_NOT_FOUND_MSG, 3400);
+              return;
+            }
+            const cc = okCC.code;
             const nextNick = document.getElementById("oeNick_" + oid).value.trim();
             const nextName = document.getElementById("oeName_" + oid).value.trim();
             const nextPhone = document.getElementById("oePhone_" + oid).value.trim();
