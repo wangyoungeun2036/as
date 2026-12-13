@@ -764,6 +764,18 @@
     </div>
   </div>
 
+  <!-- ⚠️ 거래처 캡처 자동 등록 — 이미 있는 거래처와 비교한 뒤 등록 여부를 고르는 창 -->
+  <div class="modal-bg" id="clientOcrDupModal" style="z-index:110;">
+    <div class="modal-sheet" style="max-width:520px;">
+      <h2 style="margin:0 0 6px;font-size:16.5px;font-weight:900;color:#b45309;">⚠️ 이미 등록된 거래처와 비슷해요</h2>
+      <div id="clientOcrDupBody" style="font-size:12.5px;color:#334155;line-height:1.6;"></div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button type="button" class="btn" id="clientOcrDupCancel" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">취소 (기존 유지)</button>
+        <button type="button" class="btn" id="clientOcrDupOverwrite" style="flex:1.2;background:#b45309;color:#fff;border:0;">덮어쓰기 등록</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <div id="newOrderBanner" style="display:none;position:fixed;left:0;right:0;top:0;z-index:96;padding:10px 12px;">
@@ -810,14 +822,15 @@
     let soldoutHoldPreviewPid = "";
     let soldoutReleaseHoldPid = "";
     let orderFilter = "all"; // all | pending | done
-    let adminSubTab = "orders"; // upload | orders | ledger | trash | settings
+    let adminSubTab = "orders"; // upload | orders | ledger | trash | addrbook | settings
     try {
       if (!_specialLink) {
         const savedTab = sessionStorage.getItem("ord_active_tab") || "";
         if (["order", "address", "history", "admin"].indexOf(savedTab) >= 0) activeTab = savedTab;
       }
       const savedSub = sessionStorage.getItem("ord_admin_subtab") || "";
-      if (["upload", "orders", "ledger", "trash", "settings"].indexOf(savedSub) >= 0) adminSubTab = savedSub;
+      // 📍 등록 주소(addrbook)까지 복원해야 새로고침해도 보던 탭이 유지됩니다
+      if (["upload", "orders", "ledger", "trash", "addrbook", "settings"].indexOf(savedSub) >= 0) adminSubTab = savedSub;
     } catch (_) {}
     let selectedOrdIds = new Set(); // 접수 목록에서 체크한 주문 id
     let selectedTrashIds = new Set(); // 🗑️ 삭제 복구에서 체크한 주문 id (영구삭제용)
@@ -6277,9 +6290,16 @@
     };
     let CLIENT_DB_Q = "";
     let CLIENT_EDIT_CODE = "";
-    let CLIENT_FORM = { c: "", n: "", l: "", r: "", z: "", a: "", p: "" };
+    let CLIENT_FORM = { c: "", n: "", l: "", r: "", z: "", a: "", p: "", b: "" };
+    let _clientOcrPending = null; // 캡처로 읽은 거래처 (중복 비교 창에서 기다리는 값)
 
     function clientDigits(raw) { return String(raw == null ? "" : raw).replace(/\D/g, ""); }
+    // 사업자번호는 000-00-00000 모양으로 맞춰 둡니다 (다른 모양이면 적힌 그대로)
+    function normalizeBizNo(raw) {
+      const d = clientDigits(raw);
+      if (d.length !== 10) return String(raw == null ? "" : raw).trim();
+      return d.slice(0, 3) + "-" + d.slice(3, 5) + "-" + d.slice(5);
+    }
     function clientPhones(c) {
       const raw = Array.isArray(c && c.p) ? c.p : ((c && c.p) ? String(c.p).split(/[,;\n\r\/]+/) : []);
       const out = [];
@@ -6892,7 +6912,7 @@
           const c = CLIENT_DB.byCode[code];
           if (!c) return;
           CLIENT_EDIT_CODE = code;
-          CLIENT_FORM = { c: c.c || "", n: c.n || "", l: c.l || c.d || "", r: c.r || "", z: c.z || "", a: c.a || "", p: clientPhones(c).join(", ") };
+          CLIENT_FORM = { c: c.c || "", n: c.n || "", l: c.l || c.d || "", r: c.r || "", b: c.b || "", z: c.z || "", a: c.a || "", p: clientPhones(c).join(", ") };
           render();
         };
       });
@@ -6906,6 +6926,7 @@
         c: code,
         n: String((rec && rec.n) || "").trim(),
         r: String((rec && rec.r) || "").trim(),
+        b: normalizeBizNo(rec && rec.b),
         z: String((rec && rec.z) || "").trim(),
         a: String((rec && rec.a) || "").trim(),
         p: clientPhones({ p: rec && rec.p })
@@ -6927,6 +6948,157 @@
       rebuildClientPhoneIndex();
       CLIENT_DB.loaded = true;
       return { added: added, count: list.length };
+    }
+
+    // ===== 📷 천년경영 「거래처 - 수정」 화면 캡처 → 거래처 칸 값 뽑기 =====
+    //  · 라벨(상 호 명 · 약 칭 · 대 표 자 · 사업자번호 · 전화번호 · 우편번호 · 주 소) 뒤의 값을 읽습니다
+    //  · 라벨을 못 읽으면 약칭(* 상호명 대표자 전화끝자리-)에서 상호명·대표자를 다시 채웁니다
+    function parseClientScreenText(rawText) {
+      const out = { c: "", n: "", l: "", r: "", b: "", z: "", a: "", p: "" };
+      const lines = String(rawText || "").replace(/\r/g, "\n").split("\n")
+        .map(function (s) { return s.replace(/[ \t]+/g, " ").trim(); }).filter(Boolean);
+      const labelRe = function (label) {
+        return new RegExp(label.split("").map(function (ch) { return ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*"; }).join(""), "i");
+      };
+      const afterLabel = function (line, labels) {
+        for (let i = 0; i < labels.length; i++) {
+          const m = labelRe(labels[i]).exec(line);
+          if (!m) continue;
+          return line.slice(m.index + m[0].length).replace(/^[\s:：*·]+/, "").trim();
+        }
+        return null;
+      };
+      const hasLabel = function (line, labels) { return labels.some(function (l) { return labelRe(l).test(line); }); };
+      const phoneRe = /(0\d{1,2})[-\s]?(\d{3,4})[-\s]?(\d{4})/;
+      const phones = [];
+      const pushPhone = function (v) { if (v && phones.indexOf(v) < 0) phones.push(v); };
+      let addrLineIdx = -1;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        let v;
+        if (!out.n && (v = afterLabel(line, ["상호명", "상호"])) !== null && /[가-힣A-Za-z]/.test(v)) out.n = v.replace(/^[*\s]+/, "").trim();
+        if (!out.l && (v = afterLabel(line, ["약칭"])) !== null && /[가-힣A-Za-z0-9]/.test(v)) out.l = v.replace(/^[*\s]+/, "").trim();
+        if (!out.r && (v = afterLabel(line, ["대표자"])) !== null && /[가-힣]/.test(v)) out.r = v.replace(/^[*\s]+/, "").trim();
+        if (!out.b && (v = afterLabel(line, ["사업자번호", "사업자 번호"])) !== null) {
+          const m = String(v).match(/(\d{3})[-\s]?(\d{2})[-\s]?(\d{5})/);
+          if (m) out.b = m[1] + "-" + m[2] + "-" + m[3];
+        }
+        if (!out.c && hasLabel(line, ["코드"])) {
+          const m = line.match(/(?:^|[^0-9])(\d{6})(?![0-9])/);
+          if (m) out.c = m[1];
+        }
+        if (!out.z && hasLabel(line, ["우편번호", "우편 번호"])) {
+          const m = String(afterLabel(line, ["우편번호", "우편 번호"]) || "").match(/(\d{5})/);
+          if (m) out.z = m[1];
+        }
+        if (!out.a && hasLabel(line, ["주소"])) {
+          const v2 = String(afterLabel(line, ["주소"]) || "").replace(/^[\s:：]+/, "").trim();
+          if (/[가-힣]/.test(v2) && !/^[\d\s-]*$/.test(v2)) { out.a = v2; addrLineIdx = i; }
+        }
+        if (hasLabel(line, ["전화번호", "휴대폰"])) {
+          const m = line.match(phoneRe);
+          if (m) pushPhone(m[1] + "-" + m[2] + "-" + m[3]);
+        }
+      }
+      // 주소 아래 상세 줄(예: '101호(서교동)')을 합칩니다
+      if (out.a && addrLineIdx >= 0) {
+        const nx = lines[addrLineIdx + 1] || "";
+        if (nx && nx.length <= 26 && /^\d/.test(nx) && /호|동|층|번지/.test(nx) && !hasLabel(nx, ["코드", "번호", "주소"])) out.a = (out.a + " " + nx).trim();
+      }
+      // 2차 보충 — 라벨을 못 읽었을 때 글자 전체에서
+      const all = lines.join("\n");
+      if (!out.c) { const m = all.match(/(?:^|[^0-9])(\d{6})(?![0-9])/); if (m) out.c = m[1]; }
+      if (!out.z) {
+        const cands = (all.match(/(?:^|[^0-9])(\d{5})(?![0-9])/g) || []).map(function (s) { const m = s.match(/\d{5}/); return m ? m[0] : ""; }).filter(Boolean);
+        const ok = cands.find(function (z) { return !out.a || isZipMatchingRegion(out.a, z); });
+        if (ok) out.z = ok;
+      }
+      if (!out.b) { const m = all.match(/(\d{3})[-\s](\d{2})[-\s](\d{5})/); if (m) out.b = m[1] + "-" + m[2] + "-" + m[3]; }
+      if (!phones.length) {
+        lines.forEach(function (line) {
+          if (/팩스/.test(line)) return;
+          const m = line.match(phoneRe);
+          if (m) pushPhone(m[1] + "-" + m[2] + "-" + m[3]);
+        });
+      }
+      out.p = phones.join(", ");
+      // 약칭에서 상호명·대표자 보충
+      if (out.l) {
+        const t = out.l.replace(/^\*\s*/, "").split(/\s+/).filter(Boolean);
+        if (!out.n && t[0] && /[가-힣A-Za-z]/.test(t[0])) out.n = t[0];
+        if (!out.r) {
+          const cand = t.slice(1).find(function (x) { return /^[가-힣]{2,4}$/.test(x); });
+          if (cand) out.r = cand;
+        }
+      }
+      return out;
+    }
+
+    // ⚠️ 이미 등록된 거래처인지 — 코드 · 상호 · 대표자 · 사업자번호 · 전화번호
+    function findDuplicateClients(rec) {
+      const code = String((rec && rec.c) || "").trim();
+      const name = String((rec && rec.n) || "").replace(/\s+/g, "").trim();
+      const ceo = String((rec && rec.r) || "").replace(/\s+/g, "").trim();
+      const biz = clientDigits(rec && rec.b);
+      const phones = clientPhones({ p: rec && rec.p });
+      const out = [];
+      (CLIENT_DB.list || []).forEach(function (c) {
+        if (!c) return;
+        const cn = String(c.n || "").replace(/\s+/g, "").trim();
+        const cr = String(c.r || "").replace(/\s+/g, "").trim();
+        const hit = [];
+        if (code && String(c.c == null ? "" : c.c).trim() === code) hit.push("코드");
+        if (name && cn && cn === name) hit.push("상호");
+        if (biz && clientDigits(c.b) && clientDigits(c.b) === biz) hit.push("사업자번호");
+        if (phones.length && clientPhones(c).some(function (d) { return phones.indexOf(d) >= 0; })) hit.push("전화번호");
+        if (ceo && cr && ceo === cr) hit.push("대표자");
+        if (!hit.length) return;
+        out.push({ rec: c, hit: hit });
+      });
+      return out;
+    }
+    // 기존 등록 정보 ↔ 새로 읽은 정보를 나란히 (5항목, 다른 값은 노란 강조)
+    function showClientDupModal(rec, dups) {
+      const body = document.getElementById("clientOcrDupBody");
+      if (!body || !dups || !dups.length) return;
+      _clientOcrPending = { rec: rec, dup: dups[0] };
+      const old = dups[0].rec || {};
+      const hitTxt = Array.from(new Set([].concat.apply([], dups.map(function (d) { return d.hit; })))).join("·");
+      const rows = [
+        ["코드", rec.c, old.c],
+        ["상호", rec.n, old.n],
+        ["대표자", rec.r, old.r],
+        ["사업자번호", rec.b, old.b],
+        ["전화번호", clientPhones({ p: rec.p }).join(", "), clientPhones(old).join(", ")]
+      ];
+      let tbl = "";
+      rows.forEach(function (r) {
+        const nv = String(r[1] == null ? "" : r[1]).trim();
+        const ov = String(r[2] == null ? "" : r[2]).trim();
+        const diff = nv !== ov;
+        tbl += `<tr>
+          <td style="padding:3px 5px;font-size:11.5px;font-weight:900;color:#334155;border-bottom:1px solid #e2e8f0;white-space:nowrap;">${escapeHtml(r[0])}</td>
+          <td style="padding:3px 5px;font-size:11.5px;color:#475569;border-bottom:1px solid #e2e8f0;word-break:break-all;">${escapeHtml(ov || "—")}</td>
+          <td style="padding:3px 5px;font-size:11.5px;font-weight:${diff ? "900" : "700"};color:${diff ? "#b45309" : "#0f172a"};background:${diff ? "#fef3c7" : "transparent"};border-bottom:1px solid #e2e8f0;word-break:break-all;">${escapeHtml(nv || "—")}${diff ? " ✏️" : ""}</td>
+        </tr>`;
+      });
+      body.innerHTML =
+        `<div style="font-size:12px;color:#7c2d12;line-height:1.55;background:#fff7ed;border:1px solid #fdba74;border-radius:9px;padding:7px 9px;margin-bottom:8px;">
+           기존 거래처 <b>[${escapeHtml(String(old.c || ""))}] ${escapeHtml(clientDisplay(old) || "")}</b> 와 <b>${escapeHtml(hitTxt)}</b> 이(가) 같아요.<br/>
+           ${dups.length > 1 ? `같은 항목이 겹치는 거래처가 <b>${dups.length}건</b> 있어요 · 가장 먼저 찾은 1건과 비교합니다.<br/>` : ""}
+           <b style="color:#b45309;">덮어쓰기 등록</b>을 누르면 기존 거래처를 위 새 값으로 바꿔 저장합니다.
+         </div>
+         <table style="width:100%;border-collapse:collapse;">
+           <thead><tr>
+             <th style="text-align:left;padding:3px 5px;font-size:11px;color:#64748b;border-bottom:2px solid #cbd5e1;">비교대상</th>
+             <th style="text-align:left;padding:3px 5px;font-size:11px;color:#64748b;border-bottom:2px solid #cbd5e1;">기존 등록</th>
+             <th style="text-align:left;padding:3px 5px;font-size:11px;color:#b45309;border-bottom:2px solid #cbd5e1;">새로 읽음</th>
+           </tr></thead>
+           <tbody>${tbl}</tbody>
+         </table>
+         <div style="margin-top:7px;font-size:11px;color:#64748b;line-height:1.5;">주소 — 기존: ${escapeHtml(String(old.a || "").trim() || "없음")}<br/>새로 읽음: ${escapeHtml(String(rec.a || "").trim() || "—")}</div>`;
+      const m = document.getElementById("clientOcrDupModal");
+      if (m) m.classList.add("open");
     }
 
     function exportLedgerCsv(orders) {
@@ -7311,7 +7483,7 @@
           const custRow = `<span style="flex:1 1 100%;min-width:0;font-size:11px;font-weight:800;color:#0f766e;word-break:keep-all;">손님기준: ${escapeHtml(ad)}</span>`;
           let zipStrip = "";
           if (fixedZip) {
-            zipStrip = `<b style="flex:0 0 auto;background:#dcfce7;color:#15803d;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:11.5px;font-weight:900;white-space:nowrap;">✅ 확정완료 [${escapeHtml(fixedZip)}]</b>`;
+            zipStrip = `<b style="flex:0 0 auto;background:#dcfce7;color:#15803d;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:11.5px;font-weight:900;white-space:nowrap;">✅ 우편번호 확정완료 [${escapeHtml(fixedZip)}]</b>`;
           } else if (pendZip) {
             zipStrip = `<b style="flex:0 0 auto;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:6px;padding:0 5px;font-size:11.5px;white-space:nowrap;">📮 추천 [${escapeHtml(pendZip.zip)}]</b>`
               + `<button type="button" class="mini-btn" data-ab-confirm="${zipKey}" style="flex:0 0 auto;font-size:11.5px;font-weight:900;padding:3px 9px;background:#4338ca;color:#fff;border-color:#4338ca;letter-spacing:-0.02em;">확정하기</button>`
@@ -7552,7 +7724,7 @@
                   const addrLine = `<span style="flex:1 1 100%;min-width:0;word-break:keep-all;">${escapeHtml(addrTxt)}</span>`;
                   // ✅ 확정된 주문은 초록 배지로 한눈에 (추천 노란 배지와 구분)
                   if (confirmedZip) {
-                    return `<b style="flex:0 0 auto;background:#dcfce7;color:#15803d;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:11.5px;font-weight:900;">✅ 확정완료 [${escapeHtml(confirmedZip)}]</b>` + addrLine;
+                    return `<b style="flex:0 0 auto;background:#dcfce7;color:#15803d;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:11.5px;font-weight:900;">✅ 우편번호 확정완료 [${escapeHtml(confirmedZip)}]</b>` + addrLine;
                   }
                   const custRow = `<span style="flex:1 1 100%;min-width:0;font-size:11px;font-weight:800;color:#0f766e;word-break:keep-all;">손님기준: ${escapeHtml(addrTxt)}</span>`;
                   const findBtn = `<button type="button" class="mini-btn" data-find-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;font-weight:900;">📮 수동찾기</button>`;
@@ -7725,6 +7897,7 @@
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;">
               <input type="text" id="clientDbRep" value="${escapeHtml(CLIENT_FORM.r)}" placeholder="대표자" style="min-width:0;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+              <input type="text" id="clientDbBizNo" value="${escapeHtml(CLIENT_FORM.b || "")}" placeholder="사업자번호" style="min-width:0;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
               <input type="text" id="clientDbAlias" value="${escapeHtml(CLIENT_FORM.l)}" placeholder="약칭 (목록에 이 이름으로 보여요)" style="min-width:0;padding:6px;border:1px solid #fbbf24;background:#fffdf5;border-radius:6px;font-size:12px;" />
               <input type="text" id="clientDbZip" value="${escapeHtml(CLIENT_FORM.z)}" placeholder="우편번호(선택)" inputmode="numeric" style="min-width:0;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
             </div>
@@ -7735,6 +7908,22 @@
               ${CLIENT_EDIT_CODE ? `<button type="button" class="mini-btn" id="clientDbCancelBtn" style="flex:0 0 auto;background:#fff;color:#92400e;border-color:#fcd34d;">취소</button>` : ""}
             </div>
             <div style="font-size:11px;color:#a16207;line-height:1.5;margin-top:5px;">저장하면 다른 기기·미니앱에도 같은 목록으로 퍼집니다. (엑셀 없이 여기서 관리)</div>
+          </div>
+          <div style="margin-top:10px;border-top:1px dashed #fcd34d;padding-top:9px;">
+            <div style="font-size:12.5px;font-weight:900;color:#92400e;margin-bottom:6px;">📷 캡처로 거래처 자동 등록</div>
+            <div id="clientOcrDrop" style="border:2px dashed #fbbf24;border-radius:10px;background:#fffdf5;padding:10px;text-align:center;">
+              <div style="font-size:11.5px;color:#a16207;line-height:1.5;">천년경영 거래처 화면을 캡처해 <b>Ctrl+V</b> 로 붙여넣거나<br/>아래 <b>🖼️ 사진 선택</b>을 눌러 주세요<br/>(코드 자동 추출 → 겹치는 거래처가 없으면 바로 등록)</div>
+              <input type="file" id="clientOcrFile" accept="image/*" style="display:none" />
+              <button type="button" class="mini-btn" id="clientOcrPick" style="margin-top:7px;background:#fef3c7;color:#92400e;border-color:#fbbf24;font-weight:900;padding:8px 14px;">🖼️ 사진 선택</button>
+              <div id="clientOcrPreviewWrap" style="display:none;margin-top:8px;">
+                <img id="clientOcrPreview" alt="붙여넣은 캡처" style="max-width:100%;max-height:160px;border-radius:8px;border:1px solid #fbbf24;" />
+              </div>
+              <div id="clientOcrStatus" style="font-size:11.5px;color:#0f766e;font-weight:800;margin-top:6px;line-height:1.5;"></div>
+              <div id="clientOcrRawWrap" style="display:none;margin-top:6px;text-align:left;">
+                <button type="button" class="mini-btn" id="clientOcrRawToggle" style="font-size:10.5px;padding:3px 8px;background:#fff;color:#92400e;border-color:#fcd34d;">📝 읽은 글자 보기</button>
+                <pre id="clientOcrRaw" style="display:none;white-space:pre-wrap;word-break:break-all;max-height:150px;overflow:auto;margin-top:5px;padding:7px;background:#fff;border:1px solid #fcd34d;border-radius:8px;font-size:10.5px;color:#334155;line-height:1.5;"></pre>
+              </div>
+            </div>
           </div>
         </div>`;
 
@@ -8078,7 +8267,7 @@
           saveOrders(list);
           try { saveAddrFixFromOrder(prev, target.addr, target.ordererPhone); } catch (_) {}
           const res = await saveOrderPatchToServer(oid, { addr: target.addr, zipPending: null, zipConfirmed: true, zipConfirmedAt: target.zipConfirmedAt });
-          if (res && res.ok) showToast(`✅ 확정완료 [${pend.zip}] · 우편번호가 저장됐어요`);
+          if (res && res.ok) showToast(`✅ 우편번호 확정완료 [${pend.zip}] · 우편번호가 저장됐어요`);
           else showToast("📮 이 기기에는 확정했어요 · 서버 저장은 안 됐어요(잠시 뒤 다시 시도해 주세요)");
           render();
         };
@@ -8120,7 +8309,7 @@
           btn.disabled = true;
           btn.textContent = "저장 중...";
           const n = await confirmAddrZipEverywhere(phone, a, zip);
-          showToast(n ? `✅ 확정완료 [${zip}] · 주문 ${n}건에도 함께 저장했어요` : `✅ 확정완료 [${zip}] · 배송지에 저장했어요`);
+          showToast(n ? `✅ 우편번호 확정완료 [${zip}] · 주문 ${n}건에도 함께 저장했어요` : `✅ 우편번호 확정완료 [${zip}] · 배송지에 저장했어요`);
           render();
         };
       });
@@ -8191,7 +8380,7 @@
         await loadClientDB(true);
         render();
       };
-      const CLIENT_FORM_IDS = { clientDbCode: "c", clientDbName: "n", clientDbAlias: "l", clientDbRep: "r", clientDbZip: "z", clientDbAddr: "a", clientDbPhones: "p" };
+      const CLIENT_FORM_IDS = { clientDbCode: "c", clientDbName: "n", clientDbAlias: "l", clientDbRep: "r", clientDbBizNo: "b", clientDbZip: "z", clientDbAddr: "a", clientDbPhones: "p" };
       Object.keys(CLIENT_FORM_IDS).forEach(function (id) {
         const el = document.getElementById(id);
         if (!el) return;
@@ -8205,6 +8394,7 @@
           n: valOf("clientDbName").trim(),
           l: valOf("clientDbAlias").trim(),
           r: valOf("clientDbRep").trim(),
+          b: valOf("clientDbBizNo").trim(),
           z: valOf("clientDbZip").trim(),
           a: valOf("clientDbAddr").trim(),
           p: valOf("clientDbPhones")
@@ -8220,7 +8410,7 @@
             ? `거래처 [${rec.c}] 추가 완료 · 전체 ${res.count.toLocaleString("ko-KR")}건`
             : `거래처 [${rec.c}] 수정 완료 · 전체 ${res.count.toLocaleString("ko-KR")}건`);
           CLIENT_EDIT_CODE = "";
-          CLIENT_FORM = { c: "", n: "", l: "", r: "", z: "", a: "", p: "" };
+          CLIENT_FORM = { c: "", n: "", l: "", r: "", z: "", a: "", p: "", b: "" };
           CLIENT_DB_Q = rec.n || rec.c;
           render();
         } catch (e) {
@@ -8232,8 +8422,171 @@
       const ccDbCancelEl = document.getElementById("clientDbCancelBtn");
       if (ccDbCancelEl) ccDbCancelEl.onclick = function () {
         CLIENT_EDIT_CODE = "";
-        CLIENT_FORM = { c: "", n: "", l: "", r: "", z: "", a: "", p: "" };
+        CLIENT_FORM = { c: "", n: "", l: "", r: "", z: "", a: "", p: "", b: "" };
         render();
+      };
+
+      // ===== 📷 거래처 화면 캡처(Ctrl+V · 사진 선택) → 글자 읽기 → 칸 채우기 → 자동 등록 =====
+      function imageToDataUrl(file) {
+        return new Promise(function (res, rej) {
+          const fr = new FileReader();
+          fr.onload = function () { res(String(fr.result || "")); };
+          fr.onerror = function () { rej(new Error("read")); };
+          fr.readAsDataURL(file);
+        });
+      }
+      function shrinkDataUrl(src, maxSide, quality) {
+        return new Promise(function (res, rej) {
+          const im = new Image();
+          im.onload = function () {
+            try {
+              const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+              const scale = Math.min(1, maxSide / Math.max(1, Math.max(w, h)));
+              const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+              const cv = document.createElement("canvas");
+              cv.width = cw; cv.height = ch;
+              const ctx = cv.getContext("2d");
+              ctx.fillStyle = "#fff";
+              ctx.fillRect(0, 0, cw, ch);
+              ctx.drawImage(im, 0, 0, cw, ch);
+              res({ dataUrl: cv.toDataURL("image/jpeg", quality), canvas: cv });
+            } catch (e) { rej(e); }
+          };
+          im.onerror = function () { rej(new Error("img")); };
+          im.src = src;
+        });
+      }
+      function setClientOcrStatus(msg, color) {
+        const el = document.getElementById("clientOcrStatus");
+        if (!el) return;
+        el.textContent = String(msg || "");
+        el.style.color = color || "#0f766e";
+      }
+      async function handleClientOcrImage(src) {
+        const wrap = document.getElementById("clientOcrPreviewWrap");
+        const prev = document.getElementById("clientOcrPreview");
+        const rawWrap = document.getElementById("clientOcrRawWrap");
+        const rawPre = document.getElementById("clientOcrRaw");
+        if (prev) prev.src = src;
+        if (wrap) wrap.style.display = "block";
+        if (rawWrap) rawWrap.style.display = "none";
+        setClientOcrStatus("🔍 캡처에서 글자 읽는 중... (처음엔 10~20초 걸릴 수 있어요)");
+        let dataUrl = src;
+        try {
+          const small = await shrinkDataUrl(src, 1600, 0.85);
+          dataUrl = small.dataUrl;
+          if (dataUrl.length > 170000) dataUrl = (await shrinkDataUrl(src, 1100, 0.7)).dataUrl;
+        } catch (_) {}
+        let text = "";
+        if (!isWebHostPage()) {
+          // 백엔드는 180KB까지만 받으므로, 넘치면 조금씩 줄여 가며 보냅니다
+          let trySrc = dataUrl;
+          if (trySrc.length > 175000) {
+            const steps = [[1400, 0.7], [1100, 0.6], [950, 0.55], [800, 0.5]];
+            for (let si = 0; si < steps.length && trySrc.length > 175000; si++) {
+              try { trySrc = (await shrinkDataUrl(src, steps[si][0], steps[si][1])).dataUrl; } catch (_) {}
+            }
+          }
+          try { text = await ocrWithBackend(trySrc, "screen"); } catch (_) { text = ""; }
+        }
+        if (!text) {
+          try {
+            const shrunk2 = await shrinkDataUrl(dataUrl, 1500, 0.9);
+            text = await ocrWithTesseract(shrunk2.canvas);
+          } catch (_) { text = ""; }
+        }
+        if (rawPre) rawPre.textContent = text || "(글자를 읽지 못했어요)";
+        if (rawWrap) rawWrap.style.display = "block";
+        if (!String(text || "").trim()) {
+          setClientOcrStatus("📷 글자를 읽지 못했어요 · 흔들리지 않은 밝은 캡처로 다시 해 주세요", "#b91c1c");
+          return;
+        }
+        const rec = parseClientScreenText(text);
+        const setVal = function (id, v) { const el = document.getElementById(id); if (el && v) el.value = v; };
+        setVal("clientDbCode", rec.c);
+        setVal("clientDbName", rec.n);
+        setVal("clientDbAlias", rec.l);
+        setVal("clientDbRep", rec.r);
+        setVal("clientDbBizNo", rec.b);
+        setVal("clientDbZip", rec.z);
+        setVal("clientDbAddr", rec.a);
+        setVal("clientDbPhones", rec.p);
+        CLIENT_FORM = { c: rec.c, n: rec.n, l: rec.l, r: rec.r, b: rec.b, z: rec.z, a: rec.a, p: rec.p };
+        const got = [rec.c ? "코드 " + rec.c : "", rec.n ? "상호 " + rec.n : "", rec.r ? "대표 " + rec.r : "", rec.b ? "사업자 " + rec.b : "", rec.z ? "우편 " + rec.z : ""].filter(Boolean).join(" · ");
+        setClientOcrStatus("✅ 인식: " + (got || "일부만 읽혔어요 — 칸을 확인해 주세요"), got ? "#047857" : "#b45309");
+        if (!rec.c) { showToast("📷 거래처코드를 읽지 못했어요 · 코드를 확인해 주세요", 3600); return; }
+        if (!rec.n && !rec.p) { showToast("📷 상호명을 읽지 못했어요 · 칸을 채운 뒤 저장해 주세요", 3600); return; }
+        if (!CLIENT_DB.loaded) { showToast("📷 거래처 DB를 먼저 불러와 주세요 (🔄) · 칸은 채워 두었습니다", 3600); return; }
+        const dups = findDuplicateClients(rec);
+        if (dups.length) {
+          setClientOcrStatus("⚠️ 이미 등록된 거래처와 겹쳐요 · 아래 비교 창에서 정해 주세요", "#b45309");
+          showClientDupModal(rec, dups);
+          return;
+        }
+        showToast("📷 새 거래처로 보여요 · 바로 등록합니다");
+        const saveBtn = document.getElementById("clientDbSaveBtn");
+        if (saveBtn) saveBtn.click();
+      }
+      const ocrPickBtn = document.getElementById("clientOcrPick");
+      const ocrFileEl = document.getElementById("clientOcrFile");
+      if (ocrPickBtn && ocrFileEl) ocrPickBtn.onclick = function () { ocrFileEl.click(); };
+      if (ocrFileEl) ocrFileEl.onchange = function () {
+        const f = ocrFileEl.files && ocrFileEl.files[0];
+        if (!f) return;
+        imageToDataUrl(f).then(function (d) { return handleClientOcrImage(d); }).catch(function () { showToast("사진을 읽지 못했어요"); });
+        ocrFileEl.value = "";
+      };
+      const ocrRawToggle = document.getElementById("clientOcrRawToggle");
+      const ocrRawPre = document.getElementById("clientOcrRaw");
+      if (ocrRawToggle && ocrRawPre) ocrRawToggle.onclick = function () {
+        ocrRawPre.style.display = ocrRawPre.style.display === "none" ? "block" : "none";
+      };
+      // Ctrl+V 붙여넣기 — 장부·송장(거래처 DB) 탭이 열려 있을 때만 받습니다
+      if (!window.__clientOcrPasteBound) {
+        window.__clientOcrPasteBound = true;
+        window.__clientOcrHandleImage = function (src) { try { return handleClientOcrImage(src); } catch (_) {} };
+        document.addEventListener("paste", function (ev) {
+          try {
+            if (!(activeTab === "admin" && adminUnlocked && adminSubTab === "ledger")) return;
+            const items = (ev.clipboardData && ev.clipboardData.items) || [];
+            for (let i = 0; i < items.length; i++) {
+              if (items[i].type && items[i].type.indexOf("image") === 0) {
+                const f = items[i].getAsFile();
+                if (f) {
+                  ev.preventDefault();
+                  imageToDataUrl(f).then(function (d) { if (window.__clientOcrHandleImage) window.__clientOcrHandleImage(d); }).catch(function () {});
+                  return;
+                }
+              }
+            }
+          } catch (_) {}
+        });
+      }
+      // ⚠️ 중복 비교 창 — [취소 (기존 유지)] / [덮어쓰기 등록]
+      const dupCancelBtn = document.getElementById("clientOcrDupCancel");
+      if (dupCancelBtn) dupCancelBtn.onclick = function () {
+        const m = document.getElementById("clientOcrDupModal");
+        if (m) m.classList.remove("open");
+        _clientOcrPending = null;
+        showToast("취소했어요 · 기존 거래처를 그대로 둡니다");
+      };
+      const dupOverBtn = document.getElementById("clientOcrDupOverwrite");
+      if (dupOverBtn) dupOverBtn.onclick = function () {
+        const m = document.getElementById("clientOcrDupModal");
+        if (m) m.classList.remove("open");
+        const pend = _clientOcrPending;
+        _clientOcrPending = null;
+        if (!pend) return;
+        // 같은 거래처(코드가 다른 상호·전화로 걸린 경우)는 기존 코드로 덮어씁니다
+        const oldCode = String((pend.dup && pend.dup.rec && pend.dup.rec.c) || "").trim();
+        const newCode = String((pend.rec && pend.rec.c) || "").trim();
+        if (oldCode && newCode && oldCode !== newCode) {
+          const codeIn = document.getElementById("clientDbCode");
+          if (codeIn) { codeIn.value = oldCode; CLIENT_FORM.c = oldCode; }
+          showToast(`기존 거래처 코드 [${oldCode}] 로 덮어씁니다`, 3600);
+        }
+        const saveBtn = document.getElementById("clientDbSaveBtn");
+        if (saveBtn) saveBtn.click();
       };
 
       // === 🗑️ 주문 개별 삭제 · 일괄 삭제 · 복구 ===
@@ -8684,13 +9037,14 @@
       }
 
       // 앱: 백엔드가 읽습니다 (외부 인터넷이 막혀 있어도 됩니다) — 원본 사진을 그대로 넘깁니다
-      async function ocrWithBackend(imgSrc) {
+      //  · mode="screen" 이면 라벨(파란 박스) 없이 화면 전체를 읽습니다 (거래처 캡처용)
+      async function ocrWithBackend(imgSrc, mode) {
         const dataUrl = String(imgSrc || "");
         if (!dataUrl || dataUrl.length > 180000) return "";
         const r = await fetch("api/ocr", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ img: dataUrl })
+          body: JSON.stringify(mode ? { img: dataUrl, mode: mode } : { img: dataUrl })
         });
         if (!r.ok) return "";
         const j = await r.json().catch(function () { return null; });
@@ -10700,11 +11054,9 @@
   const OID = "o_" + (now - 30 * 60 * 1000);
   const kst = (ms) => new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
 
-  // 서버 응답만 가짜로 (실제 DB 는 읽지도 쓰지도 않음)
   function stubFetch() {
     window.fetch = function (url, opt) {
       const u = String(url || "");
-      const body = (opt && opt.body) ? String(opt.body) : "";
       if (u.indexOf("api/supa") >= 0) return Promise.reject(new TypeError("QA: 프록시 없음"));
       if (u.indexOf("/rpc/admin_get_orders") >= 0) {
         return Promise.resolve({
@@ -10736,7 +11088,7 @@
       }
       if (u.indexOf("/rpc/admin_get_clients") >= 0) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, clients: [] }) });
       if (u.indexOf("/rpc/get_my_orders") >= 0) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, orders: [] }) });
-      return Promise.reject(new TypeError("QA: 서버 차단 " + u + " " + body.slice(0, 40)));
+      return Promise.reject(new TypeError("QA: 서버 차단 " + u));
     };
   }
   function seedLocal() {
@@ -10750,11 +11102,69 @@
     localStorage.setItem("ord_addr_zip_pend_v1", JSON.stringify({ [pendKey]: { zip: A_ZIP, std: "인천 남동구 논현고잔로 108", query: "수동찾기", at: Date.now() } }));
   }
 
-  async function run() {
+  // 순수 함수(파서·중복검사) 검사 — OCR 없이
+  async function runParserTests() {
+    const res = await fetch("qa-ocr-text.json", { cache: "no-store" });
+    const j = await res.json();
+    const f = parseClientScreenText(j.text);
+    log("[파싱] " + JSON.stringify(f));
+    const want = j.want || {};
+    const ok = Object.keys(want).every(k => String(f[k] || "").indexOf(want[k]) >= 0);
+    log("[판정] 필드 일치=" + ok + (ok ? "" : " / 기대=" + JSON.stringify(want)));
+    // 중복 검사
+    CLIENT_DB.list = [{ c: "006926", n: "포포클로우", l: "* 포포클로우 안홍석 4141-", r: "안홍석", b: "870-03-03616", z: "04037", a: "서울 마포구 양화로 69 101호(서교동)", p: ["01041413341"] }];
+    CLIENT_DB.loaded = true;
+    const dups = findDuplicateClients(f);
+    log("[중복] " + dups.length + "건 · 항목=" + dups.map(d => d.hit.join("/")).join(","));
+    if (dups.length) {
+      showClientDupModal(f, dups);
+      await sleep(150);
+      const modal = document.getElementById("clientOcrDupModal");
+      const body = document.getElementById("clientOcrDupBody");
+      log("[중복창] 열림=" + !!(modal && modal.classList.contains("open")) + " / 비교표=" + (body && body.textContent.indexOf("비교대상") >= 0) + " / 5항목=" + ["코드", "상호", "대표자", "사업자번호", "전화번호"].every(x => body && body.textContent.indexOf(x) >= 0));
+      log("[중복창] 버튼=" + !!document.getElementById("clientOcrDupCancel") + "/" + !!document.getElementById("clientOcrDupOverwrite"));
+      window.scrollTo(0, 0);
+    }
+  }
+
+  // 실제 사진 + 브라우저 Tesseract 로 끝까지
+  async function runPhotoTest() {
+    log("[사진] 내려받는 중...");
+    const res = await fetch("qa-ocr-photo.jpg", { cache: "no-store" });
+    const blob = await res.blob();
+    const src = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.readAsDataURL(blob); });
+    log("[사진] " + Math.round(src.length / 1024) + "KB · Tesseract 준비...");
+    await new Promise((ok, no) => {
+      if (window.Tesseract) return ok();
+      const el = document.createElement("script");
+      el.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+      el.onload = () => ok(); el.onerror = () => no(new Error("cdn"));
+      document.head.appendChild(el);
+    });
+    const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("img")); i.src = src; });
+    const cv = document.createElement("canvas");
+    const scale = Math.min(1, 1500 / Math.max(im.naturalWidth, im.naturalHeight));
+    cv.width = Math.round(im.naturalWidth * scale); cv.height = Math.round(im.naturalHeight * scale);
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(im, 0, 0, cv.width, cv.height);
+    log("[사진] 읽는 중 " + cv.width + "x" + cv.height + " ...");
+    const worker = await window.Tesseract.createWorker("kor+eng", 1);
+    const out = await worker.recognize(cv);
+    const text = (out && out.data && out.data.text) || "";
+    log("[OCR] " + text.length + "자");
+    const f = parseClientScreenText(text);
+    log("[파싱] " + JSON.stringify(f));
+    const pre = document.createElement("pre");
+    pre.style.cssText = "position:fixed;left:0;top:0;right:0;max-height:40vh;overflow:auto;background:#111;color:#7dd3fc;font:10px/1.35 monospace;padding:6px;white-space:pre-wrap;z-index:99998";
+    pre.textContent = text;
+    document.body.appendChild(pre);
+  }
+
+  async function runAddrTests() {
     await sleep(900);
     stubFetch();
     seedLocal();
-    // 관리자 잠금 해제 — 실제 앱과 같은 입력·클릭으로
     const adminTabBtn = Array.from(document.querySelectorAll(".tab-btn")).find(b => (b.textContent || "").indexOf("관리자") >= 0);
     if (adminTabBtn) adminTabBtn.click();
     await sleep(400);
@@ -10764,17 +11174,16 @@
     pwIn.value = "as123456";
     openBtn.click();
     await sleep(1800);
-    seedLocal();                       // 관리자 동기화가 덮어쓴 로컬 값 다시 넣기
-    // 📍 등록 주소 탭
+    seedLocal();
     const subBtn = document.querySelector('[data-admin-sub="addrbook"]');
     if (subBtn) subBtn.click(); else log("[오류] 등록 주소 탭 버튼 없음");
     await sleep(1800);
 
     const root = document.getElementById("mainRoot");
     const txt = root ? root.textContent : "";
-    log("[탭] 등록 주소 화면=" + (txt.indexOf("등록 주소") >= 0) + " / 이름표시=" + (txt.indexOf(A_NICK) >= 0));
+    log("[탭] 등록 주소=" + (txt.indexOf("등록 주소") >= 0) + " / 이름=" + (txt.indexOf(A_NICK) >= 0));
     log("[행] 추천배지=" + (txt.indexOf("📮 추천 [" + A_ZIP + "]") >= 0) + " / 확정하기=" + document.querySelectorAll("[data-ab-confirm]").length + " / 수동찾기=" + document.querySelectorAll("[data-ab-find]").length);
-    log("[행] ✅확정완료배지=" + (txt.indexOf("✅ 확정완료 [" + A_ZIP + "]") >= 0));
+    log("[행] 우편번호확정배지=" + (txt.indexOf("✅ 우편번호 확정완료 [" + A_ZIP + "]") >= 0));
     log("[행] ai못찾음=" + (txt.indexOf("ai기준: 주소를 찾지 못했어요") >= 0) + " / 손님기준=" + (txt.indexOf("손님기준:") >= 0));
     window.scrollTo(0, 0);
 
@@ -10789,8 +11198,8 @@
       const o = orders.find(x => x.id === OID) || {};
       const txt2 = (document.getElementById("mainRoot") || {}).textContent || "";
       log("[확정후] 교정표 zip=" + (fx && fx.zip) + " / zipConfirmed=" + (fx && fx.zipConfirmed));
-      log("[확정후] 주문 addr.zip=" + (o.addr && o.addr.zip) + " / zipConfirmed=" + o.zipConfirmed + " / zipPending=" + JSON.stringify(o.zipPending));
-      log("[확정후] 행 ✅확정완료=" + (txt2.indexOf("✅ 확정완료 [" + A_ZIP + "]") >= 0) + " / 확정하기 남음=" + document.querySelectorAll("[data-ab-confirm]").length);
+      log("[확정후] 주문 addr.zip=" + (o.addr && o.addr.zip) + " / zipConfirmed=" + o.zipConfirmed);
+      log("[확정후] 행 배지=" + (txt2.indexOf("✅ 우편번호 확정완료 [" + A_ZIP + "]") >= 0) + " / 확정하기 남음=" + document.querySelectorAll("[data-ab-confirm]").length);
       log("[판정] 등록주소→주문=" + (!!fx && fx.zipConfirmed === true && fx.zip === A_ZIP && o.zipConfirmed === true && !!(o.addr && o.addr.zip === A_ZIP)));
     } else if (qa === "addrreverse") {
       const prev = { nick: A_NICK, name: "QA", phone: "010-0000-1234", addr: A_ADDR, zip: "" };
@@ -10807,7 +11216,14 @@
       log("[모드] 화면 확인만");
     }
   }
-  run().catch(e => log("[오류] " + (e && e.message)));
+
+  (async function () {
+    try {
+      if (qa === "ocrtext" || qa === "ocrdup") await runParserTests();
+      else if (qa === "ocrphoto") await runPhotoTest();
+      else await runAddrTests();
+    } catch (e) { log("[오류] " + (e && e.message)); }
+  })();
 })();
 </script>
 
