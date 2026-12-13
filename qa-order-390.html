@@ -12,9 +12,10 @@
 <div class="tools">
   <button type="button" id="btnPre">테스트1: 확정 전 상태 보기 (기기 캐시에 22009 있음)</button>
   <button type="button" id="btnCache">테스트1b: 캐시 값 확인</button>
+  <button type="button" id="btnUnpaid">테스트3: 손님 미입금 건수 표시</button>
 </div>
 <div class="row">
-  <iframe id="f390" src="./order.html?owner=1&v=a33b827" title="390"></iframe>
+  <iframe id="f390" src="./order.html?owner=1&v=7082326" title="390"></iframe>
 </div>
 <script>
   // 확인용 '화면 상태'만 바꿉니다. 저장(localStorage)·서버·실제 주문은 건드리지 않고,
@@ -30,12 +31,10 @@
     var row = null;
     mem.forEach(function (x) { if (x.orderSeqNo === '20261213.003') row = x; });
     if (!row) { alert('.003 주문 없음'); return; }
-    // 확정 전 상태로 되돌립니다: addr.zip 은 전화번호 앞자리(01033), 확정 표시 없음, 추천만 있음
     row.addr = Object.assign({}, row.addr, { zip: '01033' });
     delete row.zipConfirmed;
     delete row.zipConfirmedAt;
     row.zipPending = { zip: '22009', std: '인천 연수구 컨벤시아대로252번길 30', query: '송도더샵퍼스트파크15단지' };
-    // 버그 조건: 기기 localStorage 캐시에 22009 가 들어 있는 상태
     var cache = {};
     cache[String(row.addr.addr || '').replace(/[()\[\]{}]/g, ' ').replace(/\s+/g, ' ').trim()] = { zip: '22009', std: '인천 연수구 컨벤시아대로252번길 30', at: Date.now() };
     w.readZipCache = function (a) {
@@ -54,6 +53,16 @@
     var ofA = w.zipOfAddr ? w.zipOfAddr(row.addr) : 'NO_FN';
     alert('zip=' + (row.addr.zip || '(빈칸)') + ' / zipConfirmed=' + (row.zipConfirmed === true) +
       '\nzipOfAddr(캐시 포함)=' + ofA + ' / confirmedZipOfOrder=' + (conf || '(없음)'));
+  };
+  // 이 기기 배송지 전화번호에 .001 주문 번호(010-3344-2244)를 넣어 '내 주문'으로 보이게 한 뒤 버튼 글씨 확인
+  document.getElementById('btnUnpaid').onclick = function () {
+    var o = frame(), w = o.w;
+    if (!w || !w.loadOrders) return;
+    var addrs = w.loadAddrs ? w.loadAddrs() : [];
+    w.loadAddrs = function () {
+      return addrs.concat([{ id: 'qa_tmp', nick: 'QA', name: 'QA', phone: '010-3344-2244', addr: 'QA 확인용' }]);
+    };
+    w.refreshHistoryFab();
   };
 </script>
 </body>
