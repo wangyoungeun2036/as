@@ -7850,6 +7850,8 @@
             _ocrWorker = w;
             return w;
           });
+          // 워커 만들기가 한 번 실패해도 다음 사진에서 다시 시도할 수 있게 비워 둡니다
+          _ocrWorkerPromise.catch(function () { _ocrWorkerPromise = null; _ocrWorker = null; });
         }
         const worker = await _ocrWorkerPromise;
         const out = await worker.recognize(canvas);
@@ -7874,6 +7876,7 @@
             return _ocrWorkerPromise;
           }).catch(function () {
             window.__prodOcrPreloadStarted = false; // 다음에 열 때 다시 시도합니다
+            _ocrWorkerPromise = null; _ocrWorker = null; // 실패한 워커는 버리고 다음 사진에서 새로 만듭니다
           });
         } catch (_) {}
       };
