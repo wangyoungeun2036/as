@@ -12268,16 +12268,21 @@
 
       // 읽은 글줄 → 상품코드 · 상품명 · 기준수량 · 한박스 · 가격
       function parseProdLabelText(text) {
-        const out = { code: "", title: "", stepQty: 0, boxQty: 0, price: 0, hasSoWan: false, hasLd: false };
+        const out = { code: "", title: "", stepQty: 0, boxQty: 0, price: 0, hasSoWan: false, ldCode: "" };
         const rawStr = String(text || "");
         // *숫자* 안에 들어간 숫자를 최우선 상품코드로 추출
         const mStarCode = rawStr.match(/\*\s*(\d{4,8})\s*\*/);
         if (mStarCode) out.code = mStarCode[1];
 
+        // 텍스트 전체에서 LD 코드 최우선 추출 (예: LD17_1, LD07_11, LD17-1, LD07 11)
+        const mGlobalLd = rawStr.match(/\b(LD\s*\d{1,3}(?:\s*[_-]\s*\d{1,3}|\s+\d{1,3})?)\b/i);
+        if (mGlobalLd) {
+          out.ldCode = mGlobalLd[1].toUpperCase().replace(/\s+/g, "_").replace(/_([_-])_/g, "$1");
+        }
+
         const lines = rawStr.split(/[\n\r]+/).map(function (raw) {
           return raw.replace(/[^0-9가-힣A-Za-z()~·/,.*_\s-]/g, " ").replace(/\s+/g, " ").trim();
         }).filter(Boolean);
-        let ldPrefix = "";
         const titleParts = [];
         let afterQty = false;
 
@@ -12301,16 +12306,14 @@
             }
           }
 
-          // 1-1) LD 코드 (예: LD17_1, LD07_11, LD17-1) → 상품명 앞에 합침
-          const mLd = line.match(/(?:^|\s)(LD\s*\d+(?:\s*[_-]\s*\d+|\s+\d{1,2})?)/i);
-          if (mLd && !ldPrefix) {
-            ldPrefix = mLd[1].toUpperCase().replace(/\s+/g, "_").replace(/_([_-])_/g, "$1");
-            out.hasLd = true;
+          // 1-1) LD 코드가 적힌 줄 처리
+          if (/\bLD\s*\d+/i.test(line)) {
             // LD 코드 위쪽 줄은 바코드·QR 잡음이므로 상품명 후보 초기화
             titleParts.length = 0;
-            const remLd = line.replace(mLd[0], "").trim();
+            let remLd = line.replace(/\bLD\s*\d+(?:\s*[_-]\s*\d+|\s+\d{1,2})?/gi, "").trim();
+            remLd = remLd.replace(/^[_\s-]+|[_\s-]+$/g, "").trim();
             const remKo = (remLd.match(/[가-힣]/g) || []).length;
-            if (remKo < 4) return;
+            if (remKo < 2) return;
             line = remLd;
           }
 
@@ -12381,12 +12384,13 @@
             clean = clean.replace(/한\s*박스\s*\d{1,4}\s*개?/g, "").trim();
             clean = clean.replace(/\b([A-Za-z])\1{1,}\b/g, "").trim(); // EEE, III 등 QR 반복 영문 잡음 제거
             clean = clean.replace(/\b[A-Za-z]{1,2}\b/g, "").trim();
-            clean = clean.replace(/^[삐비배_\s]+|[삐비배_\s]+$/g, "").trim();
+            clean = clean.replace(/^[삐비배_\s-]+|[삐비배_\s-]+$/g, "").trim();
             if (clean && clean.length >= 2) titleParts.push(clean);
           }
         });
 
-        out.title = (ldPrefix ? [ldPrefix].concat(titleParts) : titleParts).join(" ").replace(/\s+/g, " ").trim();
+        const pureTitle = titleParts.join(" ").replace(/\s+/g, " ").trim();
+        out.title = pureTitle;
         if (!out.code) {
           const fallbackCode = String(text || "").match(/\b([09]\d{5})\b/);
           if (fallbackCode) out.code = fallbackCode[1];
@@ -12426,7 +12430,7 @@
                     const p2 = parseProdLabelText(t2);
                     const codePts = p2.code ? (p2.code.length === 6 ? 30 : 10) : 0;
                     const koCnt = (p2.title.match(/[가-힣]/g) || []).length;
-                    const ldPts = p2.hasLd ? 15 : 0;
+                    const ldPts = p2.ldCode ? 20 : 0;
                     const pricePts = p2.price > 0 ? 15 : 0;
                     const qtyPts = ((p2.stepQty || p2.hasSoWan) ? 10 : 0) + (p2.boxQty ? 10 : 0);
                     const sc = codePts + ldPts + (koCnt >= 2 ? 15 : 0) + qtyPts + pricePts;
@@ -12434,6 +12438,7 @@
                       mergedFields = Object.assign({}, p2);
                     } else {
                       if (!mergedFields.code && p2.code) mergedFields.code = p2.code;
+                      if (!mergedFields.ldCode && p2.ldCode) mergedFields.ldCode = p2.ldCode;
                       if (!mergedFields.price && p2.price > 0) mergedFields.price = p2.price;
                       if (!mergedFields.boxQty && p2.boxQty) mergedFields.boxQty = p2.boxQty;
                       if (!mergedFields.hasSoWan && p2.hasSoWan) {
@@ -12442,11 +12447,9 @@
                       } else if (!mergedFields.stepQty && p2.stepQty) {
                         mergedFields.stepQty = p2.stepQty;
                       }
-                      // LD코드 포함 또는 한글이 더 긴 상품명으로 보완
                       const mKo = (mergedFields.title.match(/[가-힣]/g) || []).length;
-                      if ((p2.hasLd && !mergedFields.hasLd && koCnt >= 2) || (p2.hasLd === mergedFields.hasLd && koCnt > mKo)) {
+                      if (koCnt > mKo) {
                         mergedFields.title = p2.title;
-                        mergedFields.hasLd = p2.hasLd;
                       }
                     }
                     if (sc > bestScore || !text) {
@@ -12463,6 +12466,11 @@
             job.text = text || "";
             job.fields = job._mergedFields || parseProdLabelText(job.text);
             const f = job.fields;
+            // LD코드가 있으면 상품명 맨 앞에 확실하게 합침 (예: LD07_11 통나무위 치이카와 도장 피규어)
+            if (f.ldCode) {
+              const cleanT = (f.title || "").replace(new RegExp("^" + f.ldCode + "\\s*", "i"), "").trim();
+              f.title = cleanT ? (f.ldCode + " " + cleanT) : f.ldCode;
+            }
             if (f.code || f.title) {
               if (f.code) fillProdField("newProdCode", f.code);
               if (f.title) fillProdField("newProdTitle", f.title);
