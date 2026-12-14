@@ -2469,7 +2469,56 @@
     }
 
 
-    const urlId = new URLSearchParams(window.location.search).get("id");
+    function buildViewUrl(view, cat, id) {
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.delete("cat");
+        u.searchParams.delete("id");
+        if (view === "detail" && id) u.searchParams.set("id", id);
+        else if (view === "list" && cat) u.searchParams.set("cat", cat);
+        return u.pathname + (u.search || "") + (u.hash || "");
+      } catch { return window.location.pathname || "./"; }
+    }
+
+    function buildShareUrl(view, cat, id) {
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.delete("owner");
+        u.searchParams.delete("cat");
+        u.searchParams.delete("id");
+        if (view === "detail" && id) u.searchParams.set("id", id);
+        else if (view === "list" && cat) u.searchParams.set("cat", cat);
+        return u.toString();
+      } catch { return window.location.href; }
+    }
+
+    async function copyShareLink(view, cat, id) {
+      const url = buildShareUrl(view, cat, id);
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(url);
+          ok = true;
+        }
+      } catch {}
+      if (!ok) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = url;
+          ta.style.cssText = "position:fixed;left:-9999px;top:0;";
+          document.body.appendChild(ta);
+          ta.select();
+          ok = document.execCommand("copy");
+          ta.remove();
+        } catch {}
+      }
+      if (ok) showToast("🔗 이 화면 링크를 복사했어요!");
+      else prompt("아래 링크를 복사해 주세요.", url);
+    }
+
+    const _initParams = new URLSearchParams(window.location.search);
+    const urlId = _initParams.get("id");
+    const urlCat = _initParams.get("cat");
     if (urlId) {
       const targetItem = getAllItems().find(it => it.id === urlId);
       if (targetItem) {
@@ -2477,14 +2526,25 @@
         currentId = targetItem.id;
         currentView = "detail";
       }
+    } else if (urlCat) {
+      if (getCategories().includes(urlCat)) {
+        currentCat = urlCat;
+        currentId = "";
+        currentView = "list";
+      }
     }
 
     function saveNav(push) {
       sessionStorage.setItem("as_view", currentView);
       sessionStorage.setItem("as_cat", currentCat);
       sessionStorage.setItem("as_id", currentId);
-      if (push && window.history && history.pushState) {
-        history.pushState({ view: currentView, cat: currentCat, id: currentId }, "");
+      const nextUrl = buildViewUrl(currentView, currentCat, currentId);
+      if (window.history) {
+        if (push && history.pushState) {
+          history.pushState({ view: currentView, cat: currentCat, id: currentId }, "", nextUrl);
+        } else if (history.replaceState) {
+          history.replaceState({ view: currentView, cat: currentCat, id: currentId }, "", nextUrl);
+        }
       }
     }
 
@@ -2508,7 +2568,7 @@
     });
 
     if (window.history && history.replaceState) {
-      history.replaceState({ view: currentView, cat: currentCat, id: currentId }, "");
+      history.replaceState({ view: currentView, cat: currentCat, id: currentId }, "", buildViewUrl(currentView, currentCat, currentId));
     }
 
     const scrollTopBtn = document.getElementById("scrollTopBtn");
@@ -2970,7 +3030,7 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
         const catItems = getOrderedCatItems(currentCat, all);
         const catLabel = getCatName(currentCat);
         root.innerHTML = `
-          <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backHomeBtn" style="position:static;margin:0;">← 이전</button></div>
+          <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backHomeBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="copyListLinkBtn" style="position:static;margin:0 0 0 auto;background:#0f172a;">🔗 링크 복사</button></div>
           <div class="section-head">
             <h2 class="section-title">${escapeHtml(catLabel)}</h2>
             ${isAdmin ? `<div style="display:flex;gap:6px;"><button type="button" class="add-btn" id="editCatHereBtn">이름 수정</button><button type="button" class="add-btn" id="openAddHereBtn">+ 추가</button></div>` : ""}
@@ -3120,6 +3180,8 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
           render();
         };
         document.getElementById("backHomeBtn").onclick = goHome;
+        const copyListLinkBtn = document.getElementById("copyListLinkBtn");
+        if (copyListLinkBtn) copyListLinkBtn.onclick = () => copyShareLink("list", currentCat, "");
         const addHereBtn = document.getElementById("openAddHereBtn");
         if (addHereBtn) addHereBtn.onclick = () => openAddModal(currentCat);
         const editCatHereBtn = document.getElementById("editCatHereBtn");
@@ -3200,7 +3262,7 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
         `;
       });
       root.innerHTML = `
-        <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backListBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="detailHomeBtn" style="position:static;margin:0;background:#4f46e5;">🏠 대분류</button></div>
+        <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backListBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="detailHomeBtn" style="position:static;margin:0;background:#4f46e5;">🏠 대분류</button><button type="button" class="back-btn" id="copyDetailLinkBtn" style="position:static;margin:0 0 0 auto;background:#0f172a;">🔗 링크 복사</button></div>
         <div class="detail-box">
           <div class="detail-head">
             <div class="detail-title-wrap">
@@ -3230,6 +3292,8 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
         </div>
       `;
 
+      const copyDetailLinkBtn = document.getElementById("copyDetailLinkBtn");
+      if (copyDetailLinkBtn) copyDetailLinkBtn.onclick = () => copyShareLink("detail", currentCat, currentId);
       const relVid = document.getElementById("relItemVideo");
       const relPlay = document.getElementById("relCvPlayBtn");
       const relSeek = document.getElementById("relCvSeek");
