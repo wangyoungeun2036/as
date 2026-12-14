@@ -5761,8 +5761,12 @@
       // 주문번호 = 날짜별 순번(YYYYMMDD.N). 제출 전 미리보기에서는 '접수 시 자동 부여'
       const seqLabel = String(orderObj.orderSeqNo || "").trim()
         || (orderObj.__seqPending ? "접수 시 자동 부여" : String(orderObj.id || ""));
+      const isAdminPrint = !!(orderObj && orderObj.__adminPrintView);
+      const itemNameFont = isAdminPrint ? "bold 40px 'Pretendard', sans-serif" : "bold 20px 'Pretendard', sans-serif";
+      const itemNameLineH = isAdminPrint ? 50 : 26;
+      const itemPriceLineH = isAdminPrint ? 52 : 34;
       const itemBlocks = orderObj.items.map(it => {
-        const nameLines = wrapLines(`[${it.code || it.id}] ${it.title}`, innerW - 10, "bold 20px 'Pretendard', sans-serif");
+        const nameLines = wrapLines(`[${it.code || it.id}] ${it.title}`, isAdminPrint ? innerW : (innerW - 10), itemNameFont);
         return { it, nameLines, barValue: barcodeValueOf(it.code || it.id) };
       });
       // 🏷️ 상품코드 바코드: 영수증 안 모든 품목이 같은 굵기(모듈 폭)가 되도록 가장 긴 코드 기준으로 한 번만 계산합니다
@@ -5784,7 +5788,7 @@
       H += addrLines.length * 32 + memoLines.length * 24; // 주소 · 비고
       H += 10 + 16 + 30 + 16;                             // 여백 · 구분선 · 상품 헤더 · 구분선
       itemBlocks.forEach(b => {
-        H += b.nameLines.length * 26 + 34;
+        H += b.nameLines.length * itemNameLineH + itemPriceLineH;
         if (b.barValue && barModW) H += BARCODE_BLOCK_H;  // 🏷️ 상품코드 바코드 자리도 높이에 더합니다
       });
       H += 16 + 34 + 44 + 16 + 24;                        // 구분선 · 총수량 · 합계 · 구분선 · 감사문구(아래 여백 최소)
@@ -5936,22 +5940,34 @@
       let totalAmt = 0;
       let hasUnpriced = false;
       itemBlocks.forEach(({ it, nameLines, barValue }) => {
-        ctx.font = "bold 20px 'Pretendard', sans-serif";
+        ctx.font = itemNameFont;
         ctx.fillStyle = "#111827";
-        nameLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 26; });
+        nameLines.forEach(ln => { ctx.fillText(ln, pad, y); y += itemNameLineH; });
         const q = Number(it.qty) || 0;
         const pr = Number(it.price) || 0;
         totalQty += q;
         if (pr > 0) totalAmt += q * pr;
         else hasUnpriced = true;
-        ctx.font = "19px 'Pretendard', sans-serif";
-        ctx.fillStyle = "#334155";
+        ctx.fillStyle = isAdminPrint ? "#111827" : "#334155";
         ctx.textAlign = "right";
         const prTxt = pr > 0 ? pr.toLocaleString("ko-KR") : "문의";
         const amtTxt = pr > 0 ? (q * pr).toLocaleString("ko-KR") + "원" : "가격문의";
-        ctx.fillText(`${prTxt}원   × ${q}개   ${amtTxt}`, W - pad, y);
+        const priceLine = isAdminPrint
+          ? `${prTxt}원 × ${q}개  ${amtTxt}`
+          : `${prTxt}원   × ${q}개   ${amtTxt}`;
+        if (isAdminPrint) {
+          let pSz = 38;
+          while (pSz > 22) {
+            ctx.font = `bold ${pSz}px 'Pretendard', sans-serif`;
+            if (ctx.measureText(priceLine).width <= innerW) break;
+            pSz -= 2;
+          }
+        } else {
+          ctx.font = "19px 'Pretendard', sans-serif";
+        }
+        ctx.fillText(priceLine, W - pad, y);
         ctx.textAlign = "left";
-        y += 34;
+        y += itemPriceLineH;
         // 🏷️ 상품 내역 아래에 상품코드 바코드 (실제 리더기에서 읽히는 Code 128)
         if (barValue && barModW) {
           y += BARCODE_TOP_GAP;
