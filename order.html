@@ -1534,6 +1534,11 @@
           if (!k) continue;
           if (k.indexOf("ord_cfg_") === 0 || k.indexOf("ord_cprod_") === 0) kv[k] = localStorage.getItem(k);
         }
+        if (window.__ordProdCache) {
+          Object.keys(window.__ordProdCache).forEach(k => {
+            if (k.indexOf("ord_cprod_") === 0) kv[k] = window.__ordProdCache[k];
+          });
+        }
       } catch (_) {}
       return kv;
     }
@@ -1943,8 +1948,102 @@
       window.pushOrderKV = pushKV;
 
       window.__ordMemKV = window.__ordMemKV || {};
+      window.__ordProdCache = window.__ordProdCache || {};
+      const IDB_NAME = "toyspop_ord_db", IDB_STORE = "cprods";
+      let __idbPromise = null;
+      function openOrdIdb() {
+        if (__idbPromise) return __idbPromise;
+        __idbPromise = new Promise((resolve) => {
+          try {
+            if (!window.indexedDB) { resolve(null); return; }
+            const req = indexedDB.open(IDB_NAME, 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE, { keyPath: "k" });
+            };
+            req.onsuccess = (e) => resolve(e.target.result);
+            req.onerror = () => resolve(null);
+          } catch (_) { resolve(null); }
+        });
+        return __idbPromise;
+      }
+      function idbPut(k, v) {
+        openOrdIdb().then(db => {
+          if (!db) return;
+          try {
+            const tx = db.transaction(IDB_STORE, "readwrite");
+            tx.objectStore(IDB_STORE).put({ k: k, v: v });
+          } catch (_) {}
+        });
+      }
+      function idbDel(k) {
+        openOrdIdb().then(db => {
+          if (!db) return;
+          try {
+            const tx = db.transaction(IDB_STORE, "readwrite");
+            tx.objectStore(IDB_STORE).delete(k);
+          } catch (_) {}
+        });
+      }
+      window.__ordCprodGet = function(k) {
+        if (Object.prototype.hasOwnProperty.call(window.__ordProdCache, k)) return window.__ordProdCache[k];
+        try { return localStorage.getItem(k); } catch (_) { return null; }
+      };
+      window.__ordCprodSet = function(k, sv) {
+        window.__ordProdCache[k] = sv;
+        try { origRem.call(localStorage, k); } catch (_) {}
+        if (Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) delete window.__ordMemKV[k];
+        idbPut(k, sv);
+      };
+      window.__ordCprodDel = function(k) {
+        delete window.__ordProdCache[k];
+        try { origRem.call(localStorage, k); } catch (_) {}
+        if (Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) delete window.__ordMemKV[k];
+        idbDel(k);
+      };
+      window.__ordIdbReady = openOrdIdb().then(db => new Promise((resolve) => {
+        const migrateLs = () => {
+          try {
+            const lsKeys = [];
+            for (let i = 0; i < localStorage.length; i++) {
+              const lk = localStorage.key(i);
+              if (lk && lk.indexOf("ord_cprod_") === 0) lsKeys.push(lk);
+            }
+            lsKeys.forEach(lk => {
+              const lv = localStorage.getItem(lk);
+              if (lv !== null && !Object.prototype.hasOwnProperty.call(window.__ordProdCache, lk)) {
+                window.__ordProdCache[lk] = lv;
+                idbPut(lk, lv);
+              }
+              try { origRem.call(localStorage, lk); } catch (_) {}
+            });
+          } catch (_) {}
+        };
+        if (!db) { migrateLs(); resolve(); return; }
+        try {
+          const tx = db.transaction(IDB_STORE, "readonly");
+          const req = tx.objectStore(IDB_STORE).getAll();
+          req.onsuccess = () => {
+            try {
+              (req.result || []).forEach(r => {
+                if (r && r.k && typeof r.v === "string") window.__ordProdCache[r.k] = r.v;
+              });
+            } catch (_) {}
+            migrateLs();
+            try { if (typeof render === "function") render(); } catch (_) {}
+            resolve();
+          };
+          req.onerror = () => { migrateLs(); resolve(); };
+        } catch (_) { migrateLs(); resolve(); }
+      }));
+
       Storage.prototype.setItem = function(k, v) {
         const sv = String(v);
+        if (this === localStorage && k && k.indexOf("ord_cprod_") === 0) {
+          window.__ordCprodSet(k, sv);
+          if (!window.__ordSyncingFromRemote && isSyncKey(k)) pushKV({ [k]: sv });
+          return;
+        }
         try {
           origSet.call(this, k, sv);
           if (this === localStorage && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) {
@@ -1958,6 +2057,11 @@
         }
       };
       Storage.prototype.removeItem = function(k) {
+        if (this === localStorage && k && k.indexOf("ord_cprod_") === 0) {
+          window.__ordCprodDel(k);
+          if (!window.__ordSyncingFromRemote && isSyncKey(k)) pushKV({ [k]: null });
+          return;
+        }
         try { origRem.call(this, k); } catch (_) {}
         if (this === localStorage && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) {
           delete window.__ordMemKV[k];
@@ -1994,6 +2098,7 @@
 
       window.pullOrderMeta = async function() {
         try {
+          try { await window.__ordIdbReady; } catch (_) {}
           const data = await getKV("ORDER_PROD");
           if (!data || !Object.keys(data).length) return; // 서버 설정이 비어 있으면 이 기기 값을 지우지 않습니다
           window.__ordSyncingFromRemote = true;
@@ -2001,9 +2106,12 @@
             window.__ordMemKV = window.__ordMemKV || {};
             Object.keys(data).forEach(k => {
               if (!isSyncKey(k)) return;
-              // 이미 삭제된 상품(ord_del_<id>)의 사진 데이터는 localStorage 용량을 아끼기 위해 건너뜁니다
-              if (k.indexOf("ord_cprod_") === 0 && Object.prototype.hasOwnProperty.call(data, "ord_del_" + k.slice(10))) {
-                try { origRem.call(localStorage, k); } catch (_) {}
+              if (k.indexOf("ord_cprod_") === 0) {
+                if (Object.prototype.hasOwnProperty.call(data, "ord_del_" + k.slice(10))) {
+                  window.__ordCprodDel(k);
+                  return;
+                }
+                window.__ordCprodSet(k, String(data[k]));
                 return;
               }
               const sv = String(data[k]);
@@ -2015,16 +2123,20 @@
               }
             });
             // 🔥 서버에서 지워진 키(주문 삭제 복구·상품 삭제 해제 등)는 이 기기에서도 지웁니다
-            //  → PC에서 복구하면 폰에서도 즉시 복구됩니다 (기기마다 목록이 어긋나던 원인)
             const stale = [];
             for (let i = 0; i < localStorage.length; i++) {
               const k = localStorage.key(i);
               if (!k || !isSyncKey(k)) continue;
               if (Object.prototype.hasOwnProperty.call(data, k)) continue;
-              if (pending && Object.prototype.hasOwnProperty.call(pending, k)) continue; // 아직 올리는 중인 값은 그대로 둡니다
+              if (pending && Object.prototype.hasOwnProperty.call(pending, k)) continue;
               stale.push(k);
             }
             stale.forEach(k => origRem.call(localStorage, k));
+            Object.keys(window.__ordProdCache || {}).forEach(k => {
+              if (Object.prototype.hasOwnProperty.call(data, k)) return;
+              if (pending && Object.prototype.hasOwnProperty.call(pending, k)) return;
+              window.__ordCprodDel(k);
+            });
           } finally {
             window.__ordSyncingFromRemote = false;
           }
@@ -5066,9 +5178,21 @@
 
     function loadCustomProducts() {
       const map = {};
+      try {
+        if (window.__ordProdCache && typeof window.__ordProdCache === "object") {
+          Object.keys(window.__ordProdCache).forEach(k => {
+            if (k && k.startsWith("ord_cprod_")) {
+              try {
+                const p = JSON.parse(window.__ordProdCache[k] || "null");
+                if (p && p.id) map[k] = p;
+              } catch {}
+            }
+          });
+        }
+      } catch (_) {}
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith("ord_cprod_")) {
+        if (k && k.startsWith("ord_cprod_") && !map[k]) {
           try {
             const p = JSON.parse(localStorage.getItem(k) || "null");
             if (p && p.id) map[k] = p;
@@ -12255,7 +12379,7 @@
           reader.onload = (ev) => {
             const img = new Image();
             img.onload = () => {
-              const IMG_LIMIT = 85000;
+              const IMG_LIMIT = 220000;
               const encode = (max, quality) => {
                 let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
                 if (w > max || h > max) {
@@ -12270,7 +12394,7 @@
                 cx.drawImage(img, 0, 0, w, h);
                 return canvas.toDataURL("image/jpeg", quality);
               };
-              const plans = [[800, 0.76], [720, 0.68], [640, 0.6], [540, 0.54]];
+              const plans = [[1080, 0.86], [960, 0.82], [860, 0.78], [760, 0.72]];
               let out = "";
               for (let pi = 0; pi < plans.length; pi++) {
                 out = encode(plans[pi][0], plans[pi][1]);
@@ -12591,11 +12715,11 @@
             const doneBusy = window.setBtnBusy(saveBtn, "⏳ 저장 중...");
             saveProdConfig(p.id, p.unit, p.price, p.stepQty, p.boxQty, undefined, undefined, undefined, undefined, undefined, undefined, curImgs);
             try {
-              const rawCp = localStorage.getItem("ord_cprod_" + p.id);
+              const rawCp = (window.__ordCprodGet ? window.__ordCprodGet("ord_cprod_" + p.id) : localStorage.getItem("ord_cprod_" + p.id));
               if (rawCp) {
                 const cpObj = JSON.parse(rawCp);
                 cpObj.img = curImgs[0] || "";
-                cpObj.imgs = curImgs.slice(0, 3);
+                cpObj.imgs = curImgs.slice(1, 3);
                 localStorage.setItem("ord_cprod_" + p.id, JSON.stringify(cpObj));
               }
             } catch (_) {}
