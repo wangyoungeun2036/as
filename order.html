@@ -12272,7 +12272,7 @@
       const delCancelBtn = document.getElementById("ordDelCancelBtn");
       if (delCancelBtn) delCancelBtn.onclick = closeOrdDelConfirm;
       const delOkBtn = document.getElementById("ordDelOkBtn");
-      const tryDeleteOrders = () => {
+      const tryDeleteOrders = async () => {
         // 🗑️ 영구삭제 확인창 — 확인을 누르면 삭제 복구 목록에서까지 완전히 지웁니다
         if (pendingPermMode) {
           const permIds = pendingDelIds.slice();
