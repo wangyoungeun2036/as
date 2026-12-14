@@ -12171,8 +12171,9 @@
           bctx.drawImage(imgEl, 0, by, bw, bh, pad, pad, bw * bs, bh * bs);
         }
 
-        // 4) 파란색/빨간색 라벨 박스 검출 (있을 경우만)
+        // 4) 파란색/빨간색 라벨 박스 검출 + 5줄 정사각형 표 검출
         let labelCropCanvas = null;
+        let tableRows = null;
         try {
           const src = document.createElement("canvas");
           src.width = W; src.height = H;
@@ -12191,6 +12192,79 @@
             lctx.imageSmoothingEnabled = true;
             lctx.imageSmoothingQuality = "high";
             lctx.drawImage(imgEl, rect.x, rect.y, rect.w, rect.h, pad, pad, rect.w * ls, rect.h * ls);
+          }
+
+          // 5줄 정사각형 표 (1줄: 코드, 2줄: 사진(무시), 3줄: 상품명, 4줄: 규격, 5줄: 판매가)
+          const hLines = [];
+          let inLine = false, lStart = 0;
+          for (let y = 0; y < H; y++) {
+            let darkCnt = 0;
+            const rowOff = y * W * 4;
+            for (let x = 0; x < W; x++) {
+              const idx = rowOff + x * 4;
+              if (sd[idx] < 95 && sd[idx + 1] < 95 && sd[idx + 2] < 95) darkCnt++;
+            }
+            const isSep = (darkCnt / W) >= 0.45;
+            if (isSep && !inLine) { inLine = true; lStart = y; }
+            else if (!isSep && inLine) { inLine = false; hLines.push({ s: lStart, e: y - 1, mid: Math.round((lStart + y - 1) / 2) }); }
+          }
+          if (inLine) hLines.push({ s: lStart, e: H - 1, mid: Math.round((lStart + H - 1) / 2) });
+          const innerSeps = hLines.filter(function (ln) { return ln.mid >= 8 && ln.mid <= H - 9; });
+          if (innerSeps.length === 4) {
+            const topB = hLines.find(function (ln) { return ln.mid < 8; });
+            const botB = hLines.find(function (ln) { return ln.mid > H - 9; });
+            const y0 = topB ? topB.e + 1 : 0;
+            const y5 = botB ? botB.s : H;
+            const bounds = [
+              { s: y0, e: innerSeps[0].s },
+              { s: innerSeps[0].e + 1, e: innerSeps[1].s },
+              { s: innerSeps[1].e + 1, e: innerSeps[2].s },
+              { s: innerSeps[2].e + 1, e: innerSeps[3].s },
+              { s: innerSeps[3].e + 1, e: y5 }
+            ];
+            const minRowH = Math.max(16, Math.round(H * 0.05));
+            if (bounds.every(function (b) { return (b.e - b.s) >= minRowH; })) {
+              let insetL = 4, insetR = W - 4;
+              for (let x = 0; x < Math.min(12, Math.floor(W * 0.05)); x++) {
+                let dCol = 0;
+                for (let y = 0; y < H; y++) {
+                  const idx = (y * W + x) * 4;
+                  if (sd[idx] < 95 && sd[idx + 1] < 95 && sd[idx + 2] < 95) dCol++;
+                }
+                if (dCol / H >= 0.45) insetL = x + 4;
+              }
+              for (let x = W - 1; x >= Math.max(W - 12, Math.ceil(W * 0.95)); x--) {
+                let dCol = 0;
+                for (let y = 0; y < H; y++) {
+                  const idx = (y * W + x) * 4;
+                  if (sd[idx] < 95 && sd[idx + 1] < 95 && sd[idx + 2] < 95) dCol++;
+                }
+                if (dCol / H >= 0.45) insetR = x - 3;
+              }
+              const makeCellCanvas = function (b) {
+                const ry = b.s + 2;
+                const rh = Math.max(10, (b.e - b.s) - 4);
+                const rw = Math.max(20, insetR - insetL);
+                const sc = Math.max(2, Math.min(5, Math.round(220 / rh)));
+                const cw = Math.min(1400, rw * sc) + pad * 2;
+                const ch = rh * sc + pad * 2;
+                const cv = document.createElement("canvas");
+                cv.width = cw; cv.height = ch;
+                const cx = cv.getContext("2d");
+                cx.fillStyle = "#ffffff";
+                cx.fillRect(0, 0, cw, ch);
+                cx.imageSmoothingEnabled = true;
+                cx.imageSmoothingQuality = "high";
+                cx.drawImage(imgEl, insetL, ry, rw, rh, pad, pad, cw - pad * 2, rh * sc);
+                return cv;
+              };
+              tableRows = {
+                codeRaw: makeCellCanvas(bounds[0]),
+                titleRaw: makeCellCanvas(bounds[2]),
+                specRaw: makeCellCanvas(bounds[3]),
+                priceRaw: makeCellCanvas(bounds[4])
+              };
+            }
           }
         } catch (_) {}
 
@@ -12219,6 +12293,12 @@
         };
 
         return {
+          tableRows: tableRows ? {
+            code: cleanOcrCanvas(tableRows.codeRaw) || tableRows.codeRaw,
+            title: cleanOcrCanvas(tableRows.titleRaw) || tableRows.titleRaw,
+            spec: cleanOcrCanvas(tableRows.specRaw) || tableRows.specRaw,
+            price: cleanOcrCanvas(tableRows.priceRaw) || tableRows.priceRaw
+          } : null,
           rightClean: cleanOcrCanvas(rightLabelCanvas),
           fullClean: cleanOcrCanvas(fullCanvas),
           full: fullCanvas,
@@ -12317,10 +12397,10 @@
         const mStarCode = rawStr.match(/\*\s*(\d{4,8})\s*\*/);
         if (mStarCode) out.code = mStarCode[1];
 
-        // 텍스트 전체에서 LD 코드 최우선 추출 (예: LD17_1, LD07_11, LD30_ 1 → LD30_1)
-        const mGlobalLd = rawStr.match(/\b(LD\s*\d{1,3}(?:\s*[_-]\s*\d{1,3}|\s+\d{1,3})?)\b/i);
+        // 텍스트 전체에서 LD 코드 최우선 추출 (예: 1211_LD07_1_, LD17_1, LD07_11, LD30_ 1 → LD30_1)
+        const mGlobalLd = rawStr.match(/(?:^|[\s|[\]()])((?:\d{1,6}\s*[_-]\s*)?LD\s*\d{1,3}(?:\s*[_-]\s*\d{1,3}|\s+\d{1,3})?\s*[_-]?)(?=$|[\s|[\]()가-힣])/i);
         if (mGlobalLd) {
-          out.ldCode = mGlobalLd[1].toUpperCase().replace(/\s*([_-])\s*/g, "$1").replace(/\s+/g, "_");
+          out.ldCode = mGlobalLd[1].toUpperCase().replace(/\s*([_-])\s*/g, "$1").replace(/\s+/g, "_").trim();
         }
 
         const lines = rawStr.split(/[\n\r]+/).map(function (raw) {
@@ -12349,11 +12429,11 @@
             }
           }
 
-          // 1-1) LD 코드가 적힌 줄 처리
-          if (/\bLD\s*\d+/i.test(line)) {
+          // 1-1) LD 코드가 적힌 줄 처리 (1211_LD07_1_ 형태 포함)
+          if (/LD\s*\d+/i.test(line)) {
             // LD 코드 위쪽 줄은 바코드·QR 잡음이므로 상품명 후보 초기화
             titleParts.length = 0;
-            let remLd = line.replace(/\bLD\s*\d+(?:\s*[_-]\s*\d+|\s+\d{1,2})?/gi, "").trim();
+            let remLd = line.replace(/(?:\d{1,6}\s*[_-]\s*)?LD\s*\d+(?:\s*[_-]\s*\d+|\s+\d{1,2})?\s*[_-]?/gi, "").trim();
             remLd = remLd.replace(/^[_\s-]+|[_\s-]+$/g, "").trim();
             const remKo = (remLd.match(/[가-힣]/g) || []).length;
             if (remKo < 2) return;
@@ -12448,10 +12528,30 @@
         const canvases = makeOcrCanvas(imgEl);
         let text = "";
         let mergedFields = null;
-        if (!isWebHostPage()) {
+
+        // 5줄 정사각형 표 형식(1줄:코드, 2줄:사진무시, 3줄:상품명, 4줄:규격, 5줄:판매가) 최우선 인식
+        if (canvases.tableRows && isWebHostPage()) {
+          try {
+            const tr = canvases.tableRows;
+            const tCode = await ocrWithTesseract(tr.code, { psm: "7" });
+            const tTitle = await ocrWithTesseract(tr.title, { psm: "6" });
+            const tSpec = await ocrWithTesseract(tr.spec, { psm: "7" });
+            const tPrice = await ocrWithTesseract(tr.price, { psm: "7" });
+            const tblParsed = parseProdLabelText([tCode, tTitle, tSpec, tPrice].join("\n"));
+            const mTblCode = String(tCode || "").replace(/\s+/g, "").match(/(\d{4,8})/);
+            if (mTblCode) tblParsed.code = mTblCode[1];
+            const mTblPrice = String(tPrice || "").replace(/\s+/g, "").match(/(\d{1,3}(?:[.,]\d{3})+|\d{3,6})/);
+            if (mTblPrice) tblParsed.price = Number(mTblPrice[1].replace(/[.,]/g, "")) || tblParsed.price;
+            mergedFields = tblParsed;
+            text = [tCode, tTitle, tSpec, tPrice].filter(Boolean).join("\n");
+          } catch (_) {}
+        }
+
+        if (!text && !isWebHostPage()) {
           try { text = await ocrWithBackend(imgSrc); } catch (_) {}
         }
-        if (!text) {
+        const tableComplete = !!(mergedFields && mergedFields.code && mergedFields.title && mergedFields.price > 0 && (mergedFields.spec || mergedFields.hasSoWan || mergedFields.boxQty));
+        if (!tableComplete && (!text || mergedFields)) {
           const candidateCanvases = [
             canvases.rightClean,
             canvases.fullClean,
@@ -12504,8 +12604,12 @@
         }
         const f = mergedFields || parseProdLabelText(text || "");
         if (f.ldCode) {
-          const cleanT = (f.title || "").replace(new RegExp("^" + f.ldCode + "\\s*", "i"), "").trim();
+          const escLd = f.ldCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          const cleanT = (f.title || "").replace(new RegExp("^" + escLd + "\\s*", "i"), "").trim();
           f.title = cleanT ? (f.ldCode + " " + cleanT) : f.ldCode;
+        }
+        if (f.spec && f.title && f.title.indexOf(f.spec) === -1) {
+          f.title = f.title + " " + f.spec;
         }
         return { text: text || "", fields: f };
       }
