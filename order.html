@@ -7358,17 +7358,16 @@
         <div class="card-box">
           <h2>📍 &lt;사업자별 배송지&gt; 15개까지 등록 가능 (${addrs.length}/${MAX_ADDR}개)</h2>
           <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
-            <label>📋 주소+연락처 통째로 붙여넣기 <span style="font-size:17px;font-weight:900;color:#1d4ed8;">자동 분리</span></label>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
+              <label style="margin:0;">📋 주소+연락처 통째로 붙여넣기 <span style="font-size:15.5px;font-weight:900;color:#1d4ed8;">자동 분리</span></label>
+              <button type="button" class="mini-btn" id="toggleAddrExtraBtn" style="flex-shrink:0;padding:5px 10px;font-size:12px;background:#fff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">✏️ 직접 입력</button>
+            </div>
             <textarea id="bulkAddrInput" rows="5" placeholder="예시)
 김하나 01011112222
 서울시 강서구 국회대로7길 126
 문앞에 놔주세요"></textarea>
-            <div style="font-size:11.5px;color:#64748b;margin-top:6px;">붙여넣은 내용에서 받는 분·연락처·주소·비고를 자동으로 나눠 <b>등록 전에 우편번호로 주소를 확인</b>합니다.</div>
-            <button type="button" class="mini-btn" id="bulkExToggle" style="margin-top:6px;padding:4px 9px;font-size:11.5px;background:#fff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">📋 예시 4가지 보기</button>
-            <div id="bulkExBox" style="display:none;margin-top:6px;font-size:11px;line-height:1.55;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px;color:#334155;white-space:pre-wrap;word-break:keep-all;">${escapeHtml(BULK_ADDR_EXAMPLES)}</div>
             <div id="bulkZipHint" style="display:none;font-size:11.5px;font-weight:800;color:#0e7490;background:#ecfeff;border:1px solid #a5f3fc;border-radius:8px;padding:4px 7px;margin-top:5px;"></div>
           </div>
-          <button type="button" class="mini-btn" id="toggleAddrExtraBtn" style="width:100%;padding:9px;font-size:13px;background:#f8fafc;color:#334155;border-color:#cbd5e1;margin-top:4px;">🔽 직접 입력 (받는 분 · 연락처 · 주소 · 비고)</button>
           <div id="addrExtraFields" style="display:none;margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px;">
             <div class="field" id="fNickField" style="display:none;"><label>배송지 닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 김샛별 또는 1호점 홍대" /></div>
             <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
@@ -7519,8 +7518,8 @@
         if (!box || !tbtn) return;
         box.style.display = open ? "block" : "none";
         tbtn.textContent = open
-          ? "🔼 직접 입력 접기"
-          : "🔽 직접 입력 (받는 분 · 연락처 · 주소 · 비고)";
+          ? "🔼 접기"
+          : "✏️ 직접 입력";
         const nickFld = document.getElementById("fNickField");
         if (nickFld && !editingAddrId) nickFld.style.display = "none";
       };
