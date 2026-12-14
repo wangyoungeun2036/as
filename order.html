@@ -487,6 +487,14 @@
       -webkit-touch-callout: none; -webkit-user-drag: none;
     }
     #imgZoomModal img { pointer-events: auto; }
+    .prod-img-wrap { position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden; background: #f8fafc; }
+    .prod-img-track { display: flex; width: 100%; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -ms-overflow-style: none; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
+    .prod-img-track::-webkit-scrollbar { display: none; }
+    .prod-slide-item { position: relative; flex: 0 0 100%; width: 100%; height: 100%; scroll-snap-align: start; }
+    .prod-slide-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 4; width: 22px; height: 28px; border: none; border-radius: 6px; background: rgba(15, 23, 42, 0.52); color: #fff; font-size: 14px; font-weight: 900; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; line-height: 1; }
+    .prod-slide-arrow.prev { left: 4px; }
+    .prod-slide-arrow.next { right: 4px; }
+    .prod-slide-badge { position: absolute; right: 5px; bottom: 5px; z-index: 4; padding: 2px 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.68); color: #fff; font-size: 10px; font-weight: 900; pointer-events: none; letter-spacing: 0.02em; }
   </style>
 </head>
 <body>
@@ -523,8 +531,9 @@
     <div class="card-box">
       <h2>➕ 새 상품 올리기</h2>
       <div class="field" style="background:#eff6ff;padding:10px;border-radius:10px;border:1.5px solid #93c5fd;">
-        <label style="color:#1e40af;font-weight:800;">📷 상품 사진 등록 (자동 압축 저장)</label>
-        <input type="file" id="newProdImgFile" accept="image/*" />
+        <label style="color:#1e40af;font-weight:800;">📷 상품 사진 등록 (최대 3장 · 자동 압축 저장)</label>
+        <input type="file" id="newProdImgFile" accept="image/*" multiple />
+        <div id="newProdImgPreviews" style="display:none;gap:8px;flex-wrap:wrap;margin-top:8px;"></div>
         <img id="newProdImgPreview" src="" style="display:none;width:96px;height:96px;object-fit:cover;border-radius:10px;margin-top:6px;border:1px solid #cbd5e1;" />
         <div id="newProdOcrStatus" style="display:none;margin-top:6px;font-size:11.5px;font-weight:800;line-height:1.45;background:#f0fdfa;border:1px solid #99f6e4;border-radius:8px;padding:5px 8px;"></div>
       </div>
@@ -735,10 +744,31 @@
 
   <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:10px;text-align:center;z-index:2;"></span>
-    <img id="zoomImg" src="" alt="" draggable="false" style="max-width:100%;max-height:min(80vh, calc(100vh - 220px));border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;" />
+    <div style="position:relative;display:flex;align-items:center;justify-content:center;max-width:100%;width:100%;">
+      <button type="button" id="zoomPrevBtn" style="display:none;position:absolute;left:4px;top:50%;transform:translateY(-50%);z-index:4;width:36px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,0.35);background:rgba(15,23,42,0.65);color:#fff;font-size:20px;font-weight:900;cursor:pointer;">‹</button>
+      <img id="zoomImg" src="" alt="" draggable="false" style="max-width:100%;max-height:min(76vh, calc(100vh - 230px));border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;" />
+      <button type="button" id="zoomNextBtn" style="display:none;position:absolute;right:4px;top:50%;transform:translateY(-50%);z-index:4;width:36px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,0.35);background:rgba(15,23,42,0.65);color:#fff;font-size:20px;font-weight:900;cursor:pointer;">›</button>
+    </div>
+    <span id="zoomCounter" style="display:none;color:#e2e8f0;font-size:12.5px;font-weight:800;margin-top:8px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,0.14);z-index:2;"></span>
     <button type="button" id="zoomSaveBtn" style="display:none;margin-top:11px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid #93c5fd;background:#fff;color:#1d4ed8;font-size:13.5px;font-weight:900;cursor:pointer;">📥 사진 저장</button>
     <span style="color:#94a3b8;font-size:12px;margin-top:10px;text-align:center;line-height:1.45;z-index:2;">두 손가락으로 벌리면 확대 · 화면 아무 곳이나 한 번 누르면 닫힙니다</span>
     <button type="button" id="zoomBackBtn" style="margin-top:12px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">← 이전</button>
+  </div>
+
+  <div class="modal-bg" id="prodImgsModal" style="z-index:98;">
+    <div class="modal-sheet" style="max-width:440px;">
+      <h2 style="margin:0 0 4px;font-size:16.5px;font-weight:900;">📷 상품 사진 관리 (최대 3장)</h2>
+      <div id="prodImgsModalName" style="font-size:12.5px;font-weight:800;color:#1d4ed8;margin-bottom:10px;"></div>
+      <div id="prodImgsModalGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;"></div>
+      <label id="prodImgsAddLabel" style="display:block;text-align:center;padding:10px;border-radius:10px;border:1.5px dashed #3b82f6;background:#eff6ff;color:#1d4ed8;font-size:13px;font-weight:900;cursor:pointer;margin-bottom:10px;">
+        ➕ 사진 추가하기 (최대 3장)
+        <input type="file" id="prodImgsModalFile" accept="image/*" multiple style="display:none;" />
+      </label>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn" id="prodImgsCancelBtn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">취소</button>
+        <button type="button" class="btn btn-primary" id="prodImgsSaveBtn" style="flex:1.5;">💾 저장</button>
+      </div>
+    </div>
   </div>
 
   <div class="modal-bg modal-keyboard" id="stockResetModal" style="z-index:97;">
@@ -4888,10 +4918,15 @@
       }
     };
 
+    function getProdImgs(p) {
+      if (!p) return [];
+      if (Array.isArray(p.imgs) && p.imgs.length) return p.imgs.filter(Boolean).slice(0, 3);
+      return p.img ? [p.img] : [];
+    }
     function getProdConfig(id) {
       try { return JSON.parse(localStorage.getItem("ord_cfg_" + id) || "null"); } catch { return null; }
     }
-    function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree) {
+    function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree, imgs) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
         ? (prev.stock !== undefined ? prev.stock : null)
@@ -4902,11 +4937,12 @@
       const nextCode = (code === undefined) ? String(prev.code || "") : String(code || "").trim();
       const nextPromoBuy = (promoBuy === undefined) ? Math.max(0, Number(prev.promoBuy) || 0) : Math.max(0, Number(promoBuy) || 0);
       const nextPromoFree = (promoFree === undefined) ? Math.max(0, Number(prev.promoFree) || 0) : Math.max(0, Number(promoFree) || 0);
+      const nextImgs = (imgs === undefined) ? (Array.isArray(prev.imgs) ? prev.imgs : undefined) : (Array.isArray(imgs) ? imgs.filter(Boolean).slice(0, 3) : []);
       // 🕒 품절 시작 시각 — 품절(표시 또는 재고 0)이면 처음 품절된 시각을 남기고, 풀리면 지웁니다
       const wasSoldout = prev.soldout === true || (prev.stock !== null && prev.stock !== undefined && Number(prev.stock) <= 0);
       const willSoldout = nextSoldout || (nextStock !== null && Number(nextStock) <= 0);
       const nextSoldOutAt = willSoldout ? ((wasSoldout && prev.soldOutAt) ? Number(prev.soldOutAt) : Date.now()) : null;
-      localStorage.setItem("ord_cfg_" + id, JSON.stringify({
+      const payload = {
         unit: unit || "1개",
         price: Number(price) || 0,
         stepQty: Math.max(1, Number(stepQty) || 1),
@@ -4918,7 +4954,9 @@
         code: nextCode,
         promoBuy: nextPromoBuy,
         promoFree: nextPromoFree
-      }));
+      };
+      if (nextImgs !== undefined) payload.imgs = nextImgs;
+      localStorage.setItem("ord_cfg_" + id, JSON.stringify(payload));
     }
 
     // 🕒 품절 3일 자동삭제 — [삭제] 버튼과 똑같이 ord_del_ 로 표시해 서버에 동기화합니다
@@ -4988,8 +5026,13 @@
       const combined = [...loadCustomProducts(), ...PRODUCTS].filter(p => !localStorage.getItem("ord_del_" + p.id));
       return combined.map(p => {
         const cfg = getProdConfig(p.id);
+        const rawImgs = (cfg && Array.isArray(cfg.imgs))
+          ? cfg.imgs.filter(Boolean).slice(0, 3)
+          : (Array.isArray(p.imgs) && p.imgs.length ? p.imgs.filter(Boolean).slice(0, 3) : (p.img ? [p.img] : []));
         return {
           ...p,
+          img: rawImgs[0] || "",
+          imgs: rawImgs,
           pending: isPendingProd(p),
           // ✏️ 관리자가 고친 상품명·상품코드가 있으면 그것이 우선 (PRODUCTS·ord_cprod_ 모두)
           code: (cfg && cfg.code) ? String(cfg.code) : (p.code || p.id),
@@ -6035,15 +6078,31 @@
           const uUnit = (p.unit && String(p.unit).trim()) ? String(p.unit).trim() : (uStep + "개 단위");
           const uText = "(" + uUnit + (uBox > 0 ? " · 한박스 " + uBox : "") + ")";
           const unitTag = isPending ? "" : `<span style="font-size:11.5px;font-weight:700;color:#475569;letter-spacing:-0.03em;white-space:nowrap;">${escapeHtml(uText)}</span>`;
+          const prodImgs = getProdImgs(p);
+          const hasMultiImgs = prodImgs.length > 1;
           html += `
           <div class="prod-card" data-search="${escapeHtml(searchHay)}" style="align-items:stretch;position:relative;${isMatch ? '' : 'display:none;'}${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}${isPending ? 'background:#f8fafc;border-color:#94a3b8;' : ''}">
             <div style="flex:0 0 42%;max-width:142px;min-width:0;display:flex;flex-direction:column;gap:4px;">
-            <div style="position:relative;width:100%;aspect-ratio:1/1;">
-              ${p.img ? `<img class="prod-img" src="${p.img}" alt="${escapeHtml(p.title)}" style="position:absolute;inset:0;width:100%;height:100%;flex:0 0 auto;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;${isSoldOut ? 'filter:grayscale(65%) brightness(0.75);' : ''}" loading="lazy" /><div data-prod-id="${escapeHtml(p.id)}" data-zoom-src="${p.img}" data-zoom-title="${escapeHtml(p.title)}" style="position:absolute;inset:0;z-index:2;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;"></div>` : `<div class="prod-img" style="position:absolute;inset:0;width:100%;height:100%;flex:0 0 auto;"></div>`}
-              ${isSoldOut ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;"><span style="background:rgba(220,38,38,0.92);color:#fff;font-size:16px;font-weight:900;padding:4px 12px;border-radius:9px;letter-spacing:1px;box-shadow:0 4px 12px rgba(0,0,0,0.25);">품절</span></div>` : ''}
-              ${isPending ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;"><span style="background:rgba(15,23,42,0.8);color:#fff;font-size:11px;font-weight:900;padding:5px 6px;border-radius:9px;letter-spacing:-0.02em;text-align:center;line-height:1.3;">⏳ 변환 대기중<br>주문 불가</span></div>` : ''}
+            <div class="prod-img-wrap" data-slider-prod="${escapeHtml(p.id)}">
+              ${prodImgs.length ? `
+                <div class="prod-img-track" data-track-prod="${escapeHtml(p.id)}">
+                  ${prodImgs.map((src, sIdx) => `
+                    <div class="prod-slide-item">
+                      <img class="prod-img" src="${src}" alt="${escapeHtml(p.title)}" style="position:absolute;inset:0;width:100%;height:100%;flex:0 0 auto;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;${isSoldOut ? 'filter:grayscale(65%) brightness(0.75);' : ''}" loading="lazy" />
+                      <div data-prod-id="${escapeHtml(p.id)}" data-zoom-src="${src}" data-zoom-idx="${sIdx}" data-zoom-title="${escapeHtml(p.title)}" style="position:absolute;inset:0;z-index:2;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;"></div>
+                    </div>
+                  `).join("")}
+                </div>
+                ${hasMultiImgs ? `
+                  <button type="button" class="prod-slide-arrow prev" data-slide-dir="-1" data-slide-prod="${escapeHtml(p.id)}" aria-label="이전 사진">‹</button>
+                  <button type="button" class="prod-slide-arrow next" data-slide-dir="1" data-slide-prod="${escapeHtml(p.id)}" aria-label="다음 사진">›</button>
+                  <span class="prod-slide-badge" data-slide-badge="${escapeHtml(p.id)}">1/${prodImgs.length}</span>
+                ` : ""}
+              ` : `<div class="prod-img" style="position:absolute;inset:0;width:100%;height:100%;flex:0 0 auto;"></div>`}
+              ${isSoldOut ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;"><span style="background:rgba(220,38,38,0.92);color:#fff;font-size:16px;font-weight:900;padding:4px 12px;border-radius:9px;letter-spacing:1px;box-shadow:0 4px 12px rgba(0,0,0,0.25);">품절</span></div>` : ''}
+              ${isPending ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;"><span style="background:rgba(15,23,42,0.8);color:#fff;font-size:11px;font-weight:900;padding:5px 6px;border-radius:9px;letter-spacing:-0.02em;text-align:center;line-height:1.3;">⏳ 변환 대기중<br>주문 불가</span></div>` : ''}
             </div>
-            <button type="button" class="zoom-open-btn" data-zsrc="${p.img || ''}" data-ztitle="${escapeHtml(p.title)}" ${p.img ? '' : 'disabled'} style="width:100%;padding:5px 0;font-size:11px;">🔍 크게보기</button>
+            <button type="button" class="zoom-open-btn" data-zprod-id="${escapeHtml(p.id)}" data-zsrc="${prodImgs[0] || ''}" data-ztitle="${escapeHtml(p.title)}" ${prodImgs.length ? '' : 'disabled'} style="width:100%;padding:5px 0;font-size:11px;">🔍 크게보기${hasMultiImgs ? ` (${prodImgs.length}장)` : ''}</button>
             </div>
             <div class="prod-info" style="position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-width:0;">
               <div class="soldout-hold-zone" data-hold-id="${escapeHtml(p.id)}" style="position:absolute;top:-2px;right:-2px;width:32px;height:30px;display:flex;align-items:center;justify-content:flex-end;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer;z-index:3;">
@@ -6111,6 +6170,35 @@
       // 🔍 검색은 화면 오른쪽 아래에 따라다니는 검색 버튼 → 위에서 내려오는 검색바로 합니다
       applyOrderSearchFilter();
       updateSearchFab();
+
+      // 📷 다중 사진 슬라이더(좌우 스와이프·화살표) 동기화
+      document.querySelectorAll("[data-track-prod]").forEach(track => {
+        const pid = track.getAttribute("data-track-prod");
+        const badge = document.querySelector(`[data-slide-badge="${pid}"]`);
+        track.addEventListener("scroll", () => {
+          const w = track.clientWidth || 1;
+          const idx = Math.max(0, Math.round(track.scrollLeft / w));
+          track.setAttribute("data-active-idx", String(idx));
+          if (badge) {
+            const total = track.children.length || 1;
+            badge.textContent = (Math.min(total - 1, idx) + 1) + "/" + total;
+          }
+        }, { passive: true });
+      });
+      document.querySelectorAll("[data-slide-dir]").forEach(btn => {
+        btn.onclick = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          const pid = btn.getAttribute("data-slide-prod");
+          const dir = Number(btn.getAttribute("data-slide-dir")) || 1;
+          const track = document.querySelector(`[data-track-prod="${pid}"]`);
+          if (!track) return;
+          const total = track.children.length || 1;
+          const w = track.clientWidth || 1;
+          const cur = Math.round(track.scrollLeft / w);
+          const next = (cur + dir + total) % total;
+          track.scrollTo({ left: next * w, behavior: "smooth" });
+        };
+      });
 
       document.querySelectorAll("[data-zoom-src]").forEach(img => {
         let imgHoldTimer = null;
@@ -6272,10 +6360,19 @@
           }
           const zoomSrc = img.getAttribute("data-zoom-src");
           if (!zoomSrc) return;
-          window.__zoomOpenedAt = Date.now();
-          document.getElementById("zoomImg").src = zoomSrc;
-          document.getElementById("zoomTitle").textContent = img.getAttribute("data-zoom-title") || "";
-          document.getElementById("imgZoomModal").style.display = "flex";
+          const pid = img.getAttribute("data-prod-id");
+          const prod = getMergedProducts().find(x => x.id === pid);
+          const imgs = prod ? getProdImgs(prod) : [zoomSrc];
+          const idx = Math.max(0, Number(img.getAttribute("data-zoom-idx")) || 0);
+          const title = img.getAttribute("data-zoom-title") || "";
+          if (typeof window.openImgZoom === "function") {
+            window.openImgZoom(imgs.length ? imgs : [zoomSrc], idx, title);
+          } else {
+            window.__zoomOpenedAt = Date.now();
+            document.getElementById("zoomImg").src = zoomSrc;
+            document.getElementById("zoomTitle").textContent = title;
+            document.getElementById("imgZoomModal").style.display = "flex";
+          }
         };
       });
       // 🔍 크게보기: 사진 아래 버튼으로 같은 확대창(#imgZoomModal)을 연다
@@ -6286,10 +6383,20 @@
           if ((window.__zoomGhostUntil || 0) > Date.now()) return;
           const zsrc = zb.getAttribute("data-zsrc");
           if (!zsrc) return;
-          window.__zoomOpenedAt = Date.now();
-          document.getElementById("zoomImg").src = zsrc;
-          document.getElementById("zoomTitle").textContent = zb.getAttribute("data-ztitle") || "";
-          document.getElementById("imgZoomModal").style.display = "flex";
+          const pid = zb.getAttribute("data-zprod-id");
+          const prod = pid ? getMergedProducts().find(x => x.id === pid) : null;
+          const imgs = prod ? getProdImgs(prod) : [zsrc];
+          const track = pid ? document.querySelector(`[data-track-prod="${pid}"]`) : null;
+          const idx = track ? (Number(track.getAttribute("data-active-idx")) || 0) : 0;
+          const title = zb.getAttribute("data-ztitle") || "";
+          if (typeof window.openImgZoom === "function") {
+            window.openImgZoom(imgs.length ? imgs : [zsrc], idx, title);
+          } else {
+            window.__zoomOpenedAt = Date.now();
+            document.getElementById("zoomImg").src = zsrc;
+            document.getElementById("zoomTitle").textContent = title;
+            document.getElementById("imgZoomModal").style.display = "flex";
+          }
         };
       });
       if (autoShareCode) {
@@ -10413,10 +10520,14 @@
         const _soldNow = isProdSoldOut(p);
         const _soldAt = soldOutAtOf(p);
         const _soldLeft = _soldNow && _soldAt ? Math.max(0, Math.ceil((SOLD_OUT_AUTO_DEL_MS - (Date.now() - _soldAt)) / 86400000)) : 0;
+        const _pImgs = getProdImgs(p);
         uploadHtml += `
           <div style="border-bottom:1px solid #e2e8f0;padding:8px 0;">
             <div style="display:flex;align-items:flex-start;gap:8px;min-width:0;margin-bottom:5px;">
-              ${p.img ? `<img src="${escapeHtml(p.img)}" alt="" loading="lazy" data-up-zoom="1" data-up-zoom-title="${escapeHtml(String(p.title || p.code || ""))}" title="누르면 크게 보기" style="width:44px;height:44px;flex:0 0 auto;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;cursor:zoom-in;" />` : ""}
+              <div style="flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;">
+                ${_pImgs[0] ? `<img src="${escapeHtml(_pImgs[0])}" alt="" loading="lazy" data-up-zoom="1" data-up-zoom-title="${escapeHtml(String(p.title || p.code || ""))}" title="누르면 크게 보기" style="width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;cursor:zoom-in;" />` : `<div style="width:44px;height:44px;border-radius:8px;border:1px dashed #cbd5e1;background:#f8fafc;"></div>`}
+                <button type="button" class="mini-btn" data-edit-imgs-id="${escapeHtml(p.id)}" style="padding:2px 5px;font-size:10px;font-weight:900;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;white-space:nowrap;">📷 ${_pImgs.length}/3</button>
+              </div>
               <div style="min-width:0;flex:1 1 auto;">
                 <div style="display:grid;grid-template-columns:84px minmax(0,1fr);gap:6px;align-items:end;">
                   <div style="min-width:0;">
@@ -11968,21 +12079,13 @@
         return job;
       }
 
-      let newProdImgData = "";
-      try { if (window.__newProdImgData) newProdImgData = window.__newProdImgData; } catch (_) {}
-      const fileIn = document.getElementById("newProdImgFile");
-      if (fileIn) {
-        fileIn.onchange = (e) => {
-          const file = e.target.files && e.target.files[0];
-          if (!file) return;
+      function compressProdImageFile(file) {
+        return new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = (ev) => {
             const img = new Image();
             img.onload = () => {
-              // 🔎 확대해도 선명하도록 긴 변 900px · 화질 85%로 보관합니다.
-              //    단, 미니앱 화면·백엔드가 받을 수 있는 크기(170,000자 ≈ 125KB)를 넘으면
-              //    화질을 한 단계씩 낮추고, 그래도 넘으면 크기를 줄여 '무조건' 그 안에 맞춥니다.
-              const IMG_LIMIT = 170000;
+              const IMG_LIMIT = 140000;
               const encode = (max, quality) => {
                 let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
                 if (w > max || h > max) {
@@ -11997,22 +12100,91 @@
                 cx.drawImage(img, 0, 0, w, h);
                 return canvas.toDataURL("image/jpeg", quality);
               };
-              const plans = [[900, 0.85], [900, 0.72], [900, 0.62], [760, 0.7], [660, 0.62], [560, 0.6]];
+              const plans = [[900, 0.84], [900, 0.72], [800, 0.65], [700, 0.62], [600, 0.58]];
               let out = "";
               for (let pi = 0; pi < plans.length; pi++) {
                 out = encode(plans[pi][0], plans[pi][1]);
                 if (out.length <= IMG_LIMIT) break;
               }
-              newProdImgData = out;
-              window.__newProdImgData = newProdImgData; // render()로 화면이 다시 그려져도 사진이 사라지지 않게 보관
-              const prev = document.getElementById("newProdImgPreview");
-              prev.src = newProdImgData;
-              prev.style.display = "block";
-              try { startProdOcr(newProdImgData); } catch (_) {}
+              resolve(out);
             };
+            img.onerror = reject;
             img.src = ev.target.result;
           };
+          reader.onerror = reject;
           reader.readAsDataURL(file);
+        });
+      }
+      window.__compressProdImageFile = compressProdImageFile;
+
+      if (!Array.isArray(window.__newProdImgs)) window.__newProdImgs = [];
+      let newProdImgData = window.__newProdImgs[0] || "";
+      try { if (!newProdImgData && window.__newProdImgData) newProdImgData = window.__newProdImgData; } catch (_) {}
+      const renderNewProdPreviews = () => {
+        const box = document.getElementById("newProdImgPreviews");
+        const prev = document.getElementById("newProdImgPreview");
+        const imgs = Array.isArray(window.__newProdImgs) ? window.__newProdImgs : [];
+        newProdImgData = imgs[0] || "";
+        window.__newProdImgData = newProdImgData;
+        if (prev) { prev.src = newProdImgData; prev.style.display = "none"; }
+        if (!box) return;
+        if (!imgs.length) { box.style.display = "none"; box.innerHTML = ""; return; }
+        box.style.display = "flex";
+        box.innerHTML = "";
+        imgs.forEach((src, idx) => {
+          const wrap = document.createElement("div");
+          wrap.style.cssText = "position:relative;width:82px;height:82px;border-radius:10px;overflow:hidden;border:1.5px solid #93c5fd;background:#fff;flex:0 0 auto;";
+          const im = document.createElement("img");
+          im.src = src;
+          im.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
+          if (idx === 0) {
+            const tag = document.createElement("span");
+            tag.textContent = "대표";
+            tag.style.cssText = "position:absolute;left:3px;bottom:3px;padding:1px 5px;border-radius:5px;background:rgba(37,99,235,0.9);color:#fff;font-size:10px;font-weight:900;";
+            wrap.appendChild(tag);
+          }
+          const del = document.createElement("button");
+          del.type = "button";
+          del.textContent = "✕";
+          del.style.cssText = "position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:999px;border:none;background:rgba(220,38,38,0.92);color:#fff;font-size:11px;font-weight:900;cursor:pointer;line-height:1;";
+          del.onclick = () => {
+            window.__newProdImgs.splice(idx, 1);
+            renderNewProdPreviews();
+          };
+          wrap.appendChild(im);
+          wrap.appendChild(del);
+          box.appendChild(wrap);
+        });
+      };
+      window.__renderNewProdPreviews = renderNewProdPreviews;
+      if (window.__newProdImgs.length) renderNewProdPreviews();
+
+      const fileIn = document.getElementById("newProdImgFile");
+      if (fileIn) {
+        fileIn.onchange = async (e) => {
+          const files = Array.from((e.target && e.target.files) || []);
+          if (!files.length) return;
+          if (!Array.isArray(window.__newProdImgs)) window.__newProdImgs = [];
+          const remain = Math.max(0, 3 - window.__newProdImgs.length);
+          if (remain <= 0) {
+            showToast("사진은 최대 3장까지 올릴 수 있어요.");
+            fileIn.value = "";
+            return;
+          }
+          const hadFirst = window.__newProdImgs.length > 0;
+          const picked = files.slice(0, remain);
+          if (files.length > remain) showToast("최대 3장까지만 추가됩니다.");
+          for (const f of picked) {
+            try {
+              const out = await compressProdImageFile(f);
+              if (out) window.__newProdImgs.push(out);
+            } catch (_) {}
+          }
+          renderNewProdPreviews();
+          if (!hadFirst && window.__newProdImgs[0]) {
+            try { startProdOcr(window.__newProdImgs[0]); } catch (_) {}
+          }
+          fileIn.value = "";
         };
       }
 
@@ -12058,7 +12230,10 @@
             }
             const prevImgEl = document.getElementById("newProdImgPreview");
             const prevImgSrc = (prevImgEl && /^data:image\//.test(prevImgEl.src || "")) ? prevImgEl.src : "";
-            const imgData = newProdImgData || window.__newProdImgData || prevImgSrc;
+            const imgList = (Array.isArray(window.__newProdImgs) && window.__newProdImgs.length)
+              ? window.__newProdImgs.slice(0, 3)
+              : ((newProdImgData || window.__newProdImgData || prevImgSrc) ? [newProdImgData || window.__newProdImgData || prevImgSrc] : []);
+            const imgData = imgList[0] || "";
             const code = document.getElementById("newProdCode").value.trim();
             const title = document.getElementById("newProdTitle").value.trim();
             const stepQty = Math.max(1, Number(document.getElementById("newProdStep").value) || 1);
@@ -12090,6 +12265,7 @@
               promoBuy,
               promoFree,
               img: imgData,
+              imgs: imgList,
               createdAt: Date.now()
             };
             localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
@@ -12113,6 +12289,8 @@
             window.__pendingProdSaveId = "";
             newProdImgData = "";
             window.__newProdImgData = "";
+            window.__newProdImgs = [];
+            if (typeof window.__renderNewProdPreviews === "function") window.__renderNewProdPreviews();
             _ocrJob = null;
             setProdOcrStatus("");
             const prev = document.getElementById("newProdImgPreview");
@@ -12181,6 +12359,83 @@
           } catch (_) { savedOk = false; }
           doneSaveCfg();
           if (savedOk) showToast("단위/가격/재고를 저장했어요.");
+        };
+      });
+
+      document.querySelectorAll("[data-edit-imgs-id]").forEach(btn => {
+        btn.onclick = () => {
+          const pid = btn.getAttribute("data-edit-imgs-id");
+          const p = getMergedProducts().find(x => x.id === pid);
+          if (!p) return;
+          const m = document.getElementById("prodImgsModal");
+          const nameEl = document.getElementById("prodImgsModalName");
+          const grid = document.getElementById("prodImgsModalGrid");
+          const fileEl = document.getElementById("prodImgsModalFile");
+          const addLbl = document.getElementById("prodImgsAddLabel");
+          if (!m || !grid) return;
+          let curImgs = getProdImgs(p).slice(0, 3);
+          if (nameEl) nameEl.textContent = (p.code ? "[" + p.code + "] " : "") + (p.title || "");
+          const drawGrid = () => {
+            grid.innerHTML = "";
+            curImgs.forEach((src, i) => {
+              const wrap = document.createElement("div");
+              wrap.style.cssText = "position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;border:1.5px solid #cbd5e1;background:#f8fafc;";
+              const im = document.createElement("img");
+              im.src = src;
+              im.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
+              if (i === 0) {
+                const tag = document.createElement("span");
+                tag.textContent = "대표";
+                tag.style.cssText = "position:absolute;left:4px;bottom:4px;padding:1px 5px;border-radius:5px;background:rgba(37,99,235,0.9);color:#fff;font-size:10px;font-weight:900;";
+                wrap.appendChild(tag);
+              }
+              const del = document.createElement("button");
+              del.type = "button";
+              del.textContent = "✕";
+              del.style.cssText = "position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:999px;border:none;background:rgba(220,38,38,0.92);color:#fff;font-size:12px;font-weight:900;cursor:pointer;";
+              del.onclick = () => { curImgs.splice(i, 1); drawGrid(); };
+              wrap.appendChild(im);
+              wrap.appendChild(del);
+              grid.appendChild(wrap);
+            });
+            if (addLbl) addLbl.style.display = curImgs.length >= 3 ? "none" : "block";
+          };
+          drawGrid();
+          if (fileEl) {
+            fileEl.onchange = async (ev) => {
+              const files = Array.from((ev.target && ev.target.files) || []);
+              const remain = Math.max(0, 3 - curImgs.length);
+              for (const f of files.slice(0, remain)) {
+                try {
+                  const out = await window.__compressProdImageFile(f);
+                  if (out) curImgs.push(out);
+                } catch (_) {}
+              }
+              fileEl.value = "";
+              drawGrid();
+            };
+          }
+          document.getElementById("prodImgsCancelBtn").onclick = () => m.classList.remove("open");
+          document.getElementById("prodImgsSaveBtn").onclick = async () => {
+            const saveBtn = document.getElementById("prodImgsSaveBtn");
+            const doneBusy = window.setBtnBusy(saveBtn, "⏳ 저장 중...");
+            saveProdConfig(p.id, p.unit, p.price, p.stepQty, p.boxQty, undefined, undefined, undefined, undefined, undefined, undefined, curImgs);
+            try {
+              const rawCp = localStorage.getItem("ord_cprod_" + p.id);
+              if (rawCp) {
+                const cpObj = JSON.parse(rawCp);
+                cpObj.img = curImgs[0] || "";
+                cpObj.imgs = curImgs.slice(0, 3);
+                localStorage.setItem("ord_cprod_" + p.id, JSON.stringify(cpObj));
+              }
+            } catch (_) {}
+            try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
+            doneBusy();
+            m.classList.remove("open");
+            render();
+            showToast("상품 사진(" + curImgs.length + "장)을 저장했어요!");
+          };
+          m.classList.add("open");
         };
       });
     }
@@ -13574,11 +13829,47 @@
       const modal = document.getElementById("imgZoomModal");
       const img = document.getElementById("zoomImg");
       const zoomBackBtn = document.getElementById("zoomBackBtn");
+      const zoomPrevBtn = document.getElementById("zoomPrevBtn");
+      const zoomNextBtn = document.getElementById("zoomNextBtn");
+      const zoomCounter = document.getElementById("zoomCounter");
       if (!modal || !img) return;
       let scale = 1, tx = 0, ty = 0;
       let startDist = 0, startScale = 1;
       let startX = 0, startY = 0, lastTx = 0, lastTy = 0;
       let moved = false, pinched = false;
+      let zoomList = [], zoomIdx = 0;
+
+      const renderZoomSlide = () => {
+        if (!zoomList.length) return;
+        zoomIdx = (zoomIdx + zoomList.length) % zoomList.length;
+        img.src = zoomList[zoomIdx] || "";
+        const multi = zoomList.length > 1;
+        if (zoomPrevBtn) zoomPrevBtn.style.display = multi ? "block" : "none";
+        if (zoomNextBtn) zoomNextBtn.style.display = multi ? "block" : "none";
+        if (zoomCounter) {
+          zoomCounter.style.display = multi ? "inline-block" : "none";
+          zoomCounter.textContent = (zoomIdx + 1) + " / " + zoomList.length;
+        }
+      };
+      window.openImgZoom = (imgs, startIdx, title) => {
+        zoomList = Array.isArray(imgs) ? imgs.filter(Boolean) : (imgs ? [imgs] : []);
+        zoomIdx = Math.max(0, Number(startIdx) || 0);
+        window.__zoomOpenedAt = Date.now();
+        window.__zoomMultiAt = Date.now();
+        const tEl = document.getElementById("zoomTitle");
+        if (tEl) tEl.textContent = title || "";
+        renderZoomSlide();
+        modal.style.display = "flex";
+      };
+      const isNavBtn = (t) => !!(t && t.closest && (t.closest("#zoomPrevBtn") || t.closest("#zoomNextBtn")));
+      if (zoomPrevBtn) zoomPrevBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (zoomList.length > 1) { zoomIdx--; resetZoom(); renderZoomSlide(); }
+      });
+      if (zoomNextBtn) zoomNextBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (zoomList.length > 1) { zoomIdx++; resetZoom(); renderZoomSlide(); }
+      });
 
       const applyTransform = () => {
         img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
@@ -13612,6 +13903,12 @@
       const obs = new MutationObserver(() => {
         if (modal.style.display === "flex") {
           resetZoom();
+          if (Date.now() - (window.__zoomMultiAt || 0) > 500) {
+            zoomList = [];
+            if (zoomPrevBtn) zoomPrevBtn.style.display = "none";
+            if (zoomNextBtn) zoomNextBtn.style.display = "none";
+            if (zoomCounter) zoomCounter.style.display = "none";
+          }
           // 📥 사진 저장 버튼은 사업자등록증 사진을 열었을 때만 보입니다
           const sb = document.getElementById("zoomSaveBtn");
           if (sb && Date.now() - (window.__bizZoomAt || 0) > 800) sb.style.display = "none";
@@ -13664,9 +13961,9 @@
         }
       }, { passive: false });
 
-      // ■ 어디를 누르든 바로 닫기 (핑치·끌기였다면 닫지 않음)
+      // ■ 어디를 누르든 바로 닫기 (핑치·끌기·좌우 넘김이었다면 닫지 않음)
       const tapClose = (target) => {
-        if (isBackBtn(target)) return;
+        if (isBackBtn(target) || isNavBtn(target)) return;
         if (Date.now() - (window.__zoomOpenedAt || 0) < 220) return; // 여는 탭이 곧바로 닫지 않게
         closeZoom(true);
       };
@@ -13675,6 +13972,17 @@
         if (e.touches.length === 0) {
           const wasTap = !moved && !pinched;
           const target = e.target;
+          if (!wasTap && !pinched && scale <= 1.02 && zoomList.length > 1 && e.changedTouches && e.changedTouches[0]) {
+            const dx = e.changedTouches[0].clientX - startX;
+            const dy = e.changedTouches[0].clientY - startY;
+            if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+              zoomIdx += (dx < 0 ? 1 : -1);
+              resetZoom();
+              renderZoomSlide();
+              moved = false; pinched = false; startDist = 0;
+              return;
+            }
+          }
           if (wasTap) tapClose(target);
           moved = false; pinched = false; startDist = 0;
         } else if (e.touches.length === 1) {
