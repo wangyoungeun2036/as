@@ -12402,10 +12402,10 @@
         const mStarCode = rawStr.match(/\*\s*(\d{4,8})\s*\*/);
         if (mStarCode) out.code = mStarCode[1];
 
-        // 텍스트 전체에서 LD 코드 최우선 추출 (예: 1211_LD07_1_, 1211 1007 1_, LD17_1, LD07_11, LD30_ 1 → LD30_1)
-        const mGlobalLd = rawStr.match(/(?:^|[\s|[\]()])((?:\d{1,6}(?:\s*[_-]\s*|\s+))?(?:LD|10|12|1D)\s*\d{1,3}(?:\s*[_-]\s*\d{1,3}|\s+\d{1,3})?\s*[_-]?)(?=$|[\s|[\]()가-힣])/i);
+        // 텍스트 전체에서 LD 코드 최우선 추출 (줄바꿈 \n 넘어서 매치 금지: [ \t]만 허용)
+        const mGlobalLd = rawStr.match(/(?:^|[ \t\n|[\]()])((?:\d{1,6}(?:[ \t]*[_-][ \t]*|[ \t]+))?(?:LD|10|12|1D)[ \t]*\d{1,3}(?:[ \t]*[_-][ \t]*\d{1,3}|[ \t]+\d{1,3})?[ \t]*[_-]?)(?=$|[ \t\n|[\]()가-힣])/i);
         if (mGlobalLd) {
-          let cleanedLd = mGlobalLd[1].toUpperCase().replace(/\s*([_-])\s*/g, "$1").replace(/\s+/g, "_").trim();
+          let cleanedLd = mGlobalLd[1].toUpperCase().replace(/[ \t]*([_-])[ \t]*/g, "$1").replace(/[ \t]+/g, "_").trim();
           // 1211_1007_1_ 또는 1211_1207_1_ 등 LD가 10/12/1D로 오인식된 경우 LD로 복원
           cleanedLd = cleanedLd.replace(/^(\d{1,6}_)?(?:10|12|1D)(\d{2}(?:_|$))/, "$1LD$2");
           out.ldCode = cleanedLd;
