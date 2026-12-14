@@ -10695,7 +10695,7 @@
             <h2>🔒 관리자 · 파일 생성</h2>
             <div class="field">
               <label>관리자 비밀번호</label>
-              <input type="password" id="adminPwIn" placeholder="비밀번호 입력" />
+              <input type="text" id="adminPwIn" autocomplete="off" placeholder="비밀번호 입력" style="-webkit-text-security:disc;" />
             </div>
             <button type="button" class="btn btn-primary" style="width:100%;" id="unlockAdminBtn">열기</button>
           </div>
@@ -11499,7 +11499,7 @@
             <div style="font-size:12px;color:#64748b;line-height:1.5;">저장하면 영수증 아래 <b>계좌번호 복사</b>와 다른 기기(폰·PC)에 똑같이 적용됩니다.</div>
             <div class="field" style="margin-top:11px;margin-bottom:0;">
               <label>🔒 관리자 비밀번호</label>
-              <input id="adminPwConfirmIn" type="password" autocomplete="off" placeholder="비밀번호를 입력해 주세요" />
+              <input id="adminPwConfirmIn" type="text" autocomplete="off" placeholder="비밀번호를 입력해 주세요" style="-webkit-text-security:disc;" />
             </div>`,
           okText: "🏦 계좌번호 저장",
           okColor: "#1d4ed8",
@@ -12096,7 +12096,7 @@
           `<div style="font-size:12.5px;line-height:1.7;">· <b>손님 주문내역</b>은 그대로 남아요.<br>· 이 관리자 화면과 <b>CSV 내보내기</b>에서만 빠집니다.<br>· 실수로 지웠다면 <b>🗑️ 삭제 복구</b> 탭에서 되살릴 수 있어요.</div>` +
           `<div class="field" style="margin-top:11px;margin-bottom:0;">
              <label>🔒 관리자 비밀번호</label>
-             <input id="ordDelPwIn" type="password" autocomplete="off" placeholder="비밀번호를 입력해 주세요" />
+             <input id="ordDelPwIn" type="text" autocomplete="off" placeholder="비밀번호를 입력해 주세요" style="-webkit-text-security:disc;" />
            </div>`;
         document.getElementById("ordDelOkBtn").textContent = `🗑️ ${list.length}건 삭제`;
         if (delConfirmModal) delConfirmModal.classList.add("open");
