@@ -7456,7 +7456,7 @@
       if (addrBackBtn) addrBackBtn.onclick = () => {
         _addrFromOrderModal = false;
         switchTab("order", { noHistory: true });
-        setTimeout(() => { openOrderModal(); }, 60);
+        setTimeout(() => { openOrderModalNow(); }, 60);
       };
       const saveAddrsAndSync = (list) => {
         saveAddrs(list);
@@ -7843,7 +7843,7 @@
         if (_addrFromOrderModal) {
           _addrFromOrderModal = false;
           switchTab("order", { noHistory: true });
-          setTimeout(() => { openOrderModal(); }, 80);
+          setTimeout(() => { openOrderModalNow(); }, 80);
           return;
         }
         render();
@@ -11133,34 +11133,41 @@
             <button type="button" class="mini-btn" id="visitorsReloadBtn" style="padding:6px 12px;background:#f0fdf4;color:#15803d;border-color:#86efac;font-weight:900;">↻ 새로고침</button>
           </div>
           <div style="font-size:12px;color:#64748b;line-height:1.5;margin-bottom:12px;">
-            💡 hits.sh 외부 카운터에서 가져오므로 <b>Supabase DB 사용량(읽기/쓰기 한도)이 전혀 줄어들지 않습니다.</b> 자주 누르셔도 안심하세요!
+            💡 hits.sh 외부 카운터 배지를 직접 로드하므로 <b>Supabase DB 사용량(읽기/쓰기 한도)이 전혀 줄어들지 않습니다.</b> 자주 누르셔도 안심하세요!
           </div>
-          <div id="visitorsLoading" style="font-size:13px;color:#64748b;padding:12px 0;">조회 중...</div>
-          <div id="visitorsContent" style="display:none;">
+          <div id="visitorsContent">
             <div style="font-size:13.5px;font-weight:900;color:#1d4ed8;margin-bottom:6px;">🛒 상품 주문서 웹</div>
             <div class="grid-2" style="margin-bottom:14px;">
               <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:12px;padding:12px;text-align:center;">
-                <div style="font-size:11.5px;color:#1e40af;font-weight:800;margin-bottom:4px;">순 방문자수 (1일 1회)</div>
-                <div id="vOrderUnique" style="font-size:22px;font-weight:900;color:#1d4ed8;">-</div>
+                <div style="font-size:11.5px;color:#1e40af;font-weight:800;margin-bottom:6px;">순 방문자수 (1일 1회)</div>
+                <div id="vOrderUniqueWrap" style="min-height:28px;display:flex;align-items:center;justify-content:center;">
+                  <img id="vImgOU" src="https://hits.sh/wangyoungeun2036.github.io/order.svg?style=flat-square&label=방문자&color=1d4ed8" style="height:24px;border-radius:4px;" alt="주문서 순 방문자수" />
+                </div>
               </div>
               <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;padding:12px;text-align:center;">
-                <div style="font-size:11.5px;color:#475569;font-weight:800;margin-bottom:4px;">누적 접속수 (중복 포함)</div>
-                <div id="vOrderAll" style="font-size:22px;font-weight:900;color:#0f172a;">-</div>
+                <div style="font-size:11.5px;color:#475569;font-weight:800;margin-bottom:6px;">누적 접속수 (중복 포함)</div>
+                <div id="vOrderAllWrap" style="min-height:28px;display:flex;align-items:center;justify-content:center;">
+                  <img id="vImgOA" src="https://hits.sh/wangyoungeun2036.github.io/order-all.svg?style=flat-square&label=누적접속&color=0f172a" style="height:24px;border-radius:4px;" alt="주문서 누적 접속수" />
+                </div>
               </div>
             </div>
 
             <div style="font-size:13.5px;font-weight:900;color:#0e7490;margin-bottom:6px;">🔧 AS 안내 웹</div>
             <div class="grid-2" style="margin-bottom:10px;">
               <div style="background:#ecfeff;border:1.5px solid #a5f3fc;border-radius:12px;padding:12px;text-align:center;">
-                <div style="font-size:11.5px;color:#0e7490;font-weight:800;margin-bottom:4px;">순 방문자수 (1일 1회)</div>
-                <div id="vAsUnique" style="font-size:22px;font-weight:900;color:#0891b2;">-</div>
+                <div style="font-size:11.5px;color:#0e7490;font-weight:800;margin-bottom:6px;">순 방문자수 (1일 1회)</div>
+                <div id="vAsUniqueWrap" style="min-height:28px;display:flex;align-items:center;justify-content:center;">
+                  <img id="vImgAU" src="https://hits.sh/wangyoungeun2036.github.io/as.svg?style=flat-square&label=방문자&color=0891b2" style="height:24px;border-radius:4px;" alt="AS 순 방문자수" />
+                </div>
               </div>
               <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;padding:12px;text-align:center;">
-                <div style="font-size:11.5px;color:#475569;font-weight:800;margin-bottom:4px;">누적 접속수 (중복 포함)</div>
-                <div id="vAsAll" style="font-size:22px;font-weight:900;color:#0f172a;">-</div>
+                <div style="font-size:11.5px;color:#475569;font-weight:800;margin-bottom:6px;">누적 접속수 (중복 포함)</div>
+                <div id="vAsAllWrap" style="min-height:28px;display:flex;align-items:center;justify-content:center;">
+                  <img id="vImgAA" src="https://hits.sh/wangyoungeun2036.github.io/as-all.svg?style=flat-square&label=누적접속&color=0f172a" style="height:24px;border-radius:4px;" alt="AS 누적 접속수" />
+                </div>
               </div>
             </div>
-            <div id="visitorsUpdatedAt" style="font-size:11px;color:#94a3b8;text-align:right;margin-top:6px;"></div>
+            <div id="visitorsUpdatedAt" style="font-size:11px;color:#94a3b8;text-align:right;margin-top:8px;"></div>
           </div>
         </div>
       `;
@@ -11282,53 +11289,22 @@
       }
       // 👁️ 방문자수 조회 처리
       if (adminSubTab === "visitors") {
-        const fetchVisitors = async function () {
-          const loadEl = document.getElementById("visitorsLoading");
-          const contEl = document.getElementById("visitorsContent");
-          if (loadEl) { loadEl.style.display = "block"; loadEl.textContent = "방문자수 집계 중..."; }
-          if (contEl) contEl.style.display = "none";
-          const parseHits = async function (url) {
-            try {
-              // hits.sh 는 no-cors 이미지 로드로 카운트되지만, 조회는 svg 텍스트를 파싱하거나 fetch 프록시/직접 fetch 로 가져옵니다
-              const r = await fetch(url + "?t=" + Date.now());
-              const txt = await r.text();
-              const m = txt.match(/aria-label="hits:\s*(\d+)"/) || txt.match(/<text[^>]*>(\d+)<\/text>/g);
-              if (m && m[1]) return Number(m[1]).toLocaleString("ko-KR");
-              if (m && m.length) {
-                const last = m[m.length - 1].replace(/<[^>]+>/g, "").trim();
-                if (/^\d+$/.test(last)) return Number(last).toLocaleString("ko-KR");
-              }
-              return "-";
-            } catch (_) {
-              return "-";
-            }
-          };
-          try {
-            const [oUniq, oAll, aUniq, aAll] = await Promise.all([
-              parseHits("https://hits.sh/wangyoungeun2036.github.io/order.svg"),
-              parseHits("https://hits.sh/wangyoungeun2036.github.io/order-all.svg"),
-              parseHits("https://hits.sh/wangyoungeun2036.github.io/as.svg"),
-              parseHits("https://hits.sh/wangyoungeun2036.github.io/as-all.svg")
-            ]);
-            const elOU = document.getElementById("vOrderUnique");
-            const elOA = document.getElementById("vOrderAll");
-            const elAU = document.getElementById("vAsUnique");
-            const elAA = document.getElementById("vAsAll");
-            const elTime = document.getElementById("visitorsUpdatedAt");
-            if (elOU) elOU.textContent = oUniq !== "-" ? (oUniq + "명") : "조회 불가";
-            if (elOA) elOA.textContent = oAll !== "-" ? (oAll + "회") : "조회 불가";
-            if (elAU) elAU.textContent = aUniq !== "-" ? (aUniq + "명") : "조회 불가";
-            if (elAA) elAA.textContent = aAll !== "-" ? (aAll + "회") : "조회 불가";
-            if (elTime) elTime.textContent = "최종 조회: " + new Date().toLocaleTimeString("ko-KR");
-            if (loadEl) loadEl.style.display = "none";
-            if (contEl) contEl.style.display = "block";
-          } catch (e) {
-            if (loadEl) loadEl.textContent = "⚠️ 방문자수 조회 실패: " + ((e && e.message) || e);
-          }
+        const refreshVisitorImgs = function () {
+          const now = Date.now();
+          const imgOU = document.getElementById("vImgOU");
+          const imgOA = document.getElementById("vImgOA");
+          const imgAU = document.getElementById("vImgAU");
+          const imgAA = document.getElementById("vImgAA");
+          const elTime = document.getElementById("visitorsUpdatedAt");
+          if (imgOU) imgOU.src = "https://hits.sh/wangyoungeun2036.github.io/order.svg?style=flat-square&label=방문자&color=1d4ed8&t=" + now;
+          if (imgOA) imgOA.src = "https://hits.sh/wangyoungeun2036.github.io/order-all.svg?style=flat-square&label=누적접속&color=0f172a&t=" + now;
+          if (imgAU) imgAU.src = "https://hits.sh/wangyoungeun2036.github.io/as.svg?style=flat-square&label=방문자&color=0891b2&t=" + now;
+          if (imgAA) imgAA.src = "https://hits.sh/wangyoungeun2036.github.io/as-all.svg?style=flat-square&label=누적접속&color=0f172a&t=" + now;
+          if (elTime) elTime.textContent = "최종 조회: " + new Date().toLocaleTimeString("ko-KR");
         };
         const reloadBtn = document.getElementById("visitorsReloadBtn");
-        if (reloadBtn) reloadBtn.onclick = fetchVisitors;
-        setTimeout(fetchVisitors, 30);
+        if (reloadBtn) reloadBtn.onclick = refreshVisitorImgs;
+        refreshVisitorImgs();
       }
 
       const alertBtn = document.getElementById("orderAlertBtn");
@@ -13553,7 +13529,7 @@
               if (_addrFromOrderModal) {
                 _addrFromOrderModal = false;
                 switchTab("order", { noHistory: true });
-                setTimeout(() => { openOrderModal(); }, 60);
+                setTimeout(() => { openOrderModalNow(); }, 60);
               } else {
                 switchTab("order", { noHistory: true });
               }
