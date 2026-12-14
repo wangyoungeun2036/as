@@ -1238,20 +1238,19 @@
       };
     })();
 
-    // 관리자 잠금: 예전에 쓰던 비밀번호 그대로 통과합니다. (페이지 소스에 평문을 두지 않도록 지문으로 비교)
-    const ADMIN_PW_HASHES = ["ea68f8b2fa91aa16", "e2875d2586fc1365"];
-    function adminPwHash(s) {
-      let h1 = 0x811c9dc5, h2 = 0x01000193;
-      const t = String(s == null ? "" : s);
-      for (let i = 0; i < t.length; i++) {
-        const c = t.charCodeAt(i);
-        h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
-        h2 = Math.imul(h2 + c, 2246822519) >>> 0;
-      }
-      return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
-    }
-    function verifyAdmin(pw) {
-      return ADMIN_PW_HASHES.indexOf(adminPwHash(String(pw == null ? "" : pw).trim())) >= 0;
+    // 관리자 잠금: HTML에 해시를 두지 않고 서버(Supabase DB)에서만 비밀번호를 검증합니다.
+    async function verifyAdmin(pw) {
+      const p = String(pw == null ? "" : pw).trim();
+      if (!p) return false;
+      try {
+        const res = await fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/admin_set_kv", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key },
+          body: JSON.stringify({ p_pw: p, p_ns: "ORDER_PROD", p_entries: {} })
+        });
+        const j = await res.json();
+        return Boolean(j && j.ok === true);
+      } catch (_) { return false; }
     }
 
     // === 🔒 관리자 비밀번호 한 번 더 확인 (계좌번호 저장처럼 바로 저장하면 안 되는 일에 사용) ===

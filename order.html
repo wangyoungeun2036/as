@@ -1254,20 +1254,38 @@
       };
     })();
 
-    // 관리자 잠금: 예전에 쓰던 비밀번호 그대로 통과합니다. (페이지 소스에 평문을 두지 않도록 지문으로 비교)
-    const ADMIN_PW_HASHES = ["ea68f8b2fa91aa16", "e2875d2586fc1365"];
-    function adminPwHash(s) {
-      let h1 = 0x811c9dc5, h2 = 0x01000193;
-      const t = String(s == null ? "" : s);
-      for (let i = 0; i < t.length; i++) {
-        const c = t.charCodeAt(i);
-        h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
-        h2 = Math.imul(h2 + c, 2246822519) >>> 0;
+    // 관리자 잠금: HTML에 해시를 두지 않고 서버(Supabase DB)에서만 비밀번호를 검증합니다. (5회 실패 시 60초 잠금)
+    let _adminFailCount = 0;
+    let _adminLockUntil = 0;
+    async function verifyAdmin(pw) {
+      const now = Date.now();
+      if (now < _adminLockUntil) {
+        const left = Math.ceil((_adminLockUntil - now) / 1000);
+        showToast("비밀번호를 5회 틀려 " + left + "초 동안 잠겼어요.");
+        return false;
       }
-      return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
-    }
-    function verifyAdmin(pw) {
-      return ADMIN_PW_HASHES.indexOf(adminPwHash(String(pw == null ? "" : pw).trim())) >= 0;
+      const p = String(pw == null ? "" : pw).trim();
+      if (!p) return false;
+      try {
+        const res = await fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/admin_set_kv", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key },
+          body: JSON.stringify({ p_pw: p, p_ns: "ORDER_PROD", p_entries: {} })
+        });
+        const j = await res.json();
+        if (j && j.ok === true) {
+          _adminFailCount = 0;
+          _adminLockUntil = 0;
+          return true;
+        }
+      } catch (_) {}
+      _adminFailCount++;
+      if (_adminFailCount >= 5) {
+        _adminLockUntil = Date.now() + 60000;
+        _adminFailCount = 0;
+        showToast("비밀번호를 5회 틀려 1분간 잠겼어요.");
+      }
+      return false;
     }
 
     // === 🔒 관리자 비밀번호 한 번 더 확인 (계좌번호 저장처럼 바로 저장하면 안 되는 일에 사용) ===
@@ -1300,10 +1318,10 @@
       const modal = document.getElementById("adminPwConfirmModal");
       if (modal) modal.classList.remove("open");
     }
-    function tryAdminPwConfirm() {
+    async function tryAdminPwConfirm() {
       const pwIn = document.getElementById("adminPwConfirmIn");
       const pw = (pwIn && pwIn.value ? pwIn.value : "").trim();
-      if (!pw || !verifyAdmin(pw)) {
+      if (!pw || !(await verifyAdmin(pw))) {
         showToast("비밀번호가 맞지 않습니다");
         if (pwIn) { try { pwIn.value = ""; pwIn.focus(); } catch (_) {} }
         return;
@@ -10706,7 +10724,7 @@
         document.getElementById("unlockAdminBtn").onclick = async () => {
           const pw = document.getElementById("adminPwIn").value.trim();
           if (!pw) { showToast("비밀번호를 입력해 주세요."); return; }
-          if (!verifyAdmin(pw)) { showToast("비밀번호가 맞지 않습니다."); return; }
+          if (!(await verifyAdmin(pw))) { showToast("비밀번호가 맞지 않습니다."); return; }
           sessionStorage.setItem("ord_admin_pw", pw);
           sessionStorage.setItem("ord_admin_unlocked", "1");
           try {
@@ -12298,7 +12316,7 @@
         }
         const pwIn = document.getElementById("ordDelPwIn");
         const pw = (pwIn && pwIn.value ? pwIn.value : "").trim();
-        if (!pw || !verifyAdmin(pw)) {
+        if (!pw || !(await verifyAdmin(pw))) {
           showToast("비밀번호가 맞지 않습니다");
           if (pwIn) { try { pwIn.value = ""; pwIn.focus(); } catch (_) {} }
           return;
