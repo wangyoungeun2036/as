@@ -12459,6 +12459,17 @@
       window.__renderNewProdPreviews = renderNewProdPreviews;
       if (window.__newProdImgs.length) renderNewProdPreviews();
 
+      const isWideLabelImg = (src) => new Promise((res) => {
+        if (!src) { res(false); return; }
+        const im = new Image();
+        im.onload = () => {
+          const w = im.naturalWidth || im.width || 0;
+          const h = im.naturalHeight || im.height || 0;
+          res(h > 0 && (w / h) >= 1.55);
+        };
+        im.onerror = () => res(false);
+        im.src = src;
+      });
       const handleNewProdFiles = async (files) => {
         if (!files || !files.length) return;
         if (!Array.isArray(window.__newProdImgs)) window.__newProdImgs = [];
@@ -12471,13 +12482,22 @@
         const picked = files.slice(0, remain);
         if (files.length > remain) showToast("최대 3장까지만 추가됩니다.");
         let added = 0;
+        let promoted = false;
         for (const f of picked) {
           try {
             const out = await compressProdImageFile(f);
-            if (out) { window.__newProdImgs.push(out); added++; }
+            if (!out) continue;
+            if (window.__newProdImgs.length > 0 && await isWideLabelImg(window.__newProdImgs[0]) && !(await isWideLabelImg(out))) {
+              window.__newProdImgs.unshift(out);
+              promoted = true;
+            } else {
+              window.__newProdImgs.push(out);
+            }
+            added++;
           } catch (_) {}
         }
         renderNewProdPreviews();
+        if (promoted) showToast("✨ 새 사진을 1번 대표로 올리고 기존 가로 사진은 2번째로 옮겼어요!");
         if (!hadFirst && window.__newProdImgs[0]) {
           try { startProdOcr(window.__newProdImgs[0]); } catch (_) {}
         }
@@ -12721,6 +12741,13 @@
                 tag.textContent = "대표";
                 tag.style.cssText = "position:absolute;left:4px;bottom:4px;padding:1px 5px;border-radius:5px;background:rgba(37,99,235,0.9);color:#fff;font-size:10px;font-weight:900;";
                 wrap.appendChild(tag);
+              } else {
+                const mk = document.createElement("button");
+                mk.type = "button";
+                mk.textContent = "대표로";
+                mk.style.cssText = "position:absolute;left:4px;bottom:4px;padding:2px 6px;border-radius:5px;border:none;background:rgba(15,23,42,0.82);color:#fff;font-size:10px;font-weight:900;cursor:pointer;";
+                mk.onclick = () => { const pickedImg = curImgs.splice(i, 1)[0]; curImgs.unshift(pickedImg); drawGrid(); };
+                wrap.appendChild(mk);
               }
               const del = document.createElement("button");
               del.type = "button";
@@ -12734,20 +12761,33 @@
             if (addLbl) addLbl.style.display = curImgs.length >= 3 ? "none" : "block";
           };
           drawGrid();
+          const handleEditProdFiles = async (files) => {
+            if (!files || !files.length) return;
+            const remain = Math.max(0, 3 - curImgs.length);
+            let promoted = false;
+            for (const f of files.slice(0, remain)) {
+              try {
+                const out = await window.__compressProdImageFile(f);
+                if (!out) continue;
+                if (curImgs.length > 0 && await isWideLabelImg(curImgs[0]) && !(await isWideLabelImg(out))) {
+                  curImgs.unshift(out);
+                  promoted = true;
+                } else {
+                  curImgs.push(out);
+                }
+              } catch (_) {}
+            }
+            drawGrid();
+            if (promoted) showToast("✨ 새 사진을 1번 대표로 올리고 기존 가로 사진은 2번째로 옮겼어요!");
+          };
           if (fileEl) {
             fileEl.onchange = async (ev) => {
               const files = Array.from((ev.target && ev.target.files) || []);
-              const remain = Math.max(0, 3 - curImgs.length);
-              for (const f of files.slice(0, remain)) {
-                try {
-                  const out = await window.__compressProdImageFile(f);
-                  if (out) curImgs.push(out);
-                } catch (_) {}
-              }
+              await handleEditProdFiles(files);
               fileEl.value = "";
-              drawGrid();
             };
           }
+          window.__activeProdImgsPaste = async (files) => { await handleEditProdFiles(files); };
           document.getElementById("prodImgsCancelBtn").onclick = () => m.classList.remove("open");
           document.getElementById("prodImgsSaveBtn").onclick = async () => {
             const saveBtn = document.getElementById("prodImgsSaveBtn");
