@@ -10857,7 +10857,14 @@
       // ➕ 상품 올리기 (기존 상품 가격·재고 관리)
       let uploadHtml = `
         <div class="card-box">
-          <h2>💰 상품별 묶음단위 · 개당가격 설정</h2>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <h2 style="margin:0;">💰 상품별 묶음단위 · 개당가격 설정</h2>
+            <span id="adminProdCountBadge" style="font-size:12px;font-weight:900;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:3px 10px;">총 ${prods.length}개</span>
+          </div>
+          <div style="position:relative;margin-bottom:10px;">
+            <input type="text" id="adminProdSearchIn" value="${escapeHtml(window.__adminProdSearchQuery || "")}" placeholder="🔍 상품코드 · 상품명 · 규격 검색" style="width:100%;box-sizing:border-box;padding:9px 34px 9px 12px;border:1.5px solid #94a3b8;border-radius:10px;font-size:13px;font-weight:800;background:#f8fafc;" />
+            ${window.__adminProdSearchQuery ? `<button type="button" id="adminProdSearchClear" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);border:none;background:#cbd5e1;color:#1e293b;border-radius:999px;width:20px;height:20px;font-size:12px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;">×</button>` : ""}
+          </div>
           <div id="priceList">
       `;
       prods.forEach(p => {
@@ -10866,8 +10873,9 @@
         const _soldAt = soldOutAtOf(p);
         const _soldLeft = _soldNow && _soldAt ? Math.max(0, Math.ceil((SOLD_OUT_AUTO_DEL_MS - (Date.now() - _soldAt)) / 86400000)) : 0;
         const _pImgs = getProdImgs(p);
+        const pSearchHay = [p.code, p.title, p.spec, p.price, p.unit].filter(Boolean).join(" ").toLowerCase();
         uploadHtml += `
-          <div style="border-bottom:1px solid #e2e8f0;padding:8px 0;">
+          <div class="admin-prod-card" data-admin-psearch="${escapeHtml(pSearchHay)}" style="border-bottom:1px solid #e2e8f0;padding:8px 0;">
             <div style="display:flex;align-items:flex-start;gap:8px;min-width:0;margin-bottom:5px;">
               <div style="flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;">
                 ${_pImgs[0] ? `<img src="${escapeHtml(_pImgs[0])}" alt="" loading="lazy" data-up-zoom="1" data-up-zoom-title="${escapeHtml(String(p.title || p.code || ""))}" title="누르면 크게 보기" style="width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;cursor:zoom-in;" />` : `<div style="width:44px;height:44px;border-radius:8px;border:1px dashed #cbd5e1;background:#f8fafc;"></div>`}
@@ -13203,6 +13211,38 @@
           m.classList.add("open");
         };
       });
+
+      // 🔍 관리자 상품 검색 이벤트 연결
+      const aSearchIn = document.getElementById("adminProdSearchIn");
+      const aSearchClear = document.getElementById("adminProdSearchClear");
+      const filterAdminProds = () => {
+        const q = String((aSearchIn && aSearchIn.value) || "").trim().toLowerCase();
+        window.__adminProdSearchQuery = q;
+        let visibleCnt = 0;
+        document.querySelectorAll(".admin-prod-card").forEach(el => {
+          const hay = el.getAttribute("data-admin-psearch") || "";
+          const match = !q || hay.includes(q);
+          el.style.display = match ? "" : "none";
+          if (match) visibleCnt++;
+        });
+        const badge = document.getElementById("adminProdCountBadge");
+        if (badge) {
+          badge.textContent = q ? `검색결과 ${visibleCnt}개 / 전체 ${prods.length}개` : `총 ${prods.length}개`;
+        }
+      };
+      if (aSearchIn) {
+        aSearchIn.oninput = filterAdminProds;
+        filterAdminProds();
+      }
+      if (aSearchClear) {
+        aSearchClear.onclick = () => {
+          if (aSearchIn) aSearchIn.value = "";
+          window.__adminProdSearchQuery = "";
+          filterAdminProds();
+          if (aSearchIn) aSearchIn.focus();
+          if (aSearchClear) aSearchClear.style.display = "none";
+        };
+      }
     }
 
     // ═════════ ⬅️ 폰 하단 '<' 뒤로가기 = 화면의 '← 이전' 버튼 ═════════
