@@ -13698,28 +13698,20 @@
       }
       const selAddr = addrs.find(a => a.id === selId) || null;
 
-      let addrHtml = `
-        <div class="addr-strip addr-highlight" style="margin-bottom:10px;">
-          <div class="addr-strip-head">
-            <span>✨ 받을 배송지 선택 (${addrs.length}/15)</span>
-          </div>
-      `;
-      if (!addrs.length) {
-        addrHtml += `<div style="font-size:12.5px;color:#dc2626;">등록된 배송지가 없어요. 아래 <b>➕ 배송지 등록/관리</b> 버튼으로 먼저 등록해 주세요.</div>`;
-      } else {
-        addrHtml += `<div class="chip-row">`;
-        addrs.forEach(a => {
-          addrHtml += `<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-modal-addr="${escapeHtml(a.id)}">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`;
-        });
-        addrHtml += `</div>`;
-        if (selAddr) {
-          addrHtml += `<div class="selected-addr-detail"><b>${escapeHtml(selAddr.nick)}</b> · ${escapeHtml(selAddr.name)} (${escapeHtml(selAddr.phone)})<br/>${zipOfAddr(selAddr) ? `<b style="color:#0e7490;">📮 [${zipOfAddr(selAddr)}]</b> ` : ""}${escapeHtml(selAddr.addr)}</div>`;
-        }
+      let addrHtml = "";
+      if (addrs.length) {
+        addrHtml = `
+          <div class="addr-strip addr-highlight" style="margin-bottom:10px;">
+            <div class="addr-strip-head">
+              <span>✨ 받을 배송지 선택 (${addrs.length}/15)</span>
+            </div>
+            <div class="chip-row">
+              ${addrs.map(a => `<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-modal-addr="${escapeHtml(a.id)}">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`).join("")}
+            </div>
+            ${selAddr ? `<div class="selected-addr-detail"><b>${escapeHtml(selAddr.nick)}</b> · ${escapeHtml(selAddr.name)} (${escapeHtml(selAddr.phone)})<br/>${zipOfAddr(selAddr) ? `<b style="color:#0e7490;">📮 [${zipOfAddr(selAddr)}]</b> ` : ""}${escapeHtml(selAddr.addr)}</div>` : ""}
+            <button type="button" class="btn" id="modalGoAddrBtn" style="width:100%;margin-top:10px;padding:11px;font-size:13.5px;font-weight:900;background:#fff;color:#1d4ed8;border:2px solid #1d4ed8;border-radius:10px;">➕ 배송지 등록/관리</button>
+          </div>`;
       }
-      // ➕ 배송지 등록/관리 — 제목 옆 작은 버튼 대신 **단독 전체 폭 버튼**으로 따로 뻗니다
-      addrHtml += `
-          <button type="button" class="btn" id="modalGoAddrBtn" style="width:100%;margin-top:10px;padding:11px;font-size:13.5px;font-weight:900;background:#fff;color:#1d4ed8;border:2px solid #1d4ed8;border-radius:10px;">➕ 배송지 등록/관리</button>
-        </div>`;
 
       let total = 0;
       let rowsHtml = "";
