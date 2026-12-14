@@ -4340,11 +4340,21 @@
             i += 1; continue;
           }
           if (KR_NUM_TOK.test(bare)) {
-            if (sawNum) break;
+            if (sawNum) {
+              // 도로명+건물번호 뒤에 '1304-1301' 또는 '101' 같은 동-호 숫자가 나오면 상세주소로 포함
+              if (/^\d{1,5}-\d{1,5}$/.test(bare) && !/번지$/.test(bare)) {
+                sawUnit = true; i += 1; continue;
+              }
+              break;
+            }
             sawNum = true; i += 1; continue;
           }
-          // '송도더샵퍼스트파크15'처럼 숫자가 붙은 단지명은 그 자체가 주소입니다
-          if (bldgCount === 0 && /^[가-힣A-Za-z]{3,}\d{1,2}$/.test(bare) && !looksPerson(bare)) { bldgCount += 1; sawNum = true; i += 1; continue; }
+          // '1층107호' 같은 붙어 있는 층+호 토큰도 상세주소로 포함
+          if (/^(?:지하\s*)?\d{1,3}층\d{1,4}호?$/.test(bare)) {
+            sawUnit = true; i += 1; continue;
+          }
+          // '송도더샵퍼스트파크15'나 '서정타워2차'처럼 숫자가 붙은 단지·빌딩명은 그 자체가 주소입니다
+          if (/^[가-힣A-Za-z]{2,}\d{1,2}차?$/.test(bare) && !looksPerson(bare) && !isBusiness(bare)) { bldgCount += 1; sawNum = true; i += 1; continue; }
           if (!sawUnit && bldgCount < 2 && isBldgNameTok(bare, next, sawNum, bldgCount === 0)) { bldgCount += 1; i += 1; continue; }
           break;
         }
@@ -4592,6 +4602,7 @@
           name: fix.name != null && fix.name !== "" ? fix.name : a.name,
           phone: fix.phone != null && fix.phone !== "" ? fix.phone : a.phone,
           addr: fix.addr != null && fix.addr !== "" ? fix.addr : a.addr,
+          memo: fix.memo !== undefined ? String(fix.memo || "") : a.memo,
           zip: normalizeZip(fix.zip) || a.zip
         });
         // 거래처코드·약칭도 있으면 함께 맞춥니다 (코드를 끊은 경우는 빈 값으로 지움)
