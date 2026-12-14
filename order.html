@@ -7368,9 +7368,9 @@
             <div id="bulkExBox" style="display:none;margin-top:6px;font-size:11px;line-height:1.55;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px;color:#334155;white-space:pre-wrap;word-break:keep-all;">${escapeHtml(BULK_ADDR_EXAMPLES)}</div>
             <div id="bulkZipHint" style="display:none;font-size:11.5px;font-weight:800;color:#0e7490;background:#ecfeff;border:1px solid #a5f3fc;border-radius:8px;padding:4px 7px;margin-top:5px;"></div>
           </div>
-          <div class="field"><label>닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 1호점 홍대" /></div>
           <button type="button" class="mini-btn" id="toggleAddrExtraBtn" style="width:100%;padding:9px;font-size:13px;background:#f8fafc;color:#334155;border-color:#cbd5e1;margin-top:4px;">🔽 직접 입력 (받는 분 · 연락처 · 주소 · 비고)</button>
           <div id="addrExtraFields" style="display:none;margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px;">
+            <div class="field" id="fNickField" style="display:none;"><label>배송지 닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 김샛별 또는 1호점 홍대" /></div>
             <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
             <div class="field"><label>연락처</label><input id="fPhone" placeholder="010-0000-0000" /></div>
             <div class="field"><label>배송 주소 (상세주소 포함)</label><input id="fAddr" placeholder="서울시 ..." /></div>
@@ -7386,33 +7386,6 @@
             <div class="field"><label>비고 (배송 메모)</label><input id="fMemo" placeholder="예: 카운터에 놔주세요" /></div>
           </div>
           <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;padding:13px;font-size:14.5px;" id="saveAddrBtn">⚡ 배송지 등록하기</button>
-          <div style="margin-top:14px;border-top:1px dashed #cbd5e1;padding-top:10px;">
-            <div style="background:${authReady ? "#ecfdf5" : "#fff7ed"};border:1.5px solid ${authReady ? "#86efac" : "#fdba74"};border-radius:10px;padding:9px 11px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <div style="font-size:12.5px;color:${authReady ? "#065f46" : "#9a3412"};line-height:1.4;min-width:0;">
-                  ${authReady
-                    ? `✅ <b>내 전화번호 ${escapeHtml(authPhoneText)}</b> · PIN ●●●● <span style="font-weight:700;font-size:11.5px;color:#047857;">(자동 기억)</span>`
-                    : `🔑 <b>내 전화번호 + 4자리 PIN</b> <span style="font-weight:700;font-size:11.5px;">(${addrs.length ? "아직 설정 안 됨" : "처음 한 번만"} · 서버 자동 백업)</span>`}
-                </div>
-                ${authReady ? `<button type="button" class="mini-btn" id="custAuthToggleBtn" style="flex-shrink:0;font-size:11.5px;padding:5px 9px;">다른 번호·기기 불러오기</button>` : ""}
-              </div>
-              <div id="custAuthFields" style="display:${authReady ? "none" : "block"};margin-top:0;">
-                <div class="grid-2" style="margin-top:8px;">
-                  <div class="field" style="margin-bottom:6px;"><label>내 전화번호</label><input id="regPhoneIn" type="tel" inputmode="numeric" value="${escapeHtml(auth.phone)}" placeholder="01012345678" /></div>
-                  <div class="field" style="margin-bottom:6px;"><label>4자리 PIN</label><input id="regPinIn" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(auth.pin)}" placeholder="숫자 4자리" /></div>
-                </div>
-                <button type="button" class="btn btn-primary" style="width:auto;min-width:104px;max-width:40%;padding:8px 14px;font-size:12.5px;" id="pinLoadBtn">기존 배송지 불러오기</button>
-                <div style="font-size:11.5px;color:${authReady ? "#047857" : "#9a3412"};line-height:1.45;margin-top:6px;">
-                  ${authReady
-                    ? "다른 폰·다른 번호의 배송지를 불러오려면 그 번호와 PIN을 넣으세요. 이 폰에 기억된 번호도 함께 바뀝니다.<br/><b style=\"color:#9a3412;\">핸드폰이 바뀌거나 다른 컴퓨터에서 등록된 자료를 불러오려면 전화번호 + PIN번호가 일치해야 불러올 수 있습니다.</b>"
-                    : (addrs.length
-                      ? `이 폰에 저장된 배송지 <b>${addrs.length}개</b>는 그대로 유지되고, 새 배송지를 등록할 때 <b>내 전화번호 + 4자리 PIN</b> 설정 팝업이 떠서 서버 주소록과 함께 관리됩니다.`
-                      : "처음 배송지를 등록할 때 <b>전화번호 + 4자리 PIN</b> 설정 팝업이 떠서 함께 저장돼요. 다음부터는 다시 묻지 않습니다.")}
-                </div>
-                ${!hasSheetApi ? `<div style="font-size:11.5px;color:#64748b;margin-top:4px;"></div>` : ""}
-              </div>
-            </div>
-          </div>
         </div>
         <div class="card-box">
           <h2>저장된 배송지 목록</h2>
@@ -7439,7 +7412,36 @@
           `;
         });
       }
-      html += `</div>`;
+      html += `
+          <div style="margin-top:16px;border-top:1px dashed #cbd5e1;padding-top:12px;">
+            <div style="background:${authReady ? "#ecfdf5" : "#fff7ed"};border:1.5px solid ${authReady ? "#86efac" : "#fdba74"};border-radius:10px;padding:9px 11px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div style="font-size:12.5px;color:${authReady ? "#065f46" : "#9a3412"};line-height:1.4;min-width:0;">
+                  ${authReady
+                    ? `✅ <b>내 전화번호 ${escapeHtml(authPhoneText)}</b> · PIN ●●●● <span style="font-weight:700;font-size:11.5px;color:#047857;">(자동 기억)</span>`
+                    : `🔑 <b>내 전화번호 + 4자리 PIN</b> <span style="font-weight:700;font-size:11.5px;">(${addrs.length ? "아직 설정 안 됨" : "처음 한 번만"} · 서버 자동 백업)</span>`}
+                </div>
+                ${authReady ? `<button type="button" class="mini-btn" id="custAuthToggleBtn" style="flex-shrink:0;font-size:11.5px;padding:5px 9px;font-weight:900;">주소록 불러오기</button>` : ""}
+              </div>
+              <div id="custAuthFields" style="display:${authReady ? "none" : "block"};margin-top:0;">
+                <div class="grid-2" style="margin-top:8px;">
+                  <div class="field" style="margin-bottom:6px;"><label>내 전화번호</label><input id="regPhoneIn" type="tel" inputmode="numeric" value="${escapeHtml(auth.phone)}" placeholder="01012345678" /></div>
+                  <div class="field" style="margin-bottom:6px;"><label>4자리 PIN</label><input id="regPinIn" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(auth.pin)}" placeholder="숫자 4자리" /></div>
+                </div>
+                <button type="button" class="btn btn-primary" style="width:auto;min-width:110px;padding:8px 14px;font-size:12.5px;" id="pinLoadBtn">주소록 불러오기</button>
+                <div style="font-size:11.5px;color:${authReady ? "#047857" : "#9a3412"};line-height:1.45;margin-top:6px;">
+                  ${authReady
+                    ? "다른 폰·다른 번호의 배송지를 불러오려면 그 번호와 PIN을 넣으세요. 이 폰에 기억된 번호도 함께 바뀝니다.<br/><b style=\"color:#9a3412;\">핸드폰이 바뀌거나 다른 컴퓨터에서 등록된 자료를 불러오려면 전화번호 + PIN번호가 일치해야 불러올 수 있습니다.</b>"
+                    : (addrs.length
+                      ? `이 폰에 저장된 배송지 <b>${addrs.length}개</b>는 그대로 유지되고, 새 배송지를 등록할 때 <b>내 전화번호 + 4자리 PIN</b> 설정 팝업이 떠서 서버 주소록과 함께 관리됩니다.`
+                      : "처음 배송지를 등록할 때 <b>전화번호 + 4자리 PIN</b> 설정 팝업이 떠서 함께 저장돼요. 다음부터는 다시 묻지 않습니다.")}
+                </div>
+                ${!hasSheetApi ? `<div style="font-size:11.5px;color:#64748b;margin-top:4px;"></div>` : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
       document.getElementById("mainRoot").innerHTML = html;
 
       
@@ -7456,7 +7458,7 @@
         const open = f.style.display === "none";
         f.style.display = open ? "block" : "none";
         f.style.marginTop = open ? "9px" : "0";
-        custAuthToggleBtn.textContent = open ? "접기" : "다른 번호·기기 불러오기";
+        custAuthToggleBtn.textContent = open ? "접기" : "주소록 불러오기";
         if (open) {
           const el = document.getElementById("regPhoneIn");
           if (el) { try { el.focus(); } catch (_) {} }
@@ -7507,6 +7509,8 @@
         tbtn.textContent = open
           ? "🔼 직접 입력 접기"
           : "🔽 직접 입력 (받는 분 · 연락처 · 주소 · 비고)";
+        const nickFld = document.getElementById("fNickField");
+        if (nickFld && !editingAddrId) nickFld.style.display = "none";
       };
       document.getElementById("toggleAddrExtraBtn").onclick = () => {
         const box = document.getElementById("addrExtraFields");
@@ -7609,6 +7613,8 @@
           if (!target) return;
           editingAddrId = id;
           setAddrExtraOpen(true);
+          const nickFld = document.getElementById("fNickField");
+          if (nickFld) nickFld.style.display = "block";
           document.getElementById("fNick").value = target.nick;
           document.getElementById("fName").value = target.name;
           document.getElementById("fPhone").value = target.phone;
@@ -7761,6 +7767,10 @@
         if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "등록 중..."; }
         // 📮 확인 창에서 [바로 검색]으로 찾은 번호가 있으면 그 번호로 등록합니다
         const wasEditing = !!editingAddrId;
+        if (!wasEditing) {
+          // 신규 등록 시 닉네임은 무조건 받는 사람(name) 명칭과 동일하게 맞춥니다
+          nick = name;
+        }
         if (previewOk.zip && previewOk.zip !== zip) { zip = previewOk.zip; zipSrc = "pick"; if (zipEl) zipEl.value = zip; }
         let sheetError = "";
         let mergedCount = 0;
