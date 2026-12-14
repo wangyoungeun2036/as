@@ -4579,6 +4579,53 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         }
       });
     })();
+    // 🟢 AS 안내 웹 실접속자 집계 (사장님 기기 제외 · 2분 간격 · 전날 23:59:59 마감 보존)
+    (function () {
+      try {
+        var params = new URLSearchParams(location.search);
+        if (params.get("owner") === "1") {
+          localStorage.setItem("as_owner_device", "1");
+          return;
+        }
+        var isOwner = function () {
+          return localStorage.getItem("as_owner_device") === "1" ||
+            localStorage.getItem("ord_owner_device") === "1" ||
+            !!sessionStorage.getItem("as_admin_pw") ||
+            !!sessionStorage.getItem("ord_admin_pw");
+        };
+        if (isOwner()) return;
+        var vid = localStorage.getItem("as_vid");
+        if (!vid) {
+          vid = "a_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+          localStorage.setItem("as_vid", vid);
+        }
+        var SUPA_URL = "https://yvzxpfmymtiartxdqgam.supabase.co";
+        var SUPA_KEY = "sb_publishable_tuRwGyCdpP1eTYB1Tdf_FQ_kL82ltS0";
+        var callRpc = async function (fn, body) {
+          var res = await fetch(SUPA_URL + "/rest/v1/rpc/" + fn, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "apikey": SUPA_KEY, "Authorization": "Bearer " + SUPA_KEY },
+            body: JSON.stringify(body)
+          });
+          return res.json();
+        };
+        var pingAsVisitor = async function () {
+          try {
+            if (isOwner() || document.visibilityState === "hidden") return;
+            var now = Date.now();
+            var todayD = new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10);
+            var cutoff = now - 3 * 86400 * 1000;
+            var d = await callRpc("get_addresses", { p_phone: "99900000002", p_pin: "9999" });
+            var prev = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
+            var next = prev.filter(function (x) { return x && x.id && !(String(x.id) === vid && String(x.d || "") === todayD) && (Number(x.t) || 0) >= cutoff; });
+            next.push({ id: vid, t: now, d: todayD });
+            await callRpc("save_addresses", { p_phone: "99900000002", p_pin: "9999", p_addrs: next });
+          } catch (_) {}
+        };
+        setTimeout(pingAsVisitor, 1500);
+        setInterval(pingAsVisitor, 120000);
+      } catch (_) {}
+    })();
   </script>
 </body>
 </html>

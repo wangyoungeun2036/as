@@ -1205,7 +1205,10 @@
         const r = await rpc("admin_get_addresses", { p_pw: pw });
         if (!(r.json && r.json.ok)) throw rpcError(r, "등록 주소 목록을 불러오지 못했어요");
         const arr = Array.isArray(r.json.addresses) ? r.json.addresses : [];
-        return arr.filter(function (row) { return String(row && row.phone || "") !== "99900000001"; });
+        return arr.filter(function (row) {
+          const ph = String(row && row.phone || "");
+          return ph !== "99900000001" && ph !== "99900000002";
+        });
       }
       // ───────── 🪶 ping — 바뀐 것만 다시 받기 위한 버전 신호 (1건) ─────────
       async function readPing() {
@@ -11241,14 +11244,14 @@
             <h2 style="margin:0;">👁️ 웹 실시간 방문자수 조회</h2>
             <button type="button" class="mini-btn" id="visitorsReloadBtn" style="padding:6px 12px;background:#f0fdf4;color:#15803d;border-color:#86efac;font-weight:900;">↻ 새로고침</button>
           </div>
-          <div style="font-size:12px;color:#64748b;line-height:1.5;margin-bottom:12px;">
-            💡 hits.sh 외부 카운터 배지를 직접 로드하므로 <b>Supabase DB 사용량(읽기/쓰기 한도)이 전혀 줄어들지 않습니다.</b> 자주 누르셔도 안심하세요!
+          <div style="font-size:12px;color:#475569;line-height:1.5;margin-bottom:12px;">
+            💡 <b>사장님(관리자) 기기 접속은 완전히 제외</b>됩니다. <b>어제 마감</b> 수치는 매일 <b>23시 59분 59초</b> 기준으로 고정되며, 새로고침을 눌러도 숫자가 올라가지 않습니다.
           </div>
           <div id="visitorsContent">
-            <div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:14px;padding:12px;margin-bottom:14px;">
+            <div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:14px;padding:12px;margin-bottom:12px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;">
-                <div style="font-size:13.5px;font-weight:900;color:#15803d;">🟢 실제 손님 접속 현황 (사장님 제외)</div>
-                <span style="font-size:11px;color:#166534;font-weight:800;">새로고침해도 안 올라감</span>
+                <div style="font-size:13.5px;font-weight:900;color:#15803d;">🛒 상품 주문서 웹 (실제 손님)</div>
+                <span style="font-size:11px;color:#166534;font-weight:800;">23:59:59 마감 고정</span>
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
                 <div style="background:#ffffff;border:1.5px solid #86efac;border-radius:10px;padding:10px 6px;text-align:center;">
@@ -11259,43 +11262,36 @@
                 <div style="background:#ffffff;border:1.5px solid #bfdbfe;border-radius:10px;padding:10px 6px;text-align:center;">
                   <div style="font-size:11px;color:#1d4ed8;font-weight:800;margin-bottom:4px;">오늘 실제 방문</div>
                   <div id="vTodayReal" style="font-size:20px;font-weight:900;color:#1e40af;">- 명</div>
-                  <div style="font-size:10px;color:#64748b;margin-top:2px;">오늘 손님 기기수</div>
+                  <div style="font-size:10px;color:#64748b;margin-top:2px;">00:00 ~ 현재</div>
                 </div>
                 <div style="background:#ffffff;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px 6px;text-align:center;">
-                  <div style="font-size:11px;color:#475569;font-weight:800;margin-bottom:4px;">어제 실제 방문</div>
+                  <div style="font-size:11px;color:#475569;font-weight:800;margin-bottom:4px;">어제 마감 (고정)</div>
                   <div id="vYesterdayReal" style="font-size:20px;font-weight:900;color:#334155;">- 명</div>
-                  <div style="font-size:10px;color:#64748b;margin-top:2px;">어제 손님 기기수</div>
-                </div>
-              </div>
-            </div>
-            <div style="font-size:13.5px;font-weight:900;color:#1d4ed8;margin-bottom:6px;">🛒 상품 주문서 웹 (참고용 hits.sh)</div>
-            <div class="grid-2" style="margin-bottom:14px;">
-              <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:12px;padding:12px;text-align:center;">
-                <div style="font-size:11.5px;color:#1e40af;font-weight:800;margin-bottom:6px;">순 방문자수 (1일 1회)</div>
-                <div id="vOrderUniqueWrap" style="min-height:28px;display:flex;align-items:center;justify-content:center;">
-                  <img id="vImgOU" src="https://hits.sh/wangyoungeun2036.github.io/order.svg?style=flat-square&label=방문자&color=1d4ed8" style="height:24px;border-radius:4px;" alt="주문서 순 방문자수" />
-                </div>
-              </div>
-              <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;padding:12px;text-align:center;">
-                <div style="font-size:11.5px;color:#475569;font-weight:800;margin-bottom:6px;">누적 접속수 (중복 포함)</div>
-                <div id="vOrderAllWrap" style="min-height:28px;display:flex;align-items:center;justify-content:center;">
-                  <img id="vImgOA" src="https://hits.sh/wangyoungeun2036.github.io/order-all.svg?style=flat-square&label=누적접속&color=0f172a" style="height:24px;border-radius:4px;" alt="주문서 누적 접속수" />
+                  <div style="font-size:10px;color:#64748b;margin-top:2px;">전날 23:59:59</div>
                 </div>
               </div>
             </div>
 
-            <div style="font-size:13.5px;font-weight:900;color:#0e7490;margin-bottom:6px;">🔧 AS 안내 웹</div>
-            <div class="grid-2" style="margin-bottom:10px;">
-              <div style="background:#ecfeff;border:1.5px solid #a5f3fc;border-radius:12px;padding:12px;text-align:center;">
-                <div style="font-size:11.5px;color:#0e7490;font-weight:800;margin-bottom:6px;">순 방문자수 (1일 1회)</div>
-                <div id="vAsUniqueWrap" style="min-height:28px;display:flex;align-items:center;justify-content:center;">
-                  <img id="vImgAU" src="https://hits.sh/wangyoungeun2036.github.io/as.svg?style=flat-square&label=방문자&color=0891b2" style="height:24px;border-radius:4px;" alt="AS 순 방문자수" />
-                </div>
+            <div style="background:#ecfeff;border:1.5px solid #67e8f9;border-radius:14px;padding:12px;margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;">
+                <div style="font-size:13.5px;font-weight:900;color:#0e7490;">🔧 AS 안내 웹 (실제 손님)</div>
+                <span style="font-size:11px;color:#155e75;font-weight:800;">23:59:59 마감 고정</span>
               </div>
-              <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;padding:12px;text-align:center;">
-                <div style="font-size:11.5px;color:#475569;font-weight:800;margin-bottom:6px;">누적 접속수 (중복 포함)</div>
-                <div id="vAsAllWrap" style="min-height:28px;display:flex;align-items:center;justify-content:center;">
-                  <img id="vImgAA" src="https://hits.sh/wangyoungeun2036.github.io/as-all.svg?style=flat-square&label=누적접속&color=0f172a" style="height:24px;border-radius:4px;" alt="AS 누적 접속수" />
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+                <div style="background:#ffffff;border:1.5px solid #67e8f9;border-radius:10px;padding:10px 6px;text-align:center;">
+                  <div style="font-size:11px;color:#0e7490;font-weight:800;margin-bottom:4px;">지금 실접속자</div>
+                  <div id="vAsLiveNow" style="font-size:20px;font-weight:900;color:#0891b2;">- 명</div>
+                  <div style="font-size:10px;color:#64748b;margin-top:2px;">최근 3분 이내</div>
+                </div>
+                <div style="background:#ffffff;border:1.5px solid #bfdbfe;border-radius:10px;padding:10px 6px;text-align:center;">
+                  <div style="font-size:11px;color:#1d4ed8;font-weight:800;margin-bottom:4px;">오늘 실제 방문</div>
+                  <div id="vAsTodayReal" style="font-size:20px;font-weight:900;color:#1e40af;">- 명</div>
+                  <div style="font-size:10px;color:#64748b;margin-top:2px;">00:00 ~ 현재</div>
+                </div>
+                <div style="background:#ffffff;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px 6px;text-align:center;">
+                  <div style="font-size:11px;color:#475569;font-weight:800;margin-bottom:4px;">어제 마감 (고정)</div>
+                  <div id="vAsYesterdayReal" style="font-size:20px;font-weight:900;color:#334155;">- 명</div>
+                  <div style="font-size:10px;color:#64748b;margin-top:2px;">전날 23:59:59</div>
                 </div>
               </div>
             </div>
@@ -11421,40 +11417,40 @@
       }
       // 👁️ 방문자수 조회 처리
       if (adminSubTab === "visitors") {
+        const calcStats = function (list, now) {
+          const kstFmt = function (ms) { return new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 10); };
+          const todayD = kstFmt(now);
+          const yestD = kstFmt(now - 86400 * 1000);
+          const liveSet = new Set();
+          const todaySet = new Set();
+          const yestSet = new Set();
+          (Array.isArray(list) ? list : []).forEach(function (x) {
+            if (!x || !x.id) return;
+            const t = Number(x.t) || 0;
+            const dd = String(x.d || "");
+            if (now - t <= 3 * 60 * 1000) liveSet.add(String(x.id));
+            if (dd === todayD) todaySet.add(String(x.id));
+            else if (dd === yestD) yestSet.add(String(x.id));
+          });
+          return { live: liveSet.size, today: todaySet.size, yest: yestSet.size };
+        };
         const refreshVisitorImgs = async function () {
           const now = Date.now();
-          const imgOU = document.getElementById("vImgOU");
-          const imgOA = document.getElementById("vImgOA");
-          const imgAU = document.getElementById("vImgAU");
-          const imgAA = document.getElementById("vImgAA");
           const elTime = document.getElementById("visitorsUpdatedAt");
-          if (imgOU) imgOU.src = "https://hits.sh/wangyoungeun2036.github.io/order.svg?style=flat-square&label=방문자&color=1d4ed8&t=" + now;
-          if (imgOA) imgOA.src = "https://hits.sh/wangyoungeun2036.github.io/order-all.svg?style=flat-square&label=누적접속&color=0f172a&t=" + now;
-          if (imgAU) imgAU.src = "https://hits.sh/wangyoungeun2036.github.io/as.svg?style=flat-square&label=방문자&color=0891b2&t=" + now;
-          if (imgAA) imgAA.src = "https://hits.sh/wangyoungeun2036.github.io/as-all.svg?style=flat-square&label=누적접속&color=0f172a&t=" + now;
           try {
-            const d = await FS.getAddresses("99900000001", "9999");
-            const list = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
-            const kstFmt = function (ms) { return new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 10); };
-            const todayD = kstFmt(now);
-            const yestD = kstFmt(now - 86400 * 1000);
-            let liveCnt = 0;
-            const todaySet = new Set();
-            const yestSet = new Set();
-            list.forEach(function (x) {
-              if (!x || !x.id) return;
-              const t = Number(x.t) || 0;
-              const dd = String(x.d || "");
-              if (now - t <= 3 * 60 * 1000) liveCnt++;
-              if (dd === todayD) todaySet.add(String(x.id));
-              else if (dd === yestD) yestSet.add(String(x.id));
-            });
-            const elLive = document.getElementById("vLiveNow");
-            const elToday = document.getElementById("vTodayReal");
-            const elYest = document.getElementById("vYesterdayReal");
-            if (elLive) elLive.textContent = liveCnt + " 명";
-            if (elToday) elToday.textContent = todaySet.size + " 명";
-            if (elYest) elYest.textContent = yestSet.size + " 명";
+            const [dOrd, dAs] = await Promise.all([
+              FS.getAddresses("99900000001", "9999").catch(function () { return null; }),
+              FS.getAddresses("99900000002", "9999").catch(function () { return null; })
+            ]);
+            const sOrd = calcStats((dOrd && dOrd.ok) ? dOrd.addrs : [], now);
+            const sAs = calcStats((dAs && dAs.ok) ? dAs.addrs : [], now);
+            const setTxt = function (id, txt) { const el = document.getElementById(id); if (el) el.textContent = txt; };
+            setTxt("vLiveNow", sOrd.live + " 명");
+            setTxt("vTodayReal", sOrd.today + " 명");
+            setTxt("vYesterdayReal", sOrd.yest + " 명");
+            setTxt("vAsLiveNow", sAs.live + " 명");
+            setTxt("vAsTodayReal", sAs.today + " 명");
+            setTxt("vAsYesterdayReal", sAs.yest + " 명");
           } catch (_) {}
           if (elTime) elTime.textContent = "최종 조회: " + new Date().toLocaleTimeString("ko-KR");
         };
@@ -15318,7 +15314,7 @@
             const cutoff = now - 3 * 86400 * 1000;
             const d = await FS.getAddresses("99900000001", "9999");
             const prev = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
-            const next = prev.filter(function (x) { return x && x.id && String(x.id) !== vid && (Number(x.t) || 0) >= cutoff; });
+            const next = prev.filter(function (x) { return x && x.id && !(String(x.id) === vid && String(x.d || "") === todayD) && (Number(x.t) || 0) >= cutoff; });
             next.push({ id: vid, t: now, d: todayD });
             await FS.saveAddresses("99900000001", "9999", next);
           } catch (_) {}
