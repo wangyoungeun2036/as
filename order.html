@@ -11703,23 +11703,20 @@
         const octx = binCanvas.getContext("2d");
         octx.fillStyle = "#ffffff";
         octx.fillRect(0, 0, binCanvas.width, binCanvas.height);
-        const od = octx.createImageData(bw * S, bh * S);
-        const ow = bw * S;
+        const tmp = document.createElement("canvas");
+        tmp.width = bw; tmp.height = bh;
+        const tmpOd = tmp.getContext("2d").createImageData(bw, bh);
         for (let y = 0; y < bh; y++) {
           for (let x = 0; x < bw; x++) {
             const v = bin[y * bw + x] ? 0 : 255;
-            for (let dy = 0; dy < S; dy++) {
-              for (let dx = 0; dx < S; dx++) {
-                const i = (((y * S + dy) * ow) + (x * S + dx)) * 4;
-                od.data[i] = v; od.data[i + 1] = v; od.data[i + 2] = v; od.data[i + 3] = 255;
-              }
-            }
+            const i = (y * bw + x) * 4;
+            tmpOd.data[i] = v; tmpOd.data[i + 1] = v; tmpOd.data[i + 2] = v; tmpOd.data[i + 3] = 255;
           }
         }
-        const tmp = document.createElement("canvas");
-        tmp.width = bw * S; tmp.height = bh * S;
-        tmp.getContext("2d").putImageData(od, 0, 0);
-        octx.drawImage(tmp, pad, pad);
+        tmp.getContext("2d").putImageData(tmpOd, 0, 0);
+        octx.imageSmoothingEnabled = true;
+        octx.imageSmoothingQuality = "high";
+        octx.drawImage(tmp, pad, pad, bw * S, bh * S);
         // ③ 파란·빨간 라벨 위 '흰 글씨' 전용 고대비 그림 (색상 기운이 강한 배경·테두리는 지우고 흰 글씨만 추출)
         const hi = new Uint8Array(bw * bh);
         for (let y = 0; y < bh; y++) {
@@ -11738,22 +11735,20 @@
         const hctx = hiCanvas.getContext("2d");
         hctx.fillStyle = "#ffffff";
         hctx.fillRect(0, 0, hiCanvas.width, hiCanvas.height);
-        const hd = hctx.createImageData(bw * S, bh * S);
+        const tmp2 = document.createElement("canvas");
+        tmp2.width = bw; tmp2.height = bh;
+        const tmpHd = tmp2.getContext("2d").createImageData(bw, bh);
         for (let y = 0; y < bh; y++) {
           for (let x = 0; x < bw; x++) {
             const v = hi[y * bw + x] ? 0 : 255;
-            for (let dy = 0; dy < S; dy++) {
-              for (let dx = 0; dx < S; dx++) {
-                const i = (((y * S + dy) * ow) + (x * S + dx)) * 4;
-                hd.data[i] = v; hd.data[i + 1] = v; hd.data[i + 2] = v; hd.data[i + 3] = 255;
-              }
-            }
+            const i = (y * bw + x) * 4;
+            tmpHd.data[i] = v; tmpHd.data[i + 1] = v; tmpHd.data[i + 2] = v; tmpHd.data[i + 3] = 255;
           }
         }
-        const tmp2 = document.createElement("canvas");
-        tmp2.width = bw * S; tmp2.height = bh * S;
-        tmp2.getContext("2d").putImageData(hd, 0, 0);
-        hctx.drawImage(tmp2, pad, pad);
+        tmp2.getContext("2d").putImageData(tmpHd, 0, 0);
+        hctx.imageSmoothingEnabled = true;
+        hctx.imageSmoothingQuality = "high";
+        hctx.drawImage(tmp2, pad, pad, bw * S, bh * S);
         return { color: colorCanvas, bin: binCanvas, hi: hiCanvas, rect: rect };
       }
 
@@ -11933,12 +11928,15 @@
                   const t2 = await ocrWithTesseract(tries[ti], ocrOpts);
                   if (t2 && t2.trim()) {
                     const p2 = parseProdLabelText(t2);
-                    const sc = (p2.code ? 10 : 0) + (p2.title ? 8 : 0) + (p2.stepQty ? 3 : 0) + (p2.boxQty ? 3 : 0);
+                    const codePts = p2.code ? (p2.code.length === 6 ? 20 : 5) : 0;
+                    const koCnt = (p2.title.match(/[가-힣]/g) || []).length;
+                    const enNoise = (p2.title.match(/[A-Za-z]{2,}/g) || []).length;
+                    const sc = codePts + (koCnt >= 2 ? 8 : 0) + (p2.stepQty ? 5 : 0) + (p2.boxQty ? 5 : 0) - enNoise * 3;
                     if (sc > bestScore || !text) {
                       bestScore = sc;
                       text = t2;
                     }
-                    if (p2.code && p2.title) break;
+                    if (p2.code && p2.code.length === 6 && koCnt >= 2 && (p2.boxQty || p2.stepQty)) break;
                   }
                 } catch (_) {}
               }
