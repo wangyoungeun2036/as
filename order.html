@@ -11560,7 +11560,7 @@
         const mask = new Uint8Array(W * H);
         for (let p = 0, i = 0; p < W * H; p++, i += 4) {
           const r = data[i], g = data[i + 1], b = data[i + 2];
-          if (b > 110 && b - r > 70 && b - g > 50) mask[p] = 1;
+          if (b > 95 && b - r > 55 && b - g > 35) mask[p] = 1;
         }
         const seen = new Uint8Array(W * H);
         const stack = new Int32Array(W * H);
@@ -11583,9 +11583,9 @@
             if (y < H - 1 && mask[p + W] && !seen[p + W]) { seen[p + W] = 1; stack[sp++] = p + W; }
           }
           const w = maxX - minX + 1, h = maxY - minY + 1;
-          if (w < 45 || h < 25 || area < 1200) continue;
+          if (w < 45 || h < 25 || area < 900) continue;
           const fill = area / (w * h);
-          if (fill < 0.62) continue;
+          if (fill < 0.35) continue;
           let white = 0;
           for (let y = minY; y <= maxY; y += 2) {
             for (let x = minX; x <= maxX; x += 2) {
@@ -11913,15 +11913,21 @@
               try { text = await ocrWithBackend(imgSrc); } catch (_) {}
             }
             if (!text) {
-              // 파란 라벨이 있으면 흰 글씨를 검은 글씨로 뺀 고대비(hi)가 가장 정확하므로 1순위로 시도합니다
+              // 파란 라벨이 있으면 흰 글씨를 검은 글씨로 뺀 고대비(hi)가 가장 정확하므로 1순위로 시도하고,
+              // 여러 시도 중 가장 많은 정보(코드+상품명+수량)가 읽힌 결과를 채택합니다.
               const tries = (canvases.rect ? [canvases.hi, canvases.bin, canvases.color] : [canvases.color, canvases.hi, canvases.bin]).filter(Boolean);
+              let bestScore = -1;
               for (let ti = 0; ti < tries.length; ti++) {
                 try {
                   const t2 = await ocrWithTesseract(tries[ti]);
                   if (t2 && t2.trim()) {
-                    text = t2;
-                    const parsed = parseProdLabelText(t2);
-                    if (parsed.code && parsed.title) break;
+                    const p2 = parseProdLabelText(t2);
+                    const sc = (p2.code ? 10 : 0) + (p2.title ? 8 : 0) + (p2.stepQty ? 3 : 0) + (p2.boxQty ? 3 : 0);
+                    if (sc > bestScore || !text) {
+                      bestScore = sc;
+                      text = t2;
+                    }
+                    if (p2.code && p2.title) break;
                   }
                 } catch (_) {}
               }
@@ -11936,12 +11942,12 @@
               if (f.boxQty) fillProdField("newProdBox", f.boxQty);
               setProdOcrStatus("✅ 인식 완료" + (f.code ? " · " + f.code : "") + (f.title ? " · " + f.title : "") + (f.stepQty ? " · " + f.stepQty + "개 단위" : "") + (f.boxQty ? " · 한박스 " + f.boxQty : ""), "#047857");
             } else {
-              setProdOcrStatus(""); // 못 읽어도 경고를 띄우지 않고, 그대로 저장해 두었다가 자동 변환(5분)으로 넘깁니다
+              setProdOcrStatus("⚠️ 사진에서 글자를 찾지 못했어요 (직접 입력하거나 조금 더 선명한 사진으로 올려 주세요)", "#b45309");
             }
           } catch (err) {
             job.failed = true;
             job.fields = job.fields || parseProdLabelText("");
-            setProdOcrStatus(""); // 인식 실패도 조용히 넘깁니다 (사진은 그대로 저장됩니다)
+            setProdOcrStatus("⚠️ 인식 중 오류가 발생했어요 (" + ((err && err.message) || "네트워크 확인") + ")", "#dc2626");
           } finally {
             job.done = true;
           }
