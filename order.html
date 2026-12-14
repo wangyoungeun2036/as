@@ -568,7 +568,7 @@
         <label style="color:#92400e;font-weight:800;">재고 수량 (비워두면 무제한 주문)</label>
         <input type="number" min="0" id="newProdStock" placeholder="비워두면 계속 주문 가능 (예: 120)" style="background:#fef08a;border:2px solid #eab308;font-weight:800;color:#111827;" />
       </div>
-      <button type="button" id="addProdBtn" class="btn btn-primary" style="display:block;width:100%;">상품 올리기</button>
+      <a id="addProdBtn" href="prompt:상품 주문서 앱에 새 상품 사진 올렸어요. 바로 인식해서 등록해 주세요." class="btn btn-primary" style="display:block;width:100%;text-align:center;text-decoration:none;box-sizing:border-box;">상품 올리기</a>
       <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
         <label>📋 상품 정보 붙여넣기 (자동 분리)</label>
         <textarea id="bulkProdInput" rows="2" placeholder="예: 927414 키티 투명 브러시 케이스 15개 단위 한박스 30"></textarea>
@@ -1526,28 +1526,14 @@
       if (b && b !== "skip") return b.unlimited ? null : b;
       return null;
     }
-    function getAllOrdKeys() {
-      const seen = new Set();
-      try {
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k) seen.add(k);
-        }
-      } catch (_) {}
-      try {
-        if (window.__ordMemKV && typeof window.__ordMemKV === "object") {
-          Object.keys(window.__ordMemKV).forEach(k => { if (k) seen.add(k); });
-        }
-      } catch (_) {}
-      return Array.from(seen);
-    }
-    window.getAllOrdKeys = getAllOrdKeys;
     function localStockSnapshot() {
       const kv = {};
       try {
-        getAllOrdKeys().forEach(k => {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k) continue;
           if (k.indexOf("ord_cfg_") === 0 || k.indexOf("ord_cprod_") === 0) kv[k] = localStorage.getItem(k);
-        });
+        }
       } catch (_) {}
       return kv;
     }
@@ -1956,36 +1942,14 @@
       }
       window.pushOrderKV = pushKV;
 
-      window.__ordMemKV = window.__ordMemKV || {};
-      const origGet = Storage.prototype.getItem;
-      Storage.prototype.getItem = function(k) {
-        const v = origGet.call(this, k);
-        if (v !== null && v !== undefined) return v;
-        if (this === localStorage && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) {
-          return window.__ordMemKV[k];
-        }
-        return null;
-      };
       Storage.prototype.setItem = function(k, v) {
-        const sv = String(v);
-        try {
-          origSet.call(this, k, sv);
-          if (this === localStorage && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) {
-            delete window.__ordMemKV[k];
-          }
-        } catch (_) {
-          // 브라우저 localStorage(5MB)가 꽉 차도 메모리와 서버(Supabase)에는 정상 저장되도록 유지
-          if (this === localStorage) window.__ordMemKV[k] = sv;
-        }
+        origSet.call(this, k, v);
         if (this === localStorage && !window.__ordSyncingFromRemote && isSyncKey(k)) {
-          pushKV({ [k]: sv });
+          pushKV({ [k]: String(v) });
         }
       };
       Storage.prototype.removeItem = function(k) {
-        try { origRem.call(this, k); } catch (_) {}
-        if (this === localStorage && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) {
-          delete window.__ordMemKV[k];
-        }
+        origRem.call(this, k);
         if (this === localStorage && !window.__ordSyncingFromRemote && isSyncKey(k)) {
           pushKV({ [k]: null });
         }
@@ -2023,30 +1987,19 @@
           window.__ordSyncingFromRemote = true;
           try {
             Object.keys(data).forEach(k => {
-              if (isSyncKey(k)) {
-                const sv = String(data[k]);
-                try {
-                  origSet.call(localStorage, k, sv);
-                  if (window.__ordMemKV && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) delete window.__ordMemKV[k];
-                } catch (_) {
-                  window.__ordMemKV = window.__ordMemKV || {};
-                  window.__ordMemKV[k] = sv;
-                }
-              }
+              if (isSyncKey(k)) origSet.call(localStorage, k, String(data[k]));
             });
             // 🔥 서버에서 지워진 키(주문 삭제 복구·상품 삭제 해제 등)는 이 기기에서도 지웁니다
             //  → PC에서 복구하면 폰에서도 즉시 복구됩니다 (기기마다 목록이 어긋나던 원인)
             const stale = [];
-            getAllOrdKeys().forEach(k => {
-              if (!k || !isSyncKey(k)) return;
-              if (Object.prototype.hasOwnProperty.call(data, k)) return;
-              if (pending && Object.prototype.hasOwnProperty.call(pending, k)) return; // 아직 올리는 중인 값은 그대로 둡니다
+            for (let i = 0; i < localStorage.length; i++) {
+              const k = localStorage.key(i);
+              if (!k || !isSyncKey(k)) continue;
+              if (Object.prototype.hasOwnProperty.call(data, k)) continue;
+              if (pending && Object.prototype.hasOwnProperty.call(pending, k)) continue; // 아직 올리는 중인 값은 그대로 둡니다
               stale.push(k);
-            });
-            stale.forEach(k => {
-              try { origRem.call(localStorage, k); } catch (_) {}
-              if (window.__ordMemKV && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) delete window.__ordMemKV[k];
-            });
+            }
+            stale.forEach(k => origRem.call(localStorage, k));
           } finally {
             window.__ordSyncingFromRemote = false;
           }
@@ -5054,14 +5007,15 @@
 
     function loadCustomProducts() {
       const list = [];
-      getAllOrdKeys().forEach(k => {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
         if (k && k.startsWith("ord_cprod_")) {
           try {
             const p = JSON.parse(localStorage.getItem(k) || "null");
             if (p && p.id) list.push(p);
           } catch {}
         }
-      });
+      }
       return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }
 
@@ -5409,14 +5363,15 @@
     }
     function loadDeletedOrderInfos() {
       const out = [];
-      getAllOrdKeys().forEach(k => {
-        if (!k || !k.startsWith(ORDER_DEL_PREFIX)) return;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || !k.startsWith(ORDER_DEL_PREFIX)) continue;
         let at = "";
         try { at = (JSON.parse(localStorage.getItem(k) || "{}") || {}).at || ""; } catch (_) {}
         const id = k.slice(ORDER_DEL_PREFIX.length);
         if (isOrderPermDeleted(id)) continue; // 영구삭제한 주문은 복구 목록에도 남기지 않습니다
         out.push({ id, at });
-      });
+      }
       return out;
     }
 
@@ -12187,7 +12142,7 @@
           reader.onload = (ev) => {
             const img = new Image();
             img.onload = () => {
-              const IMG_LIMIT = 85000;
+              const IMG_LIMIT = 140000;
               const encode = (max, quality) => {
                 let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
                 if (w > max || h > max) {
@@ -12202,7 +12157,7 @@
                 cx.drawImage(img, 0, 0, w, h);
                 return canvas.toDataURL("image/jpeg", quality);
               };
-              const plans = [[800, 0.76], [720, 0.68], [640, 0.6], [540, 0.54]];
+              const plans = [[900, 0.84], [900, 0.72], [800, 0.65], [700, 0.62], [600, 0.58]];
               let out = "";
               for (let pi = 0; pi < plans.length; pi++) {
                 out = encode(plans[pi][0], plans[pi][1]);
