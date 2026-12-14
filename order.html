@@ -12897,11 +12897,6 @@
             job.fields = res.fields;
             const f = job.fields;
             if (f.code || f.title) {
-              if (Array.isArray(window.__newProdImgs) && window.__newProdImgs.length > 1 && window.__newProdImgs[0] === imgSrc && (f.code || f.hasSoWan || f.ldCode)) {
-                window.__newProdImgs.shift();
-                window.__newProdImgs.push(imgSrc);
-                if (typeof window.__renderNewProdPreviews === "function") window.__renderNewProdPreviews();
-              }
               if (f.code) fillProdField("newProdCode", f.code);
               if (f.title) fillProdField("newProdTitle", f.title);
               if (f.stepQty || f.hasSoWan) fillProdField("newProdStep", f.stepQty);
@@ -13027,25 +13022,16 @@
         const picked = files.slice(0, remain);
         if (files.length > remain) showToast("최대 3장까지만 추가됩니다.");
         let added = 0;
-        let promoted = false;
-        let lastAddedImg = "";
         for (const f of picked) {
           try {
             const out = await compressProdImageFile(f);
             if (!out) continue;
-            lastAddedImg = out;
-            if (window.__newProdImgs.length > 0 && await isWideLabelImg(window.__newProdImgs[0]) && !(await isWideLabelImg(out))) {
-              window.__newProdImgs.unshift(out);
-              promoted = true;
-            } else {
-              window.__newProdImgs.push(out);
-            }
+            window.__newProdImgs.push(out);
             added++;
           } catch (_) {}
         }
         renderNewProdPreviews();
-        if (promoted) showToast("✨ 새 사진을 1번 대표로 올리고 기존 가로 사진은 2번째로 옮겼어요!");
-        if (!hadFirst && window.__newProdImgs.length) {
+        if (!hadFirst && window.__newProdImgs.length && picked.length === 1) {
           try { startProdOcr(window.__newProdImgs[0]); } catch (_) {}
         }
         return added;
