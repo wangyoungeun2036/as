@@ -866,7 +866,7 @@
   <div id="pendingFloatingWrap" style="display:none;position:fixed;left:14px;bottom:86px;z-index:70;flex-direction:column;align-items:flex-start;gap:6px;">
     <button type="button" id="todayOrderCountBadge" onclick="jumpToTodayOrders()" style="padding:7px 13px;border-radius:999px;border:2px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:13px;font-weight:900;box-shadow:0 4px 12px rgba(15,23,42,.16);cursor:pointer;backdrop-filter:blur(4px);white-space:nowrap;">📊 오늘 누적 0건</button>
     <button type="button" id="unshippedFloatingBtn" onclick="jumpToUnshippedOrders()" style="padding:7px 13px;border-radius:999px;border:2px solid #a78bfa;background:#f5f3ff;color:#6d28d9;font-size:13px;font-weight:900;box-shadow:0 4px 12px rgba(15,23,42,.16);cursor:pointer;backdrop-filter:blur(4px);white-space:nowrap;">🚚 발송 미처리 0건</button>
-    <button type="button" id="pendingFloatingBtn" onclick="jumpToPendingOrders()" style="padding:13px 18px;border-radius:999px;border:2px solid #fdba74;background:#fff7ed;color:#c2410c;font-size:15.5px;font-weight:900;box-shadow:0 4px 12px rgba(15,23,42,.18);cursor:pointer;backdrop-filter:blur(4px);white-space:nowrap;">📦 주문확인하기 0건</button>
+    <button type="button" id="pendingFloatingBtn" onclick="jumpToPendingOrders()" style="padding:13px 18px;border-radius:999px;border:2px solid #fdba74;background:#fff7ed;color:#c2410c;font-size:15.5px;font-weight:900;box-shadow:0 4px 12px rgba(15,23,42,.18);cursor:pointer;backdrop-filter:blur(4px);white-space:nowrap;">📦 주문 미확인 0건</button>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -10628,10 +10628,10 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
             <h2 style="margin:0;">🧾 접수된 주문 내역</h2>
             <div style="display:flex;gap:4px;flex-wrap:wrap;">
-              <button type="button" class="mini-btn" id="printPendingAllBtn" style="background:#0f172a;color:#fff;border-color:#0f172a;">🖨️ 주문확인전 일괄 인쇄</button>
+              <button type="button" class="mini-btn" id="printPendingAllBtn" style="background:#0f172a;color:#fff;border-color:#0f172a;">🖨️ 미확인 일괄 인쇄</button>
               <button type="button" class="mini-btn" id="printSelectedBtn" title="체크한 주문만 한 번에 인쇄" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;">🖨️ 선택 일괄 인쇄</button>
               <button type="button" class="mini-btn" data-ord-filter="all" style="${orderFilter==='all' ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : ''}">전체 (${activeOrders.length})</button>
-              <button type="button" class="mini-btn" data-ord-filter="pending" style="${orderFilter==='pending' ? 'background:#dc2626;color:#fff;border-color:#dc2626;' : ''}">주문확인 (${pendingOrders.length})</button>
+              <button type="button" class="mini-btn" data-ord-filter="pending" style="${orderFilter==='pending' ? 'background:#dc2626;color:#fff;border-color:#dc2626;' : ''}">주문 미확인 (${pendingOrders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="unshipped" style="${orderFilter==='unshipped' ? 'background:#7c3aed;color:#fff;border-color:#7c3aed;' : ''}">🚚 미발송 (${unshippedOrders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="done" style="${orderFilter==='done' ? 'background:#059669;color:#fff;border-color:#059669;' : ''}">완료 (${doneOrders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="canceled" style="${orderFilter==='canceled' ? 'background:#334155;color:#fff;border-color:#334155;' : 'background:#f8fafc;color:#475569;'}">🚫 취소 (${canceledOrders.length})</button>
@@ -14097,7 +14097,7 @@
           unshippedBtn.style.boxShadow = "0 4px 12px rgba(15,23,42,.16)";
         }
       }
-      btn.textContent = n > 0 ? `📦 주문확인하기 ${n}건` : "✅ 주문확인 0건";
+      btn.textContent = n > 0 ? `📦 주문 미확인 ${n}건` : "✅ 주문 미확인 0건";
       if (n > 0) {
         btn.style.background = "#dc2626";
         btn.style.color = "#fff";
