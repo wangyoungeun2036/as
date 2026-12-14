@@ -14019,8 +14019,13 @@
       if (sub) { sub.disabled = false; sub.style.opacity = ""; sub.textContent = "✅ 최종 주문서 제출"; }
     }
 
+    let _askBankCopyOnReceiptClose = false;
     function closeReceiptModal() {
       document.getElementById("receiptModal").classList.remove("open");
+      if (_askBankCopyOnReceiptClose) {
+        _askBankCopyOnReceiptClose = false;
+        setTimeout(() => { try { askBankCopyAfterOrder(); } catch (_) {} }, 80);
+      }
     }
 
     // 🏦 [✅ 최종 주문서 제출] 이 성공한 직후에만 뜨는 "계좌를 복사하시겠습니까?" 확인 창
@@ -14156,9 +14161,8 @@
       showToast(res && res.duplicate ? "이미 접수된 주문이에요" : "주문서가 정상 접수되었습니다!");
       render();
       try { window.pullOrderMeta(); } catch (_) {}
-      // 🏦 방금 [✅ 최종 주문서 제출]이 성공한 이 순간에만 "계좌를 복사하시겠습니까?"를 물어봅니다
-      //    (과거 주문내역·관리자에서 영수증을 다시 열 때는 뜨지 않습니다 · 계좌번호가 없으면 뜨지 않습니다)
-      try { askBankCopyAfterOrder(); } catch (_) {}
+      // 🏦 방금 [✅ 최종 주문서 제출]이 성공한 뒤 주문서 창을 닫을 때 "계좌를 복사하시겠습니까?"를 물어봅니다
+      _askBankCopyOnReceiptClose = true;
     }
 
     // [✅ 최종 주문서 제출] : 여기서 처음으로 서버에 접수됩니다 (관리자 알림은 이 순간에만 울립니다)
@@ -14354,7 +14358,7 @@
 
     const _receiptBackViewBtn = document.getElementById("receiptBackViewBtn");
     if (_receiptBackViewBtn) _receiptBackViewBtn.onclick = () => {
-      document.getElementById("receiptModal").classList.remove("open");
+      closeReceiptModal();
     };
 
     document.getElementById("receiptBackEditBtn").onclick = () => {
