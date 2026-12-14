@@ -6853,27 +6853,52 @@
       if (guide) guide.style.display = "block";
     }
 
+    let _bizFormOpen = false;
     function renderBizTab() {
       const bizList = loadBizItems();
       const auth = loadCustomerAuth();
       const authReady = !!(auth.phone && String(auth.pin || "").length === 4);
       const authPhoneText = formatAuthPhone(auth.phone);
+      const bizSlotTotal = Math.max(5, bizList.length);
+      const bizSlotBtns = [];
+      for (let bi = 0; bi < bizSlotTotal; bi++) {
+        const b = bizList[bi];
+        if (b) {
+          const o = loadBizOcr(b.id) || {};
+          const dispName = (o.name && o.name.trim()) ? o.name.trim() : (b.nick || "사업자등록증");
+          bizSlotBtns.push(`<button type="button" class="addr-chip active" data-biz-slot-pick="${escapeHtml(String(b.id || ""))}">${bi + 1}. ${escapeHtml(dispName)}</button>`);
+        } else {
+          bizSlotBtns.push(`<button type="button" class="addr-chip" data-biz-slot-add="${bi + 1}" style="border:1.5px dashed #93c5fd;background:#f8fbff;color:#1d4ed8;font-weight:800;">+ ${bi + 1}번 등록</button>`);
+        }
+      }
       const html = `
         <div class="card-box">
-          <h2>📄 사업자등록증 (${bizList.length}/${MAX_BIZ}개)</h2>
-          <div style="font-size:12px;color:#475569;line-height:1.5;margin-bottom:8px;">사업자등록증 사진을 올려 두면 사장님이 바로 확인할 수 있어요 · 처음 한 번만 전화번호·PIN 확인</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
+            <h2 style="margin:0;">✨ 사업자등록증 등록 · 선택 (${bizList.length}/${MAX_BIZ})</h2>
+            <button type="button" class="mini-btn" id="bizTabAddMoreBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(6~15)</button>
+          </div>
+          <div class="chip-row" style="flex-wrap:wrap;margin-bottom:${_bizFormOpen ? "12px" : "8px"};">
+            ${bizSlotBtns.join("")}
+          </div>
+          <input type="file" id="bizFileIn" accept="image/*" style="display:none" />
+          <input type="file" id="bizPdfIn" accept=".pdf,application/pdf" style="display:none" />
+          <div id="bizFormBox" style="display:${_bizFormOpen ? "block" : "none"};${_bizFormOpen ? "border-top:1px dashed #cbd5e1;padding-top:12px;margin-bottom:10px;" : ""}">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <span style="font-size:13px;font-weight:900;color:#0f172a;">➕ 사업자등록증 올리기</span>
+              <button type="button" class="mini-btn" id="bizFormCloseBtn" style="padding:3px 8px;font-size:11.5px;color:#64748b;">✕ 닫기</button>
+            </div>
+            <div style="font-size:12px;color:#475569;line-height:1.5;margin-bottom:8px;">사업자등록증 사진이나 PDF를 올려 두면 사장님이 바로 확인할 수 있어요 · 처음 한 번만 전화번호·PIN 확인</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button type="button" class="mini-btn" id="bizPickBtn" style="padding:12px 6px;font-size:14px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">🖼️ 사진 선택</button>
+              <button type="button" class="mini-btn" id="bizPdfBtn" style="padding:12px 6px;font-size:14px;background:#f0fdf4;color:#047857;border-color:#86efac;font-weight:900;">📄 PDF 선택</button>
+            </div>
+            <div id="bizStatus" style="font-size:11.5px;color:#0f766e;font-weight:800;margin-top:6px;line-height:1.5;"></div>
+          </div>
           <div style="margin-bottom:10px;background:${authReady ? "#ecfdf5" : "#fff7ed"};border:1.5px solid ${authReady ? "#86efac" : "#fdba74"};border-radius:10px;padding:8px 11px;font-size:12px;color:${authReady ? "#065f46" : "#9a3412"};">
             ${authReady
               ? `✅ <b>내 전화번호 ${escapeHtml(authPhoneText)}</b> · PIN ●●●● (자동 연동)`
               : `🔑 처음 올릴 때 <b>전화번호 + 4자리 PIN</b> 설정 창이 뜹니다. (배송지와 같이 쓰여요)`}
           </div>
-          <input type="file" id="bizFileIn" accept="image/*" style="display:none" />
-          <input type="file" id="bizPdfIn" accept=".pdf,application/pdf" style="display:none" />
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <button type="button" class="mini-btn" id="bizPickBtn" style="padding:12px 6px;font-size:14px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">🖼️ 사진 선택</button>
-            <button type="button" class="mini-btn" id="bizPdfBtn" style="padding:12px 6px;font-size:14px;background:#f0fdf4;color:#047857;border-color:#86efac;font-weight:900;">📄 PDF 선택</button>
-          </div>
-          <div id="bizStatus" style="font-size:11.5px;color:#0f766e;font-weight:800;margin-top:6px;line-height:1.5;"></div>
           ${bizList.length ? `<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
             ${bizList.map(b => {
               const o = loadBizOcr(b.id) || {};
@@ -6903,6 +6928,19 @@
           </div>` : `<div style="font-size:12.5px;color:#94a3b8;margin-top:8px;">아직 올린 사업자등록증이 없어요.</div>`}
         </div>`;
       document.getElementById("mainRoot").innerHTML = html;
+      const openBizForm = () => { _bizFormOpen = true; render(); };
+      const bizAddMoreBtn = document.getElementById("bizTabAddMoreBtn");
+      if (bizAddMoreBtn) bizAddMoreBtn.onclick = openBizForm;
+      document.querySelectorAll("[data-biz-slot-add]").forEach(btn => { btn.onclick = openBizForm; });
+      document.querySelectorAll("[data-biz-slot-pick]").forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute("data-biz-slot-pick");
+          const zoomEl = document.querySelector(`[data-biz-zoom="${CSS.escape(String(id))}"]`);
+          if (zoomEl) zoomEl.click();
+        };
+      });
+      const bizFormCloseBtn = document.getElementById("bizFormCloseBtn");
+      if (bizFormCloseBtn) bizFormCloseBtn.onclick = () => { _bizFormOpen = false; render(); };
       const bizPickBtn = document.getElementById("bizPickBtn");
       const bizPdfBtn = document.getElementById("bizPdfBtn");
       const bizFileIn = document.getElementById("bizFileIn");
@@ -7349,6 +7387,7 @@
     }
     let _addrFromOrderModal = false; // 📦 주문서 확인 창에서 배송지 추가하러 왔는지 여부
     let _addrFormOpen = false;       // 📍 배송지 탭에서 입력창 열림 여부
+    let editingAddrId = null;        // ✏️ 현재 수정 중인 배송지 id
     function renderAddressTab() {
       const addrs = loadAddrs().filter(a => !isBizAddr(a)).slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
       const selId = getSelectedAddrId();
@@ -7576,7 +7615,6 @@
           : `배송지 ${data.addrs.length}개를 불러왔어요!`);
         render();
       };
-      let editingAddrId = null;
       const setAddrExtraOpen = (open) => {
         const box = document.getElementById("addrExtraFields");
         const tbtn = document.getElementById("toggleAddrExtraBtn");
@@ -7688,6 +7726,9 @@
           const target = loadAddrs().find(x => x.id === id);
           if (!target) return;
           editingAddrId = id;
+          _addrFormOpen = true;
+          const fbox = document.getElementById("addrTabFormBox");
+          if (fbox) fbox.style.display = "block";
           setAddrExtraOpen(true);
           const nickFld = document.getElementById("fNickField");
           if (nickFld) nickFld.style.display = "block";
@@ -13545,6 +13586,9 @@
       } else {
         _addrFromOrderModal = false;
         _addrFormOpen = false;
+      }
+      if (tab === "biz") {
+        _bizFormOpen = false;
       }
       // 🧾 주문내역 탭을 열면 내 번호 주문을 서버와 한 번 맞춰 봅니다
       //  · 서버에 없는 옛 로컬 주문은 여기서 정리되고, 조회가 실패하면 목록은 그대로입니다
