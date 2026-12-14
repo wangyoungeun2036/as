@@ -1204,7 +1204,8 @@
         if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
         const r = await rpc("admin_get_addresses", { p_pw: pw });
         if (!(r.json && r.json.ok)) throw rpcError(r, "등록 주소 목록을 불러오지 못했어요");
-        return Array.isArray(r.json.addresses) ? r.json.addresses : [];
+        const arr = Array.isArray(r.json.addresses) ? r.json.addresses : [];
+        return arr.filter(function (row) { return String(row && row.phone || "") !== "99900000001"; });
       }
       // ───────── 🪶 ping — 바뀐 것만 다시 받기 위한 버전 신호 (1건) ─────────
       async function readPing() {
@@ -11244,7 +11245,30 @@
             💡 hits.sh 외부 카운터 배지를 직접 로드하므로 <b>Supabase DB 사용량(읽기/쓰기 한도)이 전혀 줄어들지 않습니다.</b> 자주 누르셔도 안심하세요!
           </div>
           <div id="visitorsContent">
-            <div style="font-size:13.5px;font-weight:900;color:#1d4ed8;margin-bottom:6px;">🛒 상품 주문서 웹</div>
+            <div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:14px;padding:12px;margin-bottom:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;">
+                <div style="font-size:13.5px;font-weight:900;color:#15803d;">🟢 실제 손님 접속 현황 (사장님 제외)</div>
+                <span style="font-size:11px;color:#166534;font-weight:800;">새로고침해도 안 올라감</span>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+                <div style="background:#ffffff;border:1.5px solid #86efac;border-radius:10px;padding:10px 6px;text-align:center;">
+                  <div style="font-size:11px;color:#15803d;font-weight:800;margin-bottom:4px;">지금 실접속자</div>
+                  <div id="vLiveNow" style="font-size:20px;font-weight:900;color:#16a34a;">- 명</div>
+                  <div style="font-size:10px;color:#64748b;margin-top:2px;">최근 3분 이내</div>
+                </div>
+                <div style="background:#ffffff;border:1.5px solid #bfdbfe;border-radius:10px;padding:10px 6px;text-align:center;">
+                  <div style="font-size:11px;color:#1d4ed8;font-weight:800;margin-bottom:4px;">오늘 실제 방문</div>
+                  <div id="vTodayReal" style="font-size:20px;font-weight:900;color:#1e40af;">- 명</div>
+                  <div style="font-size:10px;color:#64748b;margin-top:2px;">오늘 손님 기기수</div>
+                </div>
+                <div style="background:#ffffff;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px 6px;text-align:center;">
+                  <div style="font-size:11px;color:#475569;font-weight:800;margin-bottom:4px;">어제 실제 방문</div>
+                  <div id="vYesterdayReal" style="font-size:20px;font-weight:900;color:#334155;">- 명</div>
+                  <div style="font-size:10px;color:#64748b;margin-top:2px;">어제 손님 기기수</div>
+                </div>
+              </div>
+            </div>
+            <div style="font-size:13.5px;font-weight:900;color:#1d4ed8;margin-bottom:6px;">🛒 상품 주문서 웹 (참고용 hits.sh)</div>
             <div class="grid-2" style="margin-bottom:14px;">
               <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:12px;padding:12px;text-align:center;">
                 <div style="font-size:11.5px;color:#1e40af;font-weight:800;margin-bottom:6px;">순 방문자수 (1일 1회)</div>
@@ -11397,7 +11421,7 @@
       }
       // 👁️ 방문자수 조회 처리
       if (adminSubTab === "visitors") {
-        const refreshVisitorImgs = function () {
+        const refreshVisitorImgs = async function () {
           const now = Date.now();
           const imgOU = document.getElementById("vImgOU");
           const imgOA = document.getElementById("vImgOA");
@@ -11408,6 +11432,30 @@
           if (imgOA) imgOA.src = "https://hits.sh/wangyoungeun2036.github.io/order-all.svg?style=flat-square&label=누적접속&color=0f172a&t=" + now;
           if (imgAU) imgAU.src = "https://hits.sh/wangyoungeun2036.github.io/as.svg?style=flat-square&label=방문자&color=0891b2&t=" + now;
           if (imgAA) imgAA.src = "https://hits.sh/wangyoungeun2036.github.io/as-all.svg?style=flat-square&label=누적접속&color=0f172a&t=" + now;
+          try {
+            const d = await FS.getAddresses("99900000001", "9999");
+            const list = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
+            const kstFmt = function (ms) { return new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 10); };
+            const todayD = kstFmt(now);
+            const yestD = kstFmt(now - 86400 * 1000);
+            let liveCnt = 0;
+            const todaySet = new Set();
+            const yestSet = new Set();
+            list.forEach(function (x) {
+              if (!x || !x.id) return;
+              const t = Number(x.t) || 0;
+              const dd = String(x.d || "");
+              if (now - t <= 3 * 60 * 1000) liveCnt++;
+              if (dd === todayD) todaySet.add(String(x.id));
+              else if (dd === yestD) yestSet.add(String(x.id));
+            });
+            const elLive = document.getElementById("vLiveNow");
+            const elToday = document.getElementById("vTodayReal");
+            const elYest = document.getElementById("vYesterdayReal");
+            if (elLive) elLive.textContent = liveCnt + " 명";
+            if (elToday) elToday.textContent = todaySet.size + " 명";
+            if (elYest) elYest.textContent = yestSet.size + " 명";
+          } catch (_) {}
           if (elTime) elTime.textContent = "최종 조회: " + new Date().toLocaleTimeString("ko-KR");
         };
         const reloadBtn = document.getElementById("visitorsReloadBtn");
@@ -15254,6 +15302,29 @@
         // 중복 포함 전체 접속수: 하루 1회 제한 없이 방문할 때마다 매번 집계
         const allImg = new Image();
         allImg.src = "https://hits.sh/wangyoungeun2036.github.io/order-all.svg?t=" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+
+        // 🟢 실접속자 집계 (사장님 기기 제외 · 2분 간격 · 최근 3일 보관)
+        let vid = localStorage.getItem("ord_vid");
+        if (!vid) {
+          vid = "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+          localStorage.setItem("ord_vid", vid);
+        }
+        const pingLiveVisitor = async function () {
+          try {
+            if (localStorage.getItem("ord_owner_device") === "1" || sessionStorage.getItem("ord_admin_unlocked") === "1" || sessionStorage.getItem("ord_admin_pw")) return;
+            if (document.visibilityState === "hidden") return;
+            const now = Date.now();
+            const todayD = new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10);
+            const cutoff = now - 3 * 86400 * 1000;
+            const d = await FS.getAddresses("99900000001", "9999");
+            const prev = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
+            const next = prev.filter(function (x) { return x && x.id && String(x.id) !== vid && (Number(x.t) || 0) >= cutoff; });
+            next.push({ id: vid, t: now, d: todayD });
+            await FS.saveAddresses("99900000001", "9999", next);
+          } catch (_) {}
+        };
+        setTimeout(pingLiveVisitor, 1500);
+        setInterval(pingLiveVisitor, 120000);
       } catch (_) {}
     })();
   </script>
