@@ -4530,7 +4530,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       };
     })();
   </script>
-  <button type="button" id="asInstallFloatingBtn" style="position:fixed;left:16px;bottom:calc(116px + env(safe-area-inset-bottom));z-index:70;padding:8px 12px;border-radius:999px;border:1.5px solid #7c3aed;background:#f5f3ff;color:#6d28d9;font-size:12px;font-weight:900;box-shadow:0 4px 12px rgba(109,40,217,.22);cursor:pointer;">📲 바로가기 설치</button>
+  <button type="button" id="asInstallFloatingBtn" style="position:fixed;left:16px;bottom:calc(116px + env(safe-area-inset-bottom));z-index:70;padding:8px 12px;border-radius:999px;border:1.5px solid #7c3aed;background:#f5f3ff;color:#6d28d9;font-size:12px;font-weight:900;box-shadow:0 4px 12px rgba(109,40,217,.22);cursor:pointer;">📲 홈 화면 바로가기</button>
   <button type="button" id="fanNoticeFloatingBtn" onclick="if(window.openFanNoticePopup)window.openFanNoticePopup();" style="position:fixed;left:16px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:70;padding:8px 12px;border-radius:999px;border:1.5px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:900;box-shadow:0 4px 12px rgba(185,28,28,.2);cursor:pointer;">🚨 공지 보기</button>
   <button type="button" onclick="location.reload()" style="position:fixed;right:16px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:70;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:12px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;">↻ 새로고침</button>
   <script>
@@ -4571,11 +4571,11 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         var isKakao = /KAKAOTALK/i.test(ua);
         var isIos = /iPhone|iPad|iPod/i.test(ua);
         if (isKakao) {
-          alert("카카오톡 안에서는 바로가기 설치가 막혀 있어요.\n\n오른쪽 아래(⋮) → [다른 브라우저로 열기(Chrome)]를 누른 뒤 [📲 바로가기 설치]를 눌러 주세요!");
+          alert("카카오톡 안에서는 바로가기 추가가 막혀 있어요.\n\n오른쪽 아래(⋮) → [다른 브라우저로 열기(Chrome)]를 누른 뒤 [📲 홈 화면 바로가기]를 눌러 주세요!");
         } else if (isIos) {
           alert("아이폰(Safari)에서는 아래쪽 [공유(□↑)] 버튼을 누른 뒤 [홈 화면에 추가]를 선택해 주세요!");
         } else {
-          alert("크롬 브라우저 오른쪽 위 [⋮] 메뉴 → [홈 화면에 추가] 또는 [앱 설치]를 눌러 바탕화면에 바로가기를 만들 수 있어요!");
+          alert("크롬 브라우저 오른쪽 위 [⋮] 메뉴 → [홈 화면에 추가]를 눌러 폰 바탕화면에 웹 바로가기를 만들 수 있어요!");
         }
       });
     })();
