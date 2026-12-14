@@ -10804,6 +10804,26 @@
           </div>
           ${canceledOrders.length ? `<div style="margin-top:6px;font-size:12px;color:#475569;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;line-height:1.5;">🚫 취소된 주문 <b>${canceledOrders.length}건</b>은 이 파일에 들어가지 않습니다.</div>` : ""}
         </div>
+        <div class="card-box" id="prodOutSummaryBox" style="border-color:#c4b5fd;background:#faf5ff;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            <h2 style="margin:0;color:#5b21b6;">📊 기간별 · 상품별 출고 합계표</h2>
+            <button type="button" class="mini-btn" id="dlProdSumCsvBtn" style="padding:5px 10px;background:#ffffff;color:#5b21b6;border-color:#c4b5fd;font-weight:900;">📥 출고 합계 CSV</button>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+            <button type="button" class="mini-btn prod-sum-preset" data-preset="today" style="padding:4px 9px;font-weight:800;">오늘</button>
+            <button type="button" class="mini-btn prod-sum-preset" data-preset="7d" style="padding:4px 9px;font-weight:800;">최근 7일</button>
+            <button type="button" class="mini-btn prod-sum-preset" data-preset="month" style="padding:4px 9px;font-weight:800;">이번 달</button>
+            <button type="button" class="mini-btn prod-sum-preset" data-preset="all" style="padding:4px 9px;font-weight:800;background:#ede9fe;color:#5b21b6;border-color:#a78bfa;">전체</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:5px;align-items:center;margin-bottom:8px;">
+            <input type="date" id="prodSumStart" style="padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;background:#fff;min-width:0;width:100%;box-sizing:border-box;" />
+            <span style="font-size:12px;font-weight:900;color:#64748b;">~</span>
+            <input type="date" id="prodSumEnd" style="padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;background:#fff;min-width:0;width:100%;box-sizing:border-box;" />
+          </div>
+          <input type="text" id="prodSumQuery" placeholder="상품코드 또는 상품명 검색..." style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;margin-bottom:8px;background:#fff;" />
+          <div id="prodSumStats" style="font-size:12px;font-weight:900;color:#4c1d95;margin-bottom:6px;"></div>
+          <div id="prodSumList" style="max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;"></div>
+        </div>
       `;
 
       // 📦 접수 목록 (최신 신규 주문순 상단 정렬)
@@ -11649,6 +11669,134 @@
         if (!orders.length) return showToast("다운로드할 주문이 없어요.");
         exportLedgerCsv(activeOrders);
       };
+      // 📊 기간별·상품별 출고 합계표 렌더링
+      if (adminSubTab === "ledger" && document.getElementById("prodOutSummaryBox")) {
+        const kstDateStr = (ms) => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
+        const todayStr = kstDateStr(Date.now());
+        const startEl = document.getElementById("prodSumStart");
+        const endEl = document.getElementById("prodSumEnd");
+        const queryEl = document.getElementById("prodSumQuery");
+        const statsEl = document.getElementById("prodSumStats");
+        const listEl = document.getElementById("prodSumList");
+        const dlSumBtn = document.getElementById("dlProdSumCsvBtn");
+        let lastSummaryRows = [];
+
+        const renderProdSummary = () => {
+          const sDate = (startEl && startEl.value) ? startEl.value : "";
+          const eDate = (endEl && endEl.value) ? endEl.value : "";
+          const qTxt = (queryEl && queryEl.value ? queryEl.value : "").trim().toLowerCase();
+          const map = {};
+          const mergedProds = getMergedProducts();
+          const prodBoxMap = {};
+          mergedProds.forEach((p) => { if (p && p.code) prodBoxMap[String(p.code)] = Number(p.boxQty) || 0; });
+
+          let matchedOrderCount = 0;
+          let grandQty = 0;
+          let grandAmt = 0;
+          activeOrders.forEach((o) => {
+            const dKey = String(displayKst24(o.date) || "").slice(0, 10);
+            if (sDate && dKey && dKey < sDate) return;
+            if (eDate && dKey && dKey > eDate) return;
+            matchedOrderCount++;
+            (o.items || []).forEach((it) => {
+              const qty = Number(it.qty) || 0;
+              if (qty <= 0) return;
+              const code = String(it.code || "").trim();
+              const title = String(it.title || "").trim();
+              const price = Number(it.price) || 0;
+              const amt = qty * price;
+              const key = code || title || "미분류";
+              if (!map[key]) {
+                map[key] = { code: code, title: title || code, qty: 0, amt: 0, orders: 0, boxQty: prodBoxMap[code] || Number(it.boxQty) || 0 };
+              }
+              map[key].qty += qty;
+              map[key].amt += amt;
+              map[key].orders += 1;
+            });
+          });
+
+          let rows = Object.values(map).sort((a, b) => (b.qty - a.qty) || (b.amt - a.amt));
+          if (qTxt) {
+            rows = rows.filter((r) => (r.code + " " + r.title).toLowerCase().includes(qTxt));
+          }
+          rows.forEach((r) => { grandQty += r.qty; grandAmt += r.amt; });
+          lastSummaryRows = rows;
+
+          if (statsEl) {
+            statsEl.textContent = `유효 주문 ${matchedOrderCount}건 · ${rows.length}종 · 총 ${grandQty.toLocaleString("ko-KR")}개 · ${grandAmt.toLocaleString("ko-KR")}원`;
+          }
+          if (listEl) {
+            if (!rows.length) {
+              listEl.innerHTML = `<div style="text-align:center;color:#64748b;font-size:12px;padding:16px 8px;background:#fff;border-radius:8px;border:1px dashed #cbd5e1;">해당 기간에 출고된 상품이 없습니다.</div>`;
+            } else {
+              listEl.innerHTML = rows.map((r, idx) => {
+                let boxTxt = "";
+                if (r.boxQty > 0) {
+                  const bx = Math.floor(r.qty / r.boxQty);
+                  const rem = r.qty % r.boxQty;
+                  boxTxt = bx > 0 ? (rem > 0 ? `${bx}박스+${rem}개` : `${bx}박스`) : `${rem}개`;
+                }
+                return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;">
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-size:12px;font-weight:900;color:#1e293b;word-break:break-all;">${idx + 1}. ${r.code ? `<span style="color:#6d28d9;">[${escapeHtml(r.code)}]</span> ` : ""}${escapeHtml(r.title)}</div>
+                    <div style="font-size:11px;color:#64748b;margin-top:2px;">주문 ${r.orders}건${boxTxt ? ` · ${escapeHtml(boxTxt)}` : ""}</div>
+                  </div>
+                  <div style="text-align:right;white-space:nowrap;">
+                    <div style="font-size:13px;font-weight:900;color:#5b21b6;">${r.qty.toLocaleString("ko-KR")}개</div>
+                    <div style="font-size:11.5px;font-weight:800;color:#b91c1c;">${r.amt.toLocaleString("ko-KR")}원</div>
+                  </div>
+                </div>`;
+              }).join("");
+            }
+          }
+        };
+
+        document.querySelectorAll(".prod-sum-preset").forEach((btn) => {
+          btn.onclick = () => {
+            document.querySelectorAll(".prod-sum-preset").forEach((b) => {
+              b.style.background = "";
+              b.style.color = "";
+              b.style.borderColor = "";
+            });
+            btn.style.background = "#ede9fe";
+            btn.style.color = "#5b21b6";
+            btn.style.borderColor = "#a78bfa";
+            const p = btn.getAttribute("data-preset");
+            if (p === "today") {
+              if (startEl) startEl.value = todayStr;
+              if (endEl) endEl.value = todayStr;
+            } else if (p === "7d") {
+              if (startEl) startEl.value = kstDateStr(Date.now() - 6 * 86400000);
+              if (endEl) endEl.value = todayStr;
+            } else if (p === "month") {
+              if (startEl) startEl.value = todayStr.slice(0, 8) + "01";
+              if (endEl) endEl.value = todayStr;
+            } else {
+              if (startEl) startEl.value = "";
+              if (endEl) endEl.value = "";
+            }
+            renderProdSummary();
+          };
+        });
+        if (startEl) startEl.onchange = renderProdSummary;
+        if (endEl) endEl.onchange = renderProdSummary;
+        if (queryEl) queryEl.oninput = renderProdSummary;
+        if (dlSumBtn) dlSumBtn.onclick = () => {
+          if (!lastSummaryRows.length) return showToast("내보낼 출고 합계가 없어요.");
+          const header = ["순위", "상품코드", "상품명", "주문건수", "출고수량(개)", "한박스기준", "출고금액(원)"];
+          const lines = [header.join(",")].concat(lastSummaryRows.map((r, i) => {
+            const esc = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+            return [i + 1, esc(r.code), esc(r.title), r.orders, r.qty, r.boxQty || "", r.amt].join(",");
+          }));
+          const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = `상품별_출고합계_${(startEl && startEl.value) || "전체"}_${(endEl && endEl.value) || todayStr}.csv`;
+          a.click();
+          showToast("상품별 출고 합계 CSV를 저장했어요!");
+        };
+        renderProdSummary();
+      }
       const dlInvoiceEl = document.getElementById("dlInvoiceBtn");
       if (dlInvoiceEl) dlInvoiceEl.onclick = async () => {
         if (!orders.length) return showToast("다운로드할 주문이 없어요.");
