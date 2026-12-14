@@ -10449,8 +10449,15 @@
         </div>
       `;
 
-      // 📦 접수 목록
-      const filteredOrders = orders.slice().reverse().filter(o => {
+      // 📦 접수 목록 (최신 신규 주문순 상단 정렬)
+      const filteredOrders = orders.slice().sort((a, b) => {
+        const da = String((a && a.date) || "");
+        const db = String((b && b.date) || "");
+        if (db !== da) return db.localeCompare(da);
+        const sa = String((a && a.orderSeqNo) || "");
+        const sb = String((b && b.orderSeqNo) || "");
+        return sb.localeCompare(sa);
+      }).filter(o => {
         if (orderFilter === "pending") return !o.done && !o.canceled;
         if (orderFilter === "done") return !!o.done && !o.canceled;
         if (orderFilter === "canceled") return !!o.canceled;
