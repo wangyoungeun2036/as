@@ -14626,6 +14626,8 @@
         // 🎨 보기 버튼 색: 처리완료=초록(영수증) · 접수완료=파랑(주문서) · 주문취소=연한 빨강(주문서)
         const _viewBtnBase = "flex:1 1 100%;display:block;width:100%;padding:13px 16px;border-radius:11px;font-size:15.5px;font-weight:900;letter-spacing:-0.01em;text-align:center;cursor:pointer;";
         const myOrdPriceMap = ordPriceLookupMap();
+        const myOrdBankInfo = (() => { try { return loadBank() || {}; } catch (_) { return {}; } })();
+        const myOrdBankDigits = String(myOrdBankInfo.account || "").replace(/\D/g, "");
         myOrders.forEach((o, oidx) => {
           const total = myOrdTotal(o);
           // 🧾 손님 주문내역 카드: 관리자 접수 목록과 같게 "수량 × 단가"로 표시합니다
@@ -14671,7 +14673,10 @@
                 <span style="min-width:0;">${escapeHtml(o.addr?.addr || "")}</span>
               </div>
               <div style="margin-top:6px;font-size:13.5px;font-weight:800;color:#0f172a;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere;">${itemsTxt}</div>
-              <div style="margin-top:4px;font-size:14px;font-weight:900;color:#1d4ed8;">합계: ${total.toLocaleString("ko-KR")}원</div>
+              <div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:14px;font-weight:900;color:#1d4ed8;">합계: ${total.toLocaleString("ko-KR")}원</span>
+                ${!o.canceled && myOrdBankDigits ? `<button type="button" class="mini-btn" data-myord-copy-bank="1" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#eff6ff;color:#1d4ed8;border:1.5px solid #93c5fd;border-radius:8px;white-space:nowrap;">📋 계좌번호 복사</button>` : ""}
+              </div>
               <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" data-cust-receipt="${escapeHtml(o.id)}" style="${viewBtnStyle}">${viewBtnLabel}</button>
               </div>
@@ -14702,6 +14707,30 @@
       if (selDelBtn) selDelBtn.onclick = () => openMyOrdDelConfirm();
       refreshMyOrdSelUI();
 
+      document.querySelectorAll("[data-myord-copy-bank]").forEach(btn => {
+        btn.onclick = async () => {
+          const info = (() => { try { return loadBank() || {}; } catch (_) { return {}; } })();
+          const digits = String(info.account || "").replace(/\D/g, "");
+          if (!digits) { showToast("등록된 입금 계좌가 없어요"); return; }
+          let ok = false;
+          try { await navigator.clipboard.writeText(digits); ok = true; } catch (_) {}
+          if (!ok) {
+            try {
+              const ta = document.createElement("textarea");
+              ta.value = digits; ta.style.position = "fixed"; ta.style.opacity = "0";
+              document.body.appendChild(ta); ta.select();
+              ok = document.execCommand("copy");
+              ta.remove();
+            } catch (_) {}
+          }
+          if (ok) {
+            const label = [info.bank, info.holder, info.account].filter(Boolean).join(" ");
+            showToast(`🏦 계좌번호 복사 완료! (${label})`);
+          } else {
+            showToast(`계좌번호: ${info.account || digits}`);
+          }
+        };
+      });
       document.querySelectorAll("[data-cust-receipt]").forEach(btn => {
         btn.onclick = () => {
           const oid = btn.getAttribute("data-cust-receipt");
