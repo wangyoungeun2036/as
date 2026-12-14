@@ -13045,9 +13045,8 @@
         }
         renderNewProdPreviews();
         if (promoted) showToast("✨ 새 사진을 1번 대표로 올리고 기존 가로 사진은 2번째로 옮겼어요!");
-        const codeEmpty = !((document.getElementById("newProdCode") && document.getElementById("newProdCode").value || "").trim());
-        if ((!hadFirst || codeEmpty) && window.__newProdImgs.length) {
-          try { startProdOcr(lastAddedImg || window.__newProdImgs[0]); } catch (_) {}
+        if (!hadFirst && window.__newProdImgs.length) {
+          try { startProdOcr(window.__newProdImgs[0]); } catch (_) {}
         }
         return added;
       };
@@ -13318,8 +13317,13 @@
                 const mk = document.createElement("button");
                 mk.type = "button";
                 mk.textContent = "대표로";
-                mk.style.cssText = "position:absolute;left:4px;bottom:4px;padding:2px 6px;border-radius:5px;border:none;background:rgba(15,23,42,0.82);color:#fff;font-size:10px;font-weight:900;cursor:pointer;";
-                mk.onclick = () => { const pickedImg = curImgs.splice(i, 1)[0]; curImgs.unshift(pickedImg); drawGrid(); };
+                mk.style.cssText = "position:absolute;left:4px;bottom:4px;padding:3px 7px;border-radius:6px;border:none;background:rgba(29,78,216,0.92);color:#fff;font-size:11px;font-weight:900;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,0.3);";
+                mk.onclick = () => {
+                  const pickedImg = curImgs.splice(i, 1)[0];
+                  curImgs.unshift(pickedImg);
+                  drawGrid();
+                  showToast("✨ 1번 대표로 올렸어요 · 아래 [💾 저장]을 누르면 반영됩니다!");
+                };
                 wrap.appendChild(mk);
               }
               const del = document.createElement("button");
@@ -13337,57 +13341,16 @@
           const handleEditProdFiles = async (files) => {
             if (!files || !files.length) return;
             const remain = Math.max(0, 3 - curImgs.length);
-            let promoted = false;
-            let lastAddedOut = "";
             for (const f of files.slice(0, remain)) {
               try {
                 const out = await window.__compressProdImageFile(f);
                 if (!out) continue;
-                lastAddedOut = out;
-                if (curImgs.length > 0 && await isWideLabelImg(curImgs[0]) && !(await isWideLabelImg(out))) {
-                  curImgs.unshift(out);
-                  promoted = true;
-                } else {
-                  curImgs.push(out);
-                }
+                curImgs.push(out);
               } catch (_) {}
             }
             drawGrid();
-            if (promoted) showToast("✨ 새 사진을 1번 대표로 올리고 기존 가로 사진은 2번째로 옮겼어요!");
-            if (lastAddedOut && typeof window.__extractProdLabelFields === "function") {
-              if (ocrStatusEl) {
-                ocrStatusEl.style.display = "block";
-                ocrStatusEl.style.color = "#0f766e";
-                ocrStatusEl.textContent = "🔍 새 사진에서 라벨 글자 읽는 중...";
-              }
-              try {
-                const res = await window.__extractProdLabelFields(lastAddedOut);
-                const f = res && res.fields;
-                if (f && (f.code || f.title || f.price > 0 || f.boxQty > 0 || f.hasSoWan || f.spec)) {
-                  ocrPatch = f;
-                  if (curImgs.length > 1 && curImgs[0] === lastAddedOut && (f.code || f.hasSoWan || f.ldCode)) {
-                    curImgs.shift();
-                    curImgs.push(lastAddedOut);
-                    drawGrid();
-                  }
-                  if (ocrStatusEl) {
-                    ocrStatusEl.style.color = "#047857";
-                    ocrStatusEl.textContent = "✅ 라벨 인식: "
-                      + (f.code || "-")
-                      + (f.title ? " · " + f.title : "")
-                      + ((f.stepQty || f.hasSoWan) ? " · " + f.stepQty + "개 단위" : "")
-                      + (f.boxQty ? " · 한박스 " + f.boxQty : "")
-                      + (f.spec ? " · " + f.spec : "")
-                      + (f.price ? " · " + f.price.toLocaleString("ko-KR") + "원" : "");
-                  }
-                  if (ocrApplyWrap) ocrApplyWrap.style.display = "flex";
-                } else if (ocrStatusEl) {
-                  ocrStatusEl.style.display = "none";
-                }
-              } catch (_) {
-                if (ocrStatusEl) ocrStatusEl.style.display = "none";
-              }
-            }
+            if (ocrStatusEl) ocrStatusEl.style.display = "none";
+            if (ocrApplyWrap) ocrApplyWrap.style.display = "none";
           };
           if (fileEl) {
             fileEl.onchange = async (ev) => {
