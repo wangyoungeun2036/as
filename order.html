@@ -538,6 +538,23 @@
         <div class="field"><label>한박스</label><input type="number" id="newProdBox" value="0" /></div>
         <div class="field"><label style="color:#92400e;font-weight:800;">가격(원)</label><input type="number" id="newProdPrice" value="0" style="background:#fef08a;border:2px solid #eab308;font-weight:800;color:#111827;" /></div>
       </div>
+      <div class="field" style="margin-top:4px;background:#fff7ed;padding:8px 10px;border-radius:10px;border:1.5px solid #fdba74;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:5px;">
+          <label style="color:#9a3412;font-weight:900;margin:0;font-size:12px;">🎁 증정 이벤트 (선택)</label>
+          <div style="display:flex;gap:4px;">
+            <button type="button" class="mini-btn" onclick="document.getElementById('newProdPromoBuy').value=2;document.getElementById('newProdPromoFree').value=1;if(window.__refreshNewProdPromoHint)window.__refreshNewProdPromoHint();" style="padding:2px 7px;font-size:11px;background:#fff;color:#9a3412;border-color:#fdba74;font-weight:900;">2+1</button>
+            <button type="button" class="mini-btn" onclick="document.getElementById('newProdPromoBuy').value=3;document.getElementById('newProdPromoFree').value=1;if(window.__refreshNewProdPromoHint)window.__refreshNewProdPromoHint();" style="padding:2px 7px;font-size:11px;background:#fff;color:#9a3412;border-color:#fdba74;font-weight:900;">3+1</button>
+            <button type="button" class="mini-btn" onclick="document.getElementById('newProdPromoBuy').value=0;document.getElementById('newProdPromoFree').value=0;if(window.__refreshNewProdPromoHint)window.__refreshNewProdPromoHint();" style="padding:2px 7px;font-size:11px;background:#f8fafc;color:#64748b;border-color:#cbd5e1;font-weight:800;">없음</button>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:#7c2d12;">
+          <input type="number" min="0" id="newProdPromoBuy" value="0" oninput="if(window.__refreshNewProdPromoHint)window.__refreshNewProdPromoHint();" style="width:62px;padding:5px 6px;border:1px solid #fdba74;border-radius:7px;font-size:12px;font-weight:800;text-align:center;" />
+          <span>개 주문 시 +</span>
+          <input type="number" min="0" id="newProdPromoFree" value="0" oninput="if(window.__refreshNewProdPromoHint)window.__refreshNewProdPromoHint();" style="width:62px;padding:5px 6px;border:1px solid #fdba74;border-radius:7px;font-size:12px;font-weight:800;text-align:center;" />
+          <span>개 증정</span>
+        </div>
+        <div id="newProdPromoHint" style="font-size:11px;color:#b45309;font-weight:800;margin-top:4px;display:none;"></div>
+      </div>
       <div class="field" style="margin-top:4px;">
         <label style="color:#92400e;font-weight:800;">재고 수량 (비워두면 무제한 주문)</label>
         <input type="number" min="0" id="newProdStock" placeholder="비워두면 계속 주문 가능 (예: 120)" style="background:#fef08a;border:2px solid #eab308;font-weight:800;color:#111827;" />
@@ -1368,7 +1385,7 @@
       const shortages = [];
       (items || []).forEach(function (it) {
         const pid = String((it && (it.id || it.code)) || "");
-        const qty = Number(it.qty || 0);
+        const qty = Number(it.qty || 0) + Number(it.bonusQty || 0);
         if (!pid || qty <= 0) return;
         const seen = {};
         ["ord_cfg_", "ord_cprod_"].forEach(function (prefix) {
@@ -1421,6 +1438,11 @@
       }
       // 🧾 DB가 발급한 날짜별 순번(예: 20261211.001)을 영수증에 그대로 쓰도록 함께 돌려줍니다
       if (res.duplicate) return { ok: true, duplicate: true, orderSeqNo: res.orderSeqNo || "" };
+      // 🎁 증정 수량(bonusQty)도 재고에서 함께 차감합니다 (예: 24개 주문 + 6개 증정 = 총 30개 차감)
+      const bonusDeltas = items.filter(it => Number(it.bonusQty) > 0).map(it => ({ it: it, delta: Number(it.bonusQty) }));
+      if (bonusDeltas.length) {
+        try { await applyOrderStockDeltas(bonusDeltas); } catch (_) {}
+      }
       if (order && typeof order === "object") order.date = createdAt;
       return { ok: true, orderSeqNo: res.orderSeqNo || "" };
     }
@@ -1741,7 +1763,7 @@
         return;
       }
       const items = Array.isArray(ord.items) ? ord.items : [];
-      const deltas = items.filter(it => Number(it.qty) > 0).map(it => ({ it: it, delta: -Number(it.qty) }));
+      const deltas = items.filter(it => Number(it.qty) > 0).map(it => ({ it: it, delta: -(Number(it.qty) + Number(it.bonusQty || 0)) }));
       const restore = await applyOrderStockDeltas(deltas);
       if (!restore || !restore.ok) {
         if (yes) { yes.disabled = false; yes.textContent = "이 주문 취소"; }
@@ -4839,10 +4861,37 @@
       localStorage.setItem("ord_selected_addr_id", id);
     }
 
+    function calcProdBonus(p, qty) {
+      const buy = Math.max(0, Number(p && p.promoBuy) || 0);
+      const free = Math.max(0, Number(p && p.promoFree) || 0);
+      const q = Math.max(0, Number(qty) || 0);
+      const unitPrice = Math.max(0, Number(p && p.price) || 0);
+      if (!buy || !free || q < buy) return { bonus: 0, totalQty: q, effPrice: unitPrice };
+      const bonus = Math.floor(q / buy) * free;
+      const totalQty = q + bonus;
+      const effPrice = (unitPrice > 0 && totalQty > 0) ? Math.round((unitPrice * q) / totalQty) : unitPrice;
+      return { bonus, totalQty, effPrice };
+    }
+    window.__refreshNewProdPromoHint = function () {
+      const hint = document.getElementById("newProdPromoHint");
+      const buy = Math.max(0, Number((document.getElementById("newProdPromoBuy") || {}).value) || 0);
+      const free = Math.max(0, Number((document.getElementById("newProdPromoFree") || {}).value) || 0);
+      const price = Math.max(0, Number((document.getElementById("newProdPrice") || {}).value) || 0);
+      if (!hint) return;
+      if (buy > 0 && free > 0) {
+        const b = calcProdBonus({ promoBuy: buy, promoFree: free, price: price }, buy);
+        hint.style.display = "block";
+        hint.textContent = `→ ${buy}개 주문 시 +${free}개 증정 · 총 ${b.totalQty}개 발송` + (price > 0 ? ` (개당 ${b.effPrice.toLocaleString("ko-KR")}원 효과)` : "");
+      } else {
+        hint.style.display = "none";
+        hint.textContent = "";
+      }
+    };
+
     function getProdConfig(id) {
       try { return JSON.parse(localStorage.getItem("ord_cfg_" + id) || "null"); } catch { return null; }
     }
-    function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code) {
+    function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
         ? (prev.stock !== undefined ? prev.stock : null)
@@ -4851,6 +4900,8 @@
       // ✏️ 관리자가 고친 상품명·상품코드도 같이 저장 (자동인식이 틀린 경우)
       const nextTitle = (title === undefined) ? String(prev.title || "") : String(title || "").trim();
       const nextCode = (code === undefined) ? String(prev.code || "") : String(code || "").trim();
+      const nextPromoBuy = (promoBuy === undefined) ? Math.max(0, Number(prev.promoBuy) || 0) : Math.max(0, Number(promoBuy) || 0);
+      const nextPromoFree = (promoFree === undefined) ? Math.max(0, Number(prev.promoFree) || 0) : Math.max(0, Number(promoFree) || 0);
       // 🕒 품절 시작 시각 — 품절(표시 또는 재고 0)이면 처음 품절된 시각을 남기고, 풀리면 지웁니다
       const wasSoldout = prev.soldout === true || (prev.stock !== null && prev.stock !== undefined && Number(prev.stock) <= 0);
       const willSoldout = nextSoldout || (nextStock !== null && Number(nextStock) <= 0);
@@ -4864,7 +4915,9 @@
         soldout: nextSoldout,
         soldOutAt: nextSoldOutAt,
         title: nextTitle,
-        code: nextCode
+        code: nextCode,
+        promoBuy: nextPromoBuy,
+        promoFree: nextPromoFree
       }));
     }
 
@@ -4947,7 +5000,9 @@
           unit: (cfg && cfg.unit) ? cfg.unit : p.unit,
           price: (cfg && cfg.price !== undefined) ? Number(cfg.price) : p.price,
           stock: (cfg && cfg.stock !== undefined) ? cfg.stock : (p.stock !== undefined ? p.stock : null),
-          soldout: (cfg && cfg.soldout !== undefined) ? (cfg.soldout === true) : (p.soldout === true)
+          soldout: (cfg && cfg.soldout !== undefined) ? (cfg.soldout === true) : (p.soldout === true),
+          promoBuy: (cfg && cfg.promoBuy !== undefined) ? Math.max(0, Number(cfg.promoBuy) || 0) : Math.max(0, Number(p.promoBuy) || 0),
+          promoFree: (cfg && cfg.promoFree !== undefined) ? Math.max(0, Number(cfg.promoFree) || 0) : Math.max(0, Number(p.promoFree) || 0)
         };
       });
     }
@@ -6000,10 +6055,19 @@
                   ${adminUnlocked && !isPending && !isSoldOut ? `<span style="color:#0369a1;background:#e0f2fe;padding:1px 5px;border-radius:5px;font-size:10.5px;font-weight:900;letter-spacing:-0.02em;white-space:nowrap;flex:0 0 auto;">📦 ${hasStockLimit ? "재고 " + stockNum + "개" : "재고 무한"}</span>` : ''}
                 </div>
                 <div class="prod-title" style="margin:3px 0 0;font-size:13.5px;line-height:1.28;">${escapeHtml(p.title)}${unitTag ? " " + unitTag : ""}</div>
+                ${(p.promoBuy > 0 && p.promoFree > 0) ? (() => {
+                  const baseB = calcProdBonus(p, p.promoBuy);
+                  return `<div style="margin-top:4px;padding:3px 6px;border-radius:6px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-size:11px;font-weight:900;line-height:1.35;">🎁 ${p.promoBuy}개 주문 시 +${p.promoFree}개 (총 ${baseB.totalQty}개${p.price > 0 ? " · 개당 " + formatWon(baseB.effPrice) : ""})</div>`;
+                })() : ""}
                 <div class="prod-meta" style="justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:nowrap;margin-top:4px;">
                   <span class="price-text" style="font-size:19px;">${formatWon(p.price)}</span>
                   <span class="qty-val" style="min-width:0;flex:0 0 auto;font-size:19px;line-height:1.15;letter-spacing:-0.03em;white-space:nowrap;font-weight:900;color:${q > 0 ? '#1d4ed8' : '#0f172a'};">${q}개</span>
                 </div>
+                ${(q > 0 && p.promoBuy > 0 && p.promoFree > 0) ? (() => {
+                  const qb = calcProdBonus(p, q);
+                  if (qb.bonus <= 0) return "";
+                  return `<div style="margin-top:2px;font-size:11.5px;font-weight:900;color:#dc2626;line-height:1.3;">✨ +${qb.bonus}개 증정 → 총 ${qb.totalQty}개 발송${p.price > 0 ? " (개당 " + formatWon(qb.effPrice) + ")" : ""}</div>`;
+                })() : ""}
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:5px;flex:1;min-height:66px;">
                 <button type="button" class="mini-btn" data-qty-id="${escapeHtml(p.id)}" data-reset="1" ${noOrder ? 'disabled' : ''} style="min-width:0;min-height:0;padding:8px 0;font-size:12px;letter-spacing:-0.04em;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${noOrder ? 'opacity:0.45;' : ''}">수량초기화</button>
@@ -6325,9 +6389,18 @@
             next = Math.max(0, cur + delta);
             if (next < baseMin) next = 0;
           }
-          if (hasStockLimit && next > stockNum) {
-            showToast(adminUnlocked ? `남은 재고(${stockNum}개)까지만 담을 수 있어요!` : "남은 수량까지만 담을 수 있어요!");
-            next = stockNum;
+          const needTotal = calcProdBonus(prod, next).totalQty;
+          if (hasStockLimit && needTotal > stockNum) {
+            let safeNext = next;
+            while (safeNext > 0 && calcProdBonus(prod, safeNext).totalQty > stockNum) {
+              safeNext = Math.max(0, safeNext - minStep);
+            }
+            if (safeNext < baseMin) safeNext = 0;
+            const hasPromo = prod && prod.promoBuy > 0 && prod.promoFree > 0;
+            showToast(adminUnlocked
+              ? `남은 재고(${stockNum}개)까지만 담을 수 있어요!${hasPromo ? " (증정 포함 총 " + needTotal + "개 필요)" : ""}`
+              : "남은 수량까지만 담을 수 있어요!");
+            next = safeNext;
           }
           if (next === 0) delete cart[id];
           else cart[id] = next;
@@ -10377,6 +10450,16 @@
                 <input type="number" min="0" data-stock-id="${escapeHtml(p.id)}" value="${(p.stock !== null && p.stock !== undefined && p.stock !== '') ? p.stock : ''}" placeholder="무제한" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;background:#fef08a;border:2px solid #eab308;border-radius:8px;font-size:12px;font-weight:800;color:#111827;" title="재고 수량 (비워두면 무제한)" />
               </div>
             </div>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:7px;padding:6px 8px;background:#fff7ed;border:1px solid #fdba74;border-radius:8px;font-size:11.5px;font-weight:800;color:#9a3412;">
+              <span>🎁 이벤트</span>
+              <input type="number" min="0" data-pbuy-id="${escapeHtml(p.id)}" value="${p.promoBuy || 0}" style="width:48px;padding:4px;border:1px solid #fdba74;border-radius:6px;font-size:12px;font-weight:800;text-align:center;" />
+              <span>개당 +</span>
+              <input type="number" min="0" data-pfree-id="${escapeHtml(p.id)}" value="${p.promoFree || 0}" style="width:48px;padding:4px;border:1px solid #fdba74;border-radius:6px;font-size:12px;font-weight:800;text-align:center;" />
+              <span>개</span>
+              <button type="button" class="mini-btn" onclick="const b=document.querySelector('[data-pbuy-id=&quot;${escapeHtml(p.id)}&quot;]');const f=document.querySelector('[data-pfree-id=&quot;${escapeHtml(p.id)}&quot;]');if(b)b.value=2;if(f)f.value=1;" style="padding:2px 6px;font-size:10.5px;background:#fff;border-color:#fdba74;color:#9a3412;">2+1</button>
+              <button type="button" class="mini-btn" onclick="const b=document.querySelector('[data-pbuy-id=&quot;${escapeHtml(p.id)}&quot;]');const f=document.querySelector('[data-pfree-id=&quot;${escapeHtml(p.id)}&quot;]');if(b)b.value=3;if(f)f.value=1;" style="padding:2px 6px;font-size:10.5px;background:#fff;border-color:#fdba74;color:#9a3412;">3+1</button>
+              <button type="button" class="mini-btn" onclick="const b=document.querySelector('[data-pbuy-id=&quot;${escapeHtml(p.id)}&quot;]');const f=document.querySelector('[data-pfree-id=&quot;${escapeHtml(p.id)}&quot;]');if(b)b.value=0;if(f)f.value=0;" style="padding:2px 6px;font-size:10.5px;background:#f8fafc;border-color:#cbd5e1;color:#64748b;">해제</button>
+            </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <button type="button" class="mini-btn" data-save-cfg="${escapeHtml(p.id)}">저장</button><button type="button" class="mini-btn" data-del-prod="${escapeHtml(p.id)}" style="color:#dc2626;">삭제</button>
             </div>
@@ -11932,6 +12015,8 @@
             const price = Math.max(0, Number(document.getElementById("newProdPrice").value) || 0);
             const stockRaw = (document.getElementById("newProdStock")?.value || "").trim();
             const stockVal = stockRaw === "" ? null : Math.max(0, Number(stockRaw) || 0);
+            const promoBuy = Math.max(0, Number((document.getElementById("newProdPromoBuy") || {}).value) || 0);
+            const promoFree = Math.max(0, Number((document.getElementById("newProdPromoFree") || {}).value) || 0);
             if (!title && !imgData) {
               showToast("사진을 올리거나 상품명을 입력해 주세요.");
               return;
@@ -11950,12 +12035,14 @@
               boxQty,
               price,
               stock: stockVal,
+              promoBuy,
+              promoFree,
               img: imgData,
               createdAt: Date.now()
             };
             localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
-            if (stockVal !== null) {
-              saveProdConfig(id, stepQty + "개 단위", price, stepQty, boxQty, stockVal);
+            if (stockVal !== null || (promoBuy > 0 && promoFree > 0)) {
+              saveProdConfig(id, stepQty + "개 단위", price, stepQty, boxQty, stockVal, undefined, undefined, undefined, promoBuy, promoFree);
             }
             // ① 서버(Supabase)에 실제로 올라간 것을 확인한 뒤에만 '등록 완료'로 넘어갑니다
             //    (예전에는 250ms 뒤 비동기로 올려서, 저장 직후 화면을 닫으면 상품이 사라졌습니다)
@@ -11990,6 +12077,9 @@
             document.getElementById("newProdBox").value = "0";
             document.getElementById("newProdPrice").value = "0";
             if (document.getElementById("newProdStock")) document.getElementById("newProdStock").value = "";
+            if (document.getElementById("newProdPromoBuy")) document.getElementById("newProdPromoBuy").value = "0";
+            if (document.getElementById("newProdPromoFree")) document.getElementById("newProdPromoFree").value = "0";
+            if (window.__refreshNewProdPromoHint) window.__refreshNewProdPromoHint();
             showToast(goodCode
               ? "✅ 사진에서 [" + code + "] " + title + " 을(를) 바로 등록했어요 · 손님 화면에 바로 보입니다"
               : "📷 사진을 올렸어요 · 글자를 못 읽어 자동 변환을 기다립니다(최대 5분)");
@@ -12026,7 +12116,11 @@
           const titleEl = document.querySelector(`[data-title-id="${id}"]`);
           const newCode = codeEl ? codeEl.value.trim() : undefined;
           const newTitle = titleEl ? titleEl.value.trim() : undefined;
-          saveProdConfig(id, stepQty + "개 단위", price, stepQty, boxQty, stockVal === "" ? null : Number(stockVal), undefined, newTitle, newCode);
+          const pBuyEl = document.querySelector(`[data-pbuy-id="${id}"]`);
+          const pFreeEl = document.querySelector(`[data-pfree-id="${id}"]`);
+          const pBuy = pBuyEl ? Math.max(0, Number(pBuyEl.value) || 0) : 0;
+          const pFree = pFreeEl ? Math.max(0, Number(pFreeEl.value) || 0) : 0;
+          saveProdConfig(id, stepQty + "개 단위", price, stepQty, boxQty, stockVal === "" ? null : Number(stockVal), undefined, newTitle, newCode, pBuy, pFree);
           // 서버에 실제로 저장된 것을 확인한 뒤에만 알립니다 (가짜 '저장했어요' 방지)
           let savedOk = true;
           try {
@@ -12949,7 +13043,12 @@
         deliveryType: window.__selectedDeliveryType || "택배",
         ordererPhone,
         memo,
-        items: picked.map(p => ({ id: p.id, code: p.code || p.id, title: p.title, unit: p.unit, qty: cart[p.id], price: p.price }))
+        items: picked.map(p => {
+          const b = calcProdBonus(p, cart[p.id]);
+          const it = { id: p.id, code: p.code || p.id, title: p.title, unit: p.unit, qty: cart[p.id], price: p.price };
+          if (b.bonus > 0) { it.bonusQty = b.bonus; it.totalQty = b.totalQty; it.effPrice = b.effPrice; }
+          return it;
+        })
       };
       // 여기서는 서버에 저장하지 않습니다. 영수증 미리보기만 띄웁니다(관리자 알림 없음).
       _pendingOrder = orderObj;
@@ -13061,10 +13160,12 @@
         const m = priceMap || ordPriceLookupMap();
         if (m.has(codeKey)) { unit = Number(m.get(codeKey)) || 0; known = true; }
       }
+      const bonus = Math.max(0, Number((it && it.bonusQty) || 0));
       const qtyTxt = qty + "개";
-      if (unit > 0) return head + " (" + qtyTxt + " × " + unit.toLocaleString("ko-KR") + "원)";
-      if (known) return head + " (" + qtyTxt + " × 가격문의)";
-      return head + " (" + qtyTxt + ")";
+      const bonusTxt = bonus > 0 ? ` + 증정 ${bonus}개 = 총 ${qty + bonus}개${unit > 0 ? " · 개당 " + Math.round((unit * qty) / (qty + bonus)).toLocaleString("ko-KR") + "원" : ""}` : "";
+      if (unit > 0) return head + " (" + qtyTxt + " × " + unit.toLocaleString("ko-KR") + "원" + bonusTxt + ")";
+      if (known) return head + " (" + qtyTxt + " × 가격문의" + bonusTxt + ")";
+      return head + " (" + qtyTxt + bonusTxt + ")";
     }
     // 체크한 주문 수를 화면(전체 선택 · N건 선택 · 삭제 버튼)에 다시 반영합니다
     function refreshMyOrdSelUI() {
