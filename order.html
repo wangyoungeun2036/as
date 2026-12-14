@@ -12616,9 +12616,6 @@
           const cleanT = (f.title || "").replace(new RegExp("^" + escLd + "\\s*", "i"), "").trim();
           f.title = cleanT ? (f.ldCode + " " + cleanT) : f.ldCode;
         }
-        if (f.spec && f.title && f.title.indexOf(f.spec) === -1) {
-          f.title = f.title + " " + f.spec;
-        }
         return { text: text || "", fields: f };
       }
       window.__extractProdLabelFields = extractProdLabelFields;
