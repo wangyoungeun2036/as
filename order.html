@@ -12417,6 +12417,7 @@
               ].filter(Boolean);
 
               let bestScore = -1;
+              let mergedFields = null;
               for (let ci = 0; ci < candidateCanvases.length; ci++) {
                 const cvs = candidateCanvases[ci];
                 try {
@@ -12429,18 +12430,38 @@
                     const pricePts = p2.price > 0 ? 15 : 0;
                     const qtyPts = ((p2.stepQty || p2.hasSoWan) ? 10 : 0) + (p2.boxQty ? 10 : 0);
                     const sc = codePts + ldPts + (koCnt >= 2 ? 15 : 0) + qtyPts + pricePts;
+                    if (!mergedFields) {
+                      mergedFields = Object.assign({}, p2);
+                    } else {
+                      if (!mergedFields.code && p2.code) mergedFields.code = p2.code;
+                      if (!mergedFields.price && p2.price > 0) mergedFields.price = p2.price;
+                      if (!mergedFields.boxQty && p2.boxQty) mergedFields.boxQty = p2.boxQty;
+                      if (!mergedFields.hasSoWan && p2.hasSoWan) {
+                        mergedFields.hasSoWan = true;
+                        mergedFields.stepQty = p2.stepQty;
+                      } else if (!mergedFields.stepQty && p2.stepQty) {
+                        mergedFields.stepQty = p2.stepQty;
+                      }
+                      // LD코드 포함 또는 한글이 더 긴 상품명으로 보완
+                      const mKo = (mergedFields.title.match(/[가-힣]/g) || []).length;
+                      if ((p2.hasLd && !mergedFields.hasLd && koCnt >= 2) || (p2.hasLd === mergedFields.hasLd && koCnt > mKo)) {
+                        mergedFields.title = p2.title;
+                        mergedFields.hasLd = p2.hasLd;
+                      }
+                    }
                     if (sc > bestScore || !text) {
                       bestScore = sc;
                       text = t2;
                     }
                     // 코드(6자리), 한글 상품명, 수량, 가격까지 모두 찾아졌으면 즉시 종료
-                    if (p2.code && p2.code.length === 6 && koCnt >= 2 && (p2.boxQty || p2.stepQty) && p2.price > 0) break;
+                    if (mergedFields.code && mergedFields.code.length === 6 && (mergedFields.title.match(/[가-힣]/g) || []).length >= 2 && (mergedFields.boxQty || mergedFields.stepQty) && mergedFields.price > 0) break;
                   }
                 } catch (_) {}
               }
+              job._mergedFields = mergedFields;
             }
             job.text = text || "";
-            job.fields = parseProdLabelText(job.text);
+            job.fields = job._mergedFields || parseProdLabelText(job.text);
             const f = job.fields;
             if (f.code || f.title) {
               if (f.code) fillProdField("newProdCode", f.code);
