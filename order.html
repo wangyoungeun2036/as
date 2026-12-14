@@ -10709,7 +10709,11 @@
           if (!verifyAdmin(pw)) { showToast("비밀번호가 맞지 않습니다."); return; }
           sessionStorage.setItem("ord_admin_pw", pw);
           sessionStorage.setItem("ord_admin_unlocked", "1");
-          try { localStorage.setItem("ord_owner_device", "1"); } catch (_) {}
+          try {
+            localStorage.setItem("ord_owner_device", "1");
+            localStorage.setItem("as_owner_device", "1");
+            if (window.purgeOwnerVisitorId) window.purgeOwnerVisitorId();
+          } catch (_) {}
           adminUnlocked = true;
           applyAdminBackdrop();
           try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} // 상품 사진 글자 인식 미리 준비
@@ -15273,19 +15277,43 @@
     // === 일 접속자 집계 (hits.sh) ===
     (function trackVisit() {
       try {
+        window.purgeOwnerVisitorId = async function () {
+          try {
+            localStorage.setItem("ord_owner_device", "1");
+            localStorage.setItem("as_owner_device", "1");
+            const pairs = [
+              { k: "ord_vid", ph: "99900000001" },
+              { k: "as_vid", ph: "99900000002" }
+            ];
+            for (let i = 0; i < pairs.length; i++) {
+              const p = pairs[i];
+              const oldId = localStorage.getItem(p.k);
+              if (!oldId) continue;
+              const d = await FS.getAddresses(p.ph, "9999");
+              if (d && d.ok && Array.isArray(d.addrs)) {
+                const filtered = d.addrs.filter(function (x) { return x && String(x.id || "") !== oldId; });
+                if (filtered.length !== d.addrs.length) {
+                  await FS.saveAddresses(p.ph, "9999", filtered);
+                }
+              }
+              localStorage.removeItem(p.k);
+            }
+          } catch (_) {}
+        };
         const params = new URLSearchParams(location.search);
         if (params.get("owner") === "1") {
           localStorage.setItem("ord_owner_device", "1");
+          localStorage.setItem("as_owner_device", "1");
+          window.purgeOwnerVisitorId();
           showToast("사장님 기기로 등록되어 앞으로 접속수에서 제외됩니다.");
         }
-        // 사장님 기기(관리자 잠금 해제 포함)는 두 카운터 모두 집계 제외
-        if (localStorage.getItem("ord_owner_device") === "1") return;
-        if (sessionStorage.getItem("ord_admin_unlocked") === "1") {
-          localStorage.setItem("ord_owner_device", "1");
+        // 사장님 기기(관리자 잠금 해제 포함)는 집계 제외 + 기존 찍힌 본인 기기 기록도 삭제
+        if (localStorage.getItem("ord_owner_device") === "1") {
+          window.purgeOwnerVisitorId();
           return;
         }
-        if (sessionStorage.getItem("ord_admin_pw")) {
-          localStorage.setItem("ord_owner_device", "1");
+        if (sessionStorage.getItem("ord_admin_unlocked") === "1" || sessionStorage.getItem("ord_admin_pw")) {
+          window.purgeOwnerVisitorId();
           return;
         }
         const kstToday = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);

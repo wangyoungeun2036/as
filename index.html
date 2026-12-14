@@ -3480,7 +3480,11 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
       isAdmin = true;
       sessionStorage.setItem("as_admin_unlocked", "1");
       sessionStorage.setItem("as_admin_pw", pw);
-      try { localStorage.setItem("as_owner_device", "1"); } catch {}
+      try {
+        localStorage.setItem("as_owner_device", "1");
+        localStorage.setItem("ord_owner_device", "1");
+        if (window.purgeAsOwnerVisitorId) window.purgeAsOwnerVisitorId();
+      } catch {}
       adminModal.classList.remove("open");
       updateAdminUI();
       render();
@@ -4582,23 +4586,6 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
     // 🟢 AS 안내 웹 실접속자 집계 (사장님 기기 제외 · 2분 간격 · 전날 23:59:59 마감 보존)
     (function () {
       try {
-        var params = new URLSearchParams(location.search);
-        if (params.get("owner") === "1") {
-          localStorage.setItem("as_owner_device", "1");
-          return;
-        }
-        var isOwner = function () {
-          return localStorage.getItem("as_owner_device") === "1" ||
-            localStorage.getItem("ord_owner_device") === "1" ||
-            !!sessionStorage.getItem("as_admin_pw") ||
-            !!sessionStorage.getItem("ord_admin_pw");
-        };
-        if (isOwner()) return;
-        var vid = localStorage.getItem("as_vid");
-        if (!vid) {
-          vid = "a_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
-          localStorage.setItem("as_vid", vid);
-        }
         var SUPA_URL = "https://yvzxpfmymtiartxdqgam.supabase.co";
         var SUPA_KEY = "sb_publishable_tuRwGyCdpP1eTYB1Tdf_FQ_kL82ltS0";
         var callRpc = async function (fn, body) {
@@ -4609,6 +4596,49 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           });
           return res.json();
         };
+        window.purgeAsOwnerVisitorId = async function () {
+          try {
+            localStorage.setItem("as_owner_device", "1");
+            localStorage.setItem("ord_owner_device", "1");
+            var pairs = [
+              { k: "as_vid", ph: "99900000002" },
+              { k: "ord_vid", ph: "99900000001" }
+            ];
+            for (var i = 0; i < pairs.length; i++) {
+              var p = pairs[i];
+              var oldId = localStorage.getItem(p.k);
+              if (!oldId) continue;
+              var d = await callRpc("get_addresses", { p_phone: p.ph, p_pin: "9999" });
+              if (d && d.ok && Array.isArray(d.addrs)) {
+                var filtered = d.addrs.filter(function (x) { return x && String(x.id || "") !== oldId; });
+                if (filtered.length !== d.addrs.length) {
+                  await callRpc("save_addresses", { p_phone: p.ph, p_pin: "9999", p_addrs: filtered });
+                }
+              }
+              localStorage.removeItem(p.k);
+            }
+          } catch (_) {}
+        };
+        var params = new URLSearchParams(location.search);
+        if (params.get("owner") === "1") {
+          window.purgeAsOwnerVisitorId();
+          return;
+        }
+        var isOwner = function () {
+          return localStorage.getItem("as_owner_device") === "1" ||
+            localStorage.getItem("ord_owner_device") === "1" ||
+            !!sessionStorage.getItem("as_admin_pw") ||
+            !!sessionStorage.getItem("ord_admin_pw");
+        };
+        if (isOwner()) {
+          window.purgeAsOwnerVisitorId();
+          return;
+        }
+        var vid = localStorage.getItem("as_vid");
+        if (!vid) {
+          vid = "a_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+          localStorage.setItem("as_vid", vid);
+        }
         var pingAsVisitor = async function () {
           try {
             if (isOwner() || document.visibilityState === "hidden") return;
