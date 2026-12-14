@@ -11552,54 +11552,60 @@
       }
 
       // 파란 라벨(꽉 찬 사각형) 찾기
-      //  사진을 900px로 줄여도 작은 라벨이 예전 기준(w>=80 · h>=40 · area>=4000)에 걸려
-      //  통째로 넘어가던 문제가 있어 기준을 w>=45 · h>=25 · area>=1200 · fill>=0.62 로 낮췄습니다.
-      //  (파란 픽셀 기준은 그대로 두어 배경의 잡다한 색은 걸러집니다)
-      //  대신 라벨에 붙어 온 배경(가장자리 밀도가 낮은 줄)은 tightenLabelRect 로 잘라 냅니다.
+      //  어떤 사이즈의 사진이든 파란 박스 또는 빨간 박스(다홍/주황 포함) 안의 흰 글씨 영역을 찾습니다.
       function findLabelRect(data, W, H) {
-        const mask = new Uint8Array(W * H);
+        const blueMask = new Uint8Array(W * H);
+        const redMask = new Uint8Array(W * H);
         for (let p = 0, i = 0; p < W * H; p++, i += 4) {
           const r = data[i], g = data[i + 1], b = data[i + 2];
-          if (b > 95 && b - r > 55 && b - g > 35) mask[p] = 1;
+          if (b > 95 && b - r > 50 && b - g > 30) blueMask[p] = 1;
+          if (r > 110 && r - b > 55 && r - g > 40) redMask[p] = 1;
         }
-        const seen = new Uint8Array(W * H);
-        const stack = new Int32Array(W * H);
+        const minW = Math.max(24, Math.round(W * 0.05));
+        const minH = Math.max(16, Math.round(H * 0.04));
+        const minArea = Math.max(400, Math.round(W * H * 0.002));
         let best = null;
-        for (let p0 = 0; p0 < W * H; p0++) {
-          if (!mask[p0] || seen[p0]) continue;
-          let sp = 0, area = 0, minX = W, minY = H, maxX = 0, maxY = 0;
-          stack[sp++] = p0; seen[p0] = 1;
-          while (sp > 0) {
-            const p = stack[--sp];
-            const x = p % W, y = (p - x) / W;
-            area++;
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-            if (x > 0 && mask[p - 1] && !seen[p - 1]) { seen[p - 1] = 1; stack[sp++] = p - 1; }
-            if (x < W - 1 && mask[p + 1] && !seen[p + 1]) { seen[p + 1] = 1; stack[sp++] = p + 1; }
-            if (y > 0 && mask[p - W] && !seen[p - W]) { seen[p - W] = 1; stack[sp++] = p - W; }
-            if (y < H - 1 && mask[p + W] && !seen[p + W]) { seen[p + W] = 1; stack[sp++] = p + W; }
-          }
-          const w = maxX - minX + 1, h = maxY - minY + 1;
-          if (w < 45 || h < 25 || area < 900) continue;
-          const fill = area / (w * h);
-          if (fill < 0.35) continue;
-          let white = 0;
-          for (let y = minY; y <= maxY; y += 2) {
-            for (let x = minX; x <= maxX; x += 2) {
-              const i = (y * W + x) * 4;
-              if (data[i] > 165 && data[i + 1] > 165 && data[i + 2] > 165) white++;
+        const scanMask = function (mask) {
+          const seen = new Uint8Array(W * H);
+          const stack = new Int32Array(W * H);
+          for (let p0 = 0; p0 < W * H; p0++) {
+            if (!mask[p0] || seen[p0]) continue;
+            let sp = 0, area = 0, minX = W, minY = H, maxX = 0, maxY = 0;
+            stack[sp++] = p0; seen[p0] = 1;
+            while (sp > 0) {
+              const p = stack[--sp];
+              const x = p % W, y = (p - x) / W;
+              area++;
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+              if (x > 0 && mask[p - 1] && !seen[p - 1]) { seen[p - 1] = 1; stack[sp++] = p - 1; }
+              if (x < W - 1 && mask[p + 1] && !seen[p + 1]) { seen[p + 1] = 1; stack[sp++] = p + 1; }
+              if (y > 0 && mask[p - W] && !seen[p - W]) { seen[p - W] = 1; stack[sp++] = p - W; }
+              if (y < H - 1 && mask[p + W] && !seen[p + W]) { seen[p + W] = 1; stack[sp++] = p + W; }
             }
+            const w = maxX - minX + 1, h = maxY - minY + 1;
+            if (w < minW || h < minH || area < minArea) continue;
+            const fill = area / (w * h);
+            if (fill < 0.30) continue;
+            let white = 0;
+            for (let y = minY; y <= maxY; y += 2) {
+              for (let x = minX; x <= maxX; x += 2) {
+                const i = (y * W + x) * 4;
+                if (data[i] > 160 && data[i + 1] > 160 && data[i + 2] > 160) white++;
+              }
+            }
+            const whRatio = white / Math.max(1, (w * h) / 4);
+            if (whRatio < 0.03) continue;
+            const score = area * fill * (1 + Math.min(whRatio, 0.45));
+            if (!best || score > best.score) best = { score: score, x: minX, y: minY, w: w, h: h, area: area, mask: mask };
           }
-          const whRatio = white / Math.max(1, (w * h) / 4);
-          if (whRatio < 0.04) continue;
-          const score = area * fill * (1 + Math.min(whRatio, 0.4));
-          if (!best || score > best.score) best = { score: score, x: minX, y: minY, w: w, h: h, area: area };
-        }
+        };
+        scanMask(blueMask);
+        scanMask(redMask);
         if (!best) return null;
-        return tightenLabelRect(mask, W, best);
+        return tightenLabelRect(best.mask, W, best);
       }
 
       // 라벨에 붙어 온 배경(가장자리 밀도가 낮은 줄)을 잘라 '라벨만' 남깁니다
@@ -11668,8 +11674,8 @@
         const y0 = rect ? rect.y : 0;
         const bw = rect ? rect.w : W;
         const bh = rect ? rect.h : H;
-        // 큰 라벨(예: 308×385)에 3배를 곱하면 글자가 너무 커져 Tesseract가 못 읽으므로 1~3배로 자동 조절합니다
-        const S = rect ? Math.max(1, Math.min(3, Math.round(520 / Math.max(bw, bh)))) : 2;
+        // 라벨 크기에 상관없이 Tesseract가 잘 읽는 520px 안팎으로 1~4배 자동 확대합니다
+        const S = rect ? Math.max(1, Math.min(4, Math.round(520 / Math.max(bw, bh)))) : 2;
         const bin = new Uint8Array(bw * bh);
         for (let y = 0; y < bh; y++) {
           for (let x = 0; x < bw; x++) {
@@ -11714,14 +11720,15 @@
         tmp.width = bw * S; tmp.height = bh * S;
         tmp.getContext("2d").putImageData(od, 0, 0);
         octx.drawImage(tmp, pad, pad);
-        // ③ 파란 라벨 위 '흰 글씨' 전용 고대비 그림 (lum > 175 · 파란 기운이 강한 픽셀 = 파란 배경·테두리는 지움)
+        // ③ 파란·빨간 라벨 위 '흰 글씨' 전용 고대비 그림 (색상 기운이 강한 배경·테두리는 지우고 흰 글씨만 추출)
         const hi = new Uint8Array(bw * bh);
         for (let y = 0; y < bh; y++) {
           for (let x = 0; x < bw; x++) {
             const i = ((y0 + y) * W + (x0 + x)) * 4;
             const r = sd[i], g = sd[i + 1], b = sd[i + 2];
             const lum = (r + g + b) / 3;
-            hi[y * bw + x] = (lum > 175 && (b - r) < 40) ? 1 : 0;
+            const sat = Math.max(r, g, b) - Math.min(r, g, b);
+            hi[y * bw + x] = (lum > 165 && sat < 55) ? 1 : 0;
           }
         }
         if (rect) clearBorderInk(hi, bw, bh);
@@ -11896,6 +11903,10 @@
         });
 
         out.title = titleParts.join(" ").replace(/\s+/g, " ").trim();
+        if (!out.code) {
+          const fallbackCode = String(text || "").match(/\b([09]\d{5})\b/);
+          if (fallbackCode) out.code = fallbackCode[1];
+        }
         return out;
       }
 
