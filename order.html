@@ -11711,7 +11711,7 @@
             for (let dy = 0; dy < S; dy++) {
               for (let dx = 0; dx < S; dx++) {
                 const i = (((y * S + dy) * ow) + (x * S + dx)) * 4;
-                od[i] = v; od[i + 1] = v; od[i + 2] = v; od[i + 3] = 255;
+                od.data[i] = v; od.data[i + 1] = v; od.data[i + 2] = v; od.data[i + 3] = 255;
               }
             }
           }
@@ -11745,7 +11745,7 @@
             for (let dy = 0; dy < S; dy++) {
               for (let dx = 0; dx < S; dx++) {
                 const i = (((y * S + dy) * ow) + (x * S + dx)) * 4;
-                hd[i] = v; hd[i + 1] = v; hd[i + 2] = v; hd[i + 3] = 255;
+                hd.data[i] = v; hd.data[i + 1] = v; hd.data[i + 2] = v; hd.data[i + 3] = 255;
               }
             }
           }
@@ -11924,8 +11924,8 @@
               try { text = await ocrWithBackend(imgSrc); } catch (_) {}
             }
             if (!text) {
-              // 원본 색 라벨(color)을 1순위로 시도하고, 고대비(hi) · 흑백(bin)을 차례로 시도해 가장 많은 정보가 읽힌 결과를 채택합니다.
-              const tries = [canvases.color, canvases.hi, canvases.bin].filter(Boolean);
+              // 고대비(hi)가 이제 진짜 흑백 글씨로 그려지므로 1순위, 다음 color, bin 순으로 시도합니다.
+              const tries = (canvases.rect ? [canvases.hi, canvases.color, canvases.bin] : [canvases.color, canvases.hi, canvases.bin]).filter(Boolean);
               const ocrOpts = canvases.rect ? { psm: "6" } : { psm: "3" };
               let bestScore = -1;
               for (let ti = 0; ti < tries.length; ti++) {
