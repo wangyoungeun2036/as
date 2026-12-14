@@ -568,7 +568,7 @@
         <label style="color:#92400e;font-weight:800;">재고 수량 (비워두면 무제한 주문)</label>
         <input type="number" min="0" id="newProdStock" placeholder="비워두면 계속 주문 가능 (예: 120)" style="background:#fef08a;border:2px solid #eab308;font-weight:800;color:#111827;" />
       </div>
-      <a id="addProdBtn" href="prompt:상품 주문서 앱에 새 상품 사진 올렸어요. 바로 인식해서 등록해 주세요." class="btn btn-primary" style="display:block;width:100%;text-align:center;text-decoration:none;box-sizing:border-box;">상품 올리기</a>
+      <button type="button" id="addProdBtn" class="btn btn-primary" style="display:block;width:100%;">상품 올리기</button>
       <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
         <label>📋 상품 정보 붙여넣기 (자동 분리)</label>
         <textarea id="bulkProdInput" rows="2" placeholder="예: 927414 키티 투명 브러시 케이스 15개 단위 한박스 30"></textarea>
@@ -1942,14 +1942,36 @@
       }
       window.pushOrderKV = pushKV;
 
+      window.__ordMemKV = window.__ordMemKV || {};
+      const origGet = Storage.prototype.getItem;
+      Storage.prototype.getItem = function(k) {
+        const v = origGet.call(this, k);
+        if (v !== null && v !== undefined) return v;
+        if (this === localStorage && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) {
+          return window.__ordMemKV[k];
+        }
+        return null;
+      };
       Storage.prototype.setItem = function(k, v) {
-        origSet.call(this, k, v);
+        const sv = String(v);
+        try {
+          origSet.call(this, k, sv);
+          if (this === localStorage && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) {
+            delete window.__ordMemKV[k];
+          }
+        } catch (_) {
+          // 브라우저 localStorage(5MB)가 꽉 차도 메모리와 서버(Supabase)에는 정상 저장되도록 유지
+          if (this === localStorage) window.__ordMemKV[k] = sv;
+        }
         if (this === localStorage && !window.__ordSyncingFromRemote && isSyncKey(k)) {
-          pushKV({ [k]: String(v) });
+          pushKV({ [k]: sv });
         }
       };
       Storage.prototype.removeItem = function(k) {
-        origRem.call(this, k);
+        try { origRem.call(this, k); } catch (_) {}
+        if (this === localStorage && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) {
+          delete window.__ordMemKV[k];
+        }
         if (this === localStorage && !window.__ordSyncingFromRemote && isSyncKey(k)) {
           pushKV({ [k]: null });
         }
