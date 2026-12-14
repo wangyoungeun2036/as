@@ -10542,7 +10542,7 @@
                   ${cardCode ? `<span style="font-size:11.5px;font-weight:900;color:#1d4ed8;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;">· [${escapeHtml(cardCode)}] ${escapeHtml(cardCodeLabel || "약칭없음")}</span>` : ""}
                 </div>
                 <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;margin-left:auto;">
-                  ${o.canceled ? "" : `<button type="button" class="mini-btn" data-toggle-shipped="${escapeHtml(o.id)}" style="padding:3px 8px;font-size:11px;font-weight:900;margin:0;${o.shipped ? 'background:#2563eb;color:#fff;border-color:#2563eb;' : 'background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;'}">${o.shipped ? '🚚 발송완료 ✓' : '🚚 발송완료'}</button>`}
+                  ${o.canceled ? "" : `<button type="button" class="mini-btn" data-toggle-shipped="${escapeHtml(o.id)}" style="padding:3px 8px;font-size:11px;font-weight:900;margin:0;${o.shipped ? 'background:#2563eb;color:#fff;border-color:#2563eb;' : 'background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;'}">${o.shipped ? '🚚 발송완료' : '🚚 발송하기'}</button>`}
                   <div style="display:flex;align-items:center;gap:4px;">
                     ${o.deliveryType === "퀵" ? '<span style="display:inline-block;background:#dc2626;color:#fff;font-size:10.5px;font-weight:900;padding:1px 6px;border-radius:6px;white-space:nowrap;flex:0 0 auto;">🏍️ 퀵 요청</span>' : ''}
                     ${printCountBadgeHtml(o)}
