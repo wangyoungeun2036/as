@@ -1987,40 +1987,12 @@
         return e;
       }
       function pickMode() {
-        if (mode) return Promise.resolve(mode);
-        if (!probe) {
-          probe = (async function () {
-            try {
-              const res = await fetch("api/supa?ping=1", { method: "GET" });
-              if (res && res.ok) {
-                const d = await res.json().catch(function () { return null; });
-                if (d && d.ok === true) return "proxy";
-              }
-            } catch (_) {}
-            return "direct";
-          })();
-        }
-        return probe.then(function (m) { mode = m; return m; });
+        return Promise.resolve("direct");
       }
       async function request(method, path, body) {
-        const m = await pickMode();
         const ctrl = (typeof AbortController === "function") ? new AbortController() : null;
         const timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (_) {} }, 25000) : null;
         try {
-          if (m === "proxy") {
-            let res = null;
-            try {
-              res = await fetch("api/supa", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ method: method, path: path, body: body === undefined ? null : body }),
-                signal: ctrl ? ctrl.signal : undefined
-              });
-            } catch (_) { throw netError(); }
-            const d = await res.json().catch(function () { return null; });
-            if (!d || typeof d.status !== "number") throw netError();
-            return { status: d.status, json: d.json };
-          }
           const opt = { method: method, headers: { "apikey": KEY, "Authorization": "Bearer " + KEY } };
           if (body !== undefined && body !== null) {
             opt.headers["Content-Type"] = "application/json";

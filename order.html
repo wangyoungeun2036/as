@@ -952,7 +952,6 @@
     // ===== ☁️ Supabase 연동 (Firestore 하루 읽기 한도(429) 문제 해결 · RLS/RPC 보안) =====
     // 손님·사장님 화면이 Supabase(yvzxpfmymtiartxdqgam)와 직접 주고받습니다.
     //  · 웹페이지(GitHub Pages)  : 브라우저가 Supabase REST·RPC 로 바로 통신
-    //  · 미니앱(앱 화면)        : 바깥 인터넷이 막혀 있어 앱 백엔드(api/supa)가 대신 통신
     //  · 읽기: ping(버전 신호) 1건 폴링 → 바뀐 것만 다시 받기
     //  · 쓰기·개인정보: DB 안의 RPC 함수가 관리자 비밀번호·PIN 을 직접 검증 (소스를 봐도 못 뚫림)
     const SUPABASE_CONFIG = {
@@ -976,43 +975,14 @@
         return e;
       }
 
-      // 앱 화면(미니앱)인지 확인 — 앱이면 백엔드(api/supa)가 대신 통신합니다
       function pickMode() {
-        if (mode) return Promise.resolve(mode);
-        if (!probe) {
-          probe = (async function () {
-            try {
-              const res = await fetch("api/supa?ping=1", { method: "GET" });
-              if (res && res.ok) {
-                const d = await res.json().catch(function () { return null; });
-                if (d && d.ok === true) return "proxy";
-              }
-            } catch (_) {}
-            return "direct";
-          })();
-        }
-        return probe.then(function (m) { mode = m; return m; });
+        return Promise.resolve("direct");
       }
 
       async function request(method, path, body) {
-        const m = await pickMode();
         const ctrl = (typeof AbortController === "function") ? new AbortController() : null;
         const timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (_) {} }, 25000) : null;
         try {
-          if (m === "proxy") {
-            let res = null;
-            try {
-              res = await fetch("api/supa", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ method: method, path: path, body: body === undefined ? null : body }),
-                signal: ctrl ? ctrl.signal : undefined
-              });
-            } catch (_) { throw netError(); }
-            const d = await res.json().catch(function () { return null; });
-            if (!d || typeof d.status !== "number") throw netError();
-            return { status: d.status, json: d.json };
-          }
           const opt = { method: method, headers: { "apikey": KEY, "Authorization": "Bearer " + KEY } };
           if (body !== undefined && body !== null) {
             opt.headers["Content-Type"] = "application/json";
