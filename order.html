@@ -12403,11 +12403,11 @@
         if (mStarCode) out.code = mStarCode[1];
 
         // 텍스트 전체에서 LD 코드 최우선 추출 (예: 1211_LD07_1_, 1211 1007 1_, LD17_1, LD07_11, LD30_ 1 → LD30_1)
-        const mGlobalLd = rawStr.match(/(?:^|[\s|[\]()])((?:\d{1,6}\s*[_-]\s*)?(?:LD|10|12|1D)\s*\d{1,3}(?:\s*[_-]\s*\d{1,3}|\s+\d{1,3})?\s*[_-]?)(?=$|[\s|[\]()가-힣])/i);
+        const mGlobalLd = rawStr.match(/(?:^|[\s|[\]()])((?:\d{1,6}(?:\s*[_-]\s*|\s+))?(?:LD|10|12|1D)\s*\d{1,3}(?:\s*[_-]\s*\d{1,3}|\s+\d{1,3})?\s*[_-]?)(?=$|[\s|[\]()가-힣])/i);
         if (mGlobalLd) {
           let cleanedLd = mGlobalLd[1].toUpperCase().replace(/\s*([_-])\s*/g, "$1").replace(/\s+/g, "_").trim();
           // 1211_1007_1_ 또는 1211_1207_1_ 등 LD가 10/12/1D로 오인식된 경우 LD로 복원
-          cleanedLd = cleanedLd.replace(/^(\d{1,6}_)?(?:10|12|1D)(\d{2}_)/, "$1LD$2");
+          cleanedLd = cleanedLd.replace(/^(\d{1,6}_)?(?:10|12|1D)(\d{2}(?:_|$))/, "$1LD$2");
           out.ldCode = cleanedLd;
         }
 
@@ -12441,7 +12441,7 @@
           if (/(?:LD|10|12|1D)\s*\d{2}/i.test(line)) {
             // LD 코드 위쪽 줄은 바코드·QR 잡음이므로 상품명 후보 초기화
             titleParts.length = 0;
-            let remLd = line.replace(/(?:\d{1,6}\s*[_-]\s*)?(?:LD|10|12|1D)\s*\d+(?:\s*[_-]\s*\d+|\s+\d{1,2})?\s*[_-]?/gi, "").trim();
+            let remLd = line.replace(/(?:\d{1,6}(?:\s*[_-]\s*|\s+))?(?:LD|10|12|1D)\s*\d+(?:\s*[_-]\s*\d+|\s+\d{1,2})?\s*[_-]?/gi, "").trim();
             remLd = remLd.replace(/^[_\s-]+|[_\s-]+$/g, "").trim();
             const remKo = (remLd.match(/[가-힣]/g) || []).length;
             if (remKo < 2) return;
