@@ -2399,8 +2399,8 @@
         return await pullAll(isAdmin, ping); // 처음 여는 기기·신호 없음·읽기 실패 → 통째로
       }
       const ordersChanged = prev.ordersVer !== ping.ordersVer;
-      const prodChanged = prev.prodVer !== ping.prodVer;
-      if (prodChanged || o.force) { try { await window.pullOrderMeta(); } catch (_) {} }
+      // 당겨서 새로고침·일반 접속·새로고침 버튼 모두 항상 서버 최신 상품/순서를 맞춰 줍니다
+      try { await window.pullOrderMeta(); } catch (_) {}
       if (ordersChanged || o.force) {
         await pullOrdersAndDetectNew(isAdmin);
         try { if (typeof refreshHistoryFab === "function") refreshHistoryFab(); } catch (_) {}
