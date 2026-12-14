@@ -5788,9 +5788,10 @@
       H += 34 + 34 + (isQuick ? 52 : 0);                  // (퀵: 1.5배 배송방법) · 받는분 · 연락처
       H += addrLines.length * 32 + memoLines.length * 24; // 주소 · 비고
       H += 10 + 16 + 30 + 16;                             // 여백 · 구분선 · 상품 헤더 · 구분선
-      itemBlocks.forEach(b => {
+      itemBlocks.forEach((b, bIdx) => {
         H += b.nameLines.length * itemNameLineH + itemPriceLineH;
         if (b.barValue && barModW) H += BARCODE_BLOCK_H;  // 🏷️ 상품코드 바코드 자리도 높이에 더합니다
+        if (isAdminPrint && bIdx < itemBlocks.length - 1) H += 14; // 관리자 영수증 상품별 얇은 구분선 여백
       });
       H += 16 + 34 + 44 + 16 + 24;                        // 구분선 · 총수량 · 합계 · 구분선 · 감사문구(아래 여백 최소)
       H += 12;                                            // 바닥 여백 12px — 종이가 불필요하게 길어지지 않게
@@ -5940,7 +5941,7 @@
       let totalQty = 0;
       let totalAmt = 0;
       let hasUnpriced = false;
-      itemBlocks.forEach(({ it, nameLines, barValue }) => {
+      itemBlocks.forEach(({ it, nameLines, barValue }, itemIdx) => {
         ctx.font = itemNameFont;
         ctx.fillStyle = "#111827";
         nameLines.forEach(ln => { ctx.fillText(ln, pad, y); y += itemNameLineH; });
@@ -5974,6 +5975,19 @@
           y += BARCODE_TOP_GAP;
           drawCode128(ctx, barValue, pad, y, barModW, BARCODE_H);
           y += BARCODE_H + BARCODE_BOTTOM_GAP;
+        }
+        // 관리자 영수증에는 상품 사이마다 얇은 구분선 표시
+        if (isAdminPrint && itemIdx < itemBlocks.length - 1) {
+          y += 4;
+          ctx.save();
+          ctx.strokeStyle = "#cbd5e1";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(pad, y);
+          ctx.lineTo(W - pad, y);
+          ctx.stroke();
+          ctx.restore();
+          y += 10;
         }
       });
 
@@ -12413,8 +12427,8 @@
                       bestScore = sc;
                       text = t2;
                     }
-                    // 코드(6자리), 한글 상품명, 수량 또는 가격이 완벽히 찾아졌으면 즉시 종료
-                    if (p2.code && p2.code.length === 6 && koCnt >= 2 && (p2.boxQty || p2.stepQty || p2.price > 0)) break;
+                    // 코드(6자리), 한글 상품명, 수량, 가격까지 모두 찾아졌으면 즉시 종료
+                    if (p2.code && p2.code.length === 6 && koCnt >= 2 && (p2.boxQty || p2.stepQty) && p2.price > 0) break;
                   }
                 } catch (_) {}
               }
