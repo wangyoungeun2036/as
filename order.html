@@ -5780,10 +5780,28 @@
       // 영수증 인쇄 시: 너무 크지 않게 기존 대비 약 1.3~1.4배(27px/25px)로 보기 좋게 맞춤
       const itemNameFont = isAdminPrint ? "bold 27px 'Pretendard', sans-serif" : "bold 20px 'Pretendard', sans-serif";
       const itemNameLineH = isAdminPrint ? 35 : 26;
+      const itemSpecFont = isAdminPrint ? "bold 20px 'Pretendard', sans-serif" : "16px 'Pretendard', sans-serif";
+      const itemSpecLineH = isAdminPrint ? 26 : 22;
       const itemPriceLineH = isAdminPrint ? 38 : 34;
+      const _prodListForSpec = (() => { try { return getMergedProducts(); } catch (_) { return []; } })();
+      const _specByKey = {};
+      _prodListForSpec.forEach(p => {
+        if (!p) return;
+        const sp = String(p.spec || "").trim();
+        if (!sp) return;
+        if (p.id) _specByKey[String(p.id)] = sp;
+        if (p.code) _specByKey[String(p.code)] = sp;
+      });
       const itemBlocks = orderObj.items.map(it => {
-        const nameLines = wrapLines(`[${it.code || it.id}] ${it.title}`, isAdminPrint ? innerW : (innerW - 10), itemNameFont);
-        return { it, nameLines, barValue: barcodeValueOf(it.code || it.id) };
+        const specTxt = String(it.spec || _specByKey[String(it.id || "")] || _specByKey[String(it.code || "")] || "").trim();
+        let rawTitle = String(it.title || "");
+        if (specTxt) {
+          const escSpec = specTxt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          rawTitle = rawTitle.replace(new RegExp("\\s*" + escSpec + "\\s*$", "i"), "").trim();
+        }
+        const nameLines = wrapLines(`[${it.code || it.id}] ${rawTitle}`, isAdminPrint ? innerW : (innerW - 10), itemNameFont);
+        const specLines = specTxt ? wrapLines(specTxt, isAdminPrint ? innerW : (innerW - 10), itemSpecFont) : [];
+        return { it, nameLines, specLines, barValue: barcodeValueOf(it.code || it.id) };
       });
       // 🏷️ 상품코드 바코드: 영수증 안 모든 품목이 같은 굵기(모듈 폭)가 되도록 가장 긴 코드 기준으로 한 번만 계산합니다
       const BARCODE_H = 20;                       // 바 높이(px) — 가로 모듈 폭은 그대로 두고 높이만 절반으로
@@ -5804,7 +5822,7 @@
       H += addrLines.length * 32 + memoLines.length * 24; // 주소 · 비고
       H += 10 + 16 + 30 + 16;                             // 여백 · 구분선 · 상품 헤더 · 구분선
       itemBlocks.forEach((b, bIdx) => {
-        H += b.nameLines.length * itemNameLineH + itemPriceLineH;
+        H += b.nameLines.length * itemNameLineH + (b.specLines ? b.specLines.length * itemSpecLineH : 0) + itemPriceLineH;
         if (b.barValue && barModW) H += BARCODE_BLOCK_H;  // 🏷️ 상품코드 바코드 자리도 높이에 더합니다
         if (isAdminPrint && bIdx < itemBlocks.length - 1) H += 14; // 관리자 영수증 상품별 얇은 구분선 여백
       });
@@ -5956,10 +5974,15 @@
       let totalQty = 0;
       let totalAmt = 0;
       let hasUnpriced = false;
-      itemBlocks.forEach(({ it, nameLines, barValue }, itemIdx) => {
+      itemBlocks.forEach(({ it, nameLines, specLines, barValue }, itemIdx) => {
         ctx.font = itemNameFont;
         ctx.fillStyle = "#111827";
         nameLines.forEach(ln => { ctx.fillText(ln, pad, y); y += itemNameLineH; });
+        if (specLines && specLines.length) {
+          ctx.font = itemSpecFont;
+          ctx.fillStyle = "#475569";
+          specLines.forEach(ln => { ctx.fillText(ln, pad, y); y += itemSpecLineH; });
+        }
         const q = Number(it.qty) || 0;
         const pr = Number(it.price) || 0;
         totalQty += q;
@@ -12455,16 +12478,18 @@
             line = remLd;
           }
 
-          // 1-2) 소박(X)/완박(Y) 라벨 형식 (소박에 숫자가 없으면 단위는 0)
+          // 1-2) 소박(X)/완박(Y) 라벨 형식 (소박에 숫자가 없거나 0이면 빈칸)
           if (/소박|완박/.test(line)) {
             out.hasSoWan = true;
             const mSo = line.match(/소박\s*\(?\s*(\d{1,4})?\s*\)?/);
             const mWan = line.match(/완박\s*\(?\s*(\d{1,4})?\s*\)?/);
-            out.stepQty = (mSo && mSo[1] && Number(mSo[1]) > 0) ? Number(mSo[1]) : 0;
-            if (mWan && mWan[1]) {
-              out.boxQty = Number(mWan[1]) || 0;
+            const soNum = (mSo && mSo[1] && Number(mSo[1]) > 0) ? String(Number(mSo[1])) : "";
+            const wanNum = (mWan && mWan[1] && Number(mWan[1]) > 0) ? String(Number(mWan[1])) : "";
+            out.stepQty = soNum ? Number(soNum) : 0;
+            if (wanNum) {
+              out.boxQty = Number(wanNum) || 0;
             }
-            out.spec = "소박(" + (mSo && mSo[1] ? mSo[1] : "") + ")/완박(" + (mWan && mWan[1] ? mWan[1] : "") + ")";
+            out.spec = "소박(" + soNum + ")/완박(" + wanNum + ")";
             afterQty = true;
             return;
           }
@@ -12521,6 +12546,7 @@
           if (hangulMatches.length >= 2) {
             let clean = line.replace(/\d{1,4}\s*개?\s*단위/g, "");
             clean = clean.replace(/한\s*박스\s*\d{1,4}\s*개?/g, "").trim();
+            clean = clean.replace(/소박\s*\(?\s*\d{0,4}\s*\)?\s*\/?\s*완박\s*\(?\s*\d{0,4}\s*\)?/g, "").trim();
             clean = clean.replace(/\b([A-Za-z])\1{1,}\b/g, "").trim(); // EEE, III 등 QR 반복 영문 잡음 제거
             clean = clean.replace(/\b(EME|TML|QR)\b/gi, "").trim();
             clean = clean.replace(/\b[A-Za-z]{1,2}\b/g, "").trim();
@@ -14091,7 +14117,7 @@
         memo,
         items: picked.map(p => {
           const b = calcProdBonus(p, cart[p.id]);
-          const it = { id: p.id, code: p.code || p.id, title: p.title, unit: p.unit, qty: cart[p.id], price: p.price };
+          const it = { id: p.id, code: p.code || p.id, title: p.title, spec: p.spec || "", unit: p.unit, qty: cart[p.id], price: p.price };
           if (b.bonus > 0) { it.bonusQty = b.bonus; it.totalQty = b.totalQty; it.effPrice = b.effPrice; }
           return it;
         })
