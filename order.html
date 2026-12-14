@@ -6340,18 +6340,10 @@
           const b = Number(box) > 0 ? Number(box) : 0;
           let list = [];
           if (mid > 0 && mid !== step) {
-            if (q <= 0) {
-              if (b > 0) {
-                list = [{ v: mid, t: "+기본(" + mid + ")", c: "indigo" }, { v: mid * 2, t: "+2배(" + (mid * 2) + ")", c: "gray" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
-              } else {
-                list = [{ v: mid, t: "+기본(" + mid + ")", c: "indigo" }, { v: mid + step, t: "+추가(" + (mid + step) + ")", c: "gray" }, { v: mid * 2, t: "+2배(" + (mid * 2) + ")", c: "indigo" }];
-              }
+            if (b > 0) {
+              list = [{ v: mid, t: "+기본(" + mid + ")", c: "indigo" }, { v: step, t: "+추가(" + step + ")", c: "gray" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
             } else {
-              if (b > 0) {
-                list = [{ v: -step, t: "-" + step, c: "gray" }, { v: step, t: "+" + step, c: "indigo" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
-              } else {
-                list = [{ v: -step, t: "-" + step, c: "gray" }, { v: step, t: "+" + step, c: "indigo" }, { v: step * 2, t: "+" + (step * 2), c: "indigo" }];
-              }
+              list = [{ v: mid, t: "+기본(" + mid + ")", c: "indigo" }, { v: step, t: "+추가(" + step + ")", c: "gray" }, { v: mid * 2, t: "+2배(" + (mid * 2) + ")", c: "indigo" }];
             }
           } else if (mid > 0 && b > 0) {
             list = [{ v: step, t: "+수량(" + step + ")", c: "gray" }, { v: mid, t: "+수량(" + mid + ")", c: "indigo" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
