@@ -1526,14 +1526,28 @@
       if (b && b !== "skip") return b.unlimited ? null : b;
       return null;
     }
-    function localStockSnapshot() {
-      const kv = {};
+    function getAllOrdKeys() {
+      const seen = new Set();
       try {
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (!k) continue;
-          if (k.indexOf("ord_cfg_") === 0 || k.indexOf("ord_cprod_") === 0) kv[k] = localStorage.getItem(k);
+          if (k) seen.add(k);
         }
+      } catch (_) {}
+      try {
+        if (window.__ordMemKV && typeof window.__ordMemKV === "object") {
+          Object.keys(window.__ordMemKV).forEach(k => { if (k) seen.add(k); });
+        }
+      } catch (_) {}
+      return Array.from(seen);
+    }
+    window.getAllOrdKeys = getAllOrdKeys;
+    function localStockSnapshot() {
+      const kv = {};
+      try {
+        getAllOrdKeys().forEach(k => {
+          if (k.indexOf("ord_cfg_") === 0 || k.indexOf("ord_cprod_") === 0) kv[k] = localStorage.getItem(k);
+        });
       } catch (_) {}
       return kv;
     }
@@ -2009,19 +2023,30 @@
           window.__ordSyncingFromRemote = true;
           try {
             Object.keys(data).forEach(k => {
-              if (isSyncKey(k)) origSet.call(localStorage, k, String(data[k]));
+              if (isSyncKey(k)) {
+                const sv = String(data[k]);
+                try {
+                  origSet.call(localStorage, k, sv);
+                  if (window.__ordMemKV && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) delete window.__ordMemKV[k];
+                } catch (_) {
+                  window.__ordMemKV = window.__ordMemKV || {};
+                  window.__ordMemKV[k] = sv;
+                }
+              }
             });
             // 🔥 서버에서 지워진 키(주문 삭제 복구·상품 삭제 해제 등)는 이 기기에서도 지웁니다
             //  → PC에서 복구하면 폰에서도 즉시 복구됩니다 (기기마다 목록이 어긋나던 원인)
             const stale = [];
-            for (let i = 0; i < localStorage.length; i++) {
-              const k = localStorage.key(i);
-              if (!k || !isSyncKey(k)) continue;
-              if (Object.prototype.hasOwnProperty.call(data, k)) continue;
-              if (pending && Object.prototype.hasOwnProperty.call(pending, k)) continue; // 아직 올리는 중인 값은 그대로 둡니다
+            getAllOrdKeys().forEach(k => {
+              if (!k || !isSyncKey(k)) return;
+              if (Object.prototype.hasOwnProperty.call(data, k)) return;
+              if (pending && Object.prototype.hasOwnProperty.call(pending, k)) return; // 아직 올리는 중인 값은 그대로 둡니다
               stale.push(k);
-            }
-            stale.forEach(k => origRem.call(localStorage, k));
+            });
+            stale.forEach(k => {
+              try { origRem.call(localStorage, k); } catch (_) {}
+              if (window.__ordMemKV && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) delete window.__ordMemKV[k];
+            });
           } finally {
             window.__ordSyncingFromRemote = false;
           }
@@ -5029,15 +5054,14 @@
 
     function loadCustomProducts() {
       const list = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
+      getAllOrdKeys().forEach(k => {
         if (k && k.startsWith("ord_cprod_")) {
           try {
             const p = JSON.parse(localStorage.getItem(k) || "null");
             if (p && p.id) list.push(p);
           } catch {}
         }
-      }
+      });
       return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }
 
@@ -5385,15 +5409,14 @@
     }
     function loadDeletedOrderInfos() {
       const out = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k || !k.startsWith(ORDER_DEL_PREFIX)) continue;
+      getAllOrdKeys().forEach(k => {
+        if (!k || !k.startsWith(ORDER_DEL_PREFIX)) return;
         let at = "";
         try { at = (JSON.parse(localStorage.getItem(k) || "{}") || {}).at || ""; } catch (_) {}
         const id = k.slice(ORDER_DEL_PREFIX.length);
         if (isOrderPermDeleted(id)) continue; // 영구삭제한 주문은 복구 목록에도 남기지 않습니다
         out.push({ id, at });
-      }
+      });
       return out;
     }
 
@@ -12164,7 +12187,7 @@
           reader.onload = (ev) => {
             const img = new Image();
             img.onload = () => {
-              const IMG_LIMIT = 140000;
+              const IMG_LIMIT = 85000;
               const encode = (max, quality) => {
                 let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
                 if (w > max || h > max) {
@@ -12179,7 +12202,7 @@
                 cx.drawImage(img, 0, 0, w, h);
                 return canvas.toDataURL("image/jpeg", quality);
               };
-              const plans = [[900, 0.84], [900, 0.72], [800, 0.65], [700, 0.62], [600, 0.58]];
+              const plans = [[800, 0.76], [720, 0.68], [640, 0.6], [540, 0.54]];
               let out = "";
               for (let pi = 0; pi < plans.length; pi++) {
                 out = encode(plans[pi][0], plans[pi][1]);
