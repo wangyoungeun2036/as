@@ -10511,7 +10511,9 @@
             : "";
           const ordRowStyle = o.canceled
             ? 'background:#f1f5f9;border-color:#cbd5e1;border-left:5px solid #64748b;opacity:0.85;'
-            : ordPalettes[ordIdx % ordPalettes.length];
+            : (o.shipped
+                ? 'background:#f5f3ff;border-color:#a78bfa;border-left:5px solid #7c3aed;'
+                : ordPalettes[ordIdx % ordPalettes.length]);
           ordersHtml += `
             <div class="order-row" style="${ordRowStyle}">
               <div style="display:flex;align-items:center;gap:5px;margin-bottom:2px;min-width:0;">
