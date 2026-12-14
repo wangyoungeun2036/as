@@ -2310,6 +2310,7 @@
 
     function notifyDesktopNewOrder(order, count) {
       try {
+        if (!sessionStorage.getItem("ord_admin_pw")) return;
         if (!("Notification" in window) || Notification.permission !== "granted") return;
         const title = count > 1 ? "🛒 새 주문 " + count + "건이 들어왔어요" : "🛒 새 주문이 들어왔어요";
         const n = new Notification(title, {
@@ -2322,6 +2323,7 @@
     }
 
     function showNewOrderBanner(orders) {
+      if (!sessionStorage.getItem("ord_admin_pw")) return;
       const el = document.getElementById("newOrderBanner");
       const body = document.getElementById("newOrderBannerBody");
       if (!el || !body) return;
@@ -2479,6 +2481,7 @@
       const orders = list.filter(function (o) { return o && o.id && fresh.indexOf(String(o.id)) >= 0; })
         .sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); });
       if (!orders.length) return 0;
+      if (!isAdmin || !sessionStorage.getItem("ord_admin_pw")) return 0;
       playNewOrderSound();
       notifyDesktopNewOrder(orders[0], orders.length);
       showNewOrderBanner(orders);
