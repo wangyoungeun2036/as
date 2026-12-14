@@ -12522,7 +12522,7 @@
           }
         });
 
-        const pureTitle = titleParts.join(" ").replace(/\s+/g, " ").trim();
+        const pureTitle = titleParts.join("").replace(/\s+/g, " ").trim();
         out.title = pureTitle;
         if (!out.code) {
           const fallbackCode = String(text || "").match(/\b([09]\d{5})\b/);
