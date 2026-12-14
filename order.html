@@ -6399,9 +6399,12 @@
               const dispAddr = (o.addr && o.addr.trim()) ? o.addr.trim() : (b.addr || "");
               return `<div style="position:relative;display:flex;gap:10px;align-items:stretch;border:1.5px solid #cbd5e1;border-radius:10px;padding:8px;background:#fff;">
                 <div style="flex:0 0 74px;border-radius:7px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">
-                  ${b.img
-                    ? `<img src="${escapeHtml(String(b.img || ""))}" data-biz-zoom="${escapeHtml(String(b.id || ""))}" style="width:74px;height:90px;object-fit:cover;display:block;cursor:zoom-in;" />`
-                    : `<a href="${escapeHtml(String(b.drive_url || "#"))}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:74px;height:90px;background:#f0fdf4;color:#047857;text-decoration:none;font-size:10.5px;font-weight:900;text-align:center;padding:4px;">📁 드라이브<br/>보관됨</a>`}
+                  ${(() => {
+                    if (b.img) return `<img src="${escapeHtml(String(b.img || ""))}" data-biz-zoom="${escapeHtml(String(b.id || ""))}" style="width:74px;height:90px;object-fit:cover;display:block;cursor:zoom-in;" />`;
+                    const dm = String(b.drive_url || "").match(/\/d\/([^/]+)/);
+                    if (dm) return `<a href="${escapeHtml(String(b.drive_url || "#"))}" target="_blank" rel="noopener" style="display:block;width:74px;height:90px;position:relative;background:#f0fdf4;text-decoration:none;"><img src="https://drive.google.com/thumbnail?id=${escapeHtml(dm[1])}&sz=w400" style="width:74px;height:90px;object-fit:cover;display:block;" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';" /><span style="display:none;flex-direction:column;align-items:center;justify-content:center;width:74px;height:90px;color:#047857;font-size:10.5px;font-weight:900;text-align:center;padding:4px;">📁 드라이브<br/>보관됨</span></a>`;
+                    return `<a href="${escapeHtml(String(b.drive_url || "#"))}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:74px;height:90px;background:#f0fdf4;color:#047857;text-decoration:none;font-size:10.5px;font-weight:900;text-align:center;padding:4px;">📁 드라이브<br/>보관됨</a>`;
+                  })()}
                 </div>
                 <div style="flex:1;min-width:0;padding-right:24px;font-size:12px;line-height:1.45;color:#334155;">
                   <div style="font-size:13.5px;font-weight:900;color:#0f172a;margin-bottom:2px;word-break:break-word;">${escapeHtml(dispName)}</div>
@@ -9413,6 +9416,12 @@
         const ph = r.phone || "(번호없음)";
         const nick = r.nick && r.nick !== "사업자등록증" ? r.nick : "상호 미입력";
         const isAsk = String(bizDelAskId || "") === r.id;
+        const ocrMeta = loadBizOcr(r.id) || {};
+        const confirmBadge = (!r.img && r.drive_url)
+          ? `<span style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:900;white-space:nowrap;">📁 백업됨</span>`
+          : (ocrMeta.confirmed
+            ? `<span style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:900;white-space:nowrap;">✅ 검수확정</span>`
+            : `<span style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:900;white-space:nowrap;">⏳ 검수전</span>`);
         let mbadge = `<span style="background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:900;white-space:nowrap;">❌ 미매칭</span>`;
         try {
           const m = resolveClientMatch({ addr: { phone: ph }, ordererPhone: ph });
@@ -9427,6 +9436,7 @@
               <div style="font-size:15.5px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;word-break:break-all;">👤 ${escapeHtml(ph)}</div>
               <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
                 <span style="font-size:12.5px;font-weight:800;color:${nick === "상호 미입력" ? "#94a3b8" : "#334155"};word-break:keep-all;">🏢 ${escapeHtml(nick)}</span>
+                ${confirmBadge}
                 ${mbadge}
               </div>
             </div>
@@ -9830,7 +9840,11 @@
           ? `<img src="${escapeHtml(r.img)}" alt="사업자등록증 사진" style="display:block;width:100%;max-height:42vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-top:8px;" />
              <button type="button" data-bd-save="1" style="width:100%;margin-top:6px;padding:8px;border:1px solid #93c5fd;border-radius:9px;background:#fff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;">📥 사진 저장</button>`
           : (r.drive_url
-            ? `<a href="${escapeHtml(r.drive_url)}" target="_blank" rel="noopener" style="display:block;margin-top:8px;font-size:13px;font-weight:900;color:#047857;background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:14px;text-align:center;text-decoration:none;">📁 구글 드라이브에 보관됨 · 사진 보기 ↗</a>`
+            ? (() => {
+                const dm = String(r.drive_url || "").match(/\/d\/([^/]+)/);
+                const thumb = dm ? `<img src="https://drive.google.com/thumbnail?id=${escapeHtml(dm[1])}&sz=w1200" alt="사업자등록증 사진" style="display:block;width:100%;max-height:42vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-top:8px;" onerror="this.style.display='none';" />` : "";
+                return `${thumb}<a href="${escapeHtml(r.drive_url)}" target="_blank" rel="noopener" style="display:block;margin-top:8px;font-size:13px;font-weight:900;color:#047857;background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:11px;text-align:center;text-decoration:none;">📁 구글 드라이브에 보관됨 · 원본 보기 ↗</a>`;
+              })()
             : `<div style="margin-top:8px;font-size:12px;color:#94a3b8;background:#fff;border:1px dashed #cbd5e1;border-radius:10px;padding:14px;text-align:center;">사진이 없어요</div>`)}
         <div style="margin-top:8px;padding:10px;border:1px solid #bfdbfe;border-radius:10px;background:#f8fafc;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
@@ -9850,7 +9864,10 @@
             <div><label style="font-size:11px;color:#64748b;font-weight:800;">주소</label><input id="bdOcrAddr" value="${escapeHtml(savedOcr.addr || "")}" placeholder="사업장 소재지" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /></div>
             <div><label style="font-size:11px;color:#64748b;font-weight:800;">우편번호</label><div style="display:flex;gap:4px;"><input id="bdOcrZip" value="${escapeHtml(savedOcr.zip || "")}" maxlength="5" placeholder="우편번호" style="width:100%;min-width:0;padding:6px 6px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;" /><button type="button" id="bdOcrZipBtn" style="flex:0 0 auto;padding:6px 7px;border:1px solid #a5f3fc;border-radius:7px;background:#ecfeff;color:#0e7490;font-size:11px;font-weight:900;cursor:pointer;">🔎</button></div></div>
           </div>
-          <button type="button" id="bdOcrSaveBtn" style="width:100%;margin-top:7px;padding:7px;border:1px solid #1d4ed8;border-radius:8px;background:#1d4ed8;color:#fff;font-size:12px;font-weight:900;cursor:pointer;">💾 인식 내용 저장</button>
+          <div style="display:flex;gap:6px;margin-top:7px;">
+            <button type="button" id="bdOcrSaveBtn" style="flex:1;padding:8px 6px;border:1px solid #1d4ed8;border-radius:8px;background:#fff;color:#1d4ed8;font-size:12px;font-weight:900;cursor:pointer;">💾 임시 저장</button>
+            <button type="button" id="bdOcrConfirmBtn" style="flex:1.4;padding:8px 6px;border:0;border-radius:8px;background:${(!r.img && r.drive_url) ? "#047857" : (savedOcr.confirmed ? "#059669" : "#1d4ed8")};color:#fff;font-size:12px;font-weight:900;cursor:pointer;">${(!r.img && r.drive_url) ? "📁 드라이브 백업 완료" : (savedOcr.confirmed ? "✅ 검수 확정됨 (백업 대기)" : "✅ 수정·검수 확정 (드라이브 백업)")}</button>
+          </div>
         </div>
         <div style="margin-top:8px;font-size:14px;font-weight:900;color:#0f172a;word-break:keep-all;">🏢 ${escapeHtml(dispName)}</div>
         <div style="margin-top:4px;font-size:11.5px;color:#64748b;font-weight:800;">🕒 등록/수정 ${escapeHtml(r.at || "-")}</div>
@@ -9940,8 +9957,7 @@
       };
       const reOcrBtn = document.getElementById("bdReOcrBtn");
       if (reOcrBtn) reOcrBtn.onclick = function () { runBizOcrNow(false); };
-      const ocrSaveBtn = document.getElementById("bdOcrSaveBtn");
-      if (ocrSaveBtn) ocrSaveBtn.onclick = async function () {
+      const saveOcrWithConfirm = async function (markConfirmed) {
         const cur = readOcrInputs();
         if (cur.addr && !/^\d{5}$/.test(cur.zip || "")) {
           const z = await lookupBizZipNow(cur.addr);
@@ -9955,11 +9971,34 @@
             const zEl = document.getElementById("bdOcrZip");
             if (aEl) aEl.value = "";
             if (zEl) zEl.value = "";
-            return;
+            return false;
           }
         }
+        const prev = loadBizOcr(r.id) || {};
+        if (markConfirmed) {
+          cur.confirmed = true;
+          cur.confirmedAt = nowStr();
+        } else {
+          cur.confirmed = !!prev.confirmed;
+          if (prev.confirmedAt) cur.confirmedAt = prev.confirmedAt;
+        }
         saveBizOcr(r.id, cur);
-        showToast("사업자등록증 인식 내용을 저장했어요.");
+        return true;
+      };
+      const ocrSaveBtn = document.getElementById("bdOcrSaveBtn");
+      if (ocrSaveBtn) ocrSaveBtn.onclick = async function () {
+        if (await saveOcrWithConfirm(false)) {
+          showToast("사업자등록증 내용을 임시 저장했어요.");
+        }
+      };
+      const ocrConfirmBtn = document.getElementById("bdOcrConfirmBtn");
+      if (ocrConfirmBtn) ocrConfirmBtn.onclick = async function () {
+        if (await saveOcrWithConfirm(true)) {
+          ocrConfirmBtn.style.background = (!r.img && r.drive_url) ? "#047857" : "#059669";
+          ocrConfirmBtn.textContent = (!r.img && r.drive_url) ? "📁 드라이브 백업 완료" : "✅ 검수 확정됨 (백업 대기)";
+          showToast("✅ 검수 확정 완료! 다음 백업 때 구글 드라이브로 옮겨집니다.");
+          try { render(); } catch (_) {}
+        }
       };
       const hasSavedOcr = !!(savedOcr.bizNo || savedOcr.ceo || savedOcr.addr || savedOcr.bizType || savedOcr.bizItem);
       if (r.img && !hasSavedOcr) { runBizOcrNow(true); }
