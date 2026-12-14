@@ -762,6 +762,11 @@
       <h2 style="margin:0 0 4px;font-size:16.5px;font-weight:900;">📷 상품 사진 관리 (최대 3장)</h2>
       <div id="prodImgsModalName" style="font-size:12.5px;font-weight:800;color:#1d4ed8;margin-bottom:10px;"></div>
       <div id="prodImgsModalGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;"></div>
+      <div id="prodImgsOcrStatus" style="font-size:12px;font-weight:800;margin-bottom:8px;display:none;line-height:1.4;"></div>
+      <label id="prodImgsOcrApplyWrap" style="display:none;align-items:center;gap:6px;font-size:12px;font-weight:800;color:#0f172a;margin-bottom:10px;cursor:pointer;background:#f0fdf4;border:1px solid #86efac;padding:7px 9px;border-radius:8px;">
+        <input type="checkbox" id="prodImgsOcrApplyChk" checked style="width:16px;height:16px;accent-color:#16a34a;flex-shrink:0;" />
+        <span>인식된 라벨 정보로 상품코드·상품명·규격·가격도 함께 바꾸기</span>
+      </label>
       <label id="prodImgsAddLabel" style="display:block;text-align:center;padding:10px;border-radius:10px;border:1.5px dashed #3b82f6;background:#eff6ff;color:#1d4ed8;font-size:13px;font-weight:900;cursor:pointer;margin-bottom:10px;">
         ➕ 사진 추가하기 (최대 3장)
         <input type="file" id="prodImgsModalFile" accept="image/*" multiple style="display:none;" />
@@ -12398,6 +12403,70 @@
         return out;
       }
 
+      async function extractProdLabelFields(imgSrc) {
+        const imgEl = await loadImgEl(imgSrc);
+        const canvases = makeOcrCanvas(imgEl);
+        let text = "";
+        let mergedFields = null;
+        if (!isWebHostPage()) {
+          try { text = await ocrWithBackend(imgSrc); } catch (_) {}
+        }
+        if (!text) {
+          const candidateCanvases = [
+            canvases.full,
+            canvases.right,
+            canvases.bottom,
+            canvases.label
+          ].filter(Boolean);
+          let bestScore = -1;
+          for (let ci = 0; ci < candidateCanvases.length; ci++) {
+            const cvs = candidateCanvases[ci];
+            try {
+              const t2 = await ocrWithTesseract(cvs, { psm: "3" });
+              if (t2 && t2.trim()) {
+                const p2 = parseProdLabelText(t2);
+                const codePts = p2.code ? (p2.code.length === 6 ? 30 : 10) : 0;
+                const koCnt = (p2.title.match(/[가-힣]/g) || []).length;
+                const ldPts = p2.ldCode ? 20 : 0;
+                const pricePts = p2.price > 0 ? 15 : 0;
+                const qtyPts = ((p2.stepQty || p2.hasSoWan) ? 10 : 0) + (p2.boxQty ? 10 : 0);
+                const sc = codePts + ldPts + (koCnt >= 2 ? 15 : 0) + qtyPts + pricePts;
+                if (!mergedFields) {
+                  mergedFields = Object.assign({}, p2);
+                } else {
+                  if (!mergedFields.code && p2.code) mergedFields.code = p2.code;
+                  if (!mergedFields.ldCode && p2.ldCode) mergedFields.ldCode = p2.ldCode;
+                  if (!mergedFields.price && p2.price > 0) mergedFields.price = p2.price;
+                  if (!mergedFields.boxQty && p2.boxQty) mergedFields.boxQty = p2.boxQty;
+                  if (!mergedFields.hasSoWan && p2.hasSoWan) {
+                    mergedFields.hasSoWan = true;
+                    mergedFields.stepQty = p2.stepQty;
+                  } else if (!mergedFields.stepQty && p2.stepQty) {
+                    mergedFields.stepQty = p2.stepQty;
+                  }
+                  const mKo = (mergedFields.title.match(/[가-힣]/g) || []).length;
+                  if (koCnt > mKo) {
+                    mergedFields.title = p2.title;
+                  }
+                }
+                if (sc > bestScore || !text) {
+                  bestScore = sc;
+                  text = t2;
+                }
+                if (mergedFields.code && mergedFields.code.length === 6 && (mergedFields.title.match(/[가-힣]/g) || []).length >= 2 && (mergedFields.boxQty || mergedFields.stepQty) && mergedFields.price > 0) break;
+              }
+            } catch (_) {}
+          }
+        }
+        const f = mergedFields || parseProdLabelText(text || "");
+        if (f.ldCode) {
+          const cleanT = (f.title || "").replace(new RegExp("^" + f.ldCode + "\\s*", "i"), "").trim();
+          f.title = cleanT ? (f.ldCode + " " + cleanT) : f.ldCode;
+        }
+        return { text: text || "", fields: f };
+      }
+      window.__extractProdLabelFields = extractProdLabelFields;
+
       // 사진을 고르면 곧바로 읽기 시작합니다 (저장을 눌러도 읽을 때까지 기다립니다)
       function startProdOcr(imgSrc) {
         const job = { done: false, failed: false, text: "", fields: null, startedAt: Date.now() };
@@ -12405,72 +12474,10 @@
         setProdOcrStatus("🔍 사진에서 글자 읽는 중...", "#0f766e");
         job.promise = (async function () {
           try {
-            const imgEl = await loadImgEl(imgSrc);
-            const canvases = makeOcrCanvas(imgEl);
-            let text = "";
-            if (!isWebHostPage()) {
-              try { text = await ocrWithBackend(imgSrc); } catch (_) {}
-            }
-            if (!text) {
-              // 크기·비율 상관없이 글자가 들어있을 수 있는 영역들을 순차적으로 시도합니다 (전체 고화질 확대 → 오른쪽/아래 부분 → 색상라벨)
-              const candidateCanvases = [
-                canvases.full,
-                canvases.right,
-                canvases.bottom,
-                canvases.label
-              ].filter(Boolean);
-
-              let bestScore = -1;
-              let mergedFields = null;
-              for (let ci = 0; ci < candidateCanvases.length; ci++) {
-                const cvs = candidateCanvases[ci];
-                try {
-                  const t2 = await ocrWithTesseract(cvs, { psm: "3" });
-                  if (t2 && t2.trim()) {
-                    const p2 = parseProdLabelText(t2);
-                    const codePts = p2.code ? (p2.code.length === 6 ? 30 : 10) : 0;
-                    const koCnt = (p2.title.match(/[가-힣]/g) || []).length;
-                    const ldPts = p2.ldCode ? 20 : 0;
-                    const pricePts = p2.price > 0 ? 15 : 0;
-                    const qtyPts = ((p2.stepQty || p2.hasSoWan) ? 10 : 0) + (p2.boxQty ? 10 : 0);
-                    const sc = codePts + ldPts + (koCnt >= 2 ? 15 : 0) + qtyPts + pricePts;
-                    if (!mergedFields) {
-                      mergedFields = Object.assign({}, p2);
-                    } else {
-                      if (!mergedFields.code && p2.code) mergedFields.code = p2.code;
-                      if (!mergedFields.ldCode && p2.ldCode) mergedFields.ldCode = p2.ldCode;
-                      if (!mergedFields.price && p2.price > 0) mergedFields.price = p2.price;
-                      if (!mergedFields.boxQty && p2.boxQty) mergedFields.boxQty = p2.boxQty;
-                      if (!mergedFields.hasSoWan && p2.hasSoWan) {
-                        mergedFields.hasSoWan = true;
-                        mergedFields.stepQty = p2.stepQty;
-                      } else if (!mergedFields.stepQty && p2.stepQty) {
-                        mergedFields.stepQty = p2.stepQty;
-                      }
-                      const mKo = (mergedFields.title.match(/[가-힣]/g) || []).length;
-                      if (koCnt > mKo) {
-                        mergedFields.title = p2.title;
-                      }
-                    }
-                    if (sc > bestScore || !text) {
-                      bestScore = sc;
-                      text = t2;
-                    }
-                    // 코드(6자리), 한글 상품명, 수량, 가격까지 모두 찾아졌으면 즉시 종료
-                    if (mergedFields.code && mergedFields.code.length === 6 && (mergedFields.title.match(/[가-힣]/g) || []).length >= 2 && (mergedFields.boxQty || mergedFields.stepQty) && mergedFields.price > 0) break;
-                  }
-                } catch (_) {}
-              }
-              job._mergedFields = mergedFields;
-            }
-            job.text = text || "";
-            job.fields = job._mergedFields || parseProdLabelText(job.text);
+            const res = await extractProdLabelFields(imgSrc);
+            job.text = res.text;
+            job.fields = res.fields;
             const f = job.fields;
-            // LD코드가 있으면 상품명 맨 앞에 확실하게 합침 (예: LD07_11 통나무위 치이카와 도장 피규어)
-            if (f.ldCode) {
-              const cleanT = (f.title || "").replace(new RegExp("^" + f.ldCode + "\\s*", "i"), "").trim();
-              f.title = cleanT ? (f.ldCode + " " + cleanT) : f.ldCode;
-            }
             if (f.code || f.title) {
               if (f.code) fillProdField("newProdCode", f.code);
               if (f.title) fillProdField("newProdTitle", f.title);
@@ -12844,6 +12851,13 @@
           const addLbl = document.getElementById("prodImgsAddLabel");
           if (!m || !grid) return;
           let curImgs = getProdImgs(p).slice(0, 3);
+          let ocrPatch = null;
+          const ocrStatusEl = document.getElementById("prodImgsOcrStatus");
+          const ocrApplyWrap = document.getElementById("prodImgsOcrApplyWrap");
+          const ocrApplyChk = document.getElementById("prodImgsOcrApplyChk");
+          if (ocrStatusEl) { ocrStatusEl.style.display = "none"; ocrStatusEl.textContent = ""; }
+          if (ocrApplyWrap) ocrApplyWrap.style.display = "none";
+          if (ocrApplyChk) ocrApplyChk.checked = true;
           if (nameEl) nameEl.textContent = (p.code ? "[" + p.code + "] " : "") + (p.title || "");
           const drawGrid = () => {
             grid.innerHTML = "";
@@ -12882,10 +12896,12 @@
             if (!files || !files.length) return;
             const remain = Math.max(0, 3 - curImgs.length);
             let promoted = false;
+            let lastAddedOut = "";
             for (const f of files.slice(0, remain)) {
               try {
                 const out = await window.__compressProdImageFile(f);
                 if (!out) continue;
+                lastAddedOut = out;
                 if (curImgs.length > 0 && await isWideLabelImg(curImgs[0]) && !(await isWideLabelImg(out))) {
                   curImgs.unshift(out);
                   promoted = true;
@@ -12896,6 +12912,34 @@
             }
             drawGrid();
             if (promoted) showToast("✨ 새 사진을 1번 대표로 올리고 기존 가로 사진은 2번째로 옮겼어요!");
+            if (lastAddedOut && typeof window.__extractProdLabelFields === "function") {
+              if (ocrStatusEl) {
+                ocrStatusEl.style.display = "block";
+                ocrStatusEl.style.color = "#0f766e";
+                ocrStatusEl.textContent = "🔍 새 사진에서 라벨 글자 읽는 중...";
+              }
+              try {
+                const res = await window.__extractProdLabelFields(lastAddedOut);
+                const f = res && res.fields;
+                if (f && (f.code || f.title || f.price > 0 || f.boxQty > 0 || f.hasSoWan)) {
+                  ocrPatch = f;
+                  if (ocrStatusEl) {
+                    ocrStatusEl.style.color = "#047857";
+                    ocrStatusEl.textContent = "✅ 라벨 인식: "
+                      + (f.code || "-")
+                      + (f.title ? " · " + f.title : "")
+                      + ((f.stepQty || f.hasSoWan) ? " · " + f.stepQty + "개 단위" : "")
+                      + (f.boxQty ? " · 한박스 " + f.boxQty : "")
+                      + (f.price ? " · " + f.price.toLocaleString("ko-KR") + "원" : "");
+                  }
+                  if (ocrApplyWrap) ocrApplyWrap.style.display = "flex";
+                } else if (ocrStatusEl) {
+                  ocrStatusEl.style.display = "none";
+                }
+              } catch (_) {
+                if (ocrStatusEl) ocrStatusEl.style.display = "none";
+              }
+            }
           };
           if (fileEl) {
             fileEl.onchange = async (ev) => {
@@ -12909,13 +12953,28 @@
           document.getElementById("prodImgsSaveBtn").onclick = async () => {
             const saveBtn = document.getElementById("prodImgsSaveBtn");
             const doneBusy = window.setBtnBusy(saveBtn, "⏳ 저장 중...");
-            saveProdConfig(p.id, p.unit, p.price, p.stepQty, p.boxQty, undefined, undefined, undefined, undefined, undefined, undefined, curImgs);
+            const applyOcr = !!(ocrPatch && ocrApplyChk && ocrApplyChk.checked);
+            const nextCode = applyOcr && ocrPatch.code ? ocrPatch.code : p.code;
+            const nextTitle = applyOcr && ocrPatch.title ? ocrPatch.title : p.title;
+            const nextStep = applyOcr && (ocrPatch.hasSoWan || ocrPatch.stepQty > 0) ? ocrPatch.stepQty : p.stepQty;
+            const nextBox = applyOcr && ocrPatch.boxQty > 0 ? ocrPatch.boxQty : p.boxQty;
+            const nextPrice = applyOcr && ocrPatch.price > 0 ? ocrPatch.price : p.price;
+            const nextUnit = applyOcr && (ocrPatch.hasSoWan || ocrPatch.stepQty > 0) ? (nextStep + "개 단위") : p.unit;
+            saveProdConfig(p.id, nextUnit, nextPrice, nextStep, nextBox, undefined, undefined, nextTitle, nextCode, undefined, undefined, curImgs);
             try {
               const rawCp = (window.__ordCprodGet ? window.__ordCprodGet("ord_cprod_" + p.id) : localStorage.getItem("ord_cprod_" + p.id));
               if (rawCp) {
                 const cpObj = JSON.parse(rawCp);
                 cpObj.img = curImgs[0] || "";
                 cpObj.imgs = curImgs.slice(1, 3);
+                if (applyOcr) {
+                  cpObj.code = nextCode;
+                  cpObj.title = nextTitle;
+                  cpObj.unit = nextUnit;
+                  cpObj.stepQty = nextStep;
+                  cpObj.boxQty = nextBox;
+                  cpObj.price = nextPrice;
+                }
                 localStorage.setItem("ord_cprod_" + p.id, JSON.stringify(cpObj));
               }
             } catch (_) {}
@@ -12923,7 +12982,7 @@
             doneBusy();
             m.classList.remove("open");
             render();
-            showToast("상품 사진(" + curImgs.length + "장)을 저장했어요!");
+            showToast(applyOcr ? "✅ 라벨 정보와 사진(" + curImgs.length + "장)을 함께 반영했어요!" : "상품 사진(" + curImgs.length + "장)을 저장했어요!");
           };
           m.classList.add("open");
         };
