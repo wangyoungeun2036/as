@@ -531,8 +531,9 @@
     <div class="card-box">
       <h2>➕ 새 상품 올리기</h2>
       <div class="field" style="background:#eff6ff;padding:10px;border-radius:10px;border:1.5px solid #93c5fd;">
-        <label style="color:#1e40af;font-weight:800;">📷 상품 사진 등록 (최대 3장 · 자동 압축 저장)</label>
+        <label style="color:#1e40af;font-weight:800;">📷 상품 사진 등록 (최대 3장 · 자동 압축 · PC Ctrl+V 붙여넣기)</label>
         <input type="file" id="newProdImgFile" accept="image/*" multiple />
+        <div style="margin-top:5px;font-size:11.5px;color:#1d4ed8;font-weight:700;">💡 PC에서는 사진 복사 후 이 화면에서 <b>Ctrl+V</b>로 바로 붙일 수 있어요.</div>
         <div id="newProdImgPreviews" style="display:none;gap:8px;flex-wrap:wrap;margin-top:8px;"></div>
         <img id="newProdImgPreview" src="" style="display:none;width:96px;height:96px;object-fit:cover;border-radius:10px;margin-top:6px;border:1px solid #cbd5e1;" />
         <div id="newProdOcrStatus" style="display:none;margin-top:6px;font-size:11.5px;font-weight:800;line-height:1.45;background:#f0fdfa;border:1px solid #99f6e4;border-radius:8px;padding:5px 8px;"></div>
@@ -12458,33 +12459,66 @@
       window.__renderNewProdPreviews = renderNewProdPreviews;
       if (window.__newProdImgs.length) renderNewProdPreviews();
 
+      const handleNewProdFiles = async (files) => {
+        if (!files || !files.length) return;
+        if (!Array.isArray(window.__newProdImgs)) window.__newProdImgs = [];
+        const remain = Math.max(0, 3 - window.__newProdImgs.length);
+        if (remain <= 0) {
+          showToast("사진은 최대 3장까지 올릴 수 있어요.");
+          return;
+        }
+        const hadFirst = window.__newProdImgs.length > 0;
+        const picked = files.slice(0, remain);
+        if (files.length > remain) showToast("최대 3장까지만 추가됩니다.");
+        let added = 0;
+        for (const f of picked) {
+          try {
+            const out = await compressProdImageFile(f);
+            if (out) { window.__newProdImgs.push(out); added++; }
+          } catch (_) {}
+        }
+        renderNewProdPreviews();
+        if (!hadFirst && window.__newProdImgs[0]) {
+          try { startProdOcr(window.__newProdImgs[0]); } catch (_) {}
+        }
+        return added;
+      };
       const fileIn = document.getElementById("newProdImgFile");
       if (fileIn) {
         fileIn.onchange = async (e) => {
           const files = Array.from((e.target && e.target.files) || []);
-          if (!files.length) return;
-          if (!Array.isArray(window.__newProdImgs)) window.__newProdImgs = [];
-          const remain = Math.max(0, 3 - window.__newProdImgs.length);
-          if (remain <= 0) {
-            showToast("사진은 최대 3장까지 올릴 수 있어요.");
-            fileIn.value = "";
-            return;
-          }
-          const hadFirst = window.__newProdImgs.length > 0;
-          const picked = files.slice(0, remain);
-          if (files.length > remain) showToast("최대 3장까지만 추가됩니다.");
-          for (const f of picked) {
-            try {
-              const out = await compressProdImageFile(f);
-              if (out) window.__newProdImgs.push(out);
-            } catch (_) {}
-          }
-          renderNewProdPreviews();
-          if (!hadFirst && window.__newProdImgs[0]) {
-            try { startProdOcr(window.__newProdImgs[0]); } catch (_) {}
-          }
+          await handleNewProdFiles(files);
           fileIn.value = "";
         };
+      }
+      if (!window.__newProdPasteBound) {
+        window.__newProdPasteBound = true;
+        document.addEventListener("paste", async (e) => {
+          const wrap = document.getElementById("adminUploadWrap");
+          if (!wrap || wrap.style.display === "none") return;
+          const cd = e.clipboardData || window.clipboardData;
+          if (!cd) return;
+          const imgFiles = [];
+          if (cd.items && cd.items.length) {
+            for (let i = 0; i < cd.items.length; i++) {
+              const it = cd.items[i];
+              if (it && it.type && it.type.indexOf("image/") === 0) {
+                const f = it.getAsFile();
+                if (f) imgFiles.push(f);
+              }
+            }
+          }
+          if (!imgFiles.length && cd.files && cd.files.length) {
+            for (let i = 0; i < cd.files.length; i++) {
+              const f = cd.files[i];
+              if (f && f.type && f.type.indexOf("image/") === 0) imgFiles.push(f);
+            }
+          }
+          if (!imgFiles.length) return;
+          e.preventDefault();
+          const added = await handleNewProdFiles(imgFiles);
+          if (added > 0) showToast("📋 붙여넣은 사진을 추가했어요!");
+        });
       }
 
       const parseBulkProdBtn = document.getElementById("parseBulkProdBtn");
