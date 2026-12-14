@@ -10204,7 +10204,15 @@
       if (!filteredOrders.length) {
         ordersHtml += `<div style="font-size:13px;color:#64748b;">표시할 주문이 없어요.</div>`;
       } else {
-        filteredOrders.forEach(o => {
+        const ordPalettes = [
+          'background:#eff6ff;border-color:#93c5fd;border-left:5px solid #2563eb;',
+          'background:#fefce8;border-color:#fde047;border-left:5px solid #ca8a04;',
+          'background:#f5f3ff;border-color:#c4b5fd;border-left:5px solid #7c3aed;',
+          'background:#ecfeff;border-color:#67e8f9;border-left:5px solid #0891b2;',
+          'background:#fdf2f8;border-color:#f9a8d4;border-left:5px solid #db2777;',
+          'background:#fff7ed;border-color:#fdba74;border-left:5px solid #ea580c;'
+        ];
+        filteredOrders.forEach((o, ordIdx) => {
           // 📦 관리자 접수 목록 카드: 품목마다 [상품코드]를 앞에 붙이고 "수량 × 단가"로 보여 줍니다
           //  · 예: "[927639] 4종 짱구 파스텔 시계 (20개 × 5,100원)" ("(20개 × 가격문의)"는 단가 0 품목)
           //  · 📋 여러 품목은 쉼표로 붙이지 않고 **한 줄에 한 품목씩**(<br>) 보여 줍니다
@@ -10216,8 +10224,8 @@
             ? (cardCodeRec ? String(clientDisplay(cardCodeRec) || "").trim() : String((o.addr && o.addr.clientName) || "").trim())
             : "";
           const ordRowStyle = o.canceled
-            ? 'background:#f8fafc;border-color:#cbd5e1;'
-            : (o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#fff7ed;border-color:#fdba74;');
+            ? 'background:#f1f5f9;border-color:#cbd5e1;border-left:5px solid #64748b;opacity:0.85;'
+            : ordPalettes[ordIdx % ordPalettes.length];
           ordersHtml += `
             <div class="order-row" style="${ordRowStyle}">
               <div style="display:flex;align-items:center;gap:5px;margin-bottom:2px;min-width:0;">
