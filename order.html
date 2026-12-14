@@ -13700,16 +13700,26 @@
 
       let addrHtml = "";
       if (addrs.length) {
+        const slotTotal = Math.max(5, addrs.length);
+        const slotBtns = [];
+        for (let si = 0; si < slotTotal; si++) {
+          const a = addrs[si];
+          if (a) {
+            slotBtns.push(`<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-modal-addr="${escapeHtml(a.id)}">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`);
+          } else {
+            slotBtns.push(`<button type="button" class="addr-chip" data-modal-add-addr="${si + 1}" style="border:1.5px dashed #93c5fd;background:#f8fbff;color:#1d4ed8;font-weight:800;">+ ${si + 1}번 등록</button>`);
+          }
+        }
         addrHtml = `
           <div class="addr-strip addr-highlight" style="margin-bottom:10px;">
-            <div class="addr-strip-head">
+            <div class="addr-strip-head" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
               <span>✨ 받을 배송지 선택 (${addrs.length}/15)</span>
+              <button type="button" class="mini-btn" id="modalGoAddrBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(6~15)</button>
             </div>
-            <div class="chip-row">
-              ${addrs.map(a => `<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-modal-addr="${escapeHtml(a.id)}">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`).join("")}
+            <div class="chip-row" style="flex-wrap:wrap;">
+              ${slotBtns.join("")}
             </div>
             ${selAddr ? `<div class="selected-addr-detail"><b>${escapeHtml(selAddr.nick)}</b> · ${escapeHtml(selAddr.name)} (${escapeHtml(selAddr.phone)})<br/>${zipOfAddr(selAddr) ? `<b style="color:#0e7490;">📮 [${zipOfAddr(selAddr)}]</b> ` : ""}${escapeHtml(selAddr.addr)}</div>` : ""}
-            <button type="button" class="btn" id="modalGoAddrBtn" style="width:100%;margin-top:10px;padding:11px;font-size:13.5px;font-weight:900;background:#fff;color:#1d4ed8;border:2px solid #1d4ed8;border-radius:10px;">➕ 배송지 등록/관리</button>
           </div>`;
       }
 
@@ -13888,10 +13898,18 @@
       });
 
       const goAddr = document.getElementById("modalGoAddrBtn");
-      if (goAddr) goAddr.onclick = () => {
+      const openAddrTabFromModal = () => {
         document.getElementById("orderModal").classList.remove("open");
         switchTab("address");
+        setTimeout(() => {
+          const b = document.getElementById("bulkAddrInput");
+          if (b) { try { b.focus(); } catch (_) {} }
+        }, 80);
       };
+      if (goAddr) goAddr.onclick = openAddrTabFromModal;
+      document.querySelectorAll("[data-modal-add-addr]").forEach(btn => {
+        btn.onclick = openAddrTabFromModal;
+      });
       document.querySelectorAll("[data-modal-addr]").forEach(btn => {
         btn.onclick = () => {
           setSelectedAddrId(btn.getAttribute("data-modal-addr"));
