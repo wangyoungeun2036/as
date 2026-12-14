@@ -10464,6 +10464,36 @@
         return !o.canceled; // 전체 = 진행 중인 주문(미처리 + 완료)
       });
       const doneOrders = activeOrders.filter(o => !!o.done);
+      // 📅 일별 주문 합계 (취소 주문 제외)
+      const dailySummaryMap = {};
+      activeOrders.forEach(o => {
+        const dKey = String(displayKst24(o.date) || "").slice(0, 10) || "날짜없음";
+        if (!dailySummaryMap[dKey]) dailySummaryMap[dKey] = { count: 0, total: 0 };
+        dailySummaryMap[dKey].count += 1;
+        dailySummaryMap[dKey].total += (Number(myOrdTotal(o)) || 0);
+      });
+      const dailyKeys = Object.keys(dailySummaryMap).sort((a, b) => b.localeCompare(a));
+      const todayKstStr = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+      const renderDailyRow = (dKey) => {
+        const row = dailySummaryMap[dKey];
+        const isToday = dKey === todayKstStr;
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:7px;${isToday ? 'background:#dbeafe;border:1px solid #93c5fd;' : 'background:#fff;border:1px solid #e2e8f0;'}">
+          <span style="font-size:12.5px;font-weight:900;color:${isToday ? '#1e40af' : '#334155'};">${escapeHtml(dKey)}${isToday ? ' <span style="background:#2563eb;color:#fff;font-size:10px;padding:1px 5px;border-radius:5px;margin-left:3px;">오늘</span>' : ''}</span>
+          <span style="font-size:12.5px;font-weight:800;color:#475569;">${row.count}건 · <b style="color:#b91c1c;font-size:13.5px;">${row.total.toLocaleString("ko-KR")}원</b></span>
+        </div>`;
+      };
+      const dailySummaryHtml = dailyKeys.length ? `
+        <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;padding:8px 9px;margin-bottom:8px;">
+          <div style="font-size:12px;font-weight:900;color:#0f172a;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
+            <span>📅 일별 주문 합계 <span style="font-weight:700;color:#64748b;font-size:11px;">(취소 제외)</span></span>
+            <span style="font-size:11.5px;font-weight:800;color:#1d4ed8;">총 ${activeOrders.length}건 · ${activeOrders.reduce((s, o) => s + (Number(myOrdTotal(o)) || 0), 0).toLocaleString("ko-KR")}원</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            ${dailyKeys.slice(0, 5).map(renderDailyRow).join("")}
+          </div>
+          ${dailyKeys.length > 5 ? `<details style="margin-top:5px;"><summary style="font-size:11.5px;font-weight:800;color:#475569;cursor:pointer;padding:2px 0;">이전 날짜 더보기 (${dailyKeys.length - 5}일)</summary><div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">${dailyKeys.slice(5).map(renderDailyRow).join("")}</div></details>` : ""}
+        </div>
+      ` : "";
       selectedOrdIds = new Set(Array.from(selectedOrdIds).filter(id => orders.some(o => o.id === id)));
       const allFilteredSelected = filteredOrders.length > 0 && filteredOrders.every(o => selectedOrdIds.has(o.id));
       let ordersHtml = `
@@ -10479,6 +10509,7 @@
               <button type="button" class="mini-btn" data-ord-filter="canceled" style="${orderFilter==='canceled' ? 'background:#334155;color:#fff;border-color:#334155;' : 'background:#f8fafc;color:#475569;'}">🚫 취소 (${canceledOrders.length})</button>
             </div>
           </div>
+          ${dailySummaryHtml}
           <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:10px;padding:8px 9px;margin-bottom:8px;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:900;color:#991b1b;cursor:pointer;">
