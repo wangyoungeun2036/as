@@ -6339,7 +6339,21 @@
           const mid = Number(halfBox) > 0 ? Number(halfBox) : 0;
           const b = Number(box) > 0 ? Number(box) : 0;
           let list = [];
-          if (mid > 0 && b > 0) {
+          if (mid > 0 && mid !== step) {
+            if (q <= 0) {
+              if (b > 0) {
+                list = [{ v: mid, t: "+기본(" + mid + ")", c: "indigo" }, { v: mid * 2, t: "+2배(" + (mid * 2) + ")", c: "gray" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
+              } else {
+                list = [{ v: mid, t: "+기본(" + mid + ")", c: "indigo" }, { v: mid + step, t: "+추가(" + (mid + step) + ")", c: "gray" }, { v: mid * 2, t: "+2배(" + (mid * 2) + ")", c: "indigo" }];
+              }
+            } else {
+              if (b > 0) {
+                list = [{ v: -step, t: "-" + step, c: "gray" }, { v: step, t: "+" + step, c: "indigo" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
+              } else {
+                list = [{ v: -step, t: "-" + step, c: "gray" }, { v: step, t: "+" + step, c: "indigo" }, { v: step * 2, t: "+" + (step * 2), c: "indigo" }];
+              }
+            }
+          } else if (mid > 0 && b > 0) {
             list = [{ v: step, t: "+수량(" + step + ")", c: "gray" }, { v: mid, t: "+수량(" + mid + ")", c: "indigo" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
           } else if (b > 0) {
             if (b > step * 2) {
@@ -6355,7 +6369,7 @@
           // 같은 수량이 두 번 나오지 않게, 모자라면 단위 배수로 채웁니다
           const seenV = {};
           const out = [];
-          list.forEach(function (x) { if (x.v > 0 && !seenV[x.v]) { seenV[x.v] = 1; out.push(x); } });
+          list.forEach(function (x) { if (x.v !== 0 && !seenV[x.v]) { seenV[x.v] = 1; out.push(x); } });
           let mult = 4;
           while (out.length < 3 && mult < 12) {
             const v = step * mult;
