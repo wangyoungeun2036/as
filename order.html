@@ -11838,31 +11838,64 @@
           return raw.replace(/[^0-9가-힣A-Za-z()~·/,.\s]/g, " ").replace(/\s+/g, " ").trim();
         }).filter(Boolean);
         const titleParts = [];
-        let afterBox = false; // 박스 수량 줄 뒤에 딸려 읽힌 라벨 밖 글자는 이름에 넣지 않습니다
+        let afterQty = false;
+
         lines.forEach(function (line) {
-          let m = line.match(/(\d{1,3})\s*개\s*단위/);
-          if (m && !out.stepQty) { out.stepQty = Number(m[1]) || 0; return; }
-          m = line.match(/한\s*박스\s*(\d{1,4})/) || line.match(/(\d{1,4})\s*개?\s*박스/);
-          if (m && !out.boxQty) { out.boxQty = Number(m[1]) || 0; afterBox = true; return; }
-          // 반박스 120 처럼 '박스'가 들어간 수량 줄도 이름에서 빼고, 그 뒤 글자는 이름에 넣지 않습니다
-          if (/박스/.test(line) && /\d/.test(line)) {
-            if (!out.boxQty) { const mb = line.match(/(\d{1,4})/); if (mb) out.boxQty = Number(mb[1]) || 0; }
-            afterBox = true;
-            return;
-          }
-          if (/최소|이상/.test(line)) return;
-          if (afterBox) return;
+          // 1) 5~6자리 상품코드
           if (!out.code) {
-            const digits = line.match(/\d+/g) || [];
-            const letters = line.replace(/[\d\s]/g, "");
-            if (letters.length <= 2) {
-              const hit = digits.filter(function (d) { return d.length >= 5 && d.length <= 6; })[0];
-              if (hit) { out.code = hit; return; }
+            const mCode = line.match(/\b(\d{5,6})\b/);
+            if (mCode) {
+              const rem = line.replace(/[\d\s]/g, "");
+              if (rem.length <= 3) {
+                out.code = mCode[1];
+                return;
+              }
             }
           }
-          if (/[가-힣A-Za-z]/.test(line)) titleParts.push(line);
+
+          // 2) 묶음단위 (예: 24개단위, 24개 단위)
+          const mStep = line.match(/(\d{1,4})\s*개?\s*단위/);
+          if (mStep && !out.stepQty) {
+            out.stepQty = Number(mStep[1]) || 0;
+            const remStep = line.replace(/(\d{1,4})\s*개?\s*단위/g, "").trim();
+            if (!remStep || remStep.length <= 2) return;
+            line = remStep;
+          }
+
+          // 3) 한박스 수량 (예: 한박스 108개, 박스 108)
+          // 단, 상품명에 들어가는 '6종랜덤박스', '랜덤박스', '럭키박스', '선물박스', '시크릿박스' 등은 수량 박스가 아님!
+          const isNamedBox = /[0-9]+종|랜덤\s*박스|럭키\s*박스|선물\s*박스|시크릿\s*박스/.test(line);
+          if (!isNamedBox) {
+            const mBox = line.match(/한\s*박스\s*(\d{1,4})/) || line.match(/박스\s*[:/]?\s*(\d{1,4})/) || line.match(/(\d{1,4})\s*개\s*한?\s*박스/);
+            if (mBox && !out.boxQty) {
+              out.boxQty = Number(mBox[1]) || 0;
+              afterQty = true;
+              return;
+            }
+            if (/한박스/.test(line) || (/박스/.test(line) && /\d/.test(line))) {
+              const mNum = line.match(/(\d{1,4})/);
+              if (mNum && !out.boxQty) {
+                out.boxQty = Number(mNum[1]) || 0;
+                afterQty = true;
+                return;
+              }
+            }
+          }
+
+          if (afterQty) return;
+          if (/최소|이상/.test(line)) return;
+
+          // 4) 상품명 후보: 한글 2글자 이상
+          const hangulMatches = line.match(/[가-힣]/g) || [];
+          if (hangulMatches.length >= 2) {
+            let clean = line.replace(/\d{1,4}\s*개?\s*단위/g, "");
+            clean = clean.replace(/한\s*박스\s*\d{1,4}\s*개?/g, "").trim();
+            clean = clean.replace(/\b[A-Za-z]{1,2}\b/g, "").trim();
+            if (clean) titleParts.push(clean);
+          }
         });
-        out.title = titleParts.join(" ").replace(/\b[A-Za-z]\b/g, " ").replace(/\s+/g, " ").trim();
+
+        out.title = titleParts.join(" ").replace(/\s+/g, " ").trim();
         return out;
       }
 
@@ -11887,7 +11920,8 @@
                   const t2 = await ocrWithTesseract(tries[ti]);
                   if (t2 && t2.trim()) {
                     text = t2;
-                    if (parseProdLabelText(t2).code) break;
+                    const parsed = parseProdLabelText(t2);
+                    if (parsed.code && parsed.title) break;
                   }
                 } catch (_) {}
               }
@@ -11895,12 +11929,12 @@
             job.text = text || "";
             job.fields = parseProdLabelText(job.text);
             const f = job.fields;
-            if (f.code) {
-              fillProdField("newProdCode", f.code);
-              fillProdField("newProdTitle", f.title);
+            if (f.code || f.title) {
+              if (f.code) fillProdField("newProdCode", f.code);
+              if (f.title) fillProdField("newProdTitle", f.title);
               if (f.stepQty) fillProdField("newProdStep", f.stepQty);
               if (f.boxQty) fillProdField("newProdBox", f.boxQty);
-              setProdOcrStatus("✅ 인식 완료 · " + f.code + (f.title ? " · " + f.title : "") + (f.stepQty ? " · " + f.stepQty + "개 단위" : "") + (f.boxQty ? " · 한박스 " + f.boxQty : ""), "#047857");
+              setProdOcrStatus("✅ 인식 완료" + (f.code ? " · " + f.code : "") + (f.title ? " · " + f.title : "") + (f.stepQty ? " · " + f.stepQty + "개 단위" : "") + (f.boxQty ? " · 한박스 " + f.boxQty : ""), "#047857");
             } else {
               setProdOcrStatus(""); // 못 읽어도 경고를 띄우지 않고, 그대로 저장해 두었다가 자동 변환(5분)으로 넘깁니다
             }
