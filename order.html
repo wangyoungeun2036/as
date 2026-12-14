@@ -7347,6 +7347,7 @@
         };
       });
     }
+    let _addrFromOrderModal = false; // 📦 주문서 확인 창에서 배송지 추가하러 왔는지 여부
     function renderAddressTab() {
       const addrs = loadAddrs().filter(a => !isBizAddr(a)).slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
       const selId = getSelectedAddrId();
@@ -7355,6 +7356,11 @@
       const authReady = !!(auth.phone && String(auth.pin || "").length === 4);
       const authPhoneText = formatAuthPhone(auth.phone);
       let html = `
+        ${_addrFromOrderModal ? `
+          <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <button type="button" class="btn" id="addrBackToOrderBtn" style="flex:0 0 auto;padding:10px 14px;font-size:13.5px;background:#eff6ff;color:#1d4ed8;border:1.5px solid #93c5fd;font-weight:900;">← 주문서 확인 창으로 돌아가기</button>
+          </div>
+        ` : ""}
         <div class="card-box">
           <h2>📍 &lt;사업자별 배송지&gt; 15개까지 등록 가능 (${addrs.length}/${MAX_ADDR}개)</h2>
           <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
@@ -7446,6 +7452,12 @@
       document.getElementById("mainRoot").innerHTML = html;
 
       
+      const addrBackBtn = document.getElementById("addrBackToOrderBtn");
+      if (addrBackBtn) addrBackBtn.onclick = () => {
+        _addrFromOrderModal = false;
+        switchTab("order", { noHistory: true });
+        setTimeout(() => { openOrderModal(); }, 60);
+      };
       const saveAddrsAndSync = (list) => {
         saveAddrs(list);
         const auth = loadCustomerAuth();
@@ -7827,6 +7839,12 @@
           showToast(`'${nick}' 배송지 등록 완료 · 우편번호는 자동으로 못 찾았어요(직접 입력 가능)`);
         } else {
           showToast(`'${nick}' 배송지 등록 완료${parsedBulk && phone ? " · " + phone : ""}${zip ? " · 📮 " + zip : ""}`);
+        }
+        if (_addrFromOrderModal) {
+          _addrFromOrderModal = false;
+          switchTab("order", { noHistory: true });
+          setTimeout(() => { openOrderModal(); }, 80);
+          return;
         }
         render();
       };
@@ -13529,7 +13547,18 @@
           if (lay && !_noHist) window.__ordNavConsume(lay);
           else if (lay && _noHist) window.__ordNavDrop(lay);
         } else if (!lay && !_noHist) {
-          const l = { kind: "tab", close: function () { switchTab("order", { noHistory: true }); } };
+          const l = {
+            kind: "tab",
+            close: function () {
+              if (_addrFromOrderModal) {
+                _addrFromOrderModal = false;
+                switchTab("order", { noHistory: true });
+                setTimeout(() => { openOrderModal(); }, 60);
+              } else {
+                switchTab("order", { noHistory: true });
+              }
+            }
+          };
           window.__ordTabLayer = l;
           window.__ordNavPush(l);
         }
@@ -13899,6 +13928,7 @@
 
       const goAddr = document.getElementById("modalGoAddrBtn");
       const openAddrTabFromModal = () => {
+        _addrFromOrderModal = true;
         document.getElementById("orderModal").classList.remove("open");
         switchTab("address");
         setTimeout(() => {
