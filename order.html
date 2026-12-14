@@ -14122,10 +14122,7 @@
     let _askBankCopyOnReceiptClose = false;
     function closeReceiptModal() {
       document.getElementById("receiptModal").classList.remove("open");
-      if (_askBankCopyOnReceiptClose) {
-        _askBankCopyOnReceiptClose = false;
-        setTimeout(() => { try { askBankCopyAfterOrder(); } catch (_) {} }, 80);
-      }
+      _askBankCopyOnReceiptClose = false;
     }
 
     // 🏦 [✅ 최종 주문서 제출] 이 성공한 직후에만 뜨는 "계좌를 복사하시겠습니까?" 확인 창
@@ -14134,26 +14131,7 @@
     let _bankCopyAskInfo = null;
     let _bankCopyAskBusy = false;
     function askBankCopyAfterOrder() {
-      const modal = document.getElementById("bankCopyAskModal");
-      if (!modal) return false;
-      let info = { bank: "", holder: "", account: "" };
-      try { info = loadBank() || info; } catch (_) {}
-      const digits = String(info.account || "").replace(/\D/g, "");
-      if (!digits) { modal.classList.remove("open"); _bankCopyAskInfo = null; return false; }
-      _bankCopyAskInfo = info;
-      _bankCopyAskBusy = false;
-      const head = document.getElementById("bankCopyAskHead");
-      if (head) {
-        const h = [info.bank, info.holder].filter(Boolean).join(" ").trim();
-        head.textContent = h;
-        head.style.display = h ? "block" : "none";
-      }
-      const accEl = document.getElementById("bankCopyAskAccount");
-      if (accEl) accEl.textContent = String(info.account || "").trim();  // 저장한 그대로 보여 줍니다 (은행마다 다른 자리 끊기)
-      const yes = document.getElementById("bankCopyAskYesBtn");
-      if (yes) { yes.disabled = false; yes.style.opacity = ""; yes.textContent = "예 (복사)"; }
-      modal.classList.add("open");
-      return true;
+      return false; // 🚫 사용자 요청으로 계좌 복사 팝업 완전 제거
     }
     function bankCopyAskFallbackToast() {
       showToast("자동 복사가 안 되는 화면이에요 · 주문서 아래 [📋 계좌번호 복사]를 눌러 주세요", 4200);
@@ -14261,8 +14239,8 @@
       showToast(res && res.duplicate ? "이미 접수된 주문이에요" : "주문서가 정상 접수되었습니다!");
       render();
       try { window.pullOrderMeta(); } catch (_) {}
-      // 🏦 방금 [✅ 최종 주문서 제출]이 성공한 뒤 주문서 창을 닫을 때 "계좌를 복사하시겠습니까?"를 물어봅니다
-      _askBankCopyOnReceiptClose = true;
+      // 🏦 계좌 복사 팝업 비활성화
+      _askBankCopyOnReceiptClose = false;
     }
 
     // [✅ 최종 주문서 제출] : 여기서 처음으로 서버에 접수됩니다 (관리자 알림은 이 순간에만 울립니다)
