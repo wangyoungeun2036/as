@@ -14548,7 +14548,7 @@
         // 🎨 보기 버튼 색: 처리완료=초록(영수증) · 접수완료=파랑(주문서) · 주문취소=연한 빨강(주문서)
         const _viewBtnBase = "flex:1 1 100%;display:block;width:100%;padding:13px 16px;border-radius:11px;font-size:15.5px;font-weight:900;letter-spacing:-0.01em;text-align:center;cursor:pointer;";
         const myOrdPriceMap = ordPriceLookupMap();
-        myOrders.forEach(o => {
+        myOrders.forEach((o, oidx) => {
           const total = myOrdTotal(o);
           // 🧾 손님 주문내역 카드: 관리자 접수 목록과 같게 "수량 × 단가"로 표시합니다
           //  · 📋 여러 품목은 쉼표로 붙이지 않고 **한 줄에 한 품목씩**(<br>) 보여 줍니다
@@ -14561,8 +14561,17 @@
               ? _viewBtnBase + "border:1.5px solid #15803d;background:#15803d;color:#fff;"
               : _viewBtnBase + "border:1.5px solid #1d4ed8;background:#1d4ed8;color:#fff;");
           const viewBtnLabel = o.canceled ? "📄 주문서 보기" : (o.done ? "🧾 영수증 보기" : "📄 주문서 보기");
+          // 🎨 주문건마다 바탕색을 번갈아 가며(짝수: 흰색, 홀수: 은은한 연파랑) 주어 구분이 또렷하게 됩니다
+          const cardBg = o.canceled
+            ? (oidx % 2 === 0 ? '#f8fafc' : '#f1f5f9')
+            : (o.done
+              ? (oidx % 2 === 0 ? '#f0fdf4' : '#ecfdf5')
+              : (oidx % 2 === 0 ? '#ffffff' : '#f0f7ff'));
+          const cardBorder = o.canceled
+            ? '#cbd5e1'
+            : (o.done ? '#86efac' : (oidx % 2 === 0 ? '#cbd5e1' : '#bfdbfe'));
           html += `
-            <div class="order-row myord-card" style="${o.canceled ? 'background:#f8fafc;border-color:#cbd5e1;opacity:.9;' : (o.done ? 'background:#f0fdf4;border-color:#86efac;' : 'background:#f8fafc;border-color:#cbd5e1;')}box-shadow:${sel ? "0 0 0 2px #fca5a5 inset" : "0 0 0 1px transparent inset"};">
+            <div class="order-row myord-card" style="background:${cardBg};border:1.5px solid ${cardBorder};margin-bottom:12px;border-radius:12px;padding:12px;box-shadow:${sel ? "0 0 0 2px #fca5a5 inset" : "0 2px 6px rgba(15,23,42,0.06)"};${o.canceled ? 'opacity:.9;' : ''}">
               <div style="display:flex;align-items:center;gap:5px;margin-bottom:4px;min-width:0;">
                 <input type="checkbox" data-myord-sel="${escapeHtml(o.id)}" ${sel ? "checked" : ""} title="선택" style="width:19px;height:19px;flex:0 0 auto;margin:0;accent-color:#dc2626;cursor:pointer;" />
                 <span style="font-size:10.5px;font-weight:700;color:#64748b;white-space:nowrap;flex:0 0 auto;letter-spacing:-0.02em;">${escapeHtml(displayKst24(o.date))}</span>
