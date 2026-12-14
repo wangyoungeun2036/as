@@ -14427,8 +14427,8 @@
       const del = document.getElementById("myOrdSelDelBtn");
       if (del) {
         del.disabled = on === 0;
-        del.style.opacity = on ? "1" : ".45";
-        del.textContent = `🗑️ 선택 삭제 (${on}건)`;
+        del.style.opacity = on ? "1" : ".55";
+        del.textContent = on > 0 ? `🗑️ 삭제 (${on})` : "🗑️ 선택 삭제";
       }
     }
     function openMyOrdDelConfirm() {
@@ -14508,22 +14508,21 @@
           <button type="button" class="btn" id="historyBackBtn" style="flex:0 0 auto;padding:10px 14px;font-size:13.5px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전 (주문하기)</button>
         </div>
         <div class="card-box">
-          <h2>🧾 내 주문 내역 (${myOrders.length}건)</h2>
-          <div style="font-size:12px;color:#64748b;margin-bottom:10px;">주문내역은 일주일 후 자동 삭제됩니다.</div>
-      `;
-      if (myOrders.length) {
-        html += `
-          <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:10px;padding:9px 10px;margin-bottom:9px;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:900;color:#991b1b;cursor:pointer;padding:3px 2px;">
-                <input type="checkbox" id="myOrdSelectAll" style="width:22px;height:22px;margin:0;accent-color:#dc2626;cursor:pointer;" />전체 선택
-              </label>
-              <span id="myOrdSelCount" style="margin-left:auto;font-size:12.5px;font-weight:900;color:#991b1b;">${myOrdSel.size}건 선택</span>
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <div>
+              <h2 style="margin:0;">🧾 내 주문 내역 (${myOrders.length}건)</h2>
+              <div style="font-size:11.5px;color:#64748b;margin-top:2px;">주문내역은 일주일 후 자동 삭제됩니다.</div>
             </div>
-            <button type="button" id="myOrdSelDelBtn" style="display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:#dc2626;color:#fff;font-size:14.5px;font-weight:900;letter-spacing:-0.01em;cursor:pointer;">🗑️ 선택 삭제 (${myOrdSel.size}건)</button>
+            ${myOrders.length ? `
+              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:800;color:#64748b;cursor:pointer;background:#f1f5f9;border:1px solid #cbd5e1;padding:4px 7px;border-radius:8px;">
+                  <input type="checkbox" id="myOrdSelectAll" style="width:15px;height:15px;margin:0;accent-color:#dc2626;cursor:pointer;" />전체
+                </label>
+                <button type="button" id="myOrdSelDelBtn" style="padding:5px 9px;border:1px solid #f87171;border-radius:8px;background:#fef2f2;color:#dc2626;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🗑️ 선택 삭제</button>
+              </div>
+            ` : ""}
           </div>
-        `;
-      }
+      `;
       if (!myOrders.length) {
         html += `<div style="padding:20px 0;text-align:center;color:#64748b;font-size:13.5px;">${hiddenLeft ? "이 화면에서 지운 주문만 있어요." : "아직 주문한 내역이 없어요."}<br/><b>🛒 주문하기</b>에서 상품을 담아 주문해 보세요!</div>`;
       } else {
