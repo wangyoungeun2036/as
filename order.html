@@ -12441,11 +12441,18 @@
         if (mStarCode) out.code = mStarCode[1];
 
         // 텍스트 전체에서 LD 코드 최우선 추출 (줄바꿈 \n 넘어서 매치 금지: [ \t]만 허용)
-        const mGlobalLd = rawStr.match(/(?:^|[ \t\n|[\]()])((?:\d{1,6}(?:[ \t]*[_-][ \t]*|[ \t]+))?(?:LD|10|12|1D)[ \t]*\d{1,3}(?:[ \t]*[_-][ \t]*\d{1,3}|[ \t]+\d{1,3})?[ \t]*[_-]?)(?=$|[ \t\n|[\]()가-힣])/i);
+        // 1순위: 실제 LD 또는 1D가 포함된 코드 (일반 숫자 10/12 오인식 방지)
+        const mRealLd = rawStr.match(/(?:^|[ \t\n|[\]()])((?:\d{1,6}(?:[ \t]*[_-][ \t]*|[ \t]+))?(?:LD|1D)[ \t]*\d{1,3}(?:[ \t]*[_-][ \t]*\d{1,3}|[ \t]+\d{1,3})?[ \t]*[_-]?)(?=$|[ \t\n|[\]()가-힣])/i);
+        // 2순위: LD가 10/12로 오인식된 경우는 반드시 '날짜(4자리) + (10|12)숫자2자리 + 순번' 구조일 때만 제한적으로 복원
+        const mBrokenLd = !mRealLd ? rawStr.match(/(?:^|[ \t\n|[\]()])(\d{4}(?:[ \t]*[_-][ \t]*|[ \t]+)(?:10|12)\d{2}(?:[ \t]*[_-][ \t]*\d{1,2}|[ \t]+\d{1,2})[ \t]*[_-]?)(?=$|[ \t\n|[\]()가-힣])/) : null;
+        const mGlobalLd = mRealLd || mBrokenLd;
         if (mGlobalLd) {
           let cleanedLd = mGlobalLd[1].toUpperCase().replace(/[ \t]*([_-])[ \t]*/g, "$1").replace(/[ \t]+/g, "_").trim();
-          // 1211_1007_1_ 또는 1211_1207_1_ 등 LD가 10/12/1D로 오인식된 경우 LD로 복원
-          cleanedLd = cleanedLd.replace(/^(\d{1,6}_)?(?:10|12|1D)(\d{2}(?:_|$))/, "$1LD$2");
+          if (mRealLd) {
+            cleanedLd = cleanedLd.replace(/^(\d{1,6}_)?1D(\d)/, "$1LD$2");
+          } else {
+            cleanedLd = cleanedLd.replace(/^(\d{4}_)(?:10|12)(\d{2}_)/, "$1LD$2");
+          }
           out.ldCode = cleanedLd;
         }
 
@@ -12475,11 +12482,15 @@
             }
           }
 
-          // 1-1) LD 코드가 적힌 줄 처리 (1211_LD07_1_, 1211 1007 1_ 형태 포함)
-          if (/(?:LD|10|12|1D)\s*\d{2}/i.test(line)) {
+          // 1-1) LD 코드가 적힌 줄 처리 (실제 LD/1D 또는 날짜+10/12+순번 구조일 때만)
+          const isRealLdLine = /(?:LD|1D)\s*\d+/i.test(line);
+          const isBrokenLdLine = /\d{4}(?:\s*[_-]\s*|\s+)(?:10|12)\d{2}(?:\s*[_-]\s*|\s+)\d{1,2}/.test(line);
+          if (isRealLdLine || isBrokenLdLine) {
             // LD 코드 위쪽 줄은 바코드·QR 잡음이므로 상품명 후보 초기화
             titleParts.length = 0;
-            let remLd = line.replace(/(?:\d{1,6}(?:\s*[_-]\s*|\s+))?(?:LD|10|12|1D)\s*\d+(?:\s*[_-]\s*\d+|\s+\d{1,2})?\s*[_-]?/gi, "").trim();
+            let remLd = isRealLdLine
+              ? line.replace(/(?:\d{1,6}(?:\s*[_-]\s*|\s+))?(?:LD|1D)\s*\d+(?:\s*[_-]\s*\d+|\s+\d{1,2})?\s*[_-]?/gi, "").trim()
+              : line.replace(/\d{4}(?:\s*[_-]\s*|\s+)(?:10|12)\d{2}(?:\s*[_-]\s*\d+|\s+\d{1,2})\s*[_-]?/g, "").trim();
             remLd = remLd.replace(/^[_\s-]+|[_\s-]+$/g, "").trim();
             const remKo = (remLd.match(/[가-힣]/g) || []).length;
             if (remKo < 2) return;
