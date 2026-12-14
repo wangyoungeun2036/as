@@ -2179,6 +2179,7 @@
     (function setupAsFirestoreSync() {
       const isAsKey = (k) => typeof k === "string" && (
         k === "cat_order" || k === "custom_cats" || k === "store_name" ||
+        k === "as_notice_box" || k === "as_fan_notice_cfg" ||
         k.startsWith("cat_name_") || k.startsWith("item_order_") ||
         k.startsWith("override_item_") || k.startsWith("custom_item_") ||
         k.startsWith("deleted_item_")
@@ -2768,6 +2769,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
     }
     function render() {
       parkStaticMallLinks();
+      if (typeof window.refreshFanNoticeUI === "function") window.refreshFanNoticeUI();
       const root = document.getElementById("appRoot");
       const all = getAllItems();
 
@@ -4127,6 +4129,312 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       };
     })();
   </script>
+  <div id="fanNoticeModal" style="display:none;position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.72);align-items:center;justify-content:center;padding:14px;box-sizing:border-box;">
+    <div style="width:100%;max-width:440px;max-height:90vh;display:flex;flex-direction:column;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.42);border:2.5px solid #dc2626;">
+      <div style="position:relative;background:linear-gradient(135deg,#dc2626 0%,#b91c1c 100%);color:#fff;padding:14px 16px;text-align:center;">
+        <button type="button" id="fanNoticeEditBtn" style="display:none;position:absolute;top:10px;right:10px;padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.45);background:rgba(15,23,42,0.32);color:#fff;font-size:12px;font-weight:900;cursor:pointer;">✏️ 수정</button>
+        <div id="fanNoticeBadgeEl" style="display:inline-block;background:#fef08a;color:#991b1b;font-size:13px;font-weight:900;padding:3px 12px;border-radius:999px;letter-spacing:0.04em;margin-bottom:6px;">🚨 공 지</div>
+        <div id="fanNoticeSubtitleEl" style="font-size:16px;font-weight:800;color:#fee2e2;line-height:1.3;">4인용 미니기계</div>
+        <div id="fanNoticeTitleEl" style="font-size:21px;font-weight:900;color:#ffffff;line-height:1.3;margin-top:2px;text-shadow:0 1px 2px rgba(0,0,0,0.2);">환풍 팬 화재예방 방법</div>
+      </div>
+      <div style="padding:14px 16px;overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:14px;line-height:1.6;color:#0f172a;">
+        <div id="fanNoticeHighlightWrap" style="background:#fef2f2;border:2px solid #ef4444;border-radius:12px;padding:12px 13px;margin-bottom:12px;text-align:center;">
+          <div id="fanNoticeHighlightEl" style="font-size:15.5px;font-weight:900;color:#b91c1c;line-height:1.5;white-space:pre-line;">기계 뒷면 상단·하단 환풍팬 2가닥 선 자르고
+테이핑 하세요</div>
+        </div>
+        <div id="fanNoticeBodyEl" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 13px;margin-bottom:12px;font-size:13.5px;line-height:1.65;color:#1e293b;font-weight:600;white-space:pre-line;"></div>
+        <div id="fanNoticeImgHeader" style="font-size:12px;font-weight:800;color:#64748b;margin-bottom:6px;">📷 실제 피해·점검 사진 (누르면 크게 보입니다)</div>
+        <div id="fanNoticeImgGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"></div>
+      </div>
+      <div style="display:flex;gap:8px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:#f8fafc;border-top:1px solid #e2e8f0;">
+        <button type="button" id="fanNoticeHideTodayBtn" style="flex:1;padding:11px 8px;border-radius:10px;border:1px solid #cbd5e1;background:#ffffff;color:#475569;font-size:13px;font-weight:800;cursor:pointer;">오늘 하루 보지 않기</button>
+        <button type="button" id="fanNoticeCloseBtn" style="flex:1.2;padding:11px 8px;border-radius:10px;border:none;background:#dc2626;color:#ffffff;font-size:14px;font-weight:900;cursor:pointer;">확인 · 닫기</button>
+      </div>
+    </div>
+  </div>
+  <div id="fanNoticeEditModal" style="display:none;position:fixed;inset:0;z-index:9993;background:rgba(15,23,42,0.75);align-items:center;justify-content:center;padding:14px;box-sizing:border-box;">
+    <div style="width:100%;max-width:450px;max-height:92vh;display:flex;flex-direction:column;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.45);">
+      <div style="background:#1e293b;color:#fff;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:16px;font-weight:900;">✏️ 공지 팝업 수정</span>
+        <button type="button" id="fanNoticeEditCancelTop" style="background:none;border:none;color:#cbd5e1;font-size:18px;font-weight:900;cursor:pointer;">✕</button>
+      </div>
+      <div style="padding:14px 16px;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:10px;font-size:13px;">
+        <label style="display:flex;align-items:center;gap:8px;padding:10px 12px;background:#fef2f2;border:1.5px solid #fecaca;border-radius:10px;font-weight:900;color:#991b1b;cursor:pointer;">
+          <input type="checkbox" id="editFanNoticeEnabled" style="width:18px;height:18px;accent-color:#dc2626;" />
+          <span>손님에게 공지 팝업 띄우기 (해제 시 숨김)</span>
+        </label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <div style="font-weight:800;color:#475569;margin-bottom:4px;">상단 배지</div>
+            <input type="text" id="editFanNoticeBadge" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;font-weight:800;" />
+          </div>
+          <div>
+            <div style="font-weight:800;color:#475569;margin-bottom:4px;">소제목</div>
+            <input type="text" id="editFanNoticeSubtitle" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;font-weight:800;" />
+          </div>
+        </div>
+        <div>
+          <div style="font-weight:800;color:#475569;margin-bottom:4px;">강조 제목</div>
+          <input type="text" id="editFanNoticeTitle" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;font-weight:900;" />
+        </div>
+        <div>
+          <div style="font-weight:800;color:#b91c1c;margin-bottom:4px;">빨간 강조 박스 문구</div>
+          <textarea id="editFanNoticeHighlight" rows="2" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid #fca5a5;border-radius:8px;font-size:13.5px;font-weight:800;line-height:1.45;"></textarea>
+        </div>
+        <div>
+          <div style="font-weight:800;color:#475569;margin-bottom:4px;">본문 내용</div>
+          <textarea id="editFanNoticeBody" rows="6" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;line-height:1.5;"></textarea>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <span style="font-weight:800;color:#475569;">첨부 사진 (<span id="editFanNoticeImgCount">0</span>장)</span>
+            <label style="padding:5px 10px;border-radius:8px;background:#e0f2fe;color:#0369a1;font-size:12px;font-weight:900;cursor:pointer;">
+              📷 사진 추가
+              <input type="file" id="editFanNoticeAddImg" accept="image/*" multiple style="display:none;" />
+            </label>
+          </div>
+          <div id="editFanNoticeImgList" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;"></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:#f8fafc;border-top:1px solid #e2e8f0;">
+        <button type="button" id="fanNoticeEditResetBtn" style="padding:10px 10px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#475569;font-size:12.5px;font-weight:800;cursor:pointer;">기본값</button>
+        <button type="button" id="fanNoticeEditCancelBtn" style="flex:1;padding:10px;border-radius:10px;border:1px solid #cbd5e1;background:#f1f5f9;color:#0f172a;font-size:13.5px;font-weight:800;cursor:pointer;">취소</button>
+        <button type="button" id="fanNoticeEditSaveBtn" style="flex:1.4;padding:10px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-size:14px;font-weight:900;cursor:pointer;">💾 저장</button>
+      </div>
+    </div>
+  </div>
+  <div id="fanNoticeZoomModal" style="display:none;position:fixed;inset:0;z-index:9995;background:rgba(0,0,0,0.92);align-items:center;justify-content:center;padding:14px;cursor:pointer;" onclick="this.style.display='none'">
+    <img id="fanNoticeZoomImg" src="" alt="확대 사진" style="max-width:100%;max-height:92vh;border-radius:10px;object-fit:contain;" />
+  </div>
+  <script>
+    (function setupFanNoticePopup() {
+      const DEFAULT_FAN_NOTICE_CFG = {
+        enabled: true,
+        badge: "🚨 공 지",
+        subtitle: "4인용 미니기계",
+        title: "환풍 팬 화재예방 방법",
+        highlight: "기계 뒷면 상단·하단 환풍팬 2가닥 선 자르고\n테이핑 하세요",
+        body: "1년~2년 이상된 기계의 환풍팬에서\n먼지·이물질·수명다함의 경우가 발생하여 화재가 날 수 있습니다.\n\n현재까지 6군데 정도 문제가 생긴 것으로 파악되오니 기계에 환풍팬 선을 잘라버리세요.\n\n화재가 나지 않게 미리 방지하세요.\n\n불편을 드려서 대단히 죄송합니다.",
+        images: [
+          "media/fan-notice-1.jpg",
+          "media/fan-notice-2.jpg",
+          "media/fan-notice-3.jpg",
+          "media/fan-notice-4.jpg"
+        ]
+      };
+      const getFanNoticeCfg = () => {
+        try {
+          const raw = localStorage.getItem("as_fan_notice_cfg");
+          if (!raw) return Object.assign({}, DEFAULT_FAN_NOTICE_CFG, { images: DEFAULT_FAN_NOTICE_CFG.images.slice() });
+          const parsed = JSON.parse(raw);
+          return Object.assign({}, DEFAULT_FAN_NOTICE_CFG, parsed, {
+            images: Array.isArray(parsed.images) ? parsed.images : DEFAULT_FAN_NOTICE_CFG.images.slice()
+          });
+        } catch {
+          return Object.assign({}, DEFAULT_FAN_NOTICE_CFG, { images: DEFAULT_FAN_NOTICE_CFG.images.slice() });
+        }
+      };
+
+      const modal = document.getElementById("fanNoticeModal");
+      const editModal = document.getElementById("fanNoticeEditModal");
+      const openBtn = document.getElementById("fanNoticeFloatingBtn");
+      const editBtn = document.getElementById("fanNoticeEditBtn");
+      const closeBtn = document.getElementById("fanNoticeCloseBtn");
+      const hideTodayBtn = document.getElementById("fanNoticeHideTodayBtn");
+      const zoomModal = document.getElementById("fanNoticeZoomModal");
+      const zoomImg = document.getElementById("fanNoticeZoomImg");
+      if (!modal) return;
+
+      const getKstDay = () => {
+        try { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); } catch { return ""; }
+      };
+
+      const renderFanNoticeModal = () => {
+        const cfg = getFanNoticeCfg();
+        const badgeEl = document.getElementById("fanNoticeBadgeEl");
+        const subEl = document.getElementById("fanNoticeSubtitleEl");
+        const titleEl = document.getElementById("fanNoticeTitleEl");
+        const hiWrap = document.getElementById("fanNoticeHighlightWrap");
+        const hiEl = document.getElementById("fanNoticeHighlightEl");
+        const bodyEl = document.getElementById("fanNoticeBodyEl");
+        const imgHeader = document.getElementById("fanNoticeImgHeader");
+        const imgGrid = document.getElementById("fanNoticeImgGrid");
+
+        if (badgeEl) {
+          badgeEl.textContent = cfg.badge || "";
+          badgeEl.style.display = cfg.badge ? "inline-block" : "none";
+        }
+        if (subEl) {
+          subEl.textContent = cfg.subtitle || "";
+          subEl.style.display = cfg.subtitle ? "block" : "none";
+        }
+        if (titleEl) titleEl.textContent = cfg.title || "";
+        if (hiWrap && hiEl) {
+          hiEl.textContent = cfg.highlight || "";
+          hiWrap.style.display = cfg.highlight && cfg.highlight.trim() ? "block" : "none";
+        }
+        if (bodyEl) {
+          bodyEl.textContent = cfg.body || "";
+          bodyEl.style.display = cfg.body && cfg.body.trim() ? "block" : "none";
+        }
+        if (imgGrid && imgHeader) {
+          imgGrid.innerHTML = "";
+          const imgs = Array.isArray(cfg.images) ? cfg.images : [];
+          imgHeader.style.display = imgs.length ? "block" : "none";
+          imgGrid.style.display = imgs.length ? "grid" : "none";
+          imgs.forEach((src, idx) => {
+            const im = document.createElement("img");
+            im.src = src;
+            im.alt = "공지 사진 " + (idx + 1);
+            im.style.cssText = "width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1;cursor:pointer;";
+            im.onclick = (e) => {
+              e.stopPropagation();
+              if (zoomImg && zoomModal) {
+                zoomImg.src = src;
+                zoomModal.style.display = "flex";
+              }
+            };
+            imgGrid.appendChild(im);
+          });
+        }
+        if (editBtn) editBtn.style.display = (typeof isAdmin !== "undefined" && isAdmin) ? "inline-block" : "none";
+        if (openBtn) {
+          const canSee = cfg.enabled || (typeof isAdmin !== "undefined" && isAdmin);
+          openBtn.style.display = canSee ? "inline-block" : "none";
+          openBtn.textContent = cfg.enabled ? "🚨 공지 보기" : "🚨 공지 (숨김됨)";
+        }
+      };
+
+      window.refreshFanNoticeUI = renderFanNoticeModal;
+      window.openFanNoticePopup = () => {
+        renderFanNoticeModal();
+        modal.style.display = "flex";
+      };
+
+      renderFanNoticeModal();
+      const initCfg = getFanNoticeCfg();
+      const hiddenDay = localStorage.getItem("as_fan_notice_hide_day_20261214");
+      if (initCfg.enabled && hiddenDay !== getKstDay()) {
+        modal.style.display = "flex";
+      }
+
+      if (closeBtn) closeBtn.onclick = () => { modal.style.display = "none"; };
+      if (hideTodayBtn) {
+        hideTodayBtn.onclick = () => {
+          localStorage.setItem("as_fan_notice_hide_day_20261214", getKstDay());
+          modal.style.display = "none";
+        };
+      }
+      modal.onclick = (e) => {
+        if (e.target === modal) modal.style.display = "none";
+      };
+
+      // ✏️ 관리자 수정 모달
+      let draftImages = [];
+      const renderEditImgList = () => {
+        const list = document.getElementById("editFanNoticeImgList");
+        const cnt = document.getElementById("editFanNoticeImgCount");
+        if (cnt) cnt.textContent = String(draftImages.length);
+        if (!list) return;
+        list.innerHTML = "";
+        draftImages.forEach((src, i) => {
+          const wrap = document.createElement("div");
+          wrap.style.cssText = "position:relative;aspect-ratio:4/3;border-radius:8px;overflow:hidden;border:1px solid #cbd5e1;background:#f1f5f9;";
+          const im = document.createElement("img");
+          im.src = src;
+          im.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
+          const del = document.createElement("button");
+          del.type = "button";
+          del.textContent = "✕";
+          del.style.cssText = "position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:999px;border:none;background:rgba(220,38,38,0.92);color:#fff;font-size:12px;font-weight:900;cursor:pointer;line-height:1;";
+          del.onclick = () => {
+            draftImages.splice(i, 1);
+            renderEditImgList();
+          };
+          wrap.appendChild(im);
+          wrap.appendChild(del);
+          list.appendChild(wrap);
+        });
+      };
+
+      const openEditModal = () => {
+        if (typeof isAdmin === "undefined" || !isAdmin) return;
+        const cfg = getFanNoticeCfg();
+        document.getElementById("editFanNoticeEnabled").checked = !!cfg.enabled;
+        document.getElementById("editFanNoticeBadge").value = cfg.badge || "";
+        document.getElementById("editFanNoticeSubtitle").value = cfg.subtitle || "";
+        document.getElementById("editFanNoticeTitle").value = cfg.title || "";
+        document.getElementById("editFanNoticeHighlight").value = cfg.highlight || "";
+        document.getElementById("editFanNoticeBody").value = cfg.body || "";
+        draftImages = (cfg.images || []).slice();
+        renderEditImgList();
+        editModal.style.display = "flex";
+      };
+
+      if (editBtn) editBtn.onclick = (e) => { e.stopPropagation(); openEditModal(); };
+      const closeEdit = () => { if (editModal) editModal.style.display = "none"; };
+      document.getElementById("fanNoticeEditCancelBtn").onclick = closeEdit;
+      document.getElementById("fanNoticeEditCancelTop").onclick = closeEdit;
+      document.getElementById("fanNoticeEditResetBtn").onclick = () => {
+        document.getElementById("editFanNoticeEnabled").checked = true;
+        document.getElementById("editFanNoticeBadge").value = DEFAULT_FAN_NOTICE_CFG.badge;
+        document.getElementById("editFanNoticeSubtitle").value = DEFAULT_FAN_NOTICE_CFG.subtitle;
+        document.getElementById("editFanNoticeTitle").value = DEFAULT_FAN_NOTICE_CFG.title;
+        document.getElementById("editFanNoticeHighlight").value = DEFAULT_FAN_NOTICE_CFG.highlight;
+        document.getElementById("editFanNoticeBody").value = DEFAULT_FAN_NOTICE_CFG.body;
+        draftImages = DEFAULT_FAN_NOTICE_CFG.images.slice();
+        renderEditImgList();
+      };
+      document.getElementById("editFanNoticeAddImg").onchange = async (e) => {
+        const files = Array.from(e.target.files || []);
+        for (const f of files) {
+          try {
+            const dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => {
+                const img = new Image();
+                img.onload = () => {
+                  const maxDim = 900;
+                  let w = img.width, h = img.height;
+                  if (w > maxDim || h > maxDim) {
+                    if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                    else { w = Math.round(w * maxDim / h); h = maxDim; }
+                  }
+                  const cv = document.createElement("canvas");
+                  cv.width = w; cv.height = h;
+                  cv.getContext("2d").drawImage(img, 0, 0, w, h);
+                  resolve(cv.toDataURL("image/jpeg", 0.8));
+                };
+                img.onerror = reject;
+                img.src = reader.result;
+              };
+              reader.onerror = reject;
+              reader.readAsDataURL(f);
+            });
+            draftImages.push(dataUrl);
+          } catch {}
+        }
+        e.target.value = "";
+        renderEditImgList();
+      };
+      document.getElementById("fanNoticeEditSaveBtn").onclick = () => {
+        const nextCfg = {
+          enabled: document.getElementById("editFanNoticeEnabled").checked,
+          badge: document.getElementById("editFanNoticeBadge").value.trim(),
+          subtitle: document.getElementById("editFanNoticeSubtitle").value.trim(),
+          title: document.getElementById("editFanNoticeTitle").value.trim(),
+          highlight: document.getElementById("editFanNoticeHighlight").value,
+          body: document.getElementById("editFanNoticeBody").value,
+          images: draftImages.slice()
+        };
+        localStorage.setItem("as_fan_notice_cfg", JSON.stringify(nextCfg));
+        closeEdit();
+        renderFanNoticeModal();
+        if (typeof showToast === "function") showToast("공지 팝업을 저장하고 동기화했어요!");
+      };
+    })();
+  </script>
+  <button type="button" id="fanNoticeFloatingBtn" onclick="if(window.openFanNoticePopup)window.openFanNoticePopup();" style="position:fixed;left:16px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:70;padding:8px 12px;border-radius:999px;border:1.5px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:900;box-shadow:0 4px 12px rgba(185,28,28,.2);cursor:pointer;">🚨 공지 보기</button>
   <button type="button" onclick="location.reload()" style="position:fixed;right:16px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:70;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:12px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;">↻ 새로고침</button>
 </body>
 </html>
