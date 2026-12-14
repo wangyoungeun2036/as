@@ -550,7 +550,7 @@
       </div>
       <div class="field" style="margin-top:4px;">
         <label>규격</label>
-        <input id="newProdSpec" placeholder="예: 소박()/완박(256)" />
+        <input id="newProdSpec" value="소박()/완박()" placeholder="예: 소박()/완박(256)" />
       </div>
       <div class="field" style="margin-top:4px;background:#fff7ed;padding:8px 10px;border-radius:10px;border:1.5px solid #fdba74;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:5px;">
@@ -10923,7 +10923,7 @@
             </div>
             <div style="margin-bottom:6px;">
               <div style="font-size:11px;font-weight:900;color:#475569;line-height:1.2;margin-bottom:3px;">규격</div>
-              <input type="text" data-spec-id="${escapeHtml(p.id)}" value="${escapeHtml(p.spec || "")}" placeholder="예: 소박()/완박(256)" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" />
+              <input type="text" data-spec-id="${escapeHtml(p.id)}" value="${escapeHtml((p.spec && String(p.spec).trim()) ? p.spec : "소박()/완박()")}" placeholder="예: 소박()/완박(256)" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" />
             </div>
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:7px;padding:6px 8px;background:#fff7ed;border:1px solid #fdba74;border-radius:8px;font-size:11.5px;font-weight:800;color:#9a3412;">
               <span>🎁 이벤트</span>
@@ -12937,7 +12937,8 @@
             const halfBoxQty = Math.max(0, Number((document.getElementById("newProdHalfBox") || {}).value) || 0);
             const boxQty = Math.max(0, Number(document.getElementById("newProdBox").value) || 0);
             const price = Math.max(0, Number(document.getElementById("newProdPrice").value) || 0);
-            const spec = ((document.getElementById("newProdSpec") || {}).value || "").trim();
+            const rawSpecVal = ((document.getElementById("newProdSpec") || {}).value || "").trim();
+            const spec = /^소박\(\s*\)\s*\/\s*완박\(\s*\)$/.test(rawSpecVal) ? "" : rawSpecVal;
             const stockRaw = (document.getElementById("newProdStock")?.value || "").trim();
             const stockVal = stockRaw === "" ? null : Math.max(0, Number(stockRaw) || 0);
             const promoBuy = Math.max(0, Number((document.getElementById("newProdPromoBuy") || {}).value) || 0);
@@ -13005,7 +13006,7 @@
             if (document.getElementById("newProdHalfBox")) document.getElementById("newProdHalfBox").value = "0";
             document.getElementById("newProdBox").value = "0";
             document.getElementById("newProdPrice").value = "0";
-            if (document.getElementById("newProdSpec")) document.getElementById("newProdSpec").value = "";
+            if (document.getElementById("newProdSpec")) document.getElementById("newProdSpec").value = "소박()/완박()";
             if (document.getElementById("newProdStock")) document.getElementById("newProdStock").value = "";
             if (document.getElementById("newProdPromoBuy")) document.getElementById("newProdPromoBuy").value = "0";
             if (document.getElementById("newProdPromoFree")) document.getElementById("newProdPromoFree").value = "0";
@@ -13042,7 +13043,8 @@
           const boxQty = Math.max(0, Number(document.querySelector(`[data-box-id="${id}"]`).value) || 0);
           const price = document.querySelector(`[data-price-id="${id}"]`).value;
           const specEl = document.querySelector(`[data-spec-id="${id}"]`);
-          const newSpec = specEl ? specEl.value.trim() : undefined;
+          const rawEditSpec = specEl ? specEl.value.trim() : undefined;
+          const newSpec = (rawEditSpec !== undefined && /^소박\(\s*\)\s*\/\s*완박\(\s*\)$/.test(rawEditSpec)) ? "" : rawEditSpec;
           const stockInput = document.querySelector(`[data-stock-id="${id}"]`);
           const stockVal = stockInput ? stockInput.value.trim() : "";
           // ✏️ 관리자가 고친 상품코드·상품명도 함께 저장 (자동인식이 틀린 경우)
