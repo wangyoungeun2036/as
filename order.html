@@ -13781,12 +13781,7 @@
           <button type="button" class="btn" data-deliv-type="택배" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '택배' ? '#1d4ed8' : '#cbd5e1'};background:${delivType === '택배' ? '#eff6ff' : '#fff'};color:${delivType === '택배' ? '#1d4ed8' : '#475569'};">📦 택배 (기본)</button>
           <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>
         </div>
-        ${authReady ? `
-          <div class="field" style="margin-top:2px;">
-            <label>주문자 전화번호 (필수 · 다음 주문 자동저장)</label>
-            <input id="ordererPhoneInput" inputmode="tel" value="${escapeHtml(ordererPhoneVal)}" placeholder="예: 010-1234-5678" />
-          </div>
-        ` : `
+        ${authReady ? "" : `
           <div class="grid-2" style="margin-top:2px;gap:8px;">
             <div class="field" style="margin-bottom:0;">
               <label>주문자 전화번호 (필수)</label>
@@ -14200,8 +14195,8 @@
         showToast("먼저 받을 배송지를 등록해 주세요.");
         return;
       }
-      // 📞 주문자 전화번호는 필수입니다 (첫 주문에서 비워 두면 진행하지 않습니다)
-      const ordererDigits = String(document.getElementById("ordererPhoneInput")?.value || "").replace(/\D/g, "");
+      // 📞 주문자 전화번호는 필수입니다 (이미 등록된 번호가 있으면 입력칸 없이 바로 사용합니다)
+      const ordererDigits = String(document.getElementById("ordererPhoneInput")?.value || loadCustomerAuth().phone || "").replace(/\D/g, "");
       if (ordererDigits.length < 9) {
         showToast("주문자 전화번호를 꼭 입력해 주세요");
         const phEl = document.getElementById("ordererPhoneInput");
