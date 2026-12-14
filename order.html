@@ -6060,7 +6060,10 @@
                   return `<div style="margin-top:4px;padding:3px 6px;border-radius:6px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-size:11px;font-weight:900;line-height:1.35;">🎁 ${p.promoBuy}개 주문 시 +${p.promoFree}개 (총 ${baseB.totalQty}개${p.price > 0 ? " · 개당 " + formatWon(baseB.effPrice) : ""})</div>`;
                 })() : ""}
                 <div class="prod-meta" style="justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:nowrap;margin-top:4px;">
-                  <span class="price-text" style="font-size:19px;">${formatWon(p.price)}</span>
+                  ${(p.promoBuy > 0 && p.promoFree > 0 && p.price > 0) ? (() => {
+                    const baseB = calcProdBonus(p, p.promoBuy);
+                    return `<span style="display:inline-flex;align-items:baseline;gap:4px;flex-wrap:wrap;min-width:0;"><span style="font-size:14px;font-weight:800;color:#475569;white-space:nowrap;">${formatWon(p.price)}</span><span class="price-text" style="font-size:18px;white-space:nowrap;">→ ${formatWon(baseB.effPrice)}</span></span>`;
+                  })() : `<span class="price-text" style="font-size:19px;">${formatWon(p.price)}</span>`}
                   <span class="qty-val" style="min-width:0;flex:0 0 auto;font-size:19px;line-height:1.15;letter-spacing:-0.03em;white-space:nowrap;font-weight:900;color:${q > 0 ? '#1d4ed8' : '#0f172a'};">${q}개</span>
                 </div>
                 ${(q > 0 && p.promoBuy > 0 && p.promoFree > 0) ? (() => {
