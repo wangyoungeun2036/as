@@ -7348,6 +7348,7 @@
       });
     }
     let _addrFromOrderModal = false; // 📦 주문서 확인 창에서 배송지 추가하러 왔는지 여부
+    let _addrFormOpen = false;       // 📍 배송지 탭에서 입력창 열림 여부
     function renderAddressTab() {
       const addrs = loadAddrs().filter(a => !isBizAddr(a)).slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
       const selId = getSelectedAddrId();
@@ -7355,6 +7356,17 @@
       const hasSheetApi = true; // Firestore 직접 연결 (연동 주소 입력 불필요)
       const authReady = !!(auth.phone && String(auth.pin || "").length === 4);
       const authPhoneText = formatAuthPhone(auth.phone);
+      const showForm = _addrFormOpen || _addrFromOrderModal || !!editingAddrId;
+      const slotTotal = Math.max(5, addrs.length);
+      const slotBtns = [];
+      for (let si = 0; si < slotTotal; si++) {
+        const a = addrs[si];
+        if (a) {
+          slotBtns.push(`<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-tab-slot-pick="${escapeHtml(a.id)}">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`);
+        } else {
+          slotBtns.push(`<button type="button" class="addr-chip" data-tab-slot-add="${si + 1}" style="border:1.5px dashed #93c5fd;background:#f8fbff;color:#1d4ed8;font-weight:800;">+ ${si + 1}번 등록</button>`);
+        }
+      }
       let html = `
         ${_addrFromOrderModal ? `
           <div style="display:flex;gap:8px;margin-bottom:10px;">
@@ -7362,36 +7374,48 @@
           </div>
         ` : ""}
         <div class="card-box">
-          <h2>📍 &lt;사업자별 배송지&gt; 15개까지 등록 가능 (${addrs.length}/${MAX_ADDR}개)</h2>
-          <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
-              <label style="margin:0;">📋 주소+연락처 통째로 붙여넣기 <span style="font-size:15.5px;font-weight:900;color:#1d4ed8;">자동 분리</span></label>
-              <button type="button" class="mini-btn" id="toggleAddrExtraBtn" style="flex-shrink:0;padding:5px 10px;font-size:12px;background:#fff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">✏️ 직접 입력</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
+            <h2 style="margin:0;">✨ 배송지 등록 · 선택 (${addrs.length}/15)</h2>
+            <button type="button" class="mini-btn" id="addrTabAddMoreBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(6~15)</button>
+          </div>
+          <div class="chip-row" style="flex-wrap:wrap;margin-bottom:${showForm ? "12px" : "2px"};">
+            ${slotBtns.join("")}
+          </div>
+          <div id="addrTabFormBox" style="display:${showForm ? "block" : "none"};${showForm ? "border-top:1px dashed #cbd5e1;padding-top:12px;" : ""}">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <span style="font-size:13px;font-weight:900;color:#0f172a;">${editingAddrId ? "✏️ 배송지 수정" : "➕ 새 배송지 등록"}</span>
+              <button type="button" class="mini-btn" id="addrFormCloseBtn" style="padding:3px 8px;font-size:11.5px;color:#64748b;">✕ 닫기</button>
             </div>
-            <textarea id="bulkAddrInput" rows="5" placeholder="예시)
+            <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
+                <label style="margin:0;">📋 주소+연락처 통째로 붙여넣기 <span style="font-size:15.5px;font-weight:900;color:#1d4ed8;">자동 분리</span></label>
+                <button type="button" class="mini-btn" id="toggleAddrExtraBtn" style="flex-shrink:0;padding:5px 10px;font-size:12px;background:#fff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">✏️ 직접 입력</button>
+              </div>
+              <textarea id="bulkAddrInput" rows="5" placeholder="예시)
 김하나 01011112222
 서울시 강서구 국회대로7길 126
 문앞에 놔주세요"></textarea>
-            <div id="bulkZipHint" style="display:none;font-size:11.5px;font-weight:800;color:#0e7490;background:#ecfeff;border:1px solid #a5f3fc;border-radius:8px;padding:4px 7px;margin-top:5px;"></div>
-          </div>
-          <div id="addrExtraFields" style="display:none;margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px;">
-            <div class="field" id="fNickField" style="display:none;"><label>배송지 닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 김샛별 또는 1호점 홍대" /></div>
-            <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
-            <div class="field"><label>연락처</label><input id="fPhone" placeholder="010-0000-0000" /></div>
-            <div class="field"><label>배송 주소 (상세주소 포함)</label><input id="fAddr" placeholder="서울시 ..." /></div>
-            <div class="field">
-              <label>우편번호 (주소로 자동 인식 · 고칠 수 있어요)</label>
-              <div style="display:flex;gap:6px;">
-                <input id="fZip" inputmode="numeric" maxlength="5" placeholder="예: 07782" style="flex:1;min-width:0;" />
-                <button type="button" class="mini-btn" id="zipLookupBtn" style="flex:0 0 auto;padding:8px 10px;background:#ecfeff;color:#0e7490;border-color:#a5f3fc;">🔎 주소로 찾기</button>
-              </div>
-              <div style="font-size:11px;color:#64748b;margin-top:4px;" id="fZipGuide">주소를 넣고 <b>🔎 주소로 찾기</b>를 누르면 자동으로 채워집니다. 송장등록용 CSV에 이 번호가 들어가요.</div>
-              <div id="fZipAi" style="display:none;margin-top:4px;font-size:11.5px;font-weight:800;line-height:1.45;"></div>
+              <div id="bulkZipHint" style="display:none;font-size:11.5px;font-weight:800;color:#0e7490;background:#ecfeff;border:1px solid #a5f3fc;border-radius:8px;padding:4px 7px;margin-top:5px;"></div>
             </div>
-            <div class="field"><label>비고 (배송 메모)</label><input id="fMemo" placeholder="예: 카운터에 놔주세요" /></div>
-          </div>
-          <div style="text-align:center;margin-top:10px;">
-            <button type="button" class="btn btn-primary" style="width:50%;min-width:160px;margin:0 auto;padding:12px;font-size:14px;border-radius:12px;" id="saveAddrBtn">⚡ 배송지 등록하기</button>
+            <div id="addrExtraFields" style="display:none;margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px;">
+              <div class="field" id="fNickField" style="display:none;"><label>배송지 닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 김샛별 또는 1호점 홍대" /></div>
+              <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
+              <div class="field"><label>연락처</label><input id="fPhone" placeholder="010-0000-0000" /></div>
+              <div class="field"><label>배송 주소 (상세주소 포함)</label><input id="fAddr" placeholder="서울시 ..." /></div>
+              <div class="field">
+                <label>우편번호 (주소로 자동 인식 · 고칠 수 있어요)</label>
+                <div style="display:flex;gap:6px;">
+                  <input id="fZip" inputmode="numeric" maxlength="5" placeholder="예: 07782" style="flex:1;min-width:0;" />
+                  <button type="button" class="mini-btn" id="zipLookupBtn" style="flex:0 0 auto;padding:8px 10px;background:#ecfeff;color:#0e7490;border-color:#a5f3fc;">🔎 주소로 찾기</button>
+                </div>
+                <div style="font-size:11px;color:#64748b;margin-top:4px;" id="fZipGuide">주소를 넣고 <b>🔎 주소로 찾기</b>를 누르면 자동으로 채워집니다. 송장등록용 CSV에 이 번호가 들어가요.</div>
+                <div id="fZipAi" style="display:none;margin-top:4px;font-size:11.5px;font-weight:800;line-height:1.45;"></div>
+              </div>
+              <div class="field"><label>비고 (배송 메모)</label><input id="fMemo" placeholder="예: 카운터에 놔주세요" /></div>
+            </div>
+            <div style="text-align:center;margin-top:10px;">
+              <button type="button" class="btn btn-primary" style="width:50%;min-width:160px;margin:0 auto;padding:12px;font-size:14px;border-radius:12px;" id="saveAddrBtn">⚡ 배송지 등록하기</button>
+            </div>
           </div>
         </div>
         <div class="card-box">
@@ -7455,8 +7479,35 @@
       const addrBackBtn = document.getElementById("addrBackToOrderBtn");
       if (addrBackBtn) addrBackBtn.onclick = () => {
         _addrFromOrderModal = false;
+        _addrFormOpen = false;
         switchTab("order", { noHistory: true });
         setTimeout(() => { openOrderModalNow(); }, 60);
+      };
+      const openAddrFormInTab = () => {
+        editingAddrId = null;
+        _addrFormOpen = true;
+        render();
+        setTimeout(() => {
+          const b = document.getElementById("bulkAddrInput");
+          if (b) { try { b.focus(); } catch (_) {} }
+        }, 50);
+      };
+      const addMoreBtn = document.getElementById("addrTabAddMoreBtn");
+      if (addMoreBtn) addMoreBtn.onclick = openAddrFormInTab;
+      document.querySelectorAll("[data-tab-slot-add]").forEach(btn => {
+        btn.onclick = openAddrFormInTab;
+      });
+      document.querySelectorAll("[data-tab-slot-pick]").forEach(btn => {
+        btn.onclick = () => {
+          setSelectedAddrId(btn.getAttribute("data-tab-slot-pick"));
+          render();
+        };
+      });
+      const formCloseBtn = document.getElementById("addrFormCloseBtn");
+      if (formCloseBtn) formCloseBtn.onclick = () => {
+        _addrFormOpen = false;
+        editingAddrId = null;
+        render();
       };
       const saveAddrsAndSync = (list) => {
         saveAddrs(list);
@@ -7840,6 +7891,7 @@
         } else {
           showToast(`'${nick}' 배송지 등록 완료${parsedBulk && phone ? " · " + phone : ""}${zip ? " · 📮 " + zip : ""}`);
         }
+        _addrFormOpen = false;
         if (_addrFromOrderModal) {
           _addrFromOrderModal = false;
           switchTab("order", { noHistory: true });
@@ -13488,7 +13540,11 @@
       if (tab === "admin") { try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} }
       // 📍 배송지 탭을 열면 서버의 최신 배송지를 조용히 받아 옵니다 (관리자 수정·다른 기기 변경 반영)
       if (tab === "address") {
+        if (!_addrFromOrderModal) { _addrFormOpen = false; editingAddrId = null; }
         refreshMyAddrsFromServer().then(function (ok) { if (ok && activeTab === "address") render(); }).catch(function () {});
+      } else {
+        _addrFromOrderModal = false;
+        _addrFormOpen = false;
       }
       // 🧾 주문내역 탭을 열면 내 번호 주문을 서버와 한 번 맞춰 봅니다
       //  · 서버에 없는 옛 로컬 주문은 여기서 정리되고, 조회가 실패하면 목록은 그대로입니다
