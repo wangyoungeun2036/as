@@ -12090,100 +12090,29 @@
         }
       }
 
-      // 파란 라벨 → 흰 바탕 · 검은 글씨 캔버스 (너무 큰 라벨은 적정 크기로 맞춰 Tesseract 인식률 유지)
+      // 사진에서 글자를 읽기 위한 캔버스 생성 (크기·비율·색상에 구애받지 않고 모든 사진에서 글자를 읽을 수 있도록 다각도 준비)
       function makeOcrCanvas(imgEl) {
         const W = imgEl.naturalWidth || imgEl.width;
         const H = imgEl.naturalHeight || imgEl.height;
-        const src = document.createElement("canvas");
-        src.width = W; src.height = H;
-        const sctx = src.getContext("2d", { willReadFrequently: true });
-        sctx.drawImage(imgEl, 0, 0, W, H);
-        const sd = sctx.getImageData(0, 0, W, H).data;
-        const rect = findLabelRect(sd, W, H);
-        // 라벨을 찾았으면 '그 라벨 영역만' 잘라 넘깁니다 (배경 진열대 글자가 섞이지 않게)
-        const x0 = rect ? rect.x : 0;
-        const y0 = rect ? rect.y : 0;
-        const bw = rect ? rect.w : W;
-        const bh = rect ? rect.h : H;
-        // 라벨 크기에 상관없이 Tesseract가 잘 읽는 520px 안팎으로 1~4배 자동 확대합니다
-        const S = rect ? Math.max(1, Math.min(4, Math.round(520 / Math.max(bw, bh)))) : 2;
-        const bin = new Uint8Array(bw * bh);
-        for (let y = 0; y < bh; y++) {
-          for (let x = 0; x < bw; x++) {
-            const i = ((y0 + y) * W + (x0 + x)) * 4;
-            const lum = (sd[i] + sd[i + 1] + sd[i + 2]) / 3;
-            bin[y * bw + x] = lum > 130 ? 1 : 0;
-          }
-        }
-        if (rect) clearBorderInk(bin, bw, bh);
-        // ① 라벨을 3배로 키우고 흰 여백을 둔 '원본 색' 그림 (가장 잘 읽힘)
         const pad = 30;
-        const colorCanvas = document.createElement("canvas");
-        colorCanvas.width = bw * S + pad * 2;
-        colorCanvas.height = bh * S + pad * 2;
-        const cctx = colorCanvas.getContext("2d");
-        cctx.fillStyle = "#ffffff";
-        cctx.fillRect(0, 0, colorCanvas.width, colorCanvas.height);
-        cctx.imageSmoothingEnabled = true;
-        cctx.imageSmoothingQuality = "high";
-        cctx.drawImage(imgEl, x0, y0, bw, bh, pad, pad, bw * S, bh * S);
-        // ② 흰 글씨를 검정으로 뒤집은 흑백 그림 (보조 수단)
-        const binCanvas = document.createElement("canvas");
-        binCanvas.width = bw * S + pad * 2;
-        binCanvas.height = bh * S + pad * 2;
-        const octx = binCanvas.getContext("2d");
-        octx.fillStyle = "#ffffff";
-        octx.fillRect(0, 0, binCanvas.width, binCanvas.height);
-        const tmp = document.createElement("canvas");
-        tmp.width = bw; tmp.height = bh;
-        const tmpOd = tmp.getContext("2d").createImageData(bw, bh);
-        for (let y = 0; y < bh; y++) {
-          for (let x = 0; x < bw; x++) {
-            const v = bin[y * bw + x] ? 0 : 255;
-            const i = (y * bw + x) * 4;
-            tmpOd.data[i] = v; tmpOd.data[i + 1] = v; tmpOd.data[i + 2] = v; tmpOd.data[i + 3] = 255;
-          }
-        }
-        tmp.getContext("2d").putImageData(tmpOd, 0, 0);
-        octx.imageSmoothingEnabled = true;
-        octx.imageSmoothingQuality = "high";
-        octx.drawImage(tmp, pad, pad, bw * S, bh * S);
-        // ③ 파란·빨간 라벨 위 '흰 글씨' 전용 고대비 그림 (색상 기운이 강한 배경·테두리는 지우고 흰 글씨만 추출)
-        const hi = new Uint8Array(bw * bh);
-        for (let y = 0; y < bh; y++) {
-          for (let x = 0; x < bw; x++) {
-            const i = ((y0 + y) * W + (x0 + x)) * 4;
-            const r = sd[i], g = sd[i + 1], b = sd[i + 2];
-            const lum = (r + g + b) / 3;
-            const sat = Math.max(r, g, b) - Math.min(r, g, b);
-            hi[y * bw + x] = (lum > 135 && sat < 85) ? 1 : 0;
-          }
-        }
-        if (rect) clearBorderInk(hi, bw, bh);
-        const hiCanvas = document.createElement("canvas");
-        hiCanvas.width = bw * S + pad * 2;
-        hiCanvas.height = bh * S + pad * 2;
-        const hctx = hiCanvas.getContext("2d");
-        hctx.fillStyle = "#ffffff";
-        hctx.fillRect(0, 0, hiCanvas.width, hiCanvas.height);
-        const tmp2 = document.createElement("canvas");
-        tmp2.width = bw; tmp2.height = bh;
-        const tmpHd = tmp2.getContext("2d").createImageData(bw, bh);
-        for (let y = 0; y < bh; y++) {
-          for (let x = 0; x < bw; x++) {
-            const v = hi[y * bw + x] ? 0 : 255;
-            const i = (y * bw + x) * 4;
-            tmpHd.data[i] = v; tmpHd.data[i + 1] = v; tmpHd.data[i + 2] = v; tmpHd.data[i + 3] = 255;
-          }
-        }
-        tmp2.getContext("2d").putImageData(tmpHd, 0, 0);
-        hctx.imageSmoothingEnabled = true;
-        hctx.imageSmoothingQuality = "high";
-        hctx.drawImage(tmp2, pad, pad, bw * S, bh * S);
+
+        // 1) 전체 원본 고화질 확대 캔버스 (가장 기본적이고 확실함: 1000~1400px 수준으로 글자 획 선명화)
+        const fs = Math.max(1.5, Math.min(3.5, Math.round(1300 / Math.max(W, H))));
+        const fullCanvas = document.createElement("canvas");
+        fullCanvas.width = W * fs + pad * 2;
+        fullCanvas.height = H * fs + pad * 2;
+        const fctx = fullCanvas.getContext("2d");
+        fctx.fillStyle = "#ffffff";
+        fctx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
+        fctx.imageSmoothingEnabled = true;
+        fctx.imageSmoothingQuality = "high";
+        fctx.drawImage(imgEl, 0, 0, W, H, pad, pad, W * fs, H * fs);
+
+        // 2) 가로가 긴 사진(상품 + 라벨 혼합)일 때의 오른쪽 라벨 확대 캔버스
         let rightLabelCanvas = null;
-        if (W > H * 1.4) {
-          const rx = Math.round(W * 0.36), rw = W - rx, rh = H;
-          const rs = Math.max(2, Math.min(4, Math.round(900 / Math.max(rw, rh))));
+        if (W > H * 1.25) {
+          const rx = Math.round(W * 0.35), rw = W - rx, rh = H;
+          const rs = Math.max(2, Math.min(4, Math.round(1000 / Math.max(rw, rh))));
           rightLabelCanvas = document.createElement("canvas");
           rightLabelCanvas.width = rw * rs + pad * 2;
           rightLabelCanvas.height = rh * rs + pad * 2;
@@ -12194,17 +12123,52 @@
           rctx.imageSmoothingQuality = "high";
           rctx.drawImage(imgEl, rx, 0, rw, rh, pad, pad, rw * rs, rh * rs);
         }
-        const fs = Math.max(2, Math.min(3, Math.round(1200 / Math.max(W, H))));
-        const full2xCanvas = document.createElement("canvas");
-        full2xCanvas.width = W * fs + pad * 2;
-        full2xCanvas.height = H * fs + pad * 2;
-        const fctx = full2xCanvas.getContext("2d");
-        fctx.fillStyle = "#ffffff";
-        fctx.fillRect(0, 0, full2xCanvas.width, full2xCanvas.height);
-        fctx.imageSmoothingEnabled = true;
-        fctx.imageSmoothingQuality = "high";
-        fctx.drawImage(imgEl, 0, 0, W, H, pad, pad, W * fs, H * fs);
-        return { color: colorCanvas, bin: binCanvas, hi: hiCanvas, rightLabel: rightLabelCanvas, full2x: full2xCanvas, rect: rect };
+
+        // 3) 세로가 긴 사진(위 상품 + 아래 라벨 혼합)일 때의 하단 라벨 확대 캔버스
+        let bottomLabelCanvas = null;
+        if (H > W * 1.25) {
+          const by = Math.round(H * 0.35), bw = W, bh = H - by;
+          const bs = Math.max(2, Math.min(4, Math.round(1000 / Math.max(bw, bh))));
+          bottomLabelCanvas = document.createElement("canvas");
+          bottomLabelCanvas.width = bw * bs + pad * 2;
+          bottomLabelCanvas.height = bh * bs + pad * 2;
+          const bctx = bottomLabelCanvas.getContext("2d");
+          bctx.fillStyle = "#ffffff";
+          bctx.fillRect(0, 0, bottomLabelCanvas.width, bottomLabelCanvas.height);
+          bctx.imageSmoothingEnabled = true;
+          bctx.imageSmoothingQuality = "high";
+          bctx.drawImage(imgEl, 0, by, bw, bh, pad, pad, bw * bs, bh * bs);
+        }
+
+        // 4) 파란색/빨간색 라벨 박스 검출 (있을 경우만)
+        let labelCropCanvas = null;
+        try {
+          const src = document.createElement("canvas");
+          src.width = W; src.height = H;
+          const sctx = src.getContext("2d", { willReadFrequently: true });
+          sctx.drawImage(imgEl, 0, 0, W, H);
+          const sd = sctx.getImageData(0, 0, W, H).data;
+          const rect = findLabelRect(sd, W, H);
+          if (rect && rect.w > 40 && rect.h > 20 && rect.w < W * 0.95) {
+            const ls = Math.max(1.5, Math.min(4, Math.round(600 / Math.max(rect.w, rect.h))));
+            labelCropCanvas = document.createElement("canvas");
+            labelCropCanvas.width = rect.w * ls + pad * 2;
+            labelCropCanvas.height = rect.h * ls + pad * 2;
+            const lctx = labelCropCanvas.getContext("2d");
+            lctx.fillStyle = "#ffffff";
+            lctx.fillRect(0, 0, labelCropCanvas.width, labelCropCanvas.height);
+            lctx.imageSmoothingEnabled = true;
+            lctx.imageSmoothingQuality = "high";
+            lctx.drawImage(imgEl, rect.x, rect.y, rect.w, rect.h, pad, pad, rect.w * ls, rect.h * ls);
+          }
+        } catch (_) {}
+
+        return {
+          full: fullCanvas,
+          right: rightLabelCanvas,
+          bottom: bottomLabelCanvas,
+          label: labelCropCanvas
+        };
       }
 
       function isWebHostPage() {
@@ -12404,29 +12368,32 @@
               try { text = await ocrWithBackend(imgSrc); } catch (_) {}
             }
             if (!text) {
-              // 가로형(제품+오른쪽 라벨)은 오른쪽 라벨 확대본과 전체 확대본을 우선 시도합니다 (분홍/파랑 상품 오탐 대비)
-              const tries = (canvases.rightLabel
-                ? [canvases.rightLabel, canvases.full2x, canvases.hi, canvases.color, canvases.bin]
-                : (canvases.rect
-                  ? [canvases.hi, canvases.color, canvases.bin, canvases.full2x]
-                  : [canvases.full2x, canvases.color, canvases.hi, canvases.bin])).filter(Boolean);
-              const ocrOpts = (canvases.rect && !canvases.rightLabel) ? { psm: "6" } : { psm: "3" };
+              // 크기·비율 상관없이 글자가 들어있을 수 있는 영역들을 순차적으로 시도합니다 (전체 고화질 확대 → 오른쪽/아래 부분 → 색상라벨)
+              const candidateCanvases = [
+                canvases.full,
+                canvases.right,
+                canvases.bottom,
+                canvases.label
+              ].filter(Boolean);
+
               let bestScore = -1;
-              for (let ti = 0; ti < tries.length; ti++) {
+              for (let ci = 0; ci < candidateCanvases.length; ci++) {
+                const cvs = candidateCanvases[ci];
                 try {
-                  const t2 = await ocrWithTesseract(tries[ti], ocrOpts);
+                  const t2 = await ocrWithTesseract(cvs, { psm: "3" });
                   if (t2 && t2.trim()) {
                     const p2 = parseProdLabelText(t2);
-                    const codePts = p2.code ? (p2.code.length === 6 ? 25 : 5) : 0;
+                    const codePts = p2.code ? (p2.code.length === 6 ? 30 : 10) : 0;
                     const koCnt = (p2.title.match(/[가-힣]/g) || []).length;
-                    const enNoise = (p2.title.match(/[A-Za-z]{2,}/g) || []).length;
-                    const pricePts = p2.price > 0 ? 10 : 0;
-                    const sc = codePts + (koCnt >= 2 ? 8 : 0) + (p2.stepQty ? 5 : 0) + (p2.boxQty ? 5 : 0) + pricePts - enNoise * 3;
+                    const pricePts = p2.price > 0 ? 15 : 0;
+                    const qtyPts = (p2.stepQty ? 10 : 0) + (p2.boxQty ? 10 : 0);
+                    const sc = codePts + (koCnt >= 2 ? 15 : 0) + qtyPts + pricePts;
                     if (sc > bestScore || !text) {
                       bestScore = sc;
                       text = t2;
                     }
-                    if (p2.code && p2.code.length === 6 && koCnt >= 2 && (p2.boxQty || p2.stepQty) && p2.price > 0) break;
+                    // 코드(6자리), 한글 상품명, 수량 또는 가격이 완벽히 찾아졌으면 즉시 종료
+                    if (p2.code && p2.code.length === 6 && koCnt >= 2 && (p2.boxQty || p2.stepQty || p2.price > 0)) break;
                   }
                 } catch (_) {}
               }
