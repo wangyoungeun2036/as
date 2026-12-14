@@ -6344,14 +6344,14 @@
           const isPending = isPendingProd(p);
           const noOrder = isSoldOut || isPending;
           if (noOrder && cart[p.id]) delete cart[p.id];
-          const searchHay = (p.title + " " + (p.code || "") + " " + (p.spec || "")).toLowerCase();
+          const specStr = (p.spec && String(p.spec).trim()) ? String(p.spec).trim() : "";
+          let displayTitle = String(p.title || "");
+          if (specStr) {
+            const escSpec = specStr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            displayTitle = displayTitle.replace(new RegExp("\\s*" + escSpec + "\\s*$", "i"), "").trim();
+          }
+          const searchHay = (displayTitle + " " + (p.code || "") + " " + specStr).toLowerCase();
           const isMatch = focusedProd || !qTrim || searchHay.includes(qTrim);
-          // 상품명 옆에 주문 단위·한박스 수량을 함께 보여 줍니다 (p.title 데이터는 건드리지 않고 화면 표시에만 붙임)
-          const uStep = Math.max(1, Number(p.stepQty) || 1);
-          const uBox = Math.max(0, Number(p.boxQty) || 0);
-          const uUnit = (p.unit && String(p.unit).trim()) ? String(p.unit).trim() : (uStep + "개 단위");
-          const uText = "(" + uUnit + (uBox > 0 ? " · 한박스 " + uBox : "") + ")";
-          const unitTag = isPending ? "" : `<span style="font-size:11.5px;font-weight:700;color:#475569;letter-spacing:-0.03em;white-space:nowrap;">${escapeHtml(uText)}</span>`;
           const prodImgs = getProdImgs(p);
           const hasMultiImgs = prodImgs.length > 1;
           html += `
@@ -6387,8 +6387,8 @@
                   <span style="font-size:11px;font-weight:800;color:#475569;letter-spacing:-0.03em;white-space:nowrap;">상품코드 ${escapeHtml(p.code)}</span>
                   ${adminUnlocked && !isPending && !isSoldOut ? `<span style="color:#0369a1;background:#e0f2fe;padding:1px 5px;border-radius:5px;font-size:10.5px;font-weight:900;letter-spacing:-0.02em;white-space:nowrap;flex:0 0 auto;">📦 ${hasStockLimit ? "재고 " + stockNum + "개" : "재고 무한"}</span>` : ''}
                 </div>
-                <div class="prod-title" style="margin:3px 0 0;font-size:13.5px;line-height:1.28;">${escapeHtml(p.title)}${unitTag ? " " + unitTag : ""}</div>
-                ${(p.spec && String(p.spec).trim()) ? `<div style="margin-top:2px;font-size:12px;font-weight:700;color:#475569;line-height:1.3;">${escapeHtml(String(p.spec).trim())}</div>` : ""}
+                <div class="prod-title" style="margin:3px 0 0;font-size:13.5px;line-height:1.28;">${escapeHtml(displayTitle)}</div>
+                ${specStr ? `<div style="margin-top:2px;font-size:12px;font-weight:700;color:#475569;line-height:1.3;">${escapeHtml(specStr)}</div>` : ""}
                 ${(p.promoBuy > 0 && p.promoFree > 0) ? (() => {
                   const baseB = calcProdBonus(p, p.promoBuy);
                   return `<div style="margin-top:4px;padding:3px 6px;border-radius:6px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-size:11px;font-weight:900;line-height:1.35;">🎁 ${p.promoBuy}개 주문 시 +${p.promoFree}개 (총 ${baseB.totalQty}개${p.price > 0 ? " · 개당 " + formatWon(baseB.effPrice) : ""})</div>`;
