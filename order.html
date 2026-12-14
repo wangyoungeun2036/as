@@ -12198,15 +12198,20 @@
           const hLines = [];
           let inLine = false, lStart = 0;
           for (let y = 0; y < H; y++) {
-            let darkCnt = 0;
+            let maxRun = 0, curRun = 0;
             const rowOff = y * W * 4;
             for (let x = 0; x < W; x++) {
               const idx = rowOff + x * 4;
-              if (sd[idx] < 95 && sd[idx + 1] < 95 && sd[idx + 2] < 95) darkCnt++;
+              if (sd[idx] < 95 && sd[idx + 1] < 95 && sd[idx + 2] < 95) {
+                curRun++;
+                if (curRun > maxRun) maxRun = curRun;
+              } else {
+                curRun = 0;
+              }
             }
-            const isSep = (darkCnt / W) >= 0.45;
-            if (isSep && !inLine) { inLine = true; lStart = y; }
-            else if (!isSep && inLine) { inLine = false; hLines.push({ s: lStart, e: y - 1, mid: Math.round((lStart + y - 1) / 2) }); }
+            const isSolid = (maxRun / W) >= 0.70;
+            if (isSolid && !inLine) { inLine = true; lStart = y; }
+            else if (!isSolid && inLine) { inLine = false; hLines.push({ s: lStart, e: y - 1, mid: Math.round((lStart + y - 1) / 2) }); }
           }
           if (inLine) hLines.push({ s: lStart, e: H - 1, mid: Math.round((lStart + H - 1) / 2) });
           const innerSeps = hLines.filter(function (ln) { return ln.mid >= 8 && ln.mid <= H - 9; });
@@ -12241,11 +12246,11 @@
                 }
                 if (dCol / H >= 0.45) insetR = x - 3;
               }
-              const makeCellCanvas = function (b) {
+              const makeCellCanvas = function (b, scOverride) {
                 const ry = b.s + 2;
                 const rh = Math.max(10, (b.e - b.s) - 4);
                 const rw = Math.max(20, insetR - insetL);
-                const sc = Math.max(2, Math.min(5, Math.round(220 / rh)));
+                const sc = scOverride || Math.max(2.5, Math.min(5, Math.round(260 / rh)));
                 const cw = Math.min(1400, rw * sc) + pad * 2;
                 const ch = rh * sc + pad * 2;
                 const cv = document.createElement("canvas");
@@ -12259,10 +12264,10 @@
                 return cv;
               };
               tableRows = {
-                codeRaw: makeCellCanvas(bounds[0]),
-                titleRaw: makeCellCanvas(bounds[2]),
-                specRaw: makeCellCanvas(bounds[3]),
-                priceRaw: makeCellCanvas(bounds[4])
+                codeRaw: makeCellCanvas(bounds[0], 4),
+                titleRaw: makeCellCanvas(bounds[2], 3),
+                specRaw: makeCellCanvas(bounds[3], 4),
+                priceRaw: makeCellCanvas(bounds[4], 4)
               };
             }
           }
@@ -12397,10 +12402,13 @@
         const mStarCode = rawStr.match(/\*\s*(\d{4,8})\s*\*/);
         if (mStarCode) out.code = mStarCode[1];
 
-        // 텍스트 전체에서 LD 코드 최우선 추출 (예: 1211_LD07_1_, LD17_1, LD07_11, LD30_ 1 → LD30_1)
-        const mGlobalLd = rawStr.match(/(?:^|[\s|[\]()])((?:\d{1,6}\s*[_-]\s*)?LD\s*\d{1,3}(?:\s*[_-]\s*\d{1,3}|\s+\d{1,3})?\s*[_-]?)(?=$|[\s|[\]()가-힣])/i);
+        // 텍스트 전체에서 LD 코드 최우선 추출 (예: 1211_LD07_1_, 1211 1007 1_, LD17_1, LD07_11, LD30_ 1 → LD30_1)
+        const mGlobalLd = rawStr.match(/(?:^|[\s|[\]()])((?:\d{1,6}\s*[_-]\s*)?(?:LD|10|12|1D)\s*\d{1,3}(?:\s*[_-]\s*\d{1,3}|\s+\d{1,3})?\s*[_-]?)(?=$|[\s|[\]()가-힣])/i);
         if (mGlobalLd) {
-          out.ldCode = mGlobalLd[1].toUpperCase().replace(/\s*([_-])\s*/g, "$1").replace(/\s+/g, "_").trim();
+          let cleanedLd = mGlobalLd[1].toUpperCase().replace(/\s*([_-])\s*/g, "$1").replace(/\s+/g, "_").trim();
+          // 1211_1007_1_ 또는 1211_1207_1_ 등 LD가 10/12/1D로 오인식된 경우 LD로 복원
+          cleanedLd = cleanedLd.replace(/^(\d{1,6}_)?(?:10|12|1D)(\d{2}_)/, "$1LD$2");
+          out.ldCode = cleanedLd;
         }
 
         const lines = rawStr.split(/[\n\r]+/).map(function (raw) {
@@ -12429,11 +12437,11 @@
             }
           }
 
-          // 1-1) LD 코드가 적힌 줄 처리 (1211_LD07_1_ 형태 포함)
-          if (/LD\s*\d+/i.test(line)) {
+          // 1-1) LD 코드가 적힌 줄 처리 (1211_LD07_1_, 1211 1007 1_ 형태 포함)
+          if (/(?:LD|10|12|1D)\s*\d{2}/i.test(line)) {
             // LD 코드 위쪽 줄은 바코드·QR 잡음이므로 상품명 후보 초기화
             titleParts.length = 0;
-            let remLd = line.replace(/(?:\d{1,6}\s*[_-]\s*)?LD\s*\d+(?:\s*[_-]\s*\d+|\s+\d{1,2})?\s*[_-]?/gi, "").trim();
+            let remLd = line.replace(/(?:\d{1,6}\s*[_-]\s*)?(?:LD|10|12|1D)\s*\d+(?:\s*[_-]\s*\d+|\s+\d{1,2})?\s*[_-]?/gi, "").trim();
             remLd = remLd.replace(/^[_\s-]+|[_\s-]+$/g, "").trim();
             const remKo = (remLd.match(/[가-힣]/g) || []).length;
             if (remKo < 2) return;
