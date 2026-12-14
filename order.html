@@ -5762,9 +5762,10 @@
       const seqLabel = String(orderObj.orderSeqNo || "").trim()
         || (orderObj.__seqPending ? "접수 시 자동 부여" : String(orderObj.id || ""));
       const isAdminPrint = !!(orderObj && orderObj.__adminPrintView);
-      const itemNameFont = isAdminPrint ? "bold 40px 'Pretendard', sans-serif" : "bold 20px 'Pretendard', sans-serif";
-      const itemNameLineH = isAdminPrint ? 50 : 26;
-      const itemPriceLineH = isAdminPrint ? 52 : 34;
+      // 영수증 인쇄 시: 너무 크지 않게 기존 대비 약 1.3~1.4배(27px/25px)로 보기 좋게 맞춤
+      const itemNameFont = isAdminPrint ? "bold 27px 'Pretendard', sans-serif" : "bold 20px 'Pretendard', sans-serif";
+      const itemNameLineH = isAdminPrint ? 35 : 26;
+      const itemPriceLineH = isAdminPrint ? 38 : 34;
       const itemBlocks = orderObj.items.map(it => {
         const nameLines = wrapLines(`[${it.code || it.id}] ${it.title}`, isAdminPrint ? innerW : (innerW - 10), itemNameFont);
         return { it, nameLines, barValue: barcodeValueOf(it.code || it.id) };
@@ -5956,11 +5957,11 @@
           ? `${prTxt}원 × ${q}개  ${amtTxt}`
           : `${prTxt}원   × ${q}개   ${amtTxt}`;
         if (isAdminPrint) {
-          let pSz = 38;
-          while (pSz > 22) {
+          let pSz = 25;
+          while (pSz > 18) {
             ctx.font = `bold ${pSz}px 'Pretendard', sans-serif`;
             if (ctx.measureText(priceLine).width <= innerW) break;
-            pSz -= 2;
+            pSz -= 1;
           }
         } else {
           ctx.font = "19px 'Pretendard', sans-serif";
@@ -12298,11 +12299,11 @@
             }
           }
 
-          // 1-2) 소박(X)/완박(Y) 라벨 형식 (예: 소박()/완박(18), 소박(6)/완박(24))
+          // 1-2) 소박(X)/완박(Y) 라벨 형식 (예: 소박()/완박(18), 소박0/완박(18), 소박(6)/완박(24))
           if (/소박|완박/.test(line)) {
-            const mSo = line.match(/소박\s*\(\s*(\d{1,4})?\s*\)/);
-            const mWan = line.match(/완박\s*\(\s*(\d{1,4})?\s*\)/);
-            if (mSo && mSo[1]) out.stepQty = Number(mSo[1]) || 0;
+            const mSo = line.match(/소박\s*\(?\s*(\d{1,4})?\s*\)?/);
+            const mWan = line.match(/완박\s*\(?\s*(\d{1,4})?\s*\)?/);
+            if (mSo && mSo[1] && Number(mSo[1]) > 0) out.stepQty = Number(mSo[1]);
             if (mWan && mWan[1]) {
               out.boxQty = Number(mWan[1]) || 0;
               if (!out.stepQty) out.stepQty = out.boxQty;
@@ -12311,10 +12312,10 @@
             return;
           }
 
-          // 1-3) 가격 줄 (예: 5,800 또는 12,900)
-          const mCommaPrice = line.match(/^\s*(\d{1,3}(?:,\d{3})+)\s*원?\s*$/);
+          // 1-3) 가격 줄 (예: 5,800 또는 5.800 또는 12,900)
+          const mCommaPrice = line.match(/^\s*(\d{1,3}(?:[.,]\d{3})+)\s*원?\s*$/);
           if (mCommaPrice && !out.price) {
-            out.price = Number(mCommaPrice[1].replace(/,/g, "")) || 0;
+            out.price = Number(mCommaPrice[1].replace(/[.,]/g, "")) || 0;
             return;
           }
 
@@ -12357,6 +12358,7 @@
           }
           if (/최소|이상/.test(line)) return;
           if (/^LD\d+/i.test(line)) return;
+          if (/삐|비|배|바코드/.test(line) && !/의자|인형|키링|시계|가차|가챠|스탬프|블록|블럭|목도리|우비|세트|케이스|지갑|무드등|텀블러|장갑|귀도리|키캡|워치|스탑워치/.test(line)) return;
 
           // 4) 상품명 후보: 한글 2글자 이상
           const hangulMatches = line.match(/[가-힣]/g) || [];
@@ -12364,7 +12366,8 @@
             let clean = line.replace(/\d{1,4}\s*개?\s*단위/g, "");
             clean = clean.replace(/한\s*박스\s*\d{1,4}\s*개?/g, "").trim();
             clean = clean.replace(/\b[A-Za-z]{1,2}\b/g, "").trim();
-            if (clean) titleParts.push(clean);
+            clean = clean.replace(/^[삐비배\s]+|[삐비배\s]+$/g, "").trim();
+            if (clean && clean.length >= 2) titleParts.push(clean);
           }
         });
 
@@ -12399,15 +12402,16 @@
                   const t2 = await ocrWithTesseract(tries[ti], ocrOpts);
                   if (t2 && t2.trim()) {
                     const p2 = parseProdLabelText(t2);
-                    const codePts = p2.code ? (p2.code.length === 6 ? 20 : 5) : 0;
+                    const codePts = p2.code ? (p2.code.length === 6 ? 25 : 5) : 0;
                     const koCnt = (p2.title.match(/[가-힣]/g) || []).length;
                     const enNoise = (p2.title.match(/[A-Za-z]{2,}/g) || []).length;
-                    const sc = codePts + (koCnt >= 2 ? 8 : 0) + (p2.stepQty ? 5 : 0) + (p2.boxQty ? 5 : 0) - enNoise * 3;
+                    const pricePts = p2.price > 0 ? 10 : 0;
+                    const sc = codePts + (koCnt >= 2 ? 8 : 0) + (p2.stepQty ? 5 : 0) + (p2.boxQty ? 5 : 0) + pricePts - enNoise * 3;
                     if (sc > bestScore || !text) {
                       bestScore = sc;
                       text = t2;
                     }
-                    if (p2.code && p2.code.length === 6 && koCnt >= 2 && (p2.boxQty || p2.stepQty)) break;
+                    if (p2.code && p2.code.length === 6 && koCnt >= 2 && (p2.boxQty || p2.stepQty) && p2.price > 0) break;
                   }
                 } catch (_) {}
               }
