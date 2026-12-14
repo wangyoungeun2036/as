@@ -7491,14 +7491,14 @@
                     ? `✅ <b>내 전화번호 ${escapeHtml(authPhoneText)}</b> · PIN ●●●● <span style="font-weight:700;font-size:11.5px;color:#047857;">(자동 기억)</span>`
                     : `🔑 <b>내 전화번호 + 4자리 PIN</b> <span style="font-weight:700;font-size:11.5px;">(${addrs.length ? "아직 설정 안 됨" : "처음 한 번만"} · 서버 자동 백업)</span>`}
                 </div>
-                ${authReady ? `<div style="display:flex;gap:5px;flex-shrink:0;align-items:center;"><button type="button" class="mini-btn" id="custAuthToggleBtn" style="font-size:11.5px;padding:5px 9px;font-weight:900;">주소록 불러오기</button><button type="button" class="mini-btn" id="custAuthDisconnectBtn" style="font-size:11.5px;padding:5px 8px;color:#dc2626;border-color:#fca5a5;background:#fef2f2;font-weight:900;">연결 끊기</button></div>` : ""}
+                ${authReady ? `<div style="display:flex;gap:5px;flex-shrink:0;align-items:center;"><button type="button" class="mini-btn" id="custAuthToggleBtn" style="font-size:11.5px;padding:5px 9px;font-weight:900;">주소록 불러오기 및 핀번호 등록</button><button type="button" class="mini-btn" id="custAuthDisconnectBtn" style="font-size:11.5px;padding:5px 8px;color:#dc2626;border-color:#fca5a5;background:#fef2f2;font-weight:900;">연결 끊기</button></div>` : ""}
               </div>
               <div id="custAuthFields" style="display:${authReady ? "none" : "block"};margin-top:0;">
                 <div class="grid-2" style="margin-top:8px;">
                   <div class="field" style="margin-bottom:6px;"><label>내 전화번호</label><input id="regPhoneIn" type="tel" inputmode="numeric" value="${escapeHtml(auth.phone)}" placeholder="01012345678" /></div>
                   <div class="field" style="margin-bottom:6px;"><label>4자리 PIN</label><input id="regPinIn" type="tel" inputmode="numeric" maxlength="4" value="${escapeHtml(auth.pin)}" placeholder="숫자 4자리" autocomplete="off" style="-webkit-text-security:disc;" /></div>
                 </div>
-                <button type="button" class="btn btn-primary" style="width:auto;min-width:110px;padding:8px 14px;font-size:12.5px;" id="pinLoadBtn">주소록 불러오기</button>
+                <button type="button" class="btn btn-primary" style="width:auto;min-width:110px;padding:8px 14px;font-size:12.5px;" id="pinLoadBtn">주소록 불러오기 및 핀번호 등록</button>
               <div style="font-size:11.5px;color:${authReady ? "#047857" : "#9a3412"};line-height:1.45;margin-top:6px;">
                 ${authReady
                   ? "다른 폰·다른 번호의 배송지를 불러오려면 그 번호와 PIN을 넣으세요. 이 폰에 기억된 번호도 함께 바뀝니다."
@@ -7561,7 +7561,7 @@
         const open = f.style.display === "none";
         f.style.display = open ? "block" : "none";
         f.style.marginTop = open ? "9px" : "0";
-        custAuthToggleBtn.textContent = open ? "접기" : "주소록 불러오기";
+        custAuthToggleBtn.textContent = open ? "접기" : "주소록 불러오기 및 핀번호 등록";
         if (open) {
           const el = document.getElementById("regPhoneIn");
           if (el) { try { el.focus(); } catch (_) {} }
@@ -7569,7 +7569,7 @@
       };
       const custAuthDisconnectBtn = document.getElementById("custAuthDisconnectBtn");
       if (custAuthDisconnectBtn) custAuthDisconnectBtn.onclick = () => {
-        if (!confirm("이 기기에서 전화번호·PIN 연결을 끊고 화면의 배송지·주문내역·사업자등록증을 모두 비울까요?\n(서버에 저장된 자료와 PIN은 지워지지 않으며, '주소록 불러오기'로 언제든 다시 불러올 수 있어요.)")) return;
+        if (!confirm("이 기기에서 전화번호·PIN 연결을 끊고 화면의 배송지·주문내역·사업자등록증을 모두 비울까요?\n(서버에 저장된 자료와 PIN은 지워지지 않으며, '주소록 불러오기 및 핀번호 등록'으로 언제든 다시 불러올 수 있어요.)")) return;
         try {
           localStorage.removeItem("ord_customer_auth");
           localStorage.removeItem("ord_orderer_phone");
