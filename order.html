@@ -1255,7 +1255,7 @@
     })();
 
     // 관리자 잠금: 예전에 쓰던 비밀번호 그대로 통과합니다. (페이지 소스에 평문을 두지 않도록 지문으로 비교)
-    const ADMIN_PW_HASHES = ["ea68f8b2fa91aa16", "e2875d2586fc1365"]; // as123456, as12345678
+    const ADMIN_PW_HASHES = ["ea68f8b2fa91aa16", "e2875d2586fc1365"];
     function adminPwHash(s) {
       let h1 = 0x811c9dc5, h2 = 0x01000193;
       const t = String(s == null ? "" : s);
