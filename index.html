@@ -4149,6 +4149,23 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
 테이핑 하세요</div>
         </div>
         <div id="fanNoticeBodyEl" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 13px;margin-bottom:12px;font-size:13.5px;line-height:1.65;color:#1e293b;font-weight:600;white-space:pre-line;"></div>
+        <div id="fanNoticeStepsWrap" style="background:#eff6ff;border:2px solid #3b82f6;border-radius:12px;padding:12px;margin-bottom:12px;">
+          <div style="font-size:14.5px;font-weight:900;color:#1d4ed8;margin-bottom:8px;text-align:center;">🔧 조치방법 (순서대로 따라하세요)</div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div style="background:#fff;border:1px solid #bfdbfe;border-radius:10px;padding:6px;">
+              <div style="font-size:12.5px;font-weight:900;color:#1e40af;margin-bottom:4px;">1. 원래 상태 확인</div>
+              <img class="fan-step-img" src="media/fan-step-1.jpg" alt="1. 원래" style="width:100%;border-radius:8px;display:block;cursor:pointer;" />
+            </div>
+            <div style="background:#fff;border:1px solid #bfdbfe;border-radius:10px;padding:6px;">
+              <div style="font-size:12.5px;font-weight:900;color:#1e40af;margin-bottom:4px;">2. 검정선 / 빨강선 어슷하게 자르세요</div>
+              <img class="fan-step-img" src="media/fan-step-2.jpg" alt="2. 검정선/빨강선 어슷하게 자르세요" style="width:100%;border-radius:8px;display:block;cursor:pointer;" />
+            </div>
+            <div style="background:#fff;border:1px solid #bfdbfe;border-radius:10px;padding:6px;">
+              <div style="font-size:12.5px;font-weight:900;color:#1e40af;margin-bottom:4px;">3. 기계쪽으로 들어가는 선을 테이핑하세요</div>
+              <img class="fan-step-img" src="media/fan-step-3.jpg" alt="3. 기계쪽으로 들어가는 선을 테이핑하세요" style="width:100%;border-radius:8px;display:block;cursor:pointer;" />
+            </div>
+          </div>
+        </div>
         <div id="fanNoticeImgHeader" style="font-size:12px;font-weight:800;color:#64748b;margin-bottom:6px;">📷 실제 피해·점검 사진 (누르면 크게 보입니다)</div>
         <div id="fanNoticeImgGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"></div>
       </div>
@@ -4303,6 +4320,15 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
             imgGrid.appendChild(im);
           });
         }
+        document.querySelectorAll(".fan-step-img").forEach((im) => {
+          im.onclick = (e) => {
+            e.stopPropagation();
+            if (zoomImg && zoomModal) {
+              zoomImg.src = im.src;
+              zoomModal.style.display = "flex";
+            }
+          };
+        });
         if (editBtn) editBtn.style.display = (typeof isAdmin !== "undefined" && isAdmin) ? "inline-block" : "none";
         if (openBtn) {
           const canSee = cfg.enabled || (typeof isAdmin !== "undefined" && isAdmin);
