@@ -11949,7 +11949,7 @@
         el.value = String(value);
       }
       (function bindProdFieldTouch() {
-        ["newProdCode", "newProdTitle", "newProdStep", "newProdBox"].forEach(function (id) {
+        ["newProdCode", "newProdTitle", "newProdStep", "newProdBox", "newProdPrice"].forEach(function (id) {
           const el = document.getElementById(id);
           if (!el) return;
           el.addEventListener("input", function () { el.setAttribute("data-touched", "1"); });
@@ -12163,7 +12163,20 @@
         hctx.imageSmoothingEnabled = true;
         hctx.imageSmoothingQuality = "high";
         hctx.drawImage(tmp2, pad, pad, bw * S, bh * S);
-        return { color: colorCanvas, bin: binCanvas, hi: hiCanvas, rect: rect };
+        let rightLabelCanvas = null;
+        if (!rect && W > H * 1.4) {
+          const rx = Math.round(W * 0.36), rw = W - rx, rh = H, rs = 2;
+          rightLabelCanvas = document.createElement("canvas");
+          rightLabelCanvas.width = rw * rs + pad * 2;
+          rightLabelCanvas.height = rh * rs + pad * 2;
+          const rctx = rightLabelCanvas.getContext("2d");
+          rctx.fillStyle = "#ffffff";
+          rctx.fillRect(0, 0, rightLabelCanvas.width, rightLabelCanvas.height);
+          rctx.imageSmoothingEnabled = true;
+          rctx.imageSmoothingQuality = "high";
+          rctx.drawImage(imgEl, rx, 0, rw, rh, pad, pad, rw * rs, rh * rs);
+        }
+        return { color: colorCanvas, bin: binCanvas, hi: hiCanvas, rightLabel: rightLabelCanvas, rect: rect };
       }
 
       function isWebHostPage() {
@@ -12247,9 +12260,9 @@
         } catch (_) {}
       };
 
-      // 읽은 글줄 → 상품코드 · 상품명 · 기준수량 · 한박스
+      // 읽은 글줄 → 상품코드 · 상품명 · 기준수량 · 한박스 · 가격
       function parseProdLabelText(text) {
-        const out = { code: "", title: "", stepQty: 0, boxQty: 0 };
+        const out = { code: "", title: "", stepQty: 0, boxQty: 0, price: 0 };
         const lines = String(text || "").split(/[\n\r]+/).map(function (raw) {
           return raw.replace(/[^0-9가-힣A-Za-z()~·/,.\s]/g, " ").replace(/\s+/g, " ").trim();
         }).filter(Boolean);
@@ -12267,6 +12280,26 @@
                 return;
               }
             }
+          }
+
+          // 1-2) 소박(X)/완박(Y) 라벨 형식 (예: 소박()/완박(18), 소박(6)/완박(24))
+          if (/소박|완박/.test(line)) {
+            const mSo = line.match(/소박\s*\(\s*(\d{1,4})?\s*\)/);
+            const mWan = line.match(/완박\s*\(\s*(\d{1,4})?\s*\)/);
+            if (mSo && mSo[1]) out.stepQty = Number(mSo[1]) || 0;
+            if (mWan && mWan[1]) {
+              out.boxQty = Number(mWan[1]) || 0;
+              if (!out.stepQty) out.stepQty = out.boxQty;
+            }
+            afterQty = true;
+            return;
+          }
+
+          // 1-3) 가격 줄 (예: 5,800 또는 12,900)
+          const mCommaPrice = line.match(/^\s*(\d{1,3}(?:,\d{3})+)\s*원?\s*$/);
+          if (mCommaPrice && !out.price) {
+            out.price = Number(mCommaPrice[1].replace(/,/g, "")) || 0;
+            return;
           }
 
           // 2) 묶음단위 (예: 24개단위, 24개 단위)
@@ -12298,8 +12331,16 @@
             }
           }
 
-          if (afterQty) return;
+          if (afterQty) {
+            // 가격 줄이 뒤에 나올 수 있으므로 콤마 없는 숫자 가격(3~6자리, 코드 제외) 체크
+            const mPlainPrice = line.match(/^\s*(\d{3,6})\s*원?\s*$/);
+            if (mPlainPrice && !out.price && mPlainPrice[1] !== out.code) {
+              out.price = Number(mPlainPrice[1]) || 0;
+            }
+            return;
+          }
           if (/최소|이상/.test(line)) return;
+          if (/^LD\d+/i.test(line)) return;
 
           // 4) 상품명 후보: 한글 2글자 이상
           const hangulMatches = line.match(/[가-힣]/g) || [];
@@ -12334,7 +12375,7 @@
             }
             if (!text) {
               // 고대비(hi)가 이제 진짜 흑백 글씨로 그려지므로 1순위, 다음 color, bin 순으로 시도합니다.
-              const tries = (canvases.rect ? [canvases.hi, canvases.color, canvases.bin] : [canvases.color, canvases.hi, canvases.bin]).filter(Boolean);
+              const tries = (canvases.rect ? [canvases.hi, canvases.color, canvases.bin] : [canvases.rightLabel, canvases.color, canvases.hi, canvases.bin]).filter(Boolean);
               const ocrOpts = canvases.rect ? { psm: "6" } : { psm: "3" };
               let bestScore = -1;
               for (let ti = 0; ti < tries.length; ti++) {
@@ -12363,7 +12404,8 @@
               if (f.title) fillProdField("newProdTitle", f.title);
               if (f.stepQty) fillProdField("newProdStep", f.stepQty);
               if (f.boxQty) fillProdField("newProdBox", f.boxQty);
-              setProdOcrStatus("✅ 인식 완료" + (f.code ? " · " + f.code : "") + (f.title ? " · " + f.title : "") + (f.stepQty ? " · " + f.stepQty + "개 단위" : "") + (f.boxQty ? " · 한박스 " + f.boxQty : ""), "#047857");
+              if (f.price) fillProdField("newProdPrice", f.price);
+              setProdOcrStatus("✅ 인식 완료" + (f.code ? " · " + f.code : "") + (f.title ? " · " + f.title : "") + (f.stepQty ? " · " + f.stepQty + "개 단위" : "") + (f.boxQty ? " · 한박스 " + f.boxQty : "") + (f.price ? " · " + f.price.toLocaleString("ko-KR") + "원" : ""), "#047857");
             } else {
               setProdOcrStatus("⚠️ 사진에서 글자를 찾지 못했어요 (직접 입력하거나 조금 더 선명한 사진으로 올려 주세요)", "#b45309");
             }
@@ -12498,7 +12540,8 @@
         }
         renderNewProdPreviews();
         if (promoted) showToast("✨ 새 사진을 1번 대표로 올리고 기존 가로 사진은 2번째로 옮겼어요!");
-        if (!hadFirst && window.__newProdImgs[0]) {
+        const codeEmpty = !((document.getElementById("newProdCode") && document.getElementById("newProdCode").value || "").trim());
+        if ((!hadFirst || codeEmpty) && window.__newProdImgs.length) {
           try { startProdOcr(window.__newProdImgs[0]); } catch (_) {}
         }
         return added;
