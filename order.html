@@ -11812,163 +11812,6 @@
         try {
           if (w) {
             w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titleLabel} (${list.length}건)</title><style>${RECEIPT_PRINT_CSS}</style></head><body>${imgsHtml}<script>window.onload=function(){setTimeout(function(){window.focus();window.print();},250);};<\/script>
-  <!-- 🎤 음성 주문 (테스트 중) 모달 -->
-  <div id="voiceOrderModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:97;align-items:center;justify-content:center;padding:14px;">
-    <div style="width:100%;max-width:420px;max-height:86vh;background:#fff;border-radius:18px;padding:16px;box-shadow:0 20px 44px rgba(15,23,42,0.34);display:flex;flex-direction:column;gap:10px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span style="font-size:16px;font-weight:900;color:#0f172a;">🎤 음성 주문</span>
-          <span style="font-size:11px;font-weight:900;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:2px 8px;border-radius:999px;">🧪 테스트 중</span>
-        </div>
-        <button type="button" id="voiceOrderCloseBtn" style="padding:6px 11px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:12.5px;font-weight:800;cursor:pointer;">닫기</button>
-      </div>
-      <div style="font-size:12.5px;line-height:1.45;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
-        🧪 <b>테스트 중인 기능</b>입니다. 상품명이나 코드, 수량을 말해 보세요.<br/>
-        <span style="color:#6d28d9;font-weight:800;">예) "치이카와 2박스", "키티 텀블러 30개", "927596 1박스"</span>
-      </div>
-      <div style="display:flex;gap:6px;align-items:center;">
-        <input type="text" id="voiceOrderInput" placeholder="예: 치이카와 2박스" autocomplete="off" style="flex:1;min-width:0;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:12px;font-size:14px;background:#fff;color:#0f172a;" />
-        <button type="button" id="voiceOrderRunBtn" style="flex:0 0 auto;padding:10px 13px;border-radius:12px;border:none;background:#0f172a;color:#fff;font-size:13px;font-weight:900;cursor:pointer;">찾기</button>
-        <button type="button" id="voiceOrderMicBtn" style="flex:0 0 auto;padding:10px 14px;border-radius:12px;border:none;background:linear-gradient(135deg,#7c3aed 0%,#2563eb 100%);color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;box-shadow:0 4px 12px rgba(124,58,237,.35);">🎤 말하기</button>
-      </div>
-      <div id="voiceOrderStatus" style="font-size:12px;font-weight:800;color:#6d28d9;min-height:16px;"></div>
-      <div id="voiceOrderResults" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;max-height:46vh;"></div>
-    </div>
-  </div>
-  <script>
-    (function initVoiceOrderTest() {
-      const fab = document.getElementById("voiceOrderFabBtn");
-      const modal = document.getElementById("voiceOrderModal");
-      const closeBtn = document.getElementById("voiceOrderCloseBtn");
-      const inp = document.getElementById("voiceOrderInput");
-      const runBtn = document.getElementById("voiceOrderRunBtn");
-      const micBtn = document.getElementById("voiceOrderMicBtn");
-      const statusEl = document.getElementById("voiceOrderStatus");
-      const resEl = document.getElementById("voiceOrderResults");
-      if (!fab || !modal) return;
-
-      function escVo(s) {
-        return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-      }
-      function parseVoiceOrderText(raw) {
-        let text = String(raw || "").trim();
-        const krNums = { "한":1, "하나":1, "일":1, "두":2, "둘":2, "이":2, "세":3, "셋":3, "삼":3, "네":4, "넷":4, "사":4, "다섯":5, "오":5, "여섯":6, "육":6, "일곱":7, "여덟":8, "아홉":9, "열":10 };
-        let qtyNum = 0;
-        let isBox = false;
-        const boxM = text.match(/(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(박스|박|상자)/);
-        if (boxM) {
-          qtyNum = /^\d+$/.test(boxM[1]) ? parseInt(boxM[1], 10) : (krNums[boxM[1]] || 1);
-          isBox = true;
-          text = text.replace(boxM[0], " ");
-        } else {
-          const eaM = text.match(/(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|ea|단위)/i);
-          if (eaM) {
-            qtyNum = /^\d+$/.test(eaM[1]) ? parseInt(eaM[1], 10) : (krNums[eaM[1]] || 1);
-            text = text.replace(eaM[0], " ");
-          }
-        }
-        text = text.replace(/(담아줘|주문해줘|주문|담아|주세요|줘|추가)/g, " ").replace(/\s+/g, " ").trim();
-        return { query: text, qtyNum, isBox };
-      }
-
-      function runVoiceOrderQuery(raw) {
-        const parsed = parseVoiceOrderText(raw);
-        const q = parsed.query;
-        if (!q) {
-          statusEl.textContent = "상품 이름이나 코드를 함께 말씀해 주세요!";
-          return;
-        }
-        const prods = (typeof getMergedProducts === "function" ? getMergedProducts() : []).filter(p => typeof isProdSoldOut !== "function" || !isProdSoldOut(p));
-        const tokens = q.toLowerCase().split(/\s+/).filter(t => t.length >= 1);
-        const scored = prods.map(p => {
-          const hay = (String(p.code || "") + " " + String(p.name || "") + " " + String(p.spec || "")).toLowerCase();
-          let score = 0;
-          if (String(p.code || "").toLowerCase() === q.toLowerCase()) score += 100;
-          tokens.forEach(t => {
-            if (hay.includes(t)) score += (t.length >= 2 ? 20 : 8);
-          });
-          return { p, score };
-        }).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 6);
-
-        if (!scored.length) {
-          statusEl.textContent = `"${raw}"에 맞는 판매 중인 상품을 찾지 못했어요.`;
-          resEl.innerHTML = "";
-          return;
-        }
-        statusEl.textContent = `"${raw}" 검색 결과 (${scored.length}개)`;
-        resEl.innerHTML = scored.map(({ p }) => {
-          const unitStep = Number(p.stepQty) || Number(p.minQty) || 1;
-          const minQ = Number(p.minQty) || unitStep;
-          const boxQ = Number(p.boxQty) || minQ;
-          let addQty = minQ;
-          if (parsed.qtyNum > 0) {
-            addQty = parsed.isBox ? (parsed.qtyNum * boxQ) : parsed.qtyNum;
-          }
-          const unitPrice = Number(p.price) || 0;
-          return `
-            <div style="border:1.5px solid #cbd5e1;border-radius:12px;padding:10px 12px;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <div style="min-width:0;flex:1;">
-                <div style="font-size:11px;font-weight:800;color:#64748b;">코드 ${escVo(p.code)}</div>
-                <div style="font-size:13.5px;font-weight:900;color:#0f172a;word-break:break-word;">${escVo(p.name)}</div>
-                <div style="font-size:12px;font-weight:800;color:#dc2626;margin-top:2px;">${unitPrice.toLocaleString()}원 · 기본 ${minQ}개${p.boxQty ? ` / 1박스 ${boxQ}개` : ""}</div>
-              </div>
-              <button type="button" data-vo-add="${escVo(p.id)}" data-vo-qty="${addQty}" style="flex:0 0 auto;padding:9px 12px;border-radius:10px;border:none;background:#16a34a;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🛒 ${addQty}개 담기</button>
-            </div>
-          `;
-        }).join("");
-        resEl.querySelectorAll("[data-vo-add]").forEach(btn => {
-          btn.onclick = () => {
-            const pid = btn.getAttribute("data-vo-add");
-            const qAdd = parseInt(btn.getAttribute("data-vo-qty") || "1", 10) || 1;
-            cart[pid] = (cart[pid] || 0) + qAdd;
-            if (typeof updateCartBar === "function") updateCartBar();
-            if (typeof renderOrderTab === "function") renderOrderTab();
-            if (typeof showToast === "function") showToast(`장바구니에 ${qAdd}개 담았어요!`);
-            statusEl.textContent = `✅ 장바구니에 ${qAdd}개 담았습니다! 계속 말씀하시거나 닫기를 누르세요.`;
-          };
-        });
-      }
-
-      fab.onclick = () => {
-        modal.style.display = "flex";
-        statusEl.textContent = "";
-        resEl.innerHTML = "";
-        inp.value = "";
-      };
-      closeBtn.onclick = () => { modal.style.display = "none"; };
-      modal.onclick = (e) => { if (e.target === modal) modal.style.display = "none"; };
-      runBtn.onclick = () => runVoiceOrderQuery(inp.value);
-      inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); runVoiceOrderQuery(inp.value); } };
-
-      let rec = null;
-      let listening = false;
-      micBtn.onclick = () => {
-        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SR) {
-          statusEl.textContent = "이 브라우저는 음성인식을 지원하지 않아요. 글로 입력해 주세요!";
-          return;
-        }
-        if (listening && rec) { try { rec.stop(); } catch (_) {} return; }
-        rec = new SR();
-        rec.lang = "ko-KR";
-        rec.interimResults = false;
-        rec.maxAlternatives = 1;
-        listening = true;
-        micBtn.textContent = "⏹ 듣는 중...";
-        statusEl.textContent = "지금 말씀해 주세요... (예: 치이카와 2박스)";
-        rec.onresult = (ev) => {
-          const t = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
-          if (t) {
-            inp.value = t;
-            runVoiceOrderQuery(t);
-          }
-        };
-        rec.onerror = () => { statusEl.textContent = "음성 인식에 실패했어요. 다시 말씀해 주세요."; };
-        rec.onend = () => { listening = false; micBtn.textContent = "🎤 말하기"; };
-        try { rec.start(); } catch (_) { listening = false; micBtn.textContent = "🎤 말하기"; }
-      };
-    })();
-  </script>
 </body></html>`);
             w.document.close();
             // 🖨️ 인쇄된 뒤 미처리 주문이 처리완료로 바뀔지 물어봅니다
@@ -15962,6 +15805,163 @@
         setTimeout(pingLiveVisitor, 1500);
         setInterval(pingLiveVisitor, 120000);
       } catch (_) {}
+    })();
+  </script>
+  <!-- 🎤 음성 주문 (테스트 중) 모달 -->
+  <div id="voiceOrderModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:97;align-items:center;justify-content:center;padding:14px;">
+    <div style="width:100%;max-width:420px;max-height:86vh;background:#fff;border-radius:18px;padding:16px;box-shadow:0 20px 44px rgba(15,23,42,0.34);display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:16px;font-weight:900;color:#0f172a;">🎤 음성 주문</span>
+          <span style="font-size:11px;font-weight:900;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:2px 8px;border-radius:999px;">🧪 테스트 중</span>
+        </div>
+        <button type="button" id="voiceOrderCloseBtn" style="padding:6px 11px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:12.5px;font-weight:800;cursor:pointer;">닫기</button>
+      </div>
+      <div style="font-size:12.5px;line-height:1.45;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
+        🧪 <b>테스트 중인 기능</b>입니다. 상품명이나 코드, 수량을 말해 보세요.<br/>
+        <span style="color:#6d28d9;font-weight:800;">예) "치이카와 2박스", "키티 텀블러 30개", "927596 1박스"</span>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <input type="text" id="voiceOrderInput" placeholder="예: 치이카와 2박스" autocomplete="off" style="flex:1;min-width:0;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:12px;font-size:14px;background:#fff;color:#0f172a;" />
+        <button type="button" id="voiceOrderRunBtn" style="flex:0 0 auto;padding:10px 13px;border-radius:12px;border:none;background:#0f172a;color:#fff;font-size:13px;font-weight:900;cursor:pointer;">찾기</button>
+        <button type="button" id="voiceOrderMicBtn" style="flex:0 0 auto;padding:10px 14px;border-radius:12px;border:none;background:linear-gradient(135deg,#7c3aed 0%,#2563eb 100%);color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;box-shadow:0 4px 12px rgba(124,58,237,.35);">🎤 말하기</button>
+      </div>
+      <div id="voiceOrderStatus" style="font-size:12px;font-weight:800;color:#6d28d9;min-height:16px;"></div>
+      <div id="voiceOrderResults" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;max-height:46vh;"></div>
+    </div>
+  </div>
+  <script>
+    (function initVoiceOrderTest() {
+      const fab = document.getElementById("voiceOrderFabBtn");
+      const modal = document.getElementById("voiceOrderModal");
+      const closeBtn = document.getElementById("voiceOrderCloseBtn");
+      const inp = document.getElementById("voiceOrderInput");
+      const runBtn = document.getElementById("voiceOrderRunBtn");
+      const micBtn = document.getElementById("voiceOrderMicBtn");
+      const statusEl = document.getElementById("voiceOrderStatus");
+      const resEl = document.getElementById("voiceOrderResults");
+      if (!fab || !modal) return;
+
+      function escVo(s) {
+        return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+      }
+      function parseVoiceOrderText(raw) {
+        let text = String(raw || "").trim();
+        const krNums = { "한":1, "하나":1, "일":1, "두":2, "둘":2, "이":2, "세":3, "셋":3, "삼":3, "네":4, "넷":4, "사":4, "다섯":5, "오":5, "여섯":6, "육":6, "일곱":7, "여덟":8, "아홉":9, "열":10 };
+        let qtyNum = 0;
+        let isBox = false;
+        const boxM = text.match(/(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(박스|박|상자)/);
+        if (boxM) {
+          qtyNum = /^\d+$/.test(boxM[1]) ? parseInt(boxM[1], 10) : (krNums[boxM[1]] || 1);
+          isBox = true;
+          text = text.replace(boxM[0], " ");
+        } else {
+          const eaM = text.match(/(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|ea|단위)/i);
+          if (eaM) {
+            qtyNum = /^\d+$/.test(eaM[1]) ? parseInt(eaM[1], 10) : (krNums[eaM[1]] || 1);
+            text = text.replace(eaM[0], " ");
+          }
+        }
+        text = text.replace(/(담아줘|주문해줘|주문|담아|주세요|줘|추가)/g, " ").replace(/\s+/g, " ").trim();
+        return { query: text, qtyNum, isBox };
+      }
+
+      function runVoiceOrderQuery(raw) {
+        const parsed = parseVoiceOrderText(raw);
+        const q = parsed.query;
+        if (!q) {
+          statusEl.textContent = "상품 이름이나 코드를 함께 말씀해 주세요!";
+          return;
+        }
+        const prods = (typeof getMergedProducts === "function" ? getMergedProducts() : []).filter(p => typeof isProdSoldOut !== "function" || !isProdSoldOut(p));
+        const tokens = q.toLowerCase().split(/\s+/).filter(t => t.length >= 1);
+        const scored = prods.map(p => {
+          const hay = (String(p.code || "") + " " + String(p.name || "") + " " + String(p.spec || "")).toLowerCase();
+          let score = 0;
+          if (String(p.code || "").toLowerCase() === q.toLowerCase()) score += 100;
+          tokens.forEach(t => {
+            if (hay.includes(t)) score += (t.length >= 2 ? 20 : 8);
+          });
+          return { p, score };
+        }).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 6);
+
+        if (!scored.length) {
+          statusEl.textContent = `"${raw}"에 맞는 판매 중인 상품을 찾지 못했어요.`;
+          resEl.innerHTML = "";
+          return;
+        }
+        statusEl.textContent = `"${raw}" 검색 결과 (${scored.length}개)`;
+        resEl.innerHTML = scored.map(({ p }) => {
+          const unitStep = Number(p.stepQty) || Number(p.minQty) || 1;
+          const minQ = Number(p.minQty) || unitStep;
+          const boxQ = Number(p.boxQty) || minQ;
+          let addQty = minQ;
+          if (parsed.qtyNum > 0) {
+            addQty = parsed.isBox ? (parsed.qtyNum * boxQ) : parsed.qtyNum;
+          }
+          const unitPrice = Number(p.price) || 0;
+          return `
+            <div style="border:1.5px solid #cbd5e1;border-radius:12px;padding:10px 12px;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:11px;font-weight:800;color:#64748b;">코드 ${escVo(p.code)}</div>
+                <div style="font-size:13.5px;font-weight:900;color:#0f172a;word-break:break-word;">${escVo(p.name)}</div>
+                <div style="font-size:12px;font-weight:800;color:#dc2626;margin-top:2px;">${unitPrice.toLocaleString()}원 · 기본 ${minQ}개${p.boxQty ? ` / 1박스 ${boxQ}개` : ""}</div>
+              </div>
+              <button type="button" data-vo-add="${escVo(p.id)}" data-vo-qty="${addQty}" style="flex:0 0 auto;padding:9px 12px;border-radius:10px;border:none;background:#16a34a;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🛒 ${addQty}개 담기</button>
+            </div>
+          `;
+        }).join("");
+        resEl.querySelectorAll("[data-vo-add]").forEach(btn => {
+          btn.onclick = () => {
+            const pid = btn.getAttribute("data-vo-add");
+            const qAdd = parseInt(btn.getAttribute("data-vo-qty") || "1", 10) || 1;
+            cart[pid] = (cart[pid] || 0) + qAdd;
+            if (typeof updateCartBar === "function") updateCartBar();
+            if (typeof renderOrderTab === "function") renderOrderTab();
+            if (typeof showToast === "function") showToast(`장바구니에 ${qAdd}개 담았어요!`);
+            statusEl.textContent = `✅ 장바구니에 ${qAdd}개 담았습니다! 계속 말씀하시거나 닫기를 누르세요.`;
+          };
+        });
+      }
+
+      fab.onclick = () => {
+        modal.style.display = "flex";
+        statusEl.textContent = "";
+        resEl.innerHTML = "";
+        inp.value = "";
+      };
+      closeBtn.onclick = () => { modal.style.display = "none"; };
+      modal.onclick = (e) => { if (e.target === modal) modal.style.display = "none"; };
+      runBtn.onclick = () => runVoiceOrderQuery(inp.value);
+      inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); runVoiceOrderQuery(inp.value); } };
+
+      let rec = null;
+      let listening = false;
+      micBtn.onclick = () => {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          statusEl.textContent = "이 브라우저는 음성인식을 지원하지 않아요. 글로 입력해 주세요!";
+          return;
+        }
+        if (listening && rec) { try { rec.stop(); } catch (_) {} return; }
+        rec = new SR();
+        rec.lang = "ko-KR";
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        listening = true;
+        micBtn.textContent = "⏹ 듣는 중...";
+        statusEl.textContent = "지금 말씀해 주세요... (예: 치이카와 2박스)";
+        rec.onresult = (ev) => {
+          const t = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
+          if (t) {
+            inp.value = t;
+            runVoiceOrderQuery(t);
+          }
+        };
+        rec.onerror = () => { statusEl.textContent = "음성 인식에 실패했어요. 다시 말씀해 주세요."; };
+        rec.onend = () => { listening = false; micBtn.textContent = "🎤 말하기"; };
+        try { rec.start(); } catch (_) { listening = false; micBtn.textContent = "🎤 말하기"; }
+      };
     })();
   </script>
 </body>
