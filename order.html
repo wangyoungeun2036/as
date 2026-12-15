@@ -14343,6 +14343,8 @@
 
     // 🛒 주문하기 창에서 입력하던 4자리 PIN (창을 다시 그려도 남기고, 기기에는 저장하지 않습니다)
     let _orderPinDraft = "";
+    let _guestOrderMode = false;
+    let _guestOrderDraft = "";
 
     function renderOrderModalBody() {
       const prods = getMergedProducts();
@@ -14439,13 +14441,25 @@
         <div style="max-height:240px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
           ${rowsHtml || '<div style="padding:14px 0;text-align:center;color:#64748b;font-size:13px;">장바구니가 비었어요.</div>'}
         </div>
-        <div style="text-align:right;margin:10px 0 12px;font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
-        ${addrHtml}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 12px;">
+          <button type="button" id="guestOrderToggleBtn" style="padding:7px 11px;border-radius:10px;border:1.5px solid ${_guestOrderMode ? '#94a3b8' : '#7c3aed'};background:${_guestOrderMode ? '#f1f5f9' : '#f5f3ff'};color:${_guestOrderMode ? '#334155' : '#6d28d9'};font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">${_guestOrderMode ? '← 회원(배송지) 주문' : '⚡ 비회원 주문하기'}</button>
+          <div style="font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
+        </div>
+        ${_guestOrderMode ? `
+          <div style="background:#faf5ff;border:1.5px solid #c4b5fd;border-radius:12px;padding:11px 12px;margin-bottom:10px;">
+            <div style="font-size:13.5px;font-weight:900;color:#5b21b6;margin-bottom:4px;">⚡ 비회원 주문 (PIN 없이 바로 접수)</div>
+            <div style="font-size:12px;color:#6b21a8;margin-bottom:8px;line-height:1.45;">받는 분 · 전화번호 · 주소를 통으로 붙여넣거나 적어 주세요. AI가 자동으로 나누고 우편번호를 확인합니다.</div>
+            <textarea id="guestBulkInput" rows="4" style="width:100%;box-sizing:border-box;border:1.5px solid #a78bfa;border-radius:10px;padding:9px 10px;font-size:13.5px;line-height:1.45;background:#fff;" placeholder="예시)
+김하나 010-1111-2222
+서울시 강서구 국회대로7길 126
+문앞에 놔주세요">${escapeHtml(_guestOrderDraft)}</textarea>
+          </div>
+        ` : addrHtml}
         <div style="display:flex;gap:8px;margin-bottom:10px;">
           <button type="button" class="btn" data-deliv-type="택배" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '택배' ? '#1d4ed8' : '#cbd5e1'};background:${delivType === '택배' ? '#eff6ff' : '#fff'};color:${delivType === '택배' ? '#1d4ed8' : '#475569'};">📦 택배 (기본)</button>
           <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>
         </div>
-        ${authReady ? "" : `
+        ${(_guestOrderMode || authReady) ? "" : `
           <div class="grid-2" style="margin-top:2px;gap:8px;">
             <div class="field" style="margin-bottom:0;">
               <label>주문자 전화번호 (필수)</label>
@@ -14464,6 +14478,17 @@
       `;
 
       // 📞 주문자 전화번호는 입력하는 대로 이 기기에 저장해 두어 다음 주문 때 자동으로 채웁니다
+      const guestToggleBtn = document.getElementById("guestOrderToggleBtn");
+      if (guestToggleBtn) guestToggleBtn.onclick = () => {
+        const gEl = document.getElementById("guestBulkInput");
+        if (gEl) _guestOrderDraft = gEl.value || "";
+        _guestOrderMode = !_guestOrderMode;
+        renderOrderModalBody();
+      };
+      const guestBulkEl = document.getElementById("guestBulkInput");
+      if (guestBulkEl) guestBulkEl.addEventListener("input", () => {
+        _guestOrderDraft = guestBulkEl.value || "";
+      });
       const ordererPhoneEl = document.getElementById("ordererPhoneInput");
       if (ordererPhoneEl) ordererPhoneEl.addEventListener("input", () => {
         const d = String(ordererPhoneEl.value || "").replace(/\D/g, "");
@@ -14844,26 +14869,94 @@
         return;
       }
       const picked = prods.filter(p => (cart[p.id] || 0) > 0 && !isPendingProd(p));
-      const addrs = loadAddrs();
-      const selAddr = addrs.find(a => a.id === getSelectedAddrId()) || addrs[0];
-      if (!selAddr) {
-        showToast("먼저 받을 배송지를 등록해 주세요.");
-        return;
-      }
-      // 📞 주문자 전화번호는 필수입니다 (이미 등록된 번호가 있으면 입력칸 없이 바로 사용합니다)
-      const ordererDigits = String(document.getElementById("ordererPhoneInput")?.value || loadCustomerAuth().phone || "").replace(/\D/g, "");
-      if (ordererDigits.length < 9) {
-        showToast("주문자 전화번호를 꼭 입력해 주세요");
-        const phEl = document.getElementById("ordererPhoneInput");
-        if (phEl) {
-          try { phEl.focus(); phEl.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) {}
+      let selAddr = null;
+      let ordererDigits = "";
+      let guestMemoFromBulk = "";
+      if (_guestOrderMode) {
+        const gRaw = (document.getElementById("guestBulkInput")?.value || "").trim();
+        if (!gRaw) {
+          showToast("받는 분 · 전화번호 · 주소를 입력해 주세요.");
+          const gEl = document.getElementById("guestBulkInput");
+          if (gEl) { try { gEl.focus(); } catch (_) {} }
+          return;
         }
-        return;
+        const parsedG = parseBulkAddress(gRaw);
+        let gName = String(parsedG.name || "").trim();
+        let gPhone = String(parsedG.phone || "").trim();
+        let gAddr = spaceKoreanAddress(String(parsedG.addr || "").trim());
+        guestMemoFromBulk = String(parsedG.memo || "").trim();
+        const gPhoneDigits = gPhone.replace(/\D/g, "");
+        if (gPhoneDigits.length < 9) {
+          showToast("받는 분 전화번호를 함께 적어 주세요.");
+          const gEl = document.getElementById("guestBulkInput");
+          if (gEl) { try { gEl.focus(); } catch (_) {} }
+          return;
+        }
+        if (!gAddr) {
+          showToast("배송 주소를 함께 적어 주세요.");
+          const gEl = document.getElementById("guestBulkInput");
+          if (gEl) { try { gEl.focus(); } catch (_) {} }
+          return;
+        }
+        if (!gName) gName = gAddr.split(/\s+/).slice(0, 2).join(" ") || "비회원";
+        const btnG = document.getElementById("submitOrderBtn");
+        const btnGLabel = btnG ? btnG.textContent : "";
+        if (btnG) { btnG.disabled = true; btnG.textContent = "📮 AI 주소 확인 중..."; }
+        let vG = null;
+        try {
+          vG = await verifyAddrZip(gAddr, { noCache: true });
+        } finally {
+          if (btnG) { btnG.disabled = false; btnG.textContent = btnGLabel; }
+        }
+        if (!vG || !vG.proceed) return;
+        gAddr = vG.addr || gAddr;
+        const gZip = vG.zip || "";
+        const gZipStd = String(vG.zipStd || "");
+        const gZipSrc = vG.zipSrc || (gZip ? "ai" : "");
+        const gPreviewOk = await openAddrPreview({
+          nick: gName,
+          name: gName,
+          phone: gPhone,
+          addr: gAddr,
+          inputAddr: vG.inputAddr || gAddr,
+          memo: guestMemoFromBulk || (document.getElementById("orderMemoInput")?.value || "").trim(),
+          zip: gZip,
+          zipSrc: gZipSrc,
+          zipStd: gZipStd
+        });
+        if (!gPreviewOk || !gPreviewOk.ok) return;
+        selAddr = {
+          id: "guest_" + Date.now(),
+          nick: gName,
+          name: gName,
+          phone: gPhone,
+          addr: gPreviewOk.addr || gAddr,
+          memo: guestMemoFromBulk,
+          zip: gPreviewOk.zip || gZip
+        };
+        ordererDigits = gPhoneDigits;
+      } else {
+        const addrs = loadAddrs();
+        selAddr = addrs.find(a => a.id === getSelectedAddrId()) || addrs[0];
+        if (!selAddr) {
+          showToast("먼저 받을 배송지를 등록해 주세요.");
+          return;
+        }
+        // 📞 주문자 전화번호는 필수입니다 (이미 등록된 번호가 있으면 입력칸 없이 바로 사용합니다)
+        ordererDigits = String(document.getElementById("ordererPhoneInput")?.value || loadCustomerAuth().phone || "").replace(/\D/g, "");
+        if (ordererDigits.length < 9) {
+          showToast("주문자 전화번호를 꼭 입력해 주세요");
+          const phEl = document.getElementById("ordererPhoneInput");
+          if (phEl) {
+            try { phEl.focus(); phEl.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) {}
+          }
+          return;
+        }
       }
       // 🔑 첫 주문이면 4자리 PIN까지 함께 받아 전화번호와 하나로 묶어 둡니다
-      //    (이미 기억된 기기면 PIN 칸이 아예 없으므로 아래를 건너뜁니다)
+      //    (비회원 주문이거나 이미 기억된 기기면 PIN 확인을 건너뜁니다)
       const authNow = loadCustomerAuth();
-      const authNowReady = !!(authNow.phone && String(authNow.pin || "").length === 4);
+      const authNowReady = _guestOrderMode || !!(authNow.phone && String(authNow.pin || "").length === 4);
       if (!authNowReady) {
         const pinEl = document.getElementById("orderPinInput");
         const pin = String(pinEl?.value || "").trim();
@@ -14923,8 +15016,8 @@
           if (idx >= 0) { al[idx] = Object.assign({}, al[idx], { zip: selAddr.zip }); saveAddrs(al); }
         }
       } catch (_) {}
-      const memo = (document.getElementById("orderMemoInput")?.value || "").trim();
-      const ordererPhone = (document.getElementById("ordererPhoneInput")?.value || "").trim();
+      const memo = (document.getElementById("orderMemoInput")?.value || "").trim() || guestMemoFromBulk;
+      const ordererPhone = _guestOrderMode ? (selAddr.phone || "") : (document.getElementById("ordererPhoneInput")?.value || "").trim();
       if (ordererPhone) { try { localStorage.setItem("ord_orderer_phone", ordererPhone); } catch (_) {} }
       const dateStr = formatKst24();
 
