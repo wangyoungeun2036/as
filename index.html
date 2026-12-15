@@ -3360,6 +3360,9 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
           box.querySelectorAll(".edit-item-btn").forEach(btn => {
             btn.onclick = () => openEditModal(btn.getAttribute("data-id"));
           });
+          box.querySelectorAll(".voice-kw-btn").forEach(btn => {
+            btn.onclick = () => openVoiceKwQuickModal(btn.getAttribute("data-id"));
+          });
           box.querySelectorAll(".item-card").forEach(btn => {
             btn.onclick = () => {
               currentId = btn.getAttribute("data-id");
