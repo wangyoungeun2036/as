@@ -16163,7 +16163,7 @@
         // Confirmation voice shortcuts while confirmRow is visible
         if (confirmRow.style.display === "flex") {
           const norm = val.replace(/[\s.,!?]/g, "");
-          if (/^(ok|오케이|오키|오케|오캐이|케이|예|네|맞아|맞아요|응|확인|다음|등록)/i.test(norm)) { yesBtn.click(); return; }
+          if (/^(ok|오케이|오키|오케|오캐이|케이|예|네|넵|네네|맞아|맞아요|맞습니다|맞습니당|응|그래|확인|다음|등록)/i.test(norm)) { yesBtn.click(); return; }
           if (/^(아니|아니오|아니요|다시|틀렸)/.test(norm)) { noBtn.click(); return; }
         }
         if (step === 1) {
