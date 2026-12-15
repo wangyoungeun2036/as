@@ -4889,19 +4889,22 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       let partsSearchMode = false;
 
       const SYNONYMS = [
-        ["집게", "클로", "잡는", "힘", "약함", "약해", "놓침", "떨어", "압력", "전압", "세기"],
-        ["좌우", "앞뒤", "전후", "상하", "느림", "느려", "안움직", "멈춤", "이동", "속도", "모터", "벨트", "겐트리", "리미트"],
-        ["카드", "카드기", "단말기", "결제", "리더기", "승인", "삼성페이", "터치", "셋팅", "세팅", "불량"],
-        ["전원", "안켜", "꺼짐", "꺼져", "파워", "smps", "퓨즈", "아답터", "전기"],
-        ["소리", "음악", "볼륨", "음량", "스피커", "무음"],
-        ["동전", "코인", "지폐", "투입구", "먹통", "센서"],
-        ["에러", "오류", "코드", "숫자", "깜빡", "경고"],
-        ["인형", "센서", "감지", "출구", "낙하", "카운트"],
-        ["조명", "led", "불빛", "전구", "어두"],
-        ["와이파이", "인터넷", "네트워크", "연결", "통신", "랜선"],
-        ["필증", "검사", "서류", "인증"],
-        ["부품", "교체", "수리", "배선", "선", "케이블", "커넥터", "헤드", "기판"]
+        ["집게", "클로", "압력", "전압", "세기"],
+        ["좌우", "전후", "앞뒤", "상하", "겐트리", "모터", "벨트"],
+        ["느림", "느려", "속도"],
+        ["안됨", "안돼", "안되", "멈춤", "고장", "작동", "불량", "fault"],
+        ["카드기", "단말기", "결제", "리더기", "승인", "삼성페이"],
+        ["전원", "파워", "smps", "퓨즈", "아답터"],
+        ["소리", "음악", "볼륨", "음량", "스피커"],
+        ["동전", "코인", "지폐", "투입구"],
+        ["에러", "오류", "코드"],
+        ["인형", "센서", "감지", "낙하"],
+        ["조명", "led", "불빛", "전구"],
+        ["와이파이", "인터넷", "네트워크", "통신", "랜선"],
+        ["필증", "검사", "인증"],
+        ["부품", "교체", "배선", "케이블", "커넥터", "헤드", "기판"]
       ];
+      const STOPWORDS = new Set(["안되요","안돼요","안되","안돼","되요","돼요","해요","있어요","없어요","어떻게","왜","뭐","좀","것","수","때","및","등","이","가","은","는","을","를","에서","으로"]);
 
       function esc(s) {
         return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -4922,21 +4925,34 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         return "";
       }
 
-      function expandTokens(text) {
+      function extractCoreKeywords(text) {
         const raw = String(text || "").toLowerCase().replace(/[^가-힣a-z0-9\s]/g, " ");
-        const base = raw.split(/\s+/).filter(w => w.length >= 1);
-        const expanded = new Set(base);
-        base.forEach(w => {
-          if (w.length >= 2) {
-            for (let i = 0; i <= w.length - 2; i++) expanded.add(w.slice(i, i + 2));
-          }
+        const words = raw.split(/\s+/).filter(w => w.length >= 2 && !STOPWORDS.has(w));
+        const cores = new Set();
+        words.forEach(w => {
+          let stripped = w.replace(/(에서|으로|이나|이랑|까지|부터|해요|되요|돼요|어요|아요|네요|가요|인가요|은|는|이|가|을|를|의|에|도|만|와|과)$/, "");
+          if (stripped.length >= 2 && !STOPWORDS.has(stripped)) cores.add(stripped);
+          else if (!STOPWORDS.has(w)) cores.add(w);
+          // 사전에 있는 핵심어가 단어 안에 포함되면 핵심어로 추출 (예: "좌우가" -> "좌우", "카드기가" -> "카드기")
           SYNONYMS.forEach(group => {
-            if (group.some(g => w.includes(g) || g.includes(w))) {
-              group.forEach(g => expanded.add(g));
+            group.forEach(g => {
+              if (g.length >= 2 && w.includes(g)) cores.add(g);
+            });
+          });
+        });
+        return Array.from(cores);
+      }
+
+      function expandSynonyms(cores) {
+        const syn = new Set();
+        cores.forEach(c => {
+          SYNONYMS.forEach(group => {
+            if (group.some(g => c === g || c.includes(g) || g.includes(c))) {
+              group.forEach(g => { if (!cores.includes(g)) syn.add(g); });
             }
           });
         });
-        return Array.from(expanded);
+        return Array.from(syn);
       }
 
       function getItemsByCategory(catKey) {
@@ -4946,30 +4962,48 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
 
       function searchAsItems(query, catFilter) {
         const items = typeof getAllItems === "function" ? getAllItems() : [];
-        const tokens = expandTokens(query);
+        const cores = extractCoreKeywords(query);
+        const syns = expandSynonyms(cores);
+        const wantParts = catFilter === "부품사진" || /부품|교체용/.test(query);
+
         const scored = items.map(it => {
           const cat = String(it.category || "");
           const catName = typeof getCatName === "function" ? getCatName(cat) : cat;
+          if (!wantParts && cat === "부품사진") return { it, score: -1 };
           if (catFilter && cat !== catFilter && catName !== catFilter) return { it, score: -1 };
+
           const title = String(it.title || "").toLowerCase();
           const short = String(it.short || "").toLowerCase();
           const warn = String(it.warning || "").toLowerCase();
           const steps = Array.isArray(it.steps) ? it.steps.join(" ").toLowerCase() : "";
           const sub = typeof getCardSubCat === "function" ? String(getCardSubCat(it) || "").toLowerCase() : "";
           const hay = title + " " + short + " " + warn + " " + steps + " " + sub + " " + catName.toLowerCase();
+
           let score = 0;
-          tokens.forEach(tk => {
-            if (!tk || tk.length < 2) return;
-            if (title.includes(tk)) score += 6;
-            else if (short.includes(tk) || sub.includes(tk)) score += 4;
-            else if (steps.includes(tk) || warn.includes(tk)) score += 2;
-            else if (hay.includes(tk)) score += 1;
+          let coreHits = 0;
+          cores.forEach(tk => {
+            if (title.includes(tk)) { score += 20; coreHits++; }
+            else if (short.includes(tk) || sub.includes(tk)) { score += 12; coreHits++; }
+            else if (steps.includes(tk) || warn.includes(tk)) { score += 6; coreHits++; }
+            else if (hay.includes(tk)) { score += 3; coreHits++; }
           });
-          if (it.mediaType === "video" && it.mediaSrc) score += 0.5;
-          return { it, score };
-        }).filter(x => x.score > 1.5);
+
+          // 핵심어가 1개 이상 직접 맞은 항목에만 동의어 가점 부여 (관련 없는 동의어만으로 뜨는 현상 차단)
+          if (coreHits > 0 || !cores.length) {
+            syns.forEach(tk => {
+              if (title.includes(tk)) score += 3;
+              else if (short.includes(tk)) score += 2;
+              else if (hay.includes(tk)) score += 0.5;
+            });
+          }
+          if (it.mediaType === "video" && it.mediaSrc && score > 0) score += 1;
+          return { it, score, coreHits };
+        }).filter(x => x.score >= 6);
+
         scored.sort((a, b) => b.score - a.score);
-        return scored.slice(0, 4).map(x => x.it);
+        if (!scored.length) return [];
+        const topScore = scored[0].score;
+        return scored.filter(x => x.score >= topScore * 0.45).slice(0, 3).map(x => x.it);
       }
 
       function appendUserBubble(text) {
