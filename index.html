@@ -1175,10 +1175,13 @@
     }
   
     /* 💬 AI AS 상담 챗봇 */
+    #asSearchFabWrap {
+      display: none !important;
+    }
     #asAiChatFab {
       position: fixed;
       right: 16px;
-      bottom: calc(166px + env(safe-area-inset-bottom));
+      bottom: calc(116px + env(safe-area-inset-bottom));
       z-index: 70;
       padding: 9px 14px;
       border-radius: 999px;
@@ -4779,6 +4782,536 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
   <button type="button" id="asInstallFloatingBtn" style="position:fixed;left:16px;bottom:calc(116px + env(safe-area-inset-bottom));z-index:70;padding:8px 12px;border-radius:999px;border:1.5px solid #7c3aed;background:#f5f3ff;color:#6d28d9;font-size:12px;font-weight:900;box-shadow:0 4px 12px rgba(109,40,217,.22);cursor:pointer;">📲 홈 화면 바로가기</button>
   <button type="button" id="fanNoticeFloatingBtn" onclick="if(window.openFanNoticePopup)window.openFanNoticePopup();" style="position:fixed;left:16px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:70;padding:8px 12px;border-radius:999px;border:1.5px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:900;box-shadow:0 4px 12px rgba(185,28,28,.2);cursor:pointer;">🚨 공지 보기</button>
   <button type="button" onclick="location.reload()" style="position:fixed;right:16px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:70;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:12px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;">↻ 새로고침</button>
+  <script>
+    (function () {
+      var btn = document.getElementById("asInstallFloatingBtn");
+      if (!btn) return;
+      var isStandalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+      if (isStandalone) {
+        btn.style.display = "none";
+        return;
+      }
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./sw.js").catch(function () {});
+      }
+      var deferredPrompt = null;
+      window.addEventListener("beforeinstallprompt", function (e) {
+        e.preventDefault();
+        deferredPrompt = e;
+      });
+      window.addEventListener("appinstalled", function () {
+        deferredPrompt = null;
+        btn.style.display = "none";
+        if (typeof showToast === "function") showToast("바탕화면에 AS 안내 바로가기가 설치되었어요!");
+      });
+      btn.addEventListener("click", async function () {
+        if (deferredPrompt) {
+          try {
+            deferredPrompt.prompt();
+            var choice = await deferredPrompt.userChoice;
+            if (choice && choice.outcome === "accepted") {
+              btn.style.display = "none";
+            }
+            deferredPrompt = null;
+            return;
+          } catch (_) {}
+        }
+        var ua = navigator.userAgent || "";
+        var isKakao = /KAKAOTALK/i.test(ua);
+        var isIos = /iPhone|iPad|iPod/i.test(ua);
+        if (isKakao) {
+          alert("카카오톡 안에서는 바로가기 추가가 막혀 있어요.\n\n오른쪽 아래(⋮) → [다른 브라우저로 열기(Chrome)]를 누른 뒤 [📲 홈 화면 바로가기]를 눌러 주세요!");
+        } else if (isIos) {
+          alert("아이폰(Safari)에서는 아래쪽 [공유(□↑)] 버튼을 누른 뒤 [홈 화면에 추가]를 선택해 주세요!");
+        } else {
+          alert("크롬 브라우저 오른쪽 위 [⋮] 메뉴 → [홈 화면에 추가]를 눌러 폰 바탕화면에 웹 바로가기를 만들 수 있어요!");
+        }
+      });
+    })();
+    // 🟢 AS 안내 웹 실접속자 집계 (사장님 기기 제외 · 2분 간격 · 전날 23:59:59 마감 보존)
+    (function () {
+      try {
+        var SUPA_URL = "https://yvzxpfmymtiartxdqgam.supabase.co";
+        var SUPA_KEY = "sb_publishable_tuRwGyCdpP1eTYB1Tdf_FQ_kL82ltS0";
+        var callRpc = async function (fn, body) {
+          var res = await fetch(SUPA_URL + "/rest/v1/rpc/" + fn, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "apikey": SUPA_KEY, "Authorization": "Bearer " + SUPA_KEY },
+            body: JSON.stringify(body)
+          });
+          return res.json();
+        };
+        window.purgeAsOwnerVisitorId = async function () {
+          try {
+            localStorage.setItem("as_owner_device", "1");
+            localStorage.setItem("ord_owner_device", "1");
+            var pairs = [
+              { k: "as_vid", ph: "99900000002" },
+              { k: "ord_vid", ph: "99900000001" }
+            ];
+            for (var i = 0; i < pairs.length; i++) {
+              var p = pairs[i];
+              var oldId = localStorage.getItem(p.k);
+              if (!oldId) continue;
+              var d = await callRpc("get_addresses", { p_phone: p.ph, p_pin: "9999" });
+              if (d && d.ok && Array.isArray(d.addrs)) {
+                var filtered = d.addrs.filter(function (x) { return x && String(x.id || "") !== oldId; });
+                if (filtered.length !== d.addrs.length) {
+                  await callRpc("save_addresses", { p_phone: p.ph, p_pin: "9999", p_addrs: filtered });
+                }
+              }
+              localStorage.removeItem(p.k);
+            }
+          } catch (_) {}
+        };
+        var params = new URLSearchParams(location.search);
+        if (params.get("owner") === "1") {
+          window.purgeAsOwnerVisitorId();
+          return;
+        }
+        var isOwner = function () {
+          return localStorage.getItem("as_owner_device") === "1" ||
+            localStorage.getItem("ord_owner_device") === "1" ||
+            !!sessionStorage.getItem("as_admin_pw") ||
+            !!sessionStorage.getItem("ord_admin_pw");
+        };
+        if (isOwner()) {
+          window.purgeAsOwnerVisitorId();
+          return;
+        }
+        var vid = localStorage.getItem("as_vid");
+        if (!vid) {
+          vid = "a_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+          localStorage.setItem("as_vid", vid);
+        }
+        var pingAsVisitor = async function () {
+          try {
+            if (isOwner() || document.visibilityState === "hidden") return;
+            var now = Date.now();
+            var todayD = new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10);
+            var cutoff = now - 3 * 86400 * 1000;
+            var d = await callRpc("get_addresses", { p_phone: "99900000002", p_pin: "9999" });
+            var prev = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
+            var next = prev.filter(function (x) { return x && x.id && !(String(x.id) === vid && String(x.d || "") === todayD) && (Number(x.t) || 0) >= cutoff; });
+            next.push({ id: vid, t: now, d: todayD });
+            await callRpc("save_addresses", { p_phone: "99900000002", p_pin: "9999", p_addrs: next });
+          } catch (_) {}
+        };
+        setTimeout(pingAsVisitor, 1500);
+        setInterval(pingAsVisitor, 120000);
+      } catch (_) {}
+    })();
+  </script>
+
+  <button type="button" id="asAiChatFab">💬 AI AS 상담</button>
+  <div id="asAiChatModal" aria-hidden="true">
+    <div class="ai-chat-sheet" role="dialog" aria-label="AI AS 상담">
+      <div class="ai-chat-head">
+        <div>
+          <div style="font-size:15px;font-weight:900;">💬 토이즈팝 AI AS 상담</div>
+          <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">증상이나 부품명을 말(🎤)·글로 바로 물어보세요</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" id="asAiChatReset" style="border:1px solid rgba(255,255,255,0.3);background:rgba(255,255,255,0.12);color:#fff;border-radius:8px;padding:5px 9px;font-size:11.5px;font-weight:800;cursor:pointer;">처음으로</button>
+          <button type="button" id="asAiChatClose" style="border:none;background:rgba(255,255,255,0.16);color:#fff;border-radius:8px;width:30px;height:30px;font-size:16px;font-weight:900;cursor:pointer;">✕</button>
+        </div>
+      </div>
+      <div class="ai-chat-body" id="asAiChatBody"></div>
+      <form class="ai-chat-foot" id="asAiChatForm">
+        <input type="text" id="asAiChatInput" placeholder="예: 미니 좌우 느려요, 카드기 셋팅, 필증..." autocomplete="off">
+        <button type="button" id="asAiChatVoice" title="음성으로 물어보기" aria-label="음성으로 물어보기">🎤</button>
+        <button type="submit" id="asAiChatSend">물어보기</button>
+      </form>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const fab = document.getElementById("asAiChatFab");
+      const modal = document.getElementById("asAiChatModal");
+      const body = document.getElementById("asAiChatBody");
+      const form = document.getElementById("asAiChatForm");
+      const inp = document.getElementById("asAiChatInput");
+      const closeBtn = document.getElementById("asAiChatClose");
+      const resetBtn = document.getElementById("asAiChatReset");
+      const voiceBtn = document.getElementById("asAiChatVoice");
+      if (!fab || !modal || !body || !form || !inp) return;
+
+      let selectedMachineCat = "";
+      let partsSearchMode = false;
+
+      const SYNONYMS = [
+        ["집게", "클로", "잡는", "힘", "약함", "약해", "놓침", "떨어", "압력", "전압", "세기"],
+        ["좌우", "앞뒤", "전후", "상하", "느림", "느려", "안움직", "멈춤", "이동", "속도", "모터", "벨트", "겐트리", "리미트"],
+        ["카드", "카드기", "단말기", "결제", "리더기", "승인", "삼성페이", "터치", "셋팅", "세팅", "불량"],
+        ["전원", "안켜", "꺼짐", "꺼져", "파워", "smps", "퓨즈", "아답터", "전기"],
+        ["소리", "음악", "볼륨", "음량", "스피커", "무음"],
+        ["동전", "코인", "지폐", "투입구", "먹통", "센서"],
+        ["에러", "오류", "코드", "숫자", "깜빡", "경고"],
+        ["인형", "센서", "감지", "출구", "낙하", "카운트"],
+        ["조명", "led", "불빛", "전구", "어두"],
+        ["와이파이", "인터넷", "네트워크", "연결", "통신", "랜선"],
+        ["필증", "검사", "서류", "인증"],
+        ["부품", "교체", "수리", "배선", "선", "케이블", "커넥터", "헤드", "기판"]
+      ];
+
+      function esc(s) {
+        return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+      }
+
+      function scrollChatBottom() {
+        setTimeout(() => { body.scrollTop = body.scrollHeight; }, 30);
+      }
+
+      function detectMachineCat(text) {
+        const t = String(text || "").toLowerCase();
+        if (/미니|4인/.test(t)) return "토이즈팝 미니(4인용)";
+        if (/토이즈팝\s*2|2인/.test(t)) return "토이즈팝 2(2인용)";
+        if (/구형|중형|일반/.test(t)) return "토이즈팝";
+        if (/카드기|단말기|결제/.test(t)) return "카드기관련";
+        if (/필증/.test(t)) return "필증";
+        if (/부품/.test(t)) return "부품사진";
+        return "";
+      }
+
+      function expandTokens(text) {
+        const raw = String(text || "").toLowerCase().replace(/[^가-힣a-z0-9\s]/g, " ");
+        const base = raw.split(/\s+/).filter(w => w.length >= 1);
+        const expanded = new Set(base);
+        base.forEach(w => {
+          if (w.length >= 2) {
+            for (let i = 0; i <= w.length - 2; i++) expanded.add(w.slice(i, i + 2));
+          }
+          SYNONYMS.forEach(group => {
+            if (group.some(g => w.includes(g) || g.includes(w))) {
+              group.forEach(g => expanded.add(g));
+            }
+          });
+        });
+        return Array.from(expanded);
+      }
+
+      function getItemsByCategory(catKey) {
+        const all = typeof getAllItems === "function" ? getAllItems() : [];
+        return all.filter(it => String(it.category || "") === catKey);
+      }
+
+      function searchAsItems(query, catFilter) {
+        const items = typeof getAllItems === "function" ? getAllItems() : [];
+        const tokens = expandTokens(query);
+        const scored = items.map(it => {
+          const cat = String(it.category || "");
+          const catName = typeof getCatName === "function" ? getCatName(cat) : cat;
+          if (catFilter && cat !== catFilter && catName !== catFilter) return { it, score: -1 };
+          const title = String(it.title || "").toLowerCase();
+          const short = String(it.short || "").toLowerCase();
+          const warn = String(it.warning || "").toLowerCase();
+          const steps = Array.isArray(it.steps) ? it.steps.join(" ").toLowerCase() : "";
+          const sub = typeof getCardSubCat === "function" ? String(getCardSubCat(it) || "").toLowerCase() : "";
+          const hay = title + " " + short + " " + warn + " " + steps + " " + sub + " " + catName.toLowerCase();
+          let score = 0;
+          tokens.forEach(tk => {
+            if (!tk || tk.length < 2) return;
+            if (title.includes(tk)) score += 6;
+            else if (short.includes(tk) || sub.includes(tk)) score += 4;
+            else if (steps.includes(tk) || warn.includes(tk)) score += 2;
+            else if (hay.includes(tk)) score += 1;
+          });
+          if (it.mediaType === "video" && it.mediaSrc) score += 0.5;
+          return { it, score };
+        }).filter(x => x.score > 1.5);
+        scored.sort((a, b) => b.score - a.score);
+        return scored.slice(0, 4).map(x => x.it);
+      }
+
+      function appendUserBubble(text) {
+        const row = document.createElement("div");
+        row.className = "ai-msg-row user";
+        row.innerHTML = `<div class="ai-bubble">${esc(text)}</div>`;
+        body.appendChild(row);
+        scrollChatBottom();
+      }
+
+      function appendBotHtml(html) {
+        const row = document.createElement("div");
+        row.className = "ai-msg-row bot";
+        row.innerHTML = html;
+        body.appendChild(row);
+        scrollChatBottom();
+      }
+
+      function renderAnswerCard(it) {
+        const catLabel = typeof getCatName === "function" ? getCatName(it.category || "기타") : (it.category || "기타");
+        const photo = typeof itemPhotoSrc === "function" ? itemPhotoSrc(it) : "";
+        const video = typeof itemVideoSrc === "function" ? itemVideoSrc(it) : "";
+        const steps = Array.isArray(it.steps) ? it.steps.filter(Boolean) : [];
+        let mediaHtml = "";
+        if (video) {
+          mediaHtml = `<video src="${esc(video)}" playsinline controls controlsList="nodownload noplaybackrate" disablePictureInPicture oncontextmenu="return false;" style="width:100%;max-height:220px;border-radius:10px;background:#000;"></video>`;
+        } else if (photo) {
+          mediaHtml = `<img src="${esc(photo)}" alt="${esc(it.title)}" style="width:100%;max-height:220px;object-fit:contain;border-radius:10px;background:#f1f5f9;">`;
+        }
+        const mallHtml = it.mallUrl
+          ? `<a href="${esc(it.mallUrl)}" target="_blank" rel="noopener" style="display:inline-block;padding:7px 11px;border-radius:9px;background:#ecfdf5;border:1px solid #6ee7b7;color:#047857;font-size:12px;font-weight:900;text-decoration:none;align-self:flex-start;">🛒 관련 부품 보기</a>`
+          : "";
+        return `
+          <div class="ai-ans-card">
+            <span class="ai-ans-cat">${esc(catLabel.replace(/^@@/, "").replace(/^\*\*/, ""))}</span>
+            <div class="ai-ans-title">${esc(it.title || "")}</div>
+            ${it.short ? `<div style="font-size:12.5px;color:#475569;font-weight:700;">${esc(it.short)}</div>` : ""}
+            ${it.warning ? `<div class="ai-ans-warn">⚠️ ${esc(it.warning)}</div>` : ""}
+            ${mediaHtml}
+            ${steps.length ? `<ol class="ai-ans-steps">${steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
+            ${mallHtml}
+          </div>`;
+      }
+
+      function appendBotWelcome() {
+        body.innerHTML = "";
+        selectedMachineCat = "";
+        partsSearchMode = false;
+        appendBotHtml(`
+          <div class="ai-bubble">안녕하세요! 토이즈팝 AI AS 상담입니다 😊\n말(🎤)이나 글로 증상·부품명을 바로 물어보시거나, 아래 분류를 눌러 찾아보세요!</div>
+          <div class="ai-chip-row">
+            <button type="button" class="ai-chip-btn" style="background:#eef2ff;border-color:#818cf8;color:#3730a3;" data-ai-group="machine">🕹️ 기계관련</button>
+            <button type="button" class="ai-chip-btn" style="background:#eef2ff;border-color:#818cf8;color:#3730a3;" data-ai-group="card">💳 카드기관련</button>
+            <button type="button" class="ai-chip-btn" style="background:#eef2ff;border-color:#818cf8;color:#3730a3;" data-ai-group="etc">📦 기타 (필증·부품)</button>
+          </div>
+          <div style="font-size:11.5px;font-weight:900;color:#475569;margin-top:4px;">💬 바로 물어보기</div>
+          <div class="ai-chip-row">
+            <button type="button" class="ai-chip-btn" data-ai-q="집게 힘이 약해요">🦾 집게 힘이 약해요</button>
+            <button type="button" class="ai-chip-btn" data-ai-q="좌우 이동이 느려요">🐢 좌우 이동이 느려요</button>
+            <button type="button" class="ai-chip-btn" data-ai-q="카드기가 안 돼요">💳 카드기가 안 돼요</button>
+            <button type="button" class="ai-chip-btn" data-ai-q="전원이 안 켜져요">🔌 전원이 안 켜져요</button>
+          </div>`);
+      }
+
+      function showMachineList(catKey, label) {
+        selectedMachineCat = catKey;
+        partsSearchMode = false;
+        const items = getItemsByCategory(catKey);
+        if (!items.length) {
+          appendBotHtml(`
+            <div class="ai-bubble">${esc(label)}에는 아직 등록된 증상 안내가 없어요.\n아래에 증상을 말(🎤)이나 글로 바로 물어봐 주세요!</div>`);
+          return;
+        }
+        appendBotHtml(`
+          <div class="ai-bubble">${esc(label)} 안내 ${items.length}건입니다. 항목을 누르거나 증상을 물어보세요!</div>
+          <div class="ai-chip-row">
+            ${items.map(it => `<button type="button" class="ai-chip-btn" data-ai-item-id="${esc(it.id)}">${esc(it.title)}</button>`).join("")}
+          </div>`);
+      }
+
+      function showCardSubList(subName) {
+        selectedMachineCat = "카드기관련";
+        partsSearchMode = false;
+        const allCard = getItemsByCategory("카드기관련");
+        const matched = allCard.filter(it => {
+          const sub = typeof getCardSubCat === "function" ? getCardSubCat(it) : "";
+          if (subName === "셋팅") return sub.includes("셋팅") || sub.includes("세팅");
+          if (subName === "불량증상") return sub.includes("불량") || sub.includes("증상");
+          if (subName === "A/S 센터") return sub.includes("센터") || sub.includes("AS") || sub.includes("A/S");
+          return false;
+        });
+        const list = matched.length ? matched : allCard;
+        appendBotHtml(`
+          <div class="ai-bubble">카드기관련 · ${esc(subName)} 안내입니다. 항목을 눌러 확인하세요!</div>
+          <div class="ai-chip-row">
+            ${list.map(it => `<button type="button" class="ai-chip-btn" data-ai-item-id="${esc(it.id)}">${esc(it.title)}</button>`).join("")}
+          </div>`);
+      }
+
+      function handleQuery(text) {
+        const q = String(text || "").trim();
+        if (!q) return;
+        appendUserBubble(q);
+        const detected = detectMachineCat(q);
+        if (detected) {
+          selectedMachineCat = detected;
+          if (detected === "부품사진") partsSearchMode = true;
+        }
+        const catFilter = partsSearchMode ? "부품사진" : selectedMachineCat;
+        let matches = searchAsItems(q, catFilter);
+        if (!matches.length && catFilter) {
+          matches = searchAsItems(q, "");
+        }
+        if (!matches.length) {
+          appendBotHtml(`
+            <div class="ai-bubble">입력하신 내용과 딱 맞는 항목을 못 찾았어요 😅\n다른 단어로 물어보시거나 아래 분류를 눌러 찾아보세요!</div>
+            <div class="ai-chip-row">
+              <button type="button" class="ai-chip-btn" data-ai-group="machine">🕹️ 기계관련</button>
+              <button type="button" class="ai-chip-btn" data-ai-group="card">💳 카드기관련</button>
+              <button type="button" class="ai-chip-btn" data-ai-group="etc">📦 기타 (필증·부품)</button>
+            </div>`);
+          return;
+        }
+        appendBotHtml(`
+          <div class="ai-bubble">가장 관련 있는 안내 ${matches.length}가지를 찾았어요!</div>
+          ${matches.map(renderAnswerCard).join("")}
+          <div class="ai-bubble" style="font-size:12.5px;color:#475569;">더 궁금한 점이 있으면 이어서 말씀해 주세요!</div>`);
+      }
+
+      body.addEventListener("click", (e) => {
+        const grpBtn = e.target.closest("[data-ai-group]");
+        if (grpBtn) {
+          const g = grpBtn.getAttribute("data-ai-group");
+          partsSearchMode = false;
+          if (g === "machine") {
+            appendUserBubble("기계관련");
+            appendBotHtml(`
+              <div class="ai-bubble">어떤 기계인가요?</div>
+              <div class="ai-chip-row">
+                <button type="button" class="ai-chip-btn" data-ai-machine="토이즈팝 미니(4인용)" data-ai-label="토이즈팝 미니">🕹️ 토이즈팝 미니</button>
+                <button type="button" class="ai-chip-btn" data-ai-machine="토이즈팝" data-ai-label="토이즈팝 중형(구형)">🕹️ 토이즈팝 중형(구형)</button>
+                <button type="button" class="ai-chip-btn" data-ai-machine="토이즈팝 2(2인용)" data-ai-label="토이즈팝 2">🕹️ 토이즈팝 2</button>
+              </div>`);
+          } else if (g === "card") {
+            appendUserBubble("카드기관련");
+            appendBotHtml(`
+              <div class="ai-bubble">카드기관련 어떤 내용이신가요?</div>
+              <div class="ai-chip-row">
+                <button type="button" class="ai-chip-btn" data-ai-cardsub="셋팅">⚙️ 셋팅</button>
+                <button type="button" class="ai-chip-btn" data-ai-cardsub="불량증상">🚨 불량증상</button>
+                <button type="button" class="ai-chip-btn" data-ai-cardsub="A/S 센터">🏢 A/S 센터</button>
+              </div>`);
+          } else if (g === "etc") {
+            appendUserBubble("기타");
+            appendBotHtml(`
+              <div class="ai-bubble">기타 어떤 자료가 필요하신가요?</div>
+              <div class="ai-chip-row">
+                <button type="button" class="ai-chip-btn" data-ai-etc="필증">📄 필증</button>
+                <button type="button" class="ai-chip-btn" data-ai-etc="부품">🔩 부품</button>
+              </div>`);
+          }
+          return;
+        }
+
+        const mBtn = e.target.closest("[data-ai-machine]");
+        if (mBtn) {
+          const catKey = mBtn.getAttribute("data-ai-machine");
+          const label = mBtn.getAttribute("data-ai-label") || catKey;
+          appendUserBubble(label);
+          showMachineList(catKey, label);
+          return;
+        }
+
+        const cBtn = e.target.closest("[data-ai-cardsub]");
+        if (cBtn) {
+          const sub = cBtn.getAttribute("data-ai-cardsub");
+          appendUserBubble(sub);
+          showCardSubList(sub);
+          return;
+        }
+
+        const etcBtn = e.target.closest("[data-ai-etc]");
+        if (etcBtn) {
+          const kind = etcBtn.getAttribute("data-ai-etc");
+          appendUserBubble(kind);
+          if (kind === "필증") {
+            showMachineList("필증", "필증");
+          } else {
+            selectedMachineCat = "부품사진";
+            partsSearchMode = true;
+            const totalParts = getItemsByCategory("부품사진").length;
+            appendBotHtml(`
+              <div class="ai-bubble">부품 자료 ${totalParts}건이 등록돼 있어요!\n찾으시는 부품 이름을 말(🎤)이나 글로 입력해 주세요.</div>
+              <div class="ai-chip-row">
+                <button type="button" class="ai-chip-btn" data-ai-q="파워 부품">⚡ 파워·전원부</button>
+                <button type="button" class="ai-chip-btn" data-ai-q="집게 부품">🦾 집게·코일</button>
+                <button type="button" class="ai-chip-btn" data-ai-q="모터 부품">⚙️ 모터·벨트</button>
+                <button type="button" class="ai-chip-btn" data-ai-q="기판 부품">🖥️ 기판·메인보드</button>
+              </div>`);
+          }
+          return;
+        }
+
+        const itemBtn = e.target.closest("[data-ai-item-id]");
+        if (itemBtn) {
+          const id = itemBtn.getAttribute("data-ai-item-id");
+          const all = typeof getAllItems === "function" ? getAllItems() : [];
+          const found = all.find(x => String(x.id) === String(id));
+          if (found) {
+            appendUserBubble(found.title || "선택");
+            appendBotHtml(renderAnswerCard(found));
+          }
+          return;
+        }
+
+        const qBtn = e.target.closest("[data-ai-q]");
+        if (qBtn) {
+          handleQuery(qBtn.getAttribute("data-ai-q"));
+        }
+      });
+
+      fab.addEventListener("click", () => {
+        modal.classList.add("open");
+        modal.setAttribute("aria-hidden", "false");
+        if (!body.children.length) appendBotWelcome();
+        setTimeout(() => inp.focus(), 100);
+      });
+      if (closeBtn) closeBtn.addEventListener("click", () => {
+        modal.classList.remove("open");
+        modal.setAttribute("aria-hidden", "true");
+      });
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) {
+          modal.classList.remove("open");
+          modal.setAttribute("aria-hidden", "true");
+        }
+      });
+      if (resetBtn) resetBtn.addEventListener("click", appendBotWelcome);
+
+      let aiRecognition = null;
+      if (voiceBtn) {
+        voiceBtn.addEventListener("click", () => {
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SR) {
+            if (typeof showToast === "function") showToast("이 브라우저에서는 음성인식을 지원하지 않아요. 크롬에서 이용해 주세요!");
+            return;
+          }
+          if (aiRecognition) {
+            try { aiRecognition.stop(); } catch (_) {}
+            return;
+          }
+          const rec = new SR();
+          aiRecognition = rec;
+          rec.lang = "ko-KR";
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          voiceBtn.classList.add("listening");
+          voiceBtn.textContent = "⏹️";
+          inp.placeholder = "듣고 있어요... 증상이나 부품명을 말씀해 주세요";
+          rec.onresult = (ev) => {
+            const spoken = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
+            if (spoken.trim()) {
+              inp.value = "";
+              handleQuery(spoken.trim());
+            }
+          };
+          rec.onerror = () => {
+            if (typeof showToast === "function") showToast("음성을 잘 못 들었어요. 다시 한번 눌러 말씀해 주세요.");
+          };
+          rec.onend = () => {
+            aiRecognition = null;
+            voiceBtn.classList.remove("listening");
+            voiceBtn.textContent = "🎤";
+            inp.placeholder = "예: 미니 좌우 느려요, 카드기 셋팅, 필증...";
+          };
+          try { rec.start(); } catch (_) {
+            aiRecognition = null;
+            voiceBtn.classList.remove("listening");
+            voiceBtn.textContent = "🎤";
+          }
+        });
+      }
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const v = inp.value;
+        inp.value = "";
+        handleQuery(v);
+      });
+    })();
+  </script>
   <script>
     (function () {
       var btn = document.getElementById("asInstallFloatingBtn");
