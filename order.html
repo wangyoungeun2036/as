@@ -16104,12 +16104,12 @@
             const u = new SpeechSynthesisUtterance(msg);
             u.lang = "ko-KR";
             u.rate = 1.05;
-            u.onend = () => { if (autoListen) { beep(); startMic(); } };
+            u.onend = () => { if (autoListen) { startMic(true); } };
             window.speechSynthesis.speak(u);
             return;
           }
         } catch (_) {}
-        if (autoListen) { beep(); startMic(); }
+        if (autoListen) { startMic(true); }
       }
 
       function krPhoneNormalize(raw) {
@@ -16255,7 +16255,7 @@
         }
       }
 
-      function startMic() {
+      function startMic(withBeep) {
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SR) {
           statusEl.textContent = "이 브라우저는 음성인식이 안 돼요. 위 칸에 직접 입력해 주세요.";
@@ -16268,9 +16268,14 @@
         rec.maxAlternatives = 1;
         listening = true;
         let gotResult = false;
-        micBtn.classList.add("va-mic-listening");
-        micBtn.textContent = "🔴 인식 중... 말씀하세요 ✨";
-        statusEl.textContent = "🎤 마이크가 켜져 있어요! 지금 말씀하세요.";
+        micBtn.textContent = "⏳ 마이크 준비 중...";
+        statusEl.textContent = "마이크를 여는 중입니다...";
+        rec.onstart = () => {
+          micBtn.classList.add("va-mic-listening");
+          micBtn.textContent = "🔴 인식 중... 말씀하세요 ✨";
+          statusEl.textContent = "🎤 지금 말씀하세요!";
+          if (withBeep) beep();
+        };
         rec.onresult = (ev) => {
           const t = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
           if (t) {
@@ -16340,7 +16345,7 @@
           else if (typeof showToast === "function") showToast("음성으로 입력한 주소를 채워 넣었어요!");
       }
       noBtn.onclick = () => { renderStep(true); };
-      micBtn.onclick = () => { beep(); startMic(); };
+      micBtn.onclick = () => { startMic(true); };
       applyBtn.onclick = () => handleValue(manualInp.value);
       manualInp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); handleValue(manualInp.value); } };
       closeBtn.onclick = () => {
