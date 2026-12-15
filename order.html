@@ -5974,7 +5974,7 @@
       let H = 80 + (isCanceled ? 56 : (isShipped ? 68 : 0)); // 제목 / 취소 또는 발송완료 배너 공간
       H += 16 + 26 + 30;                                  // 구분선 · 일시 · 주문번호
       const isGuestOrder = !!(orderObj && (orderObj.isGuest || (orderObj.addr && String(orderObj.addr.id || "").startsWith("guest_"))));
-      H += 16 + codeLines.length * 32 + aliasLines.length * 32 + clientBarBlockH + (ordererPhone ? 32 : 0) + (isGuestOrder ? 44 : 0); // 구분선 · 거래처코드 · 약칭(줄바꿈 포함) · 거래처코드 바코드 · 주문자 전화번호
+      H += 16 + codeLines.length * 32 + aliasLines.length * 32 + clientBarBlockH + (ordererPhone ? 32 : 0) + (isGuestOrder ? 54 : 0); // 구분선 · 거래처코드 · 약칭(줄바꿈 포함) · 거래처코드 바코드 · 주문자 전화번호
       H += 16;                                            // 구분선
       H += 34 + 34 + (isQuick ? 52 : 0);                  // (퀵: 1.5배 배송방법) · 받는분 · 연락처
       H += addrLines.length * 32 + memoLines.length * 24; // 주소 · 비고
@@ -6092,17 +6092,17 @@
       }
       if (isGuestOrder) {
         ctx.save();
-        ctx.fillStyle = "#f3e8ff";
-        ctx.fillRect(pad, y, W - pad * 2, 36);
-        ctx.strokeStyle = "#7c3aed";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(pad, y, W - pad * 2, 36);
-        ctx.font = "bold 24px 'Pretendard', sans-serif";
-        ctx.fillStyle = "#6d28d9";
+        ctx.fillStyle = "#fef2f2";
+        ctx.fillRect(pad, y, W - pad * 2, 46);
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(pad, y, W - pad * 2, 46);
+        ctx.font = "bold 32px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#dc2626";
         ctx.textAlign = "center";
-        ctx.fillText("⚡ 비회원 주문", W / 2, y + 6);
+        ctx.fillText("⚡ 비회원 주문", W / 2, y + 7);
         ctx.restore();
-        y += 44;
+        y += 54;
       }
 
       // ── 받는분 · 주소 (받는분은 배송지 닉네임, 없으면 받는분 이름) ──
@@ -11291,7 +11291,7 @@
                   <span style="flex:0 0 auto;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">👤 주문자</span>
                   <span style="font-size:14.5px;font-weight:900;color:#0f172a;white-space:nowrap;">${escapeHtml(o.ordererPhone || o.addr.phone || "")}</span>
                   ${cardCode ? `<span style="font-size:11.5px;font-weight:900;color:#1d4ed8;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;">· [${escapeHtml(cardCode)}] ${escapeHtml(cardCodeLabel || "약칭없음")}</span>` : ""}
-                  ${(o.isGuest || (o.addr && String(o.addr.id || "").startsWith("guest_"))) ? '<span style="background:#f3e8ff;color:#6d28d9;border:2px solid #a855f7;border-radius:8px;padding:3px 10px;font-size:15.5px;font-weight:900;white-space:nowrap;margin-left:6px;">⚡ 비회원 주문</span>' : ''}
+                  ${(o.isGuest || (o.addr && String(o.addr.id || "").startsWith("guest_"))) ? '<span style="background:#fef2f2;color:#dc2626;border:2px solid #ef4444;border-radius:8px;padding:4px 12px;font-size:20px;font-weight:900;white-space:nowrap;margin-left:6px;">⚡ 비회원 주문</span>' : ''}
                 </div>
                 <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;margin-left:auto;">
                   ${o.canceled ? "" : `<button type="button" class="mini-btn" data-toggle-shipped="${escapeHtml(o.id)}" style="padding:3px 8px;font-size:11px;font-weight:900;margin:0;${o.shipped ? 'background:#2563eb;color:#fff;border-color:#2563eb;' : 'background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;'}">${o.shipped ? '🚚 발송완료' : '🚚 발송하기'}</button>`}
