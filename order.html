@@ -2254,6 +2254,7 @@
           const data = await getKV("ORDER_PROD");
           if (!data || !Object.keys(data).length) return; // 서버 설정이 비어 있으면 이 기기 값을 지우지 않습니다
           window.__ordSyncingFromRemote = true;
+          try { localStorage.setItem("ord_prod_cache_ok", "1"); } catch (_) {}
           try {
             window.__ordMemKV = window.__ordMemKV || {};
             Object.keys(data).forEach(k => {
@@ -2735,8 +2736,13 @@
         return await pullAll(isAdmin, ping); // 처음 여는 기기·신호 없음·읽기 실패 → 통째로
       }
       const ordersChanged = prev.ordersVer !== ping.ordersVer;
-      // 당겨서 새로고침·일반 접속·새로고침 버튼 모두 항상 서버 최신 상품/순서를 맞춰 줍니다
-      try { await window.pullOrderMeta(); } catch (_) {}
+      const prodChanged = prev.prodVer !== ping.prodVer;
+      let hasProdCache = false;
+      try { hasProdCache = localStorage.getItem("ord_prod_cache_ok") === "1"; } catch (_) {}
+      // 상품·설정이 바뀐 적이 없거나 강제 새로고침이 아니면 내려받기 0건으로 건너뜁니다
+      if (prodChanged || o.force || !hasProdCache) {
+        try { await window.pullOrderMeta(); } catch (_) {}
+      }
       if (ordersChanged || o.force) {
         await pullOrdersAndDetectNew(isAdmin);
         try { if (typeof refreshHistoryFab === "function") refreshHistoryFab(); } catch (_) {}
