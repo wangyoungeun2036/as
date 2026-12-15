@@ -6439,7 +6439,21 @@
       });
       const sumEl = document.getElementById("cartSummary");
       sumEl.innerHTML = `담긴 상품 ${totalQty}개 · <strong>${totalAmt.toLocaleString("ko-KR")}원</strong>${hasUnpriced ? ' <span style="font-size:11px;color:#cbd5e1;">(미입력 단가 포함)</span>' : ''}`;
-      document.getElementById("cartBar").style.display = activeTab === "order" ? "flex" : "none";
+      const _cbEl = document.getElementById("cartBar");
+      _cbEl.style.display = activeTab === "order" ? "flex" : "none";
+      const _cbH = activeTab === "order" ? (_cbEl.offsetHeight || 110) : 0;
+      const _bLow = (_cbH > 0 ? (_cbH + 10) : 20) + "px";
+      const _bHigh = (_cbH > 0 ? (_cbH + 56) : 66) + "px";
+      ["asFloatingWrap", "pendingFloatingWrap"].forEach(function (fid) {
+        const el = document.getElementById(fid);
+        if (el) el.style.bottom = _bLow;
+      });
+      const _refBtn = document.querySelector("[onclick*='ord_force_sync']");
+      if (_refBtn && _refBtn.parentElement) _refBtn.parentElement.style.bottom = _bLow;
+      ["asHistoryFloatingWrap", "searchFabWrap"].forEach(function (fid) {
+        const el = document.getElementById(fid);
+        if (el) el.style.bottom = _bHigh;
+      });
       document.querySelectorAll("#prodCatTabs [data-prod-cat]").forEach(btn => {
         btn.classList.toggle("active", btn.getAttribute("data-prod-cat") === activeProdCategory);
       });
