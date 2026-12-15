@@ -16326,19 +16326,14 @@
           window.__voiceAddrAiStd = state.aiStd || "";
           window.__voiceAddrSkipPreview = true;
           const nextNum = (typeof loadAddrs === "function" ? loadAddrs().length : 0) + 1;
-          const _curAuth = (typeof loadAuth === "function" ? loadAuth() : {}) || {};
-          const _isFirstReg = !_curAuth.phone || String(_curAuth.pin || "").length !== 4;
-          const _finMsg = _isFirstReg
-            ? `${nextNum}번으로 등록합니다. 처음 등록이시라 핀번호 4자리를 등록해야 합니다. 전화번호와 핀번호 4자리는 꼭 기억하세요.`
-            : `${nextNum}번으로 등록합니다.`;
           try {
             if (window.speechSynthesis) {
-              const u = new SpeechSynthesisUtterance(_finMsg);
+              const u = new SpeechSynthesisUtterance(`${nextNum}번으로 등록합니다.`);
               u.lang = "ko-KR";
               window.speechSynthesis.speak(u);
             }
           } catch (_) {}
-          if (typeof showToast === "function") showToast(_isFirstReg ? `✅ ${nextNum}번으로 등록합니다 · 처음 등록이시라 PIN 4자리를 설정해 주세요! (전화번호+PIN 꼭 기억)` : `✅ ${nextNum}번으로 등록합니다!`, 4500);
+          if (typeof showToast === "function") showToast(`✅ ${nextNum}번으로 등록합니다!`);
           window.__voiceAddrPin = state.pin || "";
           const saveBtn = document.getElementById("saveAddrBtn");
           if (saveBtn) saveBtn.click();
