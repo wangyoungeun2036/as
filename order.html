@@ -7639,7 +7639,7 @@
           <div class="chip-row" style="flex-wrap:wrap;margin-bottom:${showForm ? "12px" : "2px"};">
             ${slotBtns.join("")}
           </div>
-          <div style="margin-bottom:8px;"><button type="button" class="va-addr-sparkle-btn" onclick="window.__openVoiceAddrModal && window.__openVoiceAddrModal()" style="width:100%;padding:11px 12px;border-radius:12px;border:2px solid #8b5cf6;background:linear-gradient(135deg,#ede9fe 0%,#dbeafe 100%);color:#4c1d95;font-size:14px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">🎤 말로 주소 등록하기 <span style="font-size:10.5px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:1px 6px;border-radius:999px;">테스트 중</span></button></div>
+          <div style="margin-bottom:8px;"><button type="button" class="va-addr-sparkle-btn" onclick="window.__openVoiceAddrModal && window.__openVoiceAddrModal()" style="width:100%;padding:11px 12px;border-radius:12px;border:2px solid #8b5cf6;background:linear-gradient(135deg,#ede9fe 0%,#dbeafe 100%);color:#4c1d95;font-size:14px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">🎤 말로 주소 등록하기</button></div>
           <div id="addrTabFormBox" style="display:${showForm ? "block" : "none"};${showForm ? "border-top:1px dashed #cbd5e1;padding-top:12px;" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
               <span style="font-size:13px;font-weight:900;color:#0f172a;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">${editingAddrId ? "✏️ 배송지 수정" : "➕ 새 배송지 등록"}${!editingAddrId && _activeAddrSlotNo ? `<span style="padding:2px 9px;border-radius:999px;background:#dbeafe;color:#1d4ed8;border:1.5px solid #93c5fd;font-size:12px;font-weight:900;">📍 ${_activeAddrSlotNo}번 주소 등록 중</span>` : ""}</span>
@@ -15859,7 +15859,6 @@
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <span style="font-size:16px;font-weight:900;color:#0f172a;">🎤 음성 주문</span>
-          <span style="font-size:11px;font-weight:900;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:2px 8px;border-radius:999px;">🧪 테스트 중</span>
         </div>
         <button type="button" id="voiceOrderCloseBtn" style="padding:6px 11px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:12.5px;font-weight:800;cursor:pointer;">닫기</button>
       </div>
