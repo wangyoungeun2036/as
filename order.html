@@ -5291,6 +5291,22 @@
       localStorage.setItem("ord_prod_order", JSON.stringify(ids));
       return true;
     }
+    function moveVisibleProdOrder(id, delta, visibleIds) {
+      const vis = Array.isArray(visibleIds) ? visibleIds.map(String) : [];
+      const vIdx = vis.indexOf(String(id));
+      const vTarget = vIdx + Number(delta);
+      if (vIdx < 0 || vTarget < 0 || vTarget >= vis.length) return false;
+      const targetId = vis[vTarget];
+      const ids = getMergedProducts().map(p => String(p.id));
+      const fromIdx = ids.indexOf(String(id));
+      if (fromIdx < 0) return false;
+      ids.splice(fromIdx, 1);
+      const toIdx = ids.indexOf(targetId);
+      if (toIdx < 0) return false;
+      ids.splice(Number(delta) < 0 ? toIdx : toIdx + 1, 0, String(id));
+      localStorage.setItem("ord_prod_order", JSON.stringify(ids));
+      return true;
+    }
 
     function getMergedProducts() {
       const rawCombined = [...loadCustomProducts(), ...PRODUCTS].filter(p => !localStorage.getItem("ord_del_" + p.id));
@@ -6390,6 +6406,8 @@
         .map(x => x.p);
       const qTrim = searchQ.trim().toLowerCase();
 
+      const isAdminOrderSort = Boolean(sessionStorage.getItem("ord_admin_pw")) && !focusedProd;
+      const visibleSortIds = prods.filter(x => !isProdSoldOut(x)).map(x => String(x.id));
       let html = focusedProd
         ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:10px 12px;background:#eff6ff;border:1.5px solid #93c5fd;border-radius:12px;">
              <span style="font-size:13px;font-weight:800;color:#1e40af;">📌 선택한 상품 바로 보기</span>
@@ -6454,8 +6472,16 @@
           const isMatch = focusedProd || !qTrim || searchHay.includes(qTrim);
           const prodImgs = getProdImgs(p);
           const hasMultiImgs = prodImgs.length > 1;
+          const vSortIdx = (isAdminOrderSort && !isSoldOut) ? visibleSortIds.indexOf(String(p.id)) : -1;
           html += `
           <div class="prod-card" data-search="${escapeHtml(searchHay)}" style="align-items:stretch;position:relative;${isMatch ? '' : 'display:none;'}${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}${isPending ? 'background:#f8fafc;border-color:#94a3b8;' : ''}">
+            ${vSortIdx >= 0 ? `
+              <div style="flex:0 0 28px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;">
+                <button type="button" class="mini-btn" data-ord-move-up="${escapeHtml(p.id)}" ${vSortIdx === 0 ? 'disabled style="opacity:0.35;width:28px;height:34px;padding:0;font-size:13px;font-weight:900;border-radius:8px;"' : 'style="width:28px;height:34px;padding:0;font-size:13px;font-weight:900;background:#fef3c7;border-color:#f59e0b;color:#92400e;border-radius:8px;"'} title="위로 이동">▲</button>
+                <span style="font-size:10.5px;font-weight:900;color:#92400e;line-height:1;">${vSortIdx + 1}</span>
+                <button type="button" class="mini-btn" data-ord-move-down="${escapeHtml(p.id)}" ${vSortIdx === visibleSortIds.length - 1 ? 'disabled style="opacity:0.35;width:28px;height:34px;padding:0;font-size:13px;font-weight:900;border-radius:8px;"' : 'style="width:28px;height:34px;padding:0;font-size:13px;font-weight:900;background:#fef3c7;border-color:#f59e0b;color:#92400e;border-radius:8px;"'} title="아래로 이동">▼</button>
+              </div>
+            ` : ""}
             <div style="flex:0 0 42%;max-width:142px;min-width:0;display:flex;flex-direction:column;gap:4px;">
             <div class="prod-img-wrap" data-slider-prod="${escapeHtml(p.id)}">
               ${prodImgs.length ? `
@@ -6534,6 +6560,27 @@
 
       const goBtn = document.getElementById("goAddrBtn");
       if (goBtn) goBtn.onclick = () => switchTab("address");
+
+      document.querySelectorAll("[data-ord-move-up]").forEach(btn => {
+        btn.onclick = () => {
+          const pid = btn.getAttribute("data-ord-move-up");
+          if (moveVisibleProdOrder(pid, -1, visibleSortIds)) {
+            const sy = window.scrollY;
+            render();
+            window.scrollTo(0, sy);
+          }
+        };
+      });
+      document.querySelectorAll("[data-ord-move-down]").forEach(btn => {
+        btn.onclick = () => {
+          const pid = btn.getAttribute("data-ord-move-down");
+          if (moveVisibleProdOrder(pid, 1, visibleSortIds)) {
+            const sy = window.scrollY;
+            render();
+            window.scrollTo(0, sy);
+          }
+        };
+      });
 
       document.querySelectorAll("[data-sel-addr]").forEach(btn => {
         btn.onclick = () => {
@@ -11180,15 +11227,8 @@
               <button type="button" class="mini-btn" onclick="const b=document.querySelector('[data-pbuy-id=&quot;${escapeHtml(p.id)}&quot;]');const f=document.querySelector('[data-pfree-id=&quot;${escapeHtml(p.id)}&quot;]');if(b)b.value=3;if(f)f.value=1;" style="padding:2px 6px;font-size:10.5px;background:#fff;border-color:#fdba74;color:#9a3412;">3+1</button>
               <button type="button" class="mini-btn" onclick="const b=document.querySelector('[data-pbuy-id=&quot;${escapeHtml(p.id)}&quot;]');const f=document.querySelector('[data-pfree-id=&quot;${escapeHtml(p.id)}&quot;]');if(b)b.value=0;if(f)f.value=0;" style="padding:2px 6px;font-size:10.5px;background:#f8fafc;border-color:#cbd5e1;color:#64748b;">해제</button>
             </div>
-            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
-              <button type="button" class="mini-btn" data-save-cfg="${escapeHtml(p.id)}">저장</button>
-              <button type="button" class="mini-btn" data-del-prod="${escapeHtml(p.id)}" style="color:#dc2626;">삭제</button>
-              <span style="margin-left:auto;display:inline-flex;align-items:center;gap:4px;">
-                <button type="button" class="mini-btn" data-move-up="${escapeHtml(p.id)}" ${idx === 0 ? 'disabled style="opacity:0.4;padding:4px 7px;"' : 'style="padding:4px 7px;"'} title="한 칸 위로">▲</button>
-                <button type="button" class="mini-btn" data-move-down="${escapeHtml(p.id)}" ${idx === prods.length - 1 ? 'disabled style="opacity:0.4;padding:4px 7px;"' : 'style="padding:4px 7px;"'} title="한 칸 아래로">▼</button>
-                <input type="number" min="1" max="${prods.length}" data-order-input="${escapeHtml(p.id)}" value="${idx + 1}" style="width:44px;padding:4px;border:1px solid #cbd5e1;border-radius:6px;font-size:11.5px;font-weight:800;text-align:center;" title="노출 순서 번호" />
-                <button type="button" class="mini-btn" data-move-pos="${escapeHtml(p.id)}" style="padding:4px 7px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">이동</button>
-              </span>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <button type="button" class="mini-btn" data-save-cfg="${escapeHtml(p.id)}">저장</button><button type="button" class="mini-btn" data-del-prod="${escapeHtml(p.id)}" style="color:#dc2626;">삭제</button>
             </div>
           </div>
         `;
@@ -13505,48 +13545,7 @@
         };
       });
 
-      document.querySelectorAll("[data-move-up]").forEach(btn => {
-        btn.onclick = () => {
-          const pid = btn.getAttribute("data-move-up");
-          if (moveProdOrder(pid, -1, false)) {
-            showToast("노출순서를 위로 옮겼어요.");
-            render();
-          }
-        };
-      });
-      document.querySelectorAll("[data-move-down]").forEach(btn => {
-        btn.onclick = () => {
-          const pid = btn.getAttribute("data-move-down");
-          if (moveProdOrder(pid, 1, false)) {
-            showToast("노출순서를 아래로 옮겼어요.");
-            render();
-          }
-        };
-      });
-      document.querySelectorAll("[data-move-pos]").forEach(btn => {
-        btn.onclick = () => {
-          const pid = btn.getAttribute("data-move-pos");
-          const inp = document.querySelector(`[data-order-input="${pid}"]`);
-          const val = Math.max(1, Number(inp ? inp.value : 1) || 1);
-          if (moveProdOrder(pid, val, true)) {
-            showToast(`${val}번째로 옮겼어요.`);
-            render();
-          }
-        };
-      });
-      document.querySelectorAll("[data-order-input]").forEach(inp => {
-        inp.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            const pid = inp.getAttribute("data-order-input");
-            const val = Math.max(1, Number(inp.value) || 1);
-            if (moveProdOrder(pid, val, true)) {
-              showToast(`${val}번째로 옮겼어요.`);
-              render();
-            }
-          }
-        });
-      });
+
 
       document.querySelectorAll("[data-save-cfg]").forEach(btn => {
         btn.onclick = async () => {
