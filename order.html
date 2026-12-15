@@ -15808,6 +15808,45 @@
       });
       obs.observe(modal, { attributes: true, attributeFilter: ["style"] });
 
+      // ■ PC 마우스 휠(Ctrl+휠 및 일반 휠)로 사진 자체 확대/축소 + 드래그 이동
+      modal.addEventListener("wheel", (e) => {
+        if (modal.style.display === "none") return;
+        e.preventDefault();
+        e.stopPropagation();
+        const factor = e.deltaY < 0 ? 1.18 : (1 / 1.18);
+        const nextScale = Math.min(6, Math.max(1, scale * factor));
+        scale = nextScale;
+        if (scale <= 1.02) { scale = 1; tx = 0; ty = 0; }
+        applyTransform();
+      }, { passive: false });
+
+      let mouseDragging = false, mouseMoved = false, mStartX = 0, mStartY = 0, mLastTx = 0, mLastTy = 0;
+      modal.addEventListener("mousedown", (e) => {
+        if (e.button !== 0 || scale <= 1.02) return;
+        if (isBackBtn(e.target) || isNavBtn(e.target) || (e.target && e.target.closest && e.target.closest("#zoomSaveBtn"))) return;
+        mouseDragging = true; mouseMoved = false;
+        mStartX = e.clientX; mStartY = e.clientY;
+        mLastTx = tx; mLastTy = ty;
+        e.preventDefault();
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!mouseDragging) return;
+        const dx = e.clientX - mStartX;
+        const dy = e.clientY - mStartY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) mouseMoved = true;
+        tx = mLastTx + dx;
+        ty = mLastTy + dy;
+        applyTransform();
+      });
+      window.addEventListener("mouseup", () => {
+        if (mouseDragging) {
+          mouseDragging = false;
+          if (mouseMoved) {
+            window.__zoomMouseDragAt = Date.now();
+          }
+        }
+      });
+
       const zoomSaveBtn = document.getElementById("zoomSaveBtn");
       if (zoomSaveBtn) zoomSaveBtn.addEventListener("click", (e) => {
         e.stopPropagation();
