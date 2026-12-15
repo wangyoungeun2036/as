@@ -1443,6 +1443,7 @@
       <h1 id="storeTitle">AS 안내</h1>
       <div style="display:flex;gap:6px;flex-shrink:0;">
         <button type="button" class="settings-btn" id="openSettingsBtn" style="display:none;">매장 설정</button>
+        <button type="button" class="settings-btn" id="headerCopyLinkBtn" onclick="(function(btn){var u=location.origin+location.pathname;if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).catch(function(){});}else{var ta=document.createElement('textarea');ta.value=u;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(_){}document.body.removeChild(ta);}if(typeof showToast==='function')showToast('링크를 복사했어요!');btn.textContent='복사완료';setTimeout(function(){btn.textContent='링크복사';},1500);})(this)">링크복사</button>
         <button type="button" class="settings-btn" id="adminToggleBtn">🔒 관리자</button>
       </div>
     </header>
@@ -3092,10 +3093,6 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
             }
           } else {
             html += `
-              <button type="button" id="copyHomeLinkBtn" onclick="(function(btn){var u=location.origin+location.pathname;if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).catch(function(){});}else{var ta=document.createElement('textarea');ta.value=u;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(_){}document.body.removeChild(ta);}if(typeof showToast==='function')showToast('AS 안내 링크를 복사했어요!');var orig=btn.innerHTML;btn.innerHTML='✅ AS 안내 링크 복사 완료!';setTimeout(function(){btn.innerHTML=orig;},2000);})(this)" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;margin-bottom:6px;border-radius:14px;background:linear-gradient(135deg,#ecfdf5 0%,#d1fae5 100%);border:1.5px solid #6ee7b7;color:#065f46;font-family:inherit;font-size:14.5px;font-weight:900;cursor:pointer;box-shadow:0 2px 6px rgba(5,150,105,0.08);">
-                <span>🔗 AS 안내 링크 복사하기</span>
-                <span style="font-size:12px;font-weight:800;color:#047857;background:#fff;border:1px solid #a7f3d0;padding:4px 10px;border-radius:999px;white-space:nowrap;">복사하기</span>
-              </button>
               <a href="https://leadmall.kr" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;margin-bottom:6px;border-radius:14px;background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border:1.5px solid #93c5fd;text-decoration:none;color:#1e3a8a;box-shadow:0 2px 6px rgba(37,99,235,0.08);">
                 <span style="display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:900;">🛒 부품쇼핑몰 바로가기</span>
                 <span style="font-size:12.5px;font-weight:800;color:#2563eb;white-space:nowrap;">leadmall.kr ›</span>
