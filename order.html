@@ -1972,7 +1972,7 @@
     function sheetPhone(raw) { return normPhone(raw); }
     // === ☁️ Firestore 실시간 동기화 (웹 관리자에서 고친 값이 다른 기기·손님 화면으로 퍼짐) ===
     (function setupOrderFirestoreSync() {
-      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_addr_", "ord_phone_", "ord_bank", "ord_notice", "ord_client_codes", "ord_biz_ocr_", "ord_prod_order"];
+      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_gst_", "ord_addr_", "ord_phone_", "ord_bank", "ord_notice", "ord_client_codes", "ord_biz_ocr_", "ord_prod_order"];
       const isSyncKey = (k) => typeof k === "string" && SYNC_PREFIXES.some(p => k.startsWith(p));
       const origSet = Storage.prototype.setItem;
       const origRem = Storage.prototype.removeItem;
@@ -2104,6 +2104,15 @@
         } catch (_) { migrateLs(); resolve(); }
       }));
 
+      const origGet = Storage.prototype.getItem;
+      Storage.prototype.getItem = function(k) {
+        if (this === localStorage && k) {
+          if (k.indexOf("ord_cprod_") === 0 && window.__ordCprodGet) return window.__ordCprodGet(k);
+          if (Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) return window.__ordMemKV[k];
+          if (Object.prototype.hasOwnProperty.call(window.__ordProdCache, k)) return window.__ordProdCache[k];
+        }
+        return origGet.call(this, k);
+      };
       Storage.prototype.setItem = function(k, v) {
         const sv = String(v);
         if (this === localStorage && k && k.indexOf("ord_cprod_") === 0) {
@@ -2116,8 +2125,19 @@
           if (this === localStorage && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) {
             delete window.__ordMemKV[k];
           }
+          if (this === localStorage && Object.prototype.hasOwnProperty.call(window.__ordProdCache, k)) {
+            delete window.__ordProdCache[k];
+            idbDel(k);
+          }
         } catch (_) {
-          if (this === localStorage) window.__ordMemKV[k] = sv;
+          if (this === localStorage) {
+            try { origRem.call(localStorage, k); } catch (_2) {}
+            window.__ordMemKV[k] = sv;
+            if (k && k.indexOf("ord_cfg_") === 0) {
+              window.__ordProdCache[k] = sv;
+              idbPut(k, sv);
+            }
+          }
         }
         if (this === localStorage && !window.__ordSyncingFromRemote && isSyncKey(k)) {
           pushKV({ [k]: sv });
