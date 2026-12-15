@@ -1191,8 +1191,23 @@
       async function patchOrder(id, patch) {
         const pw = adminPw();
         if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
-        const r = await rpc("admin_patch_order", { p_pw: pw, p_id: String(id || ""), p_patch: patch || {} });
+        const oid = String(id || "");
+        const r = await rpc("admin_patch_order", { p_pw: pw, p_id: oid, p_patch: patch || {} });
         if (!(r.json && r.json.ok)) throw rpcError(r, "주문을 저장하지 못했어요");
+        try {
+          const cur = (typeof loadOrders === "function" ? loadOrders() : []).find(x => x && String(x.id) === oid);
+          if (cur && (cur.isGuest || (cur.addr && String(cur.addr.id || "").startsWith("guest_")))) {
+            const m = Object.assign({}, cur, patch || {});
+            const gstPayload = {
+              canceled: !!m.canceled, canceledAt: m.canceledAt || "",
+              done: !!m.done, doneAt: m.doneAt || "",
+              shipped: !!m.shipped, shippedAt: m.shippedAt || "",
+              items: Array.isArray(m.itemsEdit) ? m.itemsEdit : m.items,
+              addr: m.addr, memo: m.memo || ""
+            };
+            if (typeof ordBulkWrite === "function") ordBulkWrite([["ord_gst_" + oid, JSON.stringify(gstPayload)]], []);
+          }
+        } catch (_) {}
         return { ok: true };
       }
 
@@ -5649,9 +5664,47 @@
     //  · 조회 실패(오프라인·서버 오류·PIN 불일치)면 false 만 돌려주고 목록은 그대로 둡니다
     const MY_ORD_PULL_GAP_MS = 5 * 1000;
     let _myOrdPullAt = 0;
+    function syncGuestMyOrdersFromKv() {
+      try {
+        const my = (typeof loadMyOrders === "function") ? loadMyOrders() : [];
+        if (!Array.isArray(my) || !my.length) return false;
+        let changed = false;
+        my.forEach(function (o) {
+          if (!o || !o.id) return;
+          const raw = localStorage.getItem("ord_gst_" + String(o.id));
+          if (!raw) return;
+          try {
+            const st = JSON.parse(raw);
+            if (!st || typeof st !== "object") return;
+            if (!!o.canceled !== !!st.canceled || (st.canceledAt && o.canceledAt !== st.canceledAt) ||
+                !!o.done !== !!st.done || !!o.shipped !== !!st.shipped) {
+              changed = true;
+            }
+            o.canceled = !!st.canceled;
+            if (st.canceledAt) o.canceledAt = st.canceledAt;
+            o.done = !!st.done;
+            if (st.doneAt) o.doneAt = st.doneAt;
+            o.shipped = !!st.shipped;
+            if (st.shippedAt) o.shippedAt = st.shippedAt;
+            if (Array.isArray(st.items) && st.items.length) o.items = st.items;
+            if (st.addr && typeof st.addr === "object") o.addr = st.addr;
+            if (typeof st.memo === "string") o.memo = st.memo;
+          } catch (_) {}
+        });
+        if (changed && typeof saveMyOrders === "function") {
+          saveMyOrders(my);
+          try { if (typeof refreshHistoryFab === "function") refreshHistoryFab(); } catch (_) {}
+          if (typeof activeTab !== "undefined" && activeTab === "history" && typeof render === "function") {
+            try { render(); } catch (_) {}
+          }
+        }
+        return changed;
+      } catch (_) { return false; }
+    }
     async function refreshMyOrdersFromServer(force) {
+      syncGuestMyOrdersFromKv();
       const auth = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : { phone: "", pin: "" };
-      if (!auth || !auth.phone) return false;
+      if (!auth || !auth.phone) return true;
       let last = 0;
       try { last = Number(localStorage.getItem("ord_my_pull_at") || 0) || 0; } catch (_) { last = 0; }
       const seenAt = Math.max(last, _myOrdPullAt);
@@ -11180,6 +11233,23 @@
       const doneOrders = activeOrders.filter(o => !!o.done);
       const unshippedOrders = activeOrders.filter(o => !o.shipped);
       const guestOrders = activeOrders.filter(o => !!(o.isGuest || (o.addr && String(o.addr.id || "").startsWith("guest_"))));
+      try {
+        const missingGst = [];
+        orders.forEach(o => {
+          if (!o || !o.id) return;
+          const isG = !!(o.isGuest || (o.addr && String(o.addr.id || "").startsWith("guest_")));
+          if (isG && (o.canceled || o.done || o.shipped) && !localStorage.getItem("ord_gst_" + String(o.id))) {
+            missingGst.push(["ord_gst_" + String(o.id), JSON.stringify({
+              canceled: !!o.canceled, canceledAt: o.canceledAt || "",
+              done: !!o.done, doneAt: o.doneAt || "",
+              shipped: !!o.shipped, shippedAt: o.shippedAt || "",
+              items: Array.isArray(o.itemsEdit) ? o.itemsEdit : o.items,
+              addr: o.addr, memo: o.memo || ""
+            })]);
+          }
+        });
+        if (missingGst.length && typeof ordBulkWrite === "function") ordBulkWrite(missingGst, []);
+      } catch (_) {}
       // 📅 일별 주문 합계 (취소 주문 제외)
       const dailySummaryMap = {};
       activeOrders.forEach(o => {
