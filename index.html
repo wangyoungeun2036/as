@@ -1694,9 +1694,9 @@
         <label for="addSteps">확인·조치 순서 (줄바꿈으로 구분)</label>
         <textarea id="addSteps" placeholder="예:&#10;상판 뚜껑을 열고 조이스틱 커넥터를 확인합니다.&#10;안 되는 방향 스위치 딸깍 소리를 확인해 주세요."></textarea>
       </div>
-      <div class="field" style="display:none;">
-        <label for="addMsg">전달용 안내 문구</label>
-        <textarea id="addMsg" placeholder="비워두면 조치 순서가 자동으로 들어갑니다."></textarea>
+      <div class="field">
+        <label for="addMsg">비고</label>
+        <textarea id="addMsg" placeholder="비고 내용이 있으면 적어주세요."></textarea>
       </div>
       <div class="field">
         <label for="addRelLabel">관련 부품/영상 버튼 이름 (선택)</label>
@@ -3504,6 +3504,9 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
           ` : `
             <div class="section-label">확인 · 조치 순서</div>
             <div class="stack" id="stepsWrap"></div>
+
+            <div class="section-label">비고</div>
+            <div class="msg-box">${escapeHtml(item.sms)}</div>
           `}
 
           ${isAdmin ? `<a class="btn" href="prompt:AS 자가진단·안내 미니앱의 '${escapeHtml(item.title)}' 항목을 수정해 줘">이실장에게 이 항목 수정 요청</a>` : ""}
