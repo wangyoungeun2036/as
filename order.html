@@ -6357,7 +6357,7 @@
       let totalQty = 0;
       let totalAmt = 0;
       let hasUnpriced = false;
-      prods.forEach((p, idx) => {
+      prods.forEach(p => {
         const q = cart[p.id] || 0;
         if (q > 0) {
           totalQty += q;
@@ -11112,7 +11112,7 @@
           </div>
           <div id="priceList">
       `;
-      prods.forEach(p => {
+      prods.forEach((p, idx) => {
         // 🕒 품절이면 3일 자동삭제까지 남은 날짜를 작게 보여 줍니다
         const _soldNow = isProdSoldOut(p);
         const _soldAt = soldOutAtOf(p);
