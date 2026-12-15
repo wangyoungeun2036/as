@@ -1173,6 +1173,193 @@
     @media (prefers-reduced-motion: reduce) {
       #pageLoader .pl-spin { animation-duration: 1.6s; }
     }
+  
+    /* 💬 AI AS 상담 챗봇 */
+    #asAiChatFab {
+      position: fixed;
+      right: 16px;
+      bottom: calc(116px + env(safe-area-inset-bottom));
+      z-index: 70;
+      padding: 9px 14px;
+      border-radius: 999px;
+      border: none;
+      background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 900;
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.34);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #asAiChatModal {
+      position: fixed;
+      inset: 0;
+      z-index: 950;
+      background: rgba(15, 23, 42, 0.56);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 10px;
+      box-sizing: border-box;
+    }
+    #asAiChatModal.open { display: flex; }
+    .ai-chat-sheet {
+      width: 100%;
+      max-width: 520px;
+      height: min(86vh, 720px);
+      background: #f8fafc;
+      border-radius: 20px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.35);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+    }
+    .ai-chat-head {
+      background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+      color: #fff;
+      padding: 13px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex: 0 0 auto;
+    }
+    .ai-chat-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .ai-msg-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: 92%;
+    }
+    .ai-msg-row.bot { align-self: flex-start; }
+    .ai-msg-row.user { align-self: flex-end; align-items: flex-end; }
+    .ai-bubble {
+      padding: 10px 13px;
+      border-radius: 15px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      word-break: break-word;
+      white-space: pre-line;
+    }
+    .ai-msg-row.bot .ai-bubble {
+      background: #fff;
+      color: #0f172a;
+      border: 1px solid #e2e8f0;
+      border-top-left-radius: 4px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+    }
+    .ai-msg-row.user .ai-bubble {
+      background: #2563eb;
+      color: #fff;
+      border-top-right-radius: 4px;
+      font-weight: 700;
+    }
+    .ai-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .ai-chip-btn {
+      border: 1px solid #bfdbfe;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .ai-ans-card {
+      background: #fff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+    .ai-ans-cat {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #e0e7ff;
+      color: #3730a3;
+      font-size: 11px;
+      font-weight: 900;
+    }
+    .ai-ans-title {
+      font-size: 14.5px;
+      font-weight: 900;
+      color: #0f172a;
+      line-height: 1.35;
+    }
+    .ai-ans-warn {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #b91c1c;
+      border-radius: 9px;
+      padding: 7px 9px;
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1.4;
+    }
+    .ai-ans-steps {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 12.5px;
+      color: #1e293b;
+      line-height: 1.55;
+    }
+    .ai-ans-steps li { margin-bottom: 3px; }
+    .ai-chat-foot {
+      flex: 0 0 auto;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      background: #fff;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    #asAiChatInput {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 10px 13px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 999px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+    }
+    #asAiChatInput:focus { border-color: #2563eb; }
+    #asAiChatSend {
+      flex: 0 0 auto;
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: none;
+      background: #2563eb;
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 900;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
   </style>
 </head>
 <body>
@@ -4647,5 +4834,256 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       } catch (_) {}
     })();
   </script>
+
+  <button type="button" id="asAiChatFab">💬 AI AS 상담</button>
+  <div id="asAiChatModal" aria-hidden="true">
+    <div class="ai-chat-sheet" role="dialog" aria-label="AI AS 상담">
+      <div class="ai-chat-head">
+        <div>
+          <div style="font-size:15px;font-weight:900;">💬 토이즈팝 AI AS 상담</div>
+          <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">증상을 물어보시면 해결법·영상·부품을 바로 찾아드려요</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" id="asAiChatReset" style="border:1px solid rgba(255,255,255,0.3);background:rgba(255,255,255,0.12);color:#fff;border-radius:8px;padding:5px 9px;font-size:11.5px;font-weight:800;cursor:pointer;">새 상담</button>
+          <button type="button" id="asAiChatClose" style="border:none;background:rgba(255,255,255,0.16);color:#fff;border-radius:8px;width:30px;height:30px;font-size:16px;font-weight:900;cursor:pointer;">✕</button>
+        </div>
+      </div>
+      <div class="ai-chat-body" id="asAiChatBody"></div>
+      <form class="ai-chat-foot" id="asAiChatForm">
+        <input type="text" id="asAiChatInput" placeholder="예: 미니 좌우가 느려요, 집게가 약해요..." autocomplete="off">
+        <button type="submit" id="asAiChatSend">물어보기</button>
+      </form>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const fab = document.getElementById("asAiChatFab");
+      const modal = document.getElementById("asAiChatModal");
+      const body = document.getElementById("asAiChatBody");
+      const form = document.getElementById("asAiChatForm");
+      const inp = document.getElementById("asAiChatInput");
+      const closeBtn = document.getElementById("asAiChatClose");
+      const resetBtn = document.getElementById("asAiChatReset");
+      if (!fab || !modal || !body || !form || !inp) return;
+
+      let selectedMachineCat = "";
+      let lastQueryText = "";
+
+      const SYNONYMS = [
+        ["집게", "클로", "잡는", "힘", "약함", "약해", "놓침", "떨어", "압력", "전압", "세기"],
+        ["좌우", "앞뒤", "전후", "상하", "느림", "느려", "안움직", "멈춤", "이동", "속도", "모터", "벨트", "겐트리", "리미트"],
+        ["카드", "카드기", "단말기", "결제", "리더기", "승인", "삼성페이", "터치"],
+        ["전원", "안켜", "꺼짐", "꺼져", "파워", "smps", "퓨즈", "아답터", "전기"],
+        ["소리", "음악", "볼륨", "음량", "스피커", "무음"],
+        ["동전", "코인", "지폐", "투입구", "먹통", "센서"],
+        ["에러", "오류", "코드", "숫자", "깜빡", "경고"],
+        ["인형", "센서", "감지", "출구", "낙하", "카운트"],
+        ["조명", "led", "불빛", "전구", "어두"],
+        ["와이파이", "인터넷", "네트워크", "연결", "통신", "랜선"],
+        ["부품", "교체", "수리", "배선", "선", "케이블", "커넥터"]
+      ];
+
+      function detectMachineCat(text) {
+        const t = String(text || "").toLowerCase();
+        if (/미니|4인/.test(t)) return "토이즈팝 미니(4인용)";
+        if (/토이즈팝\s*2|2인/.test(t)) return "토이즈팝 2(2인용)";
+        if (/중형|일반/.test(t)) return "토이즈팝";
+        if (/카드기|단말기|결제/.test(t)) return "카드기관련";
+        if (/필증/.test(t)) return "필증";
+        if (/메뉴얼|매뉴얼|설명서/.test(t)) return "메뉴얼";
+        return "";
+      }
+
+      function expandTokens(text) {
+        const raw = String(text || "").toLowerCase().replace(/[^가-힣a-z0-9\s]/g, " ");
+        const base = raw.split(/\s+/).filter(w => w.length >= 1);
+        const expanded = new Set(base);
+        base.forEach(w => {
+          if (w.length >= 2) {
+            for (let i = 0; i <= w.length - 2; i++) expanded.add(w.slice(i, i + 2));
+          }
+          SYNONYMS.forEach(group => {
+            if (group.some(g => w.includes(g) || g.includes(w))) {
+              group.forEach(g => expanded.add(g));
+            }
+          });
+        });
+        return Array.from(expanded);
+      }
+
+      function esc(s) {
+        return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+      }
+
+      function searchAsItems(query, catFilter) {
+        const items = typeof getAllItems === "function" ? getAllItems() : [];
+        const tokens = expandTokens(query);
+        const scored = items.map(it => {
+          const catName = typeof getCatName === "function" ? getCatName(it.category || "") : (it.category || "");
+          if (catFilter && String(it.category || "") !== catFilter && catName !== catFilter) {
+            return { it, score: -1 };
+          }
+          const title = String(it.title || "").toLowerCase();
+          const short = String(it.short || "").toLowerCase();
+          const warn = String(it.warning || "").toLowerCase();
+          const steps = Array.isArray(it.steps) ? it.steps.join(" ").toLowerCase() : "";
+          const hay = title + " " + short + " " + warn + " " + steps + " " + catName.toLowerCase();
+          let score = 0;
+          tokens.forEach(tk => {
+            if (!tk || tk.length < 2) return;
+            if (title.includes(tk)) score += 6;
+            else if (short.includes(tk)) score += 4;
+            else if (steps.includes(tk) || warn.includes(tk)) score += 2;
+            else if (hay.includes(tk)) score += 1;
+          });
+          if (it.mediaType === "video" && it.mediaSrc) score += 0.5;
+          return { it, score };
+        }).filter(x => x.score > 1.5);
+        scored.sort((a, b) => b.score - a.score);
+        return scored.slice(0, 3).map(x => x.it);
+      }
+
+      function scrollChatBottom() {
+        setTimeout(() => { body.scrollTop = body.scrollHeight; }, 30);
+      }
+
+      function appendUserBubble(text) {
+        const row = document.createElement("div");
+        row.className = "ai-msg-row user";
+        row.innerHTML = `<div class="ai-bubble">${esc(text)}</div>`;
+        body.appendChild(row);
+        scrollChatBottom();
+      }
+
+      function appendBotWelcome() {
+        body.innerHTML = "";
+        selectedMachineCat = "";
+        lastQueryText = "";
+        const row = document.createElement("div");
+        row.className = "ai-msg-row bot";
+        row.innerHTML = `
+          <div class="ai-bubble">안녕하세요! 토이즈팝 AI AS 상담입니다 😊
+기기 종류와 증상을 편하게 말씀해 주시면 해결 방법과 영상·부품을 바로 찾아드릴게요.</div>
+          <div class="ai-chip-row">
+            <button type="button" class="ai-chip-btn" data-ai-q="집게 힘이 약해요">🦾 집게 힘이 약해요</button>
+            <button type="button" class="ai-chip-btn" data-ai-q="좌우 이동이 느려요">🐢 좌우 이동이 느려요</button>
+            <button type="button" class="ai-chip-btn" data-ai-q="카드기가 안 돼요">💳 카드기가 안 돼요</button>
+            <button type="button" class="ai-chip-btn" data-ai-q="전원이 안 켜져요">🔌 전원이 안 켜져요</button>
+            <button type="button" class="ai-chip-btn" data-ai-q="에러 코드가 떠요">🚨 에러 코드가 떠요</button>
+          </div>`;
+        body.appendChild(row);
+        scrollChatBottom();
+      }
+
+      function renderAnswerCard(it) {
+        const catLabel = typeof getCatName === "function" ? getCatName(it.category || "기타") : (it.category || "기타");
+        const photo = typeof itemPhotoSrc === "function" ? itemPhotoSrc(it) : "";
+        const video = typeof itemVideoSrc === "function" ? itemVideoSrc(it) : "";
+        const steps = Array.isArray(it.steps) ? it.steps.filter(Boolean) : [];
+        let mediaHtml = "";
+        if (video) {
+          mediaHtml = `<video src="${esc(video)}" playsinline controls controlsList="nodownload noplaybackrate" disablePictureInPicture oncontextmenu="return false;" style="width:100%;max-height:220px;border-radius:10px;background:#000;"></video>`;
+        } else if (photo) {
+          mediaHtml = `<img src="${esc(photo)}" alt="${esc(it.title)}" style="width:100%;max-height:220px;object-fit:contain;border-radius:10px;background:#f1f5f9;">`;
+        }
+        const mallHtml = it.mallUrl
+          ? `<a href="${esc(it.mallUrl)}" target="_blank" rel="noopener" style="display:inline-block;padding:7px 11px;border-radius:9px;background:#ecfdf5;border:1px solid #6ee7b7;color:#047857;font-size:12px;font-weight:900;text-decoration:none;align-self:flex-start;">🛒 관련 부품 보기</a>`
+          : "";
+        return `
+          <div class="ai-ans-card">
+            <span class="ai-ans-cat">${esc(catLabel.replace(/^@@/, ""))}</span>
+            <div class="ai-ans-title">${esc(it.title || "")}</div>
+            ${it.short ? `<div style="font-size:12.5px;color:#475569;font-weight:700;">${esc(it.short)}</div>` : ""}
+            ${it.warning ? `<div class="ai-ans-warn">⚠️ ${esc(it.warning)}</div>` : ""}
+            ${mediaHtml}
+            ${steps.length ? `<ol class="ai-ans-steps">${steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
+            ${mallHtml}
+          </div>`;
+      }
+
+      function handleQuery(text) {
+        const q = String(text || "").trim();
+        if (!q) return;
+        appendUserBubble(q);
+        lastQueryText = q;
+        const detectedCat = detectMachineCat(q);
+        if (detectedCat) selectedMachineCat = detectedCat;
+
+        const matches = searchAsItems(q, selectedMachineCat);
+        const row = document.createElement("div");
+        row.className = "ai-msg-row bot";
+
+        if (!matches.length) {
+          row.innerHTML = `
+            <div class="ai-bubble">입력하신 증상과 딱 맞는 안내 항목을 못 찾았어요 😅
+기기를 먼저 골라주시거나 다른 단어로 물어봐 주세요!</div>
+            <div class="ai-chip-row">
+              <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝">토이즈팝(중형)</button>
+              <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝 미니(4인용)">토이즈팝 미니</button>
+              <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝 2(2인용)">토이즈팝 2</button>
+              <button type="button" class="ai-chip-btn" data-ai-cat="카드기관련">카드기 관련</button>
+            </div>`;
+        } else {
+          const prefix = selectedMachineCat
+            ? `**${selectedMachineCat}** 기준으로 가장 관련 있는 해결 방법 ${matches.length}가지를 찾았어요!`
+            : `가장 관련 있는 해결 방법 ${matches.length}가지를 찾았어요! 기기가 다르면 아래에서 기기를 눌러 좁혀 보세요.`;
+          row.innerHTML = `
+            <div class="ai-bubble">${esc(prefix.replace(/\*\*/g, ""))}</div>
+            ${matches.map(renderAnswerCard).join("")}
+            ${!selectedMachineCat ? `
+              <div class="ai-chip-row">
+                <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝">토이즈팝(중형)만</button>
+                <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝 미니(4인용)">미니(4인용)만</button>
+                <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝 2(2인용)">토이즈팝 2만</button>
+                <button type="button" class="ai-chip-btn" data-ai-cat="카드기관련">카드기만</button>
+              </div>` : `<div class="ai-bubble" style="font-size:12.5px;color:#475569;">해결이 안 되셨다면 다른 증상이나 기기 이름을 추가로 말씀해 주세요!</div>`}`;
+        }
+        body.appendChild(row);
+        scrollChatBottom();
+      }
+
+      body.addEventListener("click", (e) => {
+        const qBtn = e.target.closest("[data-ai-q]");
+        if (qBtn) {
+          handleQuery(qBtn.getAttribute("data-ai-q"));
+          return;
+        }
+        const catBtn = e.target.closest("[data-ai-cat]");
+        if (catBtn) {
+          selectedMachineCat = catBtn.getAttribute("data-ai-cat") || "";
+          if (lastQueryText) {
+            handleQuery(selectedMachineCat + " " + lastQueryText);
+          } else {
+            appendBotWelcome();
+          }
+        }
+      });
+
+      fab.addEventListener("click", () => {
+        modal.classList.add("open");
+        modal.setAttribute("aria-hidden", "false");
+        if (!body.children.length) appendBotWelcome();
+        setTimeout(() => inp.focus(), 100);
+      });
+      if (closeBtn) closeBtn.addEventListener("click", () => {
+        modal.classList.remove("open");
+        modal.setAttribute("aria-hidden", "true");
+      });
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) {
+          modal.classList.remove("open");
+          modal.setAttribute("aria-hidden", "true");
+        }
+      });
+      if (resetBtn) resetBtn.addEventListener("click", appendBotWelcome);
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const v = inp.value;
+        inp.value = "";
+        handleQuery(v);
+      });
+    })();
+  </script>
+
 </body>
 </html>
