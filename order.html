@@ -6815,10 +6815,12 @@
       applyOrderSearchFilter();
       updateSearchFab();
 
-      // 📷 다중 사진 슬라이더(좌우 스와이프·화살표) 동기화
+      // 📷 다중 사진 슬라이더(좌우 스와이프·화살표·자동 순환) 동기화
       document.querySelectorAll("[data-track-prod]").forEach(track => {
         const pid = track.getAttribute("data-track-prod");
         const badge = document.querySelector(`[data-slide-badge="${pid}"]`);
+        track.addEventListener("touchstart", () => { track.dataset.pauseUntil = String(Date.now() + 6000); }, { passive: true });
+        track.addEventListener("pointerdown", () => { track.dataset.pauseUntil = String(Date.now() + 6000); }, { passive: true });
         track.addEventListener("scroll", () => {
           const w = track.clientWidth || 1;
           const idx = Math.max(0, Math.round(track.scrollLeft / w));
@@ -6836,6 +6838,7 @@
           const dir = Number(btn.getAttribute("data-slide-dir")) || 1;
           const track = document.querySelector(`[data-track-prod="${pid}"]`);
           if (!track) return;
+          track.dataset.pauseUntil = String(Date.now() + 6000);
           const total = track.children.length || 1;
           const w = track.clientWidth || 1;
           const cur = Math.round(track.scrollLeft / w);
@@ -6843,6 +6846,23 @@
           track.scrollTo({ left: next * w, behavior: "smooth" });
         };
       });
+      if (window.__prodAutoSlideTimer) { clearInterval(window.__prodAutoSlideTimer); window.__prodAutoSlideTimer = null; }
+      window.__prodAutoSlideTimer = setInterval(() => {
+        if (document.hidden) return;
+        const modalIds = ["imgZoomModal", "zoomModal", "orderModal", "copyNoticeModal"];
+        if (modalIds.some(id => { const el = document.getElementById(id); return el && el.style.display && el.style.display !== "none"; })) return;
+        const now = Date.now();
+        document.querySelectorAll("[data-track-prod]").forEach(track => {
+          if (track.children.length <= 1 || track.offsetParent === null) return;
+          if (Number(track.dataset.pauseUntil || 0) > now) return;
+          const w = track.clientWidth || 0;
+          if (w < 10) return;
+          const total = track.children.length;
+          const cur = Math.round(track.scrollLeft / w);
+          const next = (cur + 1) % total;
+          track.scrollTo({ left: next * w, behavior: "smooth" });
+        });
+      }, 2800);
 
       document.querySelectorAll("[data-zoom-src]").forEach(img => {
         let imgHoldTimer = null;
