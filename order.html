@@ -6715,11 +6715,11 @@
             <div style="flex:0 0 42%;max-width:142px;min-width:0;display:flex;flex-direction:column;gap:4px;">
             <div class="prod-img-wrap" data-slider-prod="${escapeHtml(p.id)}">
               ${prodImgs.length ? `
-                <div class="prod-img-track" data-track-prod="${escapeHtml(p.id)}">
-                  ${prodImgs.map((src, sIdx) => `
-                    <div class="prod-slide-item">
+                <div class="prod-img-track" data-track-prod="${escapeHtml(p.id)}" data-real-count="${prodImgs.length}">
+                  ${(hasMultiImgs ? prodImgs.concat([prodImgs[0]]) : prodImgs).map((src, sIdx) => `
+                    <div class="prod-slide-item"${hasMultiImgs && sIdx === prodImgs.length ? ' data-slide-clone="1"' : ''}>
                       <img class="prod-img" src="${src}" alt="${escapeHtml(p.title)}" style="position:absolute;inset:0;width:100%;height:100%;flex:0 0 auto;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;${isSoldOut ? 'filter:grayscale(65%) brightness(0.75);' : ''}" loading="lazy" />
-                      <div data-prod-id="${escapeHtml(p.id)}" data-zoom-src="${src}" data-zoom-idx="${sIdx}" data-zoom-title="${escapeHtml(p.title)}" style="position:absolute;inset:0;z-index:2;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;"></div>
+                      <div data-prod-id="${escapeHtml(p.id)}" data-zoom-src="${src}" data-zoom-idx="${sIdx >= prodImgs.length ? 0 : sIdx}" data-zoom-title="${escapeHtml(p.title)}" style="position:absolute;inset:0;z-index:2;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;"></div>
                     </div>
                   `).join("")}
                 </div>
@@ -6815,19 +6815,30 @@
       applyOrderSearchFilter();
       updateSearchFab();
 
-      // 📷 다중 사진 슬라이더(좌우 스와이프·화살표·자동 순환) 동기화
+      // 📷 다중 사진 슬라이더(좌우 스와이프·화살표·한방향 무한 자동 순환) 동기화
       document.querySelectorAll("[data-track-prod]").forEach(track => {
         const pid = track.getAttribute("data-track-prod");
         const badge = document.querySelector(`[data-slide-badge="${pid}"]`);
+        const realCount = Number(track.getAttribute("data-real-count") || track.children.length || 1);
+        let loopJumpTimer = null;
         track.addEventListener("touchstart", () => { track.dataset.pauseUntil = String(Date.now() + 6000); }, { passive: true });
         track.addEventListener("pointerdown", () => { track.dataset.pauseUntil = String(Date.now() + 6000); }, { passive: true });
         track.addEventListener("scroll", () => {
           const w = track.clientWidth || 1;
-          const idx = Math.max(0, Math.round(track.scrollLeft / w));
-          track.setAttribute("data-active-idx", String(idx));
+          const rawIdx = Math.max(0, Math.round(track.scrollLeft / w));
+          const realIdx = realCount > 1 && rawIdx >= realCount ? 0 : Math.min(realCount - 1, rawIdx);
+          track.setAttribute("data-active-idx", String(realIdx));
           if (badge) {
-            const total = track.children.length || 1;
-            badge.textContent = (Math.min(total - 1, idx) + 1) + "/" + total;
+            badge.textContent = (realIdx + 1) + "/" + realCount;
+          }
+          clearTimeout(loopJumpTimer);
+          if (realCount > 1 && rawIdx >= realCount) {
+            loopJumpTimer = setTimeout(() => {
+              const curW = track.clientWidth || 1;
+              if (Math.round(track.scrollLeft / curW) >= realCount) {
+                track.scrollTo({ left: 0, behavior: "auto" });
+              }
+            }, 180);
           }
         }, { passive: true });
       });
@@ -6839,11 +6850,20 @@
           const track = document.querySelector(`[data-track-prod="${pid}"]`);
           if (!track) return;
           track.dataset.pauseUntil = String(Date.now() + 6000);
-          const total = track.children.length || 1;
+          const realCount = Number(track.getAttribute("data-real-count") || track.children.length || 1);
           const w = track.clientWidth || 1;
           const cur = Math.round(track.scrollLeft / w);
-          const next = (cur + dir + total) % total;
-          track.scrollTo({ left: next * w, behavior: "smooth" });
+          if (dir > 0) {
+            const next = cur >= realCount ? 1 : cur + 1;
+            track.scrollTo({ left: next * w, behavior: "smooth" });
+          } else {
+            if (cur <= 0 && realCount > 1) {
+              track.scrollTo({ left: realCount * w, behavior: "auto" });
+              requestAnimationFrame(() => track.scrollTo({ left: (realCount - 1) * w, behavior: "smooth" }));
+            } else {
+              track.scrollTo({ left: Math.max(0, cur - 1) * w, behavior: "smooth" });
+            }
+          }
         };
       });
       if (window.__prodAutoSlideTimer) { clearInterval(window.__prodAutoSlideTimer); window.__prodAutoSlideTimer = null; }
@@ -6853,13 +6873,13 @@
         if (modalIds.some(id => { const el = document.getElementById(id); return el && el.style.display && el.style.display !== "none"; })) return;
         const now = Date.now();
         document.querySelectorAll("[data-track-prod]").forEach(track => {
-          if (track.children.length <= 1 || track.offsetParent === null) return;
+          const realCount = Number(track.getAttribute("data-real-count") || track.children.length || 1);
+          if (realCount <= 1 || track.offsetParent === null) return;
           if (Number(track.dataset.pauseUntil || 0) > now) return;
           const w = track.clientWidth || 0;
           if (w < 10) return;
-          const total = track.children.length;
           const cur = Math.round(track.scrollLeft / w);
-          const next = (cur + 1) % total;
+          const next = cur >= realCount ? 1 : cur + 1;
           track.scrollTo({ left: next * w, behavior: "smooth" });
         });
       }, 2800);
