@@ -16087,26 +16087,31 @@
         manualInp.value = "";
         statusEl.textContent = "";
         if (step === 1) {
-          stepBadge.textContent = "1 / 3단계 · 전화번호";
+          stepBadge.textContent = "1 / 4단계 · 전화번호";
           promptEl.textContent = "전화번호를 말씀해 주세요.";
           manualInp.placeholder = "예: 01011112222";
           yesBtn.textContent = "예 · 다음";
           promptEl.textContent = "전화번호를 삐 소리 후 또박또박 말씀해 주세요.";
           if (speakPrompt) speakAndListen("전화번호를 삐 소리 후 또박또박 말씀해 주세요", true);
         } else if (step === 2) {
-          stepBadge.textContent = "2 / 3단계 · 배송 주소";
+          stepBadge.textContent = "2 / 4단계 · 배송 주소";
           promptEl.textContent = "주소를 말씀해 주세요. (상세주소까지)";
           manualInp.placeholder = "예: 인천 남동구 논현고잔로 102 103동 1004호";
           yesBtn.textContent = "예 · 다음";
           promptEl.textContent = "주소를 삐 소리 후 또박또박 말씀해 주세요.";
           if (speakPrompt) speakAndListen("주소를 삐 소리 후 또박또박 말씀해 주세요", true);
         } else if (step === 3) {
-          stepBadge.textContent = "3 / 3단계 · 매장명(받는 분)";
-          promptEl.textContent = "매장명이나 받으실 분 이름을 말씀해 주세요.";
-          manualInp.placeholder = "예: 메가컴퍼니 홍길동";
-          yesBtn.textContent = "예 · 등록 완료";
+          stepBadge.textContent = "3 / 4단계 · 매장명(받는 분)";
           promptEl.textContent = "매장명이나 받으실 분 이름을 삐 소리 후 또박또박 말씀해 주세요.";
+          manualInp.placeholder = "예: 메가컴퍼니 홍길동";
+          yesBtn.textContent = "예 · 다음";
           if (speakPrompt) speakAndListen("매장명이나 받으실 분 이름을 삐 소리 후 또박또박 말씀해 주세요", true);
+        } else if (step === 4) {
+          stepBadge.textContent = "4 / 4단계 · 비고 (배송 메모)";
+          promptEl.textContent = "비고에 넣을 내용이 있으면 삐 소리 후 또박또박 말씀해 주세요. (없으면 '없음')";
+          manualInp.placeholder = "예: 카운터에 놔주세요 (또는 없음)";
+          yesBtn.textContent = "예 · 등록 완료";
+          if (speakPrompt) speakAndListen("비고에 넣을 메모가 있으면 삐 소리 후 또박또박 말씀해 주세요. 없으면 없음이라고 말씀하세요", true);
         }
       }
 
@@ -16173,10 +16178,18 @@
           speakAndListen(aiStd ? "AI가 확인한 주소가 맞습니까? 삐 소리 후 예 또는 아니오로 또박또박 말씀해 주세요" : "말씀하신 주소가 맞습니까? 삐 소리 후 예 또는 아니오로 또박또박 말씀해 주세요", true);
         } else if (step === 3) {
           state.name = val;
-          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 이름으로 바로 등록할까요? (예 / 아니오 로 말씀하세요)</div>`;
+          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 이름이 맞습니까? (예 / 아니오 로 말씀하세요)</div>`;
           heardBox.style.display = "block";
           confirmRow.style.display = "flex";
-          speakAndListen("이 이름으로 등록할까요? 삐 소리 후 예 또는 아니오로 또박또박 말씀해 주세요", true);
+          speakAndListen("이 이름이 맞습니까? 삐 소리 후 예 또는 아니오로 또박또박 말씀해 주세요", true);
+        } else if (step === 4) {
+          const normMemo = val.replace(/[\s.,!?]/g, "");
+          const isNone = /^(없음|없어요|없습니다|없어|패스|건너뛰기|안적음)$/.test(normMemo);
+          state.memo = isNone ? "" : val;
+          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${isNone ? "(비고 없음)" : val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이대로 등록할까요? (예 / 아니오 로 말씀하세요)</div>`;
+          heardBox.style.display = "block";
+          confirmRow.style.display = "flex";
+          speakAndListen((isNone ? "비고 없이 " : "이 비고로 ") + "등록할까요? 삐 소리 후 예 또는 아니오로 또박또박 말씀해 주세요", true);
         }
       }
 
@@ -16219,7 +16232,8 @@
       yesBtn.onclick = () => {
         if (step === 1) { step = 2; renderStep(true); }
         else if (step === 2) { step = 3; renderStep(true); }
-        else if (step === 3) {
+        else if (step === 3) { step = 4; renderStep(true); }
+        else if (step === 4) {
           modal.style.display = "none";
           try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
           const box = document.getElementById("addrTabFormBox");
@@ -16236,6 +16250,8 @@
           if (fPhone) fPhone.value = state.phone;
           if (fAddr) fAddr.value = state.addr;
           if (fZip && state.zip) fZip.value = state.zip;
+          const fMemo = document.getElementById("fMemo");
+          if (fMemo) fMemo.value = state.memo || "";
           window.__voiceAddrAiStd = state.aiStd || "";
           window.__voiceAddrSkipPreview = true;
           const nextNum = (typeof loadAddrs === "function" ? loadAddrs().length : 0) + 1;
@@ -16265,7 +16281,7 @@
 
       window.__openVoiceAddrModal = () => {
         step = 1;
-        state.phone = ""; state.addr = ""; state.zip = ""; state.aiStd = ""; state.name = "";
+        state.phone = ""; state.addr = ""; state.zip = ""; state.aiStd = ""; state.name = ""; state.memo = "";
         window.__voiceAddrAiStd = "";
         modal.style.display = "flex";
         renderStep(true);
