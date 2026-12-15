@@ -5142,7 +5142,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
                 hitLen = Math.max(hitLen, k.length + 100);
               } else if (qNorm.includes(k) || (k.length >= 2 && cores.some(c => c === k))) {
                 hitLen = Math.max(hitLen, k.length + 10);
-              } else if (qNorm.length >= 2 && k.includes(qNorm)) {
+              } else if (qNorm.length >= 3 && qNorm.length >= k.length * 0.6 && k.includes(qNorm)) {
                 hitLen = Math.max(hitLen, qNorm.length);
               }
             });
@@ -5161,7 +5161,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         const scored = items.map(it => {
           const cat = String(it.category || "");
           const catName = typeof getCatName === "function" ? getCatName(cat) : cat;
-          if (!wantParts && (cat === "부품사진" || cat.includes("부품") || catName.includes("부품"))) return { it, score: -1, titleHits: 0 };
+          const isPartsCat = (cat === "부품사진" || cat.includes("부품") || catName.includes("부품"));
           if (catFilter && cat !== catFilter && catName !== catFilter) return { it, score: -1, titleHits: 0 };
 
           const title = String(it.title || "").toLowerCase();
@@ -5195,13 +5195,16 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
               else if (hay.includes(tk)) score += 0.5;
             });
           }
-          if (it.mediaType === "video" && it.mediaSrc && score > 0) score += 1;
+          if (score > 0) {
+            if (wantParts && isPartsCat) score += 8;
+            else if (!wantParts && !isPartsCat) score += 4;
+            if (it.mediaType === "video" && it.mediaSrc) score += 1;
+          }
           return { it, score, coreHits, titleHits };
         }).filter(x => x.score >= 6);
 
         if (!scored.length) return [];
-        const hasTitleHit = scored.some(x => x.titleHits > 0);
-        const pool = hasTitleHit ? scored.filter(x => x.titleHits > 0) : scored;
+        const pool = scored;
         pool.sort((a, b) => b.score - a.score);
         const topScore = pool[0].score;
         if (pool.length === 1 || (topScore >= 30 && (!pool[1] || pool[1].score < topScore * 0.75))) {
@@ -5392,7 +5395,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
               if (!k) return;
               if (qn === k) hl = Math.max(hl, k.length + 100);
               else if (qn.includes(k) || (k.length >= 2 && cores.some(c => c === k))) hl = Math.max(hl, k.length + 10);
-              else if (qn.length >= 2 && k.includes(qn)) hl = Math.max(hl, qn.length);
+              else if (qn.length >= 3 && qn.length >= k.length * 0.6 && k.includes(qn)) hl = Math.max(hl, qn.length);
             });
             if (hl > 0) m.push({ it, hl });
           });
@@ -5424,16 +5427,12 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           `);
           return;
         }
-        if (/주소|수리|보낼\s*곳|택배|어디로|센터/.test(q) && !/카드기\s*불량|집게|좌우|전원/.test(q)) {
+        if (/주소|보낼\s*곳|어디로\s*보내|택배\s*보낼|수리\s*센터|센터\s*주소/.test(q)) {
           handleAddressQuery(q);
           return;
         }
         const detected = detectMachineCat(q);
-        if (detected) {
-          selectedMachineCat = detected;
-          if (detected === "부품사진") partsSearchMode = true;
-        }
-        const catFilter = partsSearchMode ? "부품사진" : selectedMachineCat;
+        const catFilter = detected || "";
         let matches = searchAsItems(q, catFilter);
         if (!matches.length && catFilter) {
           matches = searchAsItems(q, "");
