@@ -5179,12 +5179,26 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         return pool.filter(x => x.score >= topScore * 0.7).slice(0, 3).map(x => x.it);
       }
 
+      let lastUserRowEl = null;
+      function scrollToSearchPair(rowFallback) {
+        setTimeout(() => {
+          const target = lastUserRowEl || rowFallback;
+          if (target && body) {
+            const top = Math.max(0, target.offsetTop - 10);
+            body.scrollTop = top;
+          } else if (body) {
+            body.scrollTop = body.scrollHeight;
+          }
+        }, 30);
+      }
+
       function appendUserBubble(text) {
         const row = document.createElement("div");
         row.className = "ai-msg-row user";
         row.innerHTML = `<div class="ai-bubble">${esc(text)}</div>`;
         body.appendChild(row);
-        scrollChatBottom();
+        lastUserRowEl = row;
+        scrollToSearchPair(row);
       }
 
       function appendBotHtml(html) {
@@ -5192,7 +5206,11 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         row.className = "ai-msg-row bot";
         row.innerHTML = html;
         body.appendChild(row);
-        scrollChatBottom();
+        if (lastUserRowEl) {
+          scrollToSearchPair(row);
+        } else {
+          scrollChatBottom();
+        }
       }
 
       function renderAnswerCard(it) {
