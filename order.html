@@ -7802,7 +7802,7 @@
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
             <h2 style="margin:0;">✨ 배송지 등록 · 선택 (${addrs.length}/15)</h2>
             <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-              <button type="button" class="mini-btn" id="addrCopyDirectLinkBtn" style="padding:4px 8px;font-size:11.5px;font-weight:900;background:#ecfdf5;color:#047857;border:1.5px solid #6ee7b7;border-radius:8px;white-space:nowrap;">🔗 전용링크</button>
+              ${adminUnlocked ? `<button type="button" class="mini-btn" id="addrCopyDirectLinkBtn" style="padding:4px 8px;font-size:11.5px;font-weight:900;background:#ecfdf5;color:#047857;border:1.5px solid #6ee7b7;border-radius:8px;white-space:nowrap;">🔗 전용링크</button>` : ""}
               <button type="button" class="mini-btn" id="addrTabAddMoreBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(5~15)</button>
             </div>
           </div>
