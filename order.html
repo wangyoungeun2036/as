@@ -7603,7 +7603,8 @@
         };
       });
     }
-    let _addrFromOrderModal = false; // 📦 주문서 확인 창에서 배송지 추가하러 왔는지 여부
+    let _addrFromOrderModal = false;
+    let _activeAddrSlotNo = 0; // 📦 주문서 확인 창에서 배송지 추가하러 왔는지 여부
     let _addrFormOpen = false;       // 📍 배송지 탭에서 입력창 열림 여부
     let editingAddrId = null;        // ✏️ 현재 수정 중인 배송지 id
     function renderAddressTab() {
@@ -7641,7 +7642,7 @@
           <div style="margin-bottom:8px;"><button type="button" class="va-addr-sparkle-btn" onclick="window.__openVoiceAddrModal && window.__openVoiceAddrModal()" style="width:100%;padding:11px 12px;border-radius:12px;border:2px solid #8b5cf6;background:linear-gradient(135deg,#ede9fe 0%,#dbeafe 100%);color:#4c1d95;font-size:14px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">🎤 말로 주소 등록하기 <span style="font-size:10.5px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:1px 6px;border-radius:999px;">테스트 중</span></button></div>
           <div id="addrTabFormBox" style="display:${showForm ? "block" : "none"};${showForm ? "border-top:1px dashed #cbd5e1;padding-top:12px;" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-              <span style="font-size:13px;font-weight:900;color:#0f172a;">${editingAddrId ? "✏️ 배송지 수정" : "➕ 새 배송지 등록"}</span>
+              <span style="font-size:13px;font-weight:900;color:#0f172a;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">${editingAddrId ? "✏️ 배송지 수정" : "➕ 새 배송지 등록"}${!editingAddrId && _activeAddrSlotNo ? `<span style="padding:2px 9px;border-radius:999px;background:#dbeafe;color:#1d4ed8;border:1.5px solid #93c5fd;font-size:12px;font-weight:900;">📍 ${_activeAddrSlotNo}번 주소 등록 중</span>` : ""}</span>
               <button type="button" class="mini-btn" id="addrFormCloseBtn" style="padding:3px 8px;font-size:11.5px;color:#64748b;">✕ 닫기</button>
             </div>
             <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
@@ -7753,9 +7754,15 @@
         }, 50);
       };
       const addMoreBtn = document.getElementById("addrTabAddMoreBtn");
-      if (addMoreBtn) addMoreBtn.onclick = openAddrFormInTab;
+      if (addMoreBtn) addMoreBtn.onclick = () => {
+        _activeAddrSlotNo = Math.max(6, (loadAddrs().length || 0) + 1);
+        openAddrFormInTab();
+      };
       document.querySelectorAll("[data-tab-slot-add]").forEach(btn => {
-        btn.onclick = openAddrFormInTab;
+        btn.onclick = () => {
+          _activeAddrSlotNo = parseInt(btn.getAttribute("data-tab-slot-add") || "0", 10) || 1;
+          openAddrFormInTab();
+        };
       });
       document.querySelectorAll("[data-tab-slot-pick]").forEach(btn => {
         btn.onclick = () => {
@@ -7767,6 +7774,7 @@
       if (formCloseBtn) formCloseBtn.onclick = () => {
         _addrFormOpen = false;
         editingAddrId = null;
+        _activeAddrSlotNo = 0;
         render();
       };
       const saveAddrsAndSync = (list) => {
