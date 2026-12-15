@@ -1663,6 +1663,11 @@
         <label for="addShort">한 줄 요약</label>
         <input type="text" id="addShort" placeholder="예: 조이스틱 스위치 점검" />
       </div>
+      <div class="field" style="border:1.5px solid #a7f3d0;background:#ecfdf5;border-radius:12px;padding:10px;">
+        <label for="addVoiceKeywords" style="color:#065f46;">🎤 음성검색 연결 키워드 (쉼표로 구분 · 선택)</label>
+        <input type="text" id="addVoiceKeywords" placeholder="예: 헤드교체방법, 헤드교체, 헤드" />
+        <div style="margin-top:5px;font-size:11.5px;line-height:1.45;color:#047857;">여기에 적은 단어가 음성·검색으로 들어오면 다른 잡다한 결과 없이 이 항목만 바로 띄워 드려요.</div>
+      </div>
       <div class="field">
         <label for="addWarn">주의 문구 (선택)</label>
         <input type="text" id="addWarn" placeholder="예: 전원을 끄고 작업해 주세요" />
@@ -3190,6 +3195,9 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
           box.querySelectorAll(".edit-item-btn").forEach(btn => {
             btn.onclick = () => openEditModal(btn.getAttribute("data-id"));
           });
+          box.querySelectorAll(".voice-kw-btn").forEach(btn => {
+            btn.onclick = () => openVoiceKwQuickModal(btn.getAttribute("data-id"));
+          });
           box.querySelectorAll(".rel-jump-btn").forEach(btn => {
             btn.onclick = () => {
               const target = all.find(it => it.id === btn.getAttribute("data-rel-id"));
@@ -3325,12 +3333,14 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
                       <div class="item-info">
                         <div class="item-title">${escapeHtml(item.title)}</div>
                         ${item.short ? `<div class="item-short">${escapeHtml(item.short)}</div>` : ""}
+                        ${isAdmin && item.voiceKeywords ? `<div style="margin-top:4px;font-size:11px;font-weight:800;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:2px 6px;display:inline-block;">🎤 ${escapeHtml(item.voiceKeywords)}</div>` : ""}
                       </div>
                     </button>
                   </div>
                   ${item.mallUrl ? `<span class="mall-slot" data-mall-id="${escapeHtml(item.id)}"></span>` : ""}
                   ${isAdmin ? `
                     ${!q ? `<button type="button" class="mini-move-btn move-item-btn" data-id="${escapeHtml(item.id)}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>▲</button><button type="button" class="mini-move-btn move-item-btn" data-id="${escapeHtml(item.id)}" data-dir="1" ${idx === items.length - 1 ? "disabled" : ""}>▼</button>` : ""}
+                    <button type="button" class="mini-edit-btn voice-kw-btn" data-id="${escapeHtml(item.id)}" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46;">🎤 키워드</button>
                     <button type="button" class="mini-edit-btn edit-item-btn" data-id="${escapeHtml(item.id)}">수정</button>
                   ` : ""}
                 </div>
@@ -4119,6 +4129,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       document.getElementById("addSubCat").value = (cardSubTab === "AS 방법" ? "AS 방법" : "셋팅");
       document.getElementById("addTitle").value = "";
       document.getElementById("addShort").value = "";
+      { const vk = document.getElementById("addVoiceKeywords"); if (vk) vk.value = ""; }
       document.getElementById("addWarn").value = "";
       document.getElementById("addMediaNote").value = "";
       { const pd = document.getElementById("addPhotoData"); if (pd) pd.value = ""; const pi = document.getElementById("addPhotoInput"); if (pi) pi.value = ""; const pv = document.getElementById("addVideoUrl"); if (pv) pv.value = ""; if (typeof window.__asShowPhotoPreview === "function") window.__asShowPhotoPreview("", ""); } const vi = document.getElementById("addVideoInput"); if (vi) vi.value = ""; if (typeof window.__asShowVideoPreview === "function") window.__asShowVideoPreview(pv ? pv.value : "", (pv && pv.value) ? "현재 등록된 영상" : "");
@@ -4128,6 +4139,59 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       populateRelSelect("", null);
       document.getElementById("addRelUrl").value = "";
       addModal.classList.add("open");
+    }
+
+    function openVoiceKwQuickModal(id) {
+      const item = getAllItems().find(it => it.id === id);
+      if (!item) return;
+      let m = document.getElementById("voiceKwQuickModal");
+      if (!m) {
+        m = document.createElement("div");
+        m.id = "voiceKwQuickModal";
+        m.className = "modal-backdrop";
+        m.style.zIndex = "220";
+        m.innerHTML = `
+          <div class="modal" style="max-width:420px;">
+            <h2 id="vkModalTitle" style="margin:0 0 6px;font-size:16px;">🎤 음성검색 키워드 설정</h2>
+            <div id="vkModalSub" style="font-size:12.5px;color:#475569;font-weight:700;margin-bottom:10px;"></div>
+            <div class="field">
+              <label for="vkInput">연결할 음성 키워드 (쉼표 , 로 구분)</label>
+              <input type="text" id="vkInput" placeholder="예: 헤드교체방법, 헤드교체, 헤드" />
+              <div style="margin-top:6px;font-size:12px;line-height:1.45;color:#047857;">손님이 이 단어를 말하거나 검색하면 다른 잡다한 안내 없이 이 항목만 바로 뜹니다. 비우고 저장하면 해제돼요.</div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:12px;">
+              <button type="button" class="btn" id="vkCancelBtn" style="flex:1;">취소</button>
+              <button type="button" class="btn primary" id="vkSaveBtn" style="flex:1.4;">💾 저장</button>
+            </div>
+          </div>`;
+        document.body.appendChild(m);
+        m.addEventListener("click", (e) => { if (e.target === m) m.classList.remove("open"); });
+        document.getElementById("vkCancelBtn").onclick = () => m.classList.remove("open");
+      }
+      document.getElementById("vkModalSub").textContent = "대상 항목: " + (item.title || "");
+      const inp = document.getElementById("vkInput");
+      inp.value = item.voiceKeywords || "";
+      document.getElementById("vkSaveBtn").onclick = () => {
+        const kw = inp.value.trim();
+        const isCustom = id.startsWith("c_");
+        const updated = { ...item, voiceKeywords: kw };
+        try {
+          if (isCustom) {
+            localStorage.setItem("custom_item_" + id, JSON.stringify(updated));
+          } else {
+            const { mediaSrc, ...rest } = updated;
+            localStorage.setItem("override_item_" + id, JSON.stringify(rest));
+          }
+        } catch (e) {
+          showToast("저장 공간이 부족해요.");
+          return;
+        }
+        m.classList.remove("open");
+        render();
+        showToast(kw ? "🎤 음성검색 키워드를 저장했어요!" : "음성검색 키워드를 비웠어요.");
+      };
+      m.classList.add("open");
+      setTimeout(() => inp.focus(), 60);
     }
 
     function openEditModal(id) {
@@ -4141,6 +4205,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       document.getElementById("addSubCat").value = getCardSubCat(item);
       document.getElementById("addTitle").value = item.title || "";
       document.getElementById("addShort").value = item.short || "";
+      { const vk = document.getElementById("addVoiceKeywords"); if (vk) vk.value = item.voiceKeywords || ""; }
       document.getElementById("addWarn").value = item.warning || "";
       document.getElementById("addMediaNote").value = item.mediaNote || "";
       {
@@ -4211,6 +4276,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       const subCat = category === "카드기관련" ? document.getElementById("addSubCat").value : "";
       const title = document.getElementById("addTitle").value.trim();
       const short = document.getElementById("addShort").value.trim();
+      const voiceKeywords = (document.getElementById("addVoiceKeywords") ? document.getElementById("addVoiceKeywords").value : "").trim();
       const warning = document.getElementById("addWarn").value.trim();
       const mediaNote = document.getElementById("addMediaNote").value.trim();
       const stepsRaw = document.getElementById("addSteps").value.trim();
@@ -4245,6 +4311,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           subCat,
           title,
           short: short || existing.short || "AS 안내",
+          voiceKeywords,
           warning,
           mediaNote,
           relLabel: relLabel || (relId ? "🔗 관련안내" : (relUrl ? "🔗 관련링크" : "")),
@@ -5034,14 +5101,40 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         const cores = extractCoreKeywords(query);
         const syns = expandSynonyms(cores);
         const wantParts = catFilter === "부품사진" || /부품|교체용/.test(query);
+        const qNorm = String(query || "").toLowerCase().replace(/[\s.,!?]+/g, "");
+
+        // 1순위: 관리자가 중분류(항목)에 직접 연결해 둔 voiceKeywords 매칭 (잡다한 결과 없이 해당 항목만 단독 표시)
+        const kwMatched = [];
+        items.forEach(it => {
+          const cat = String(it.category || "");
+          const catName = typeof getCatName === "function" ? getCatName(cat) : cat;
+          if (!wantParts && (cat === "부품사진" || cat.includes("부품") || catName.includes("부품"))) return;
+          if (catFilter && cat !== catFilter && catName !== catFilter) return;
+          const rawKw = String(it.voiceKeywords || "").trim();
+          if (!rawKw) return;
+          const kws = rawKw.split(/[,\n.]+/).map(s => s.trim().toLowerCase().replace(/\s+/g, "")).filter(Boolean);
+          let hitLen = 0;
+          kws.forEach(k => {
+            if (qNorm === k || qNorm.includes(k) || (k.length >= 2 && cores.some(c => c === k))) {
+              if (k.length > hitLen) hitLen = k.length;
+            }
+          });
+          if (hitLen > 0) kwMatched.push({ it, hitLen });
+        });
+        if (kwMatched.length) {
+          kwMatched.sort((a, b) => b.hitLen - a.hitLen);
+          const maxLen = kwMatched[0].hitLen;
+          return kwMatched.filter(x => x.hitLen === maxLen).slice(0, 3).map(x => x.it);
+        }
 
         const scored = items.map(it => {
           const cat = String(it.category || "");
           const catName = typeof getCatName === "function" ? getCatName(cat) : cat;
-          if (!wantParts && (cat === "부품사진" || cat.includes("부품") || catName.includes("부품"))) return { it, score: -1 };
-          if (catFilter && cat !== catFilter && catName !== catFilter) return { it, score: -1 };
+          if (!wantParts && (cat === "부품사진" || cat.includes("부품") || catName.includes("부품"))) return { it, score: -1, titleHits: 0 };
+          if (catFilter && cat !== catFilter && catName !== catFilter) return { it, score: -1, titleHits: 0 };
 
           const title = String(it.title || "").toLowerCase();
+          const titleNorm = title.replace(/\s+/g, "");
           const short = String(it.short || "").toLowerCase();
           const warn = String(it.warning || "").toLowerCase();
           const steps = Array.isArray(it.steps) ? it.steps.join(" ").toLowerCase() : "";
@@ -5050,29 +5143,40 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
 
           let score = 0;
           let coreHits = 0;
+          let titleHits = 0;
+          if (qNorm && titleNorm && (titleNorm === qNorm || (qNorm.length >= 2 && titleNorm.includes(qNorm)))) {
+            score += 40;
+            titleHits++;
+            coreHits++;
+          }
           cores.forEach(tk => {
-            if (title.includes(tk)) { score += 20; coreHits++; }
-            else if (short.includes(tk) || sub.includes(tk)) { score += 12; coreHits++; }
-            else if (steps.includes(tk) || warn.includes(tk)) { score += 6; coreHits++; }
-            else if (hay.includes(tk)) { score += 3; coreHits++; }
+            if (title.includes(tk)) { score += 20; coreHits++; titleHits++; }
+            else if (short.includes(tk) || sub.includes(tk)) { score += 10; coreHits++; }
+            else if (steps.includes(tk) || warn.includes(tk)) { score += 5; coreHits++; }
+            else if (hay.includes(tk)) { score += 2; coreHits++; }
           });
 
-          // 핵심어가 1개 이상 직접 맞은 항목에만 동의어 가점 부여 (관련 없는 동의어만으로 뜨는 현상 차단)
+          // 핵심어가 1개 이상 직접 맞은 항목에만 동의어 가점 부여
           if (coreHits > 0 || !cores.length) {
             syns.forEach(tk => {
               if (title.includes(tk)) score += 3;
-              else if (short.includes(tk)) score += 2;
+              else if (short.includes(tk)) score += 1.5;
               else if (hay.includes(tk)) score += 0.5;
             });
           }
           if (it.mediaType === "video" && it.mediaSrc && score > 0) score += 1;
-          return { it, score, coreHits };
+          return { it, score, coreHits, titleHits };
         }).filter(x => x.score >= 6);
 
-        scored.sort((a, b) => b.score - a.score);
         if (!scored.length) return [];
-        const topScore = scored[0].score;
-        return scored.filter(x => x.score >= topScore * 0.45).slice(0, 3).map(x => x.it);
+        const hasTitleHit = scored.some(x => x.titleHits > 0);
+        const pool = hasTitleHit ? scored.filter(x => x.titleHits > 0) : scored;
+        pool.sort((a, b) => b.score - a.score);
+        const topScore = pool[0].score;
+        if (pool.length === 1 || (topScore >= 30 && (!pool[1] || pool[1].score < topScore * 0.75))) {
+          return [pool[0].it];
+        }
+        return pool.filter(x => x.score >= topScore * 0.7).slice(0, 3).map(x => x.it);
       }
 
       function appendUserBubble(text) {
