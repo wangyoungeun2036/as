@@ -2455,6 +2455,26 @@
       } catch (_) {}
     }
 
+    function getNotifiedOrderIds() {
+      try {
+        const arr = JSON.parse(localStorage.getItem("ord_notified_ids") || "[]");
+        return new Set(Array.isArray(arr) ? arr.map(String) : []);
+      } catch (_) { return new Set(); }
+    }
+    function markOrdersNotified(newIds) {
+      if (!newIds || !newIds.length) return;
+      try {
+        const arr = JSON.parse(localStorage.getItem("ord_notified_ids") || "[]");
+        const list = Array.isArray(arr) ? arr.map(String) : [];
+        const seen = new Set(list);
+        newIds.forEach(function (id) {
+          const s = String(id || "");
+          if (s && !seen.has(s)) { seen.add(s); list.push(s); }
+        });
+        localStorage.setItem("ord_notified_ids", JSON.stringify(list.slice(-500)));
+      } catch (_) {}
+    }
+
     // 주문 목록 다시 받기 + 새로 들어온 주문만 골라 알림 (이미 받은 목록을 그대로 쓰므로 추가 읽기 0건)
     async function pullOrdersAndDetectNew(isAdmin) {
       try {
@@ -2466,14 +2486,34 @@
       if (!Array.isArray(list)) list = [];
       const ids = new Set(list.filter(o => o && o.id).map(o => String(o.id)));
       const before = _orderWatchSeen;
+      if (!before) {
+        _orderWatchSeen = ids;
+        if (isAdmin && sessionStorage.getItem("ord_admin_pw") && ids.size) {
+          markOrdersNotified(Array.from(ids));
+        }
+        return 0;
+      }
+      const notified = getNotifiedOrderIds();
       const fresh = [];
-      if (before) ids.forEach(function (id) { if (!before.has(id) && !isOrderDeleted(id)) fresh.push(id); });
+      ids.forEach(function (id) {
+        if (!before.has(id) && !notified.has(id) && !isOrderDeleted(id)) fresh.push(id);
+      });
       _orderWatchSeen = ids;
-      if (!before || !fresh.length) return 0;
-      const orders = list.filter(function (o) { return o && o.id && fresh.indexOf(String(o.id)) >= 0; })
-        .sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); });
-      if (!orders.length) return 0;
+      if (!fresh.length) return 0;
       if (!isAdmin || !sessionStorage.getItem("ord_admin_pw")) return 0;
+      const nowMs = Date.now();
+      const orders = list.filter(function (o) {
+        if (!o || !o.id || fresh.indexOf(String(o.id)) < 0) return false;
+        if (o.handled || o.canceled || (o.extra && o.extra.canceled)) return false;
+        const rawDt = String(o.date || o.createdAt || "").trim();
+        if (rawDt) {
+          const ts = Date.parse(rawDt.replace(/\./g, "-").replace(/\s+/, "T"));
+          if (!isNaN(ts) && (nowMs - ts > 2 * 60 * 60 * 1000)) return false;
+        }
+        return true;
+      }).sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); });
+      markOrdersNotified(fresh);
+      if (!orders.length) return 0;
       playNewOrderSound();
       notifyDesktopNewOrder(orders[0], orders.length);
       showNewOrderBanner(orders);
