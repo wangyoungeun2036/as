@@ -16080,19 +16080,22 @@
           promptEl.textContent = "전화번호를 말씀해 주세요.";
           manualInp.placeholder = "예: 01011112222";
           yesBtn.textContent = "예 · 다음";
-          if (speakPrompt) speakAndListen("전화번호를 말씀해 주세요", true);
+          promptEl.textContent = "전화번호를 삐 소리 후 또박또박 말씀해 주세요.";
+          if (speakPrompt) speakAndListen("전화번호를 삐 소리 후 또박또박 말씀해 주세요", true);
         } else if (step === 2) {
           stepBadge.textContent = "2 / 3단계 · 배송 주소";
           promptEl.textContent = "주소를 말씀해 주세요. (상세주소까지)";
           manualInp.placeholder = "예: 인천 남동구 논현고잔로 102 103동 1004호";
           yesBtn.textContent = "예 · 다음";
-          if (speakPrompt) speakAndListen("주소를 말씀해 주세요", true);
+          promptEl.textContent = "주소를 삐 소리 후 또박또박 말씀해 주세요.";
+          if (speakPrompt) speakAndListen("주소를 삐 소리 후 또박또박 말씀해 주세요", true);
         } else if (step === 3) {
           stepBadge.textContent = "3 / 3단계 · 매장명(받는 분)";
           promptEl.textContent = "매장명이나 받으실 분 이름을 말씀해 주세요.";
           manualInp.placeholder = "예: 메가컴퍼니 홍길동";
           yesBtn.textContent = "예 · 등록 완료";
-          if (speakPrompt) speakAndListen("매장명이나 받으실 분 이름을 말씀해 주세요", true);
+          promptEl.textContent = "매장명이나 받으실 분 이름을 삐 소리 후 또박또박 말씀해 주세요.";
+          if (speakPrompt) speakAndListen("매장명이나 받으실 분 이름을 삐 소리 후 또박또박 말씀해 주세요", true);
         }
       }
 
@@ -16115,7 +16118,7 @@
           heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${phone}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 전화번호가 맞습니까? (예 / 아니오 로 말씀하세요)</div>`;
           heardBox.style.display = "block";
           confirmRow.style.display = "flex";
-          speakAndListen("예 또는 아니오로 말씀해 주세요", true);
+          speakAndListen("맞으면 예, 틀리면 아니오를 삐 소리 후 또박또박 말씀해 주세요", true);
         } else if (step === 2) {
           state.addr = val;
           state.zip = "";
@@ -16155,13 +16158,13 @@
           heardBox.style.display = "block";
           confirmRow.style.display = "flex";
           yesBtn.textContent = aiStd ? "예 · 일치 (다음)" : "예 · 그대로 (다음)";
-          speakAndListen(aiStd ? "AI가 확인한 주소가 맞습니까? 예 또는 아니오로 말씀해 주세요" : "말씀하신 주소가 맞습니까? 예 또는 아니오로 말씀해 주세요", true);
+          speakAndListen(aiStd ? "AI가 확인한 주소가 맞습니까? 삐 소리 후 예 또는 아니오로 또박또박 말씀해 주세요" : "말씀하신 주소가 맞습니까? 삐 소리 후 예 또는 아니오로 또박또박 말씀해 주세요", true);
         } else if (step === 3) {
           state.name = val;
           heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 이름으로 바로 등록할까요? (예 / 아니오 로 말씀하세요)</div>`;
           heardBox.style.display = "block";
           confirmRow.style.display = "flex";
-          speakAndListen("이 이름으로 등록할까요? 예 또는 아니오로 말씀해 주세요", true);
+          speakAndListen("이 이름으로 등록할까요? 삐 소리 후 예 또는 아니오로 또박또박 말씀해 주세요", true);
         }
       }
 
@@ -16194,8 +16197,8 @@
           listening = false;
           micBtn.classList.remove("va-mic-listening");
           micBtn.textContent = "🎤 말하기 (켜기)";
-          if (!gotResult && modal.style.display === "flex" && !(window.speechSynthesis && window.speechSynthesis.speaking)) {
-            setTimeout(() => { if (modal.style.display === "flex" && !listening) startMic(); }, 350);
+          if (modal.style.display === "flex" && !(window.speechSynthesis && window.speechSynthesis.speaking)) {
+            setTimeout(() => { if (modal.style.display === "flex" && !listening) startMic(); }, 250);
           }
         };
         try { rec.start(); } catch (_) { listening = false; micBtn.textContent = "🎤 말하기"; }
