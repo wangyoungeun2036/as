@@ -217,7 +217,7 @@
     .prod-list { display: flex; flex-direction: column; gap: 8px; }
     .prod-card {
       background: var(--surface);
-      border: 2.5px solid #475569;
+      border: 1.5px solid #94a3b8;
       border-radius: var(--radius);
       padding: 10px;
       display: flex;
@@ -11240,7 +11240,7 @@
         const _pImgs = getProdImgs(p);
         const pSearchHay = [p.code, p.title, p.spec, p.price, p.unit].filter(Boolean).join(" ").toLowerCase();
         uploadHtml += `
-          <div class="admin-prod-card" data-admin-psearch="${escapeHtml(pSearchHay)}" style="border:2.5px solid ${_soldNow ? '#ef4444' : '#475569'};border-radius:14px;padding:12px;margin-bottom:12px;background:${_soldNow ? '#fef2f2' : (idx % 2 === 0 ? '#ffffff' : '#f8fafc')};box-shadow:0 2px 6px rgba(15,23,42,0.06);">
+          <div class="admin-prod-card" data-admin-psearch="${escapeHtml(pSearchHay)}" style="border:1.5px solid ${_soldNow ? '#ef4444' : '#94a3b8'};border-radius:14px;padding:12px;margin-bottom:12px;background:${_soldNow ? '#fef2f2' : (idx % 2 === 0 ? '#ffffff' : '#f8fafc')};box-shadow:0 2px 6px rgba(15,23,42,0.06);">
             <div style="display:flex;align-items:flex-start;gap:8px;min-width:0;margin-bottom:5px;">
               <div style="flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;">
                 ${_pImgs[0] ? `<img src="${escapeHtml(_pImgs[0])}" alt="" loading="lazy" data-up-zoom="1" data-up-zoom-title="${escapeHtml(String(p.title || p.code || ""))}" title="누르면 크게 보기" style="width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;cursor:zoom-in;" />` : `<div style="width:44px;height:44px;border-radius:8px;border:1px dashed #cbd5e1;background:#f8fafc;"></div>`}
