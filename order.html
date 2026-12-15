@@ -4126,11 +4126,12 @@
             }
             const labelCell = '<span style="flex:0 0 ' + (isAi ? '72px' : '58px') + ';font-size:12px;font-weight:800;color:' + (isAi ? '#0e7490' : '#64748b') + ';line-height:1.5;">' + r.label + '</span>';
             const valueStyle = isAi
-              ? 'flex:1;min-width:0;font-size:14.5px;font-weight:900;color:' + (has && aiAddr ? '#0e7490' : '#94a3b8') + ';word-break:keep-all;line-height:1.5;background:' + (aiAddr ? '#ecfeff' : 'transparent') + ';border-radius:8px;padding:' + (aiAddr ? '5px 8px' : '0') + ';'
+              ? 'flex:1;min-width:0;font-size:14.5px;font-weight:900;color:' + (has && aiAddr ? '#0e7490' : '#94a3b8') + ';word-break:keep-all;line-height:1.5;background:' + (aiAddr ? '#ecfeff' : 'transparent') + ';border:' + (aiAddr ? '2px solid #22d3ee' : '0') + ';border-radius:9px;padding:' + (aiAddr ? '6px 9px' : '0') + ';'
               : 'flex:1;min-width:0;font-size:13.5px;font-weight:' + (has ? '900' : '700') + ';color:' + (has ? '#0f172a' : '#94a3b8') + ';word-break:keep-all;line-height:1.45;';
+            const spanCls = (isAi && aiAddr) ? ' class="va-ai-addr-sparkle"' : '';
             return '<div style="display:flex;gap:8px;padding:8px 0;border-bottom:1px solid ' + (isAi ? '#a5f3fc' : '#e2e8f0') + ';align-items:flex-start;">' +
               labelCell +
-              '<span id="' + (isZip ? 'addrPreviewZipCell' : '') + '" style="' + valueStyle + '">' + cell + '</span>' +
+              '<span id="' + (isZip ? 'addrPreviewZipCell' : '') + '"' + spanCls + ' style="' + valueStyle + '">' + cell + '</span>' +
               '</div>';
           }).join("");
           const zipBtn = document.getElementById("addrPreviewZipBtn");
