@@ -6664,6 +6664,25 @@
         .sort((a, b) => (a.out - b.out) || (a.i - b.i))
         .map(x => x.p);
       const qTrim = searchQ.trim().toLowerCase();
+      const filterKey = qTrim + "||" + activeProdCategory + "||" + (focusedProd ? focusedProd.id : "");
+      if (window.__prodFilterKey !== filterKey) {
+        window.__prodFilterKey = filterKey;
+        window.__prodRenderLimit = 40;
+      }
+      const prodLimit = Math.max(40, Number(window.__prodRenderLimit) || 40);
+      const matchedProds = focusedProd ? [focusedProd] : prods.filter(p => {
+        const specStr0 = (p.spec && String(p.spec).trim()) ? String(p.spec).trim() : "";
+        let dTitle0 = String(p.title || "");
+        if (specStr0) {
+          const escSpec0 = specStr0.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          dTitle0 = dTitle0.replace(new RegExp("\\s*" + escSpec0 + "\\s*$", "i"), "").trim();
+        }
+        const hay0 = (dTitle0 + " " + (p.code || "") + " " + specStr0).toLowerCase();
+        const catOk0 = (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory);
+        return (!qTrim || hay0.includes(qTrim)) && catOk0;
+      });
+      const renderProds = matchedProds.slice(0, prodLimit);
+      const hasMoreProds = matchedProds.length > renderProds.length;
 
       const isAdminOrderSort = Boolean(sessionStorage.getItem("ord_admin_pw")) && !focusedProd;
       const visibleSortIds = prods.filter(x => !isProdSoldOut(x)).map(x => String(x.id));
@@ -6674,7 +6693,7 @@
            </div>
            <div class="prod-list">`
         : `<div class="prod-list">`;
-      prods.forEach(p => {
+      renderProds.forEach(p => {
         const q = cart[p.id] || 0;
         const step = p.stepQty || 1;
         const halfBox = p.halfBoxQty || 0;
@@ -6781,10 +6800,33 @@
           </div>`;
       });
       html += `</div>`;
+      if (hasMoreProds) {
+        html += `<div id="prodLoadMoreWrap" style="margin:12px 0 4px;text-align:center;"><button type="button" id="prodLoadMoreBtn" class="btn btn-ghost" style="width:100%;padding:12px;font-size:13.5px;font-weight:800;border-radius:12px;border:1.5px dashed #93c5fd;color:#1d4ed8;background:#eff6ff;">📦 상품 더 보기 (${renderProds.length} / ${matchedProds.length}개)</button></div>`;
+      }
       if (focusedProd) {
         html += `<button type="button" class="btn" data-show-all-prods="1" style="width:100%;margin-top:12px;padding:12px;background:#f1f5f9;border:1.5px solid #cbd5e1;color:#0f172a;font-size:14px;">🛍️ 다른 상품 보기 (전체 목록)</button>`;
       }
       document.getElementById("mainRoot").innerHTML = html;
+      const moreBtn = document.getElementById("prodLoadMoreBtn");
+      if (moreBtn) {
+        const loadNextChunk = () => {
+          const sy = window.scrollY;
+          window.__prodRenderLimit = (Number(window.__prodRenderLimit) || 40) + 40;
+          renderOrderTab();
+          try { window.scrollTo(0, sy); } catch (_) {}
+        };
+        moreBtn.onclick = loadNextChunk;
+        if ("IntersectionObserver" in window) {
+          if (window.__prodMoreObs) { try { window.__prodMoreObs.disconnect(); } catch (_) {} }
+          window.__prodMoreObs = new IntersectionObserver((entries) => {
+            if (entries.some(en => en.isIntersecting)) {
+              try { window.__prodMoreObs.disconnect(); } catch (_) {}
+              loadNextChunk();
+            }
+          }, { rootMargin: "320px 0px" });
+          window.__prodMoreObs.observe(moreBtn);
+        }
+      }
 
       document.querySelectorAll("[data-show-all-prods]").forEach(btn => {
         btn.onclick = () => {
@@ -11513,7 +11555,7 @@
               <button type="button" class="mini-btn" data-ord-filter="unshipped" style="${orderFilter==='unshipped' ? 'background:#7c3aed;color:#fff;border-color:#7c3aed;' : ''}">🚚 미발송 (${unshippedOrders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="done" style="${orderFilter==='done' ? 'background:#059669;color:#fff;border-color:#059669;' : ''}">완료 (${doneOrders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="canceled" style="${orderFilter==='canceled' ? 'background:#334155;color:#fff;border-color:#334155;' : 'background:#f8fafc;color:#475569;'}">🚫 취소 (${canceledOrders.length})</button>
-              <button type="button" class="mini-btn" data-ord-filter="guest" style="${orderFilter==='guest' ? 'background:#7c3aed;color:#fff;border-color:#7c3aed;' : 'background:#faf5ff;color:#6d28d9;border-color:#c4b5fd;'}">⚡ 비회원 (${guestOrders.length})</button>
+              <button type="button" class="mini-btn" data-ord-filter="guest" style="${orderFilter==='guest' ? 'background:#7c3aed;color:#fff;border-color:#7c3aed;' : 'background:#faf5ff;color:#6d28d9;border-color:#c4b5fd;'}">⚡ 비회원주문 (${guestOrders.length})</button>
             </div>
           </div>
           ${dailySummaryHtml}
@@ -14298,6 +14340,16 @@
           document.getElementById("prodImgsSaveBtn").onclick = async () => {
             const saveBtn = document.getElementById("prodImgsSaveBtn");
             const doneBusy = window.setBtnBusy(saveBtn, "⏳ 저장 중...");
+            if (window.__uploadToMediaStorage) {
+              for (let i = 0; i < curImgs.length; i++) {
+                if (typeof curImgs[i] === "string" && curImgs[i].startsWith("data:image/")) {
+                  try {
+                    const up = await window.__uploadToMediaStorage(curImgs[i], "prod");
+                    if (up) curImgs[i] = up;
+                  } catch (_) {}
+                }
+              }
+            }
             const applyOcr = !!(ocrPatch && ocrApplyChk && ocrApplyChk.checked);
             const nextCode = applyOcr && ocrPatch.code ? ocrPatch.code : p.code;
             const nextTitle = applyOcr && ocrPatch.title ? ocrPatch.title : p.title;
