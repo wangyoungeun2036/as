@@ -6731,35 +6731,57 @@
             shareLink.href = p.img;
             shareLink.download = (p.code || "product") + ".jpg";
             shareLink.style.display = "block";
-            shareLink.textContent = isMobileDevice ? "📤 사진 공유" : "📋 사진 복사";
-            shareLink.onclick = (ev) => {
+            shareLink.textContent = isMobileDevice ? "📤 사진 공유" : "📋 사진 복사 (카톡에 Ctrl+V)";
+            shareLink.onclick = async (ev) => {
               if (!isMobileDevice && navigator.clipboard && window.ClipboardItem) {
                 ev.preventDefault();
                 try {
-                  const pngPromise = new Promise((resolve, reject) => {
-                    const im = new Image();
-                    im.crossOrigin = "anonymous";
-                    im.onload = () => {
-                      try {
-                        const cv = document.createElement("canvas");
-                        cv.width = im.naturalWidth || im.width;
-                        cv.height = im.naturalHeight || im.height;
-                        cv.getContext("2d").drawImage(im, 0, 0);
-                        cv.toBlob((blob) => blob ? resolve(blob) : reject(new Error("blob")), "image/png");
-                      } catch (e) { reject(e); }
-                    };
-                    im.onerror = reject;
-                    im.src = p.img;
-                  });
-                  navigator.clipboard.write([new ClipboardItem({ "image/png": pngPromise })]).then(() => {
-                    if (hint) hint.textContent = "✅ 사진 복사 완료! 카톡방에서 Ctrl+V(붙여넣기) 하세요.";
-                    showToast("사진 복사 완료! 카톡방에서 Ctrl+V 하세요.");
-                  }).catch(() => {
-                    showToast("복사에 실패해 이미지 저장으로 진행할게요.");
-                    const a = document.createElement("a");
-                    a.href = p.img; a.download = (p.code || "product") + ".jpg"; a.click();
-                  });
-                } catch (_) {}
+                  const pngBlob = await (async () => {
+                    let srcUrl = p.img;
+                    let objUrl = "";
+                    try {
+                      if (!p.img.startsWith("data:")) {
+                        const resp = await fetch(p.img, { mode: "cors" });
+                        if (resp.ok) {
+                          const b = await resp.blob();
+                          objUrl = URL.createObjectURL(b);
+                          srcUrl = objUrl;
+                        }
+                      }
+                    } catch (_) {}
+                    return await new Promise((resolve, reject) => {
+                      const im = new Image();
+                      if (!srcUrl.startsWith("data:") && !srcUrl.startsWith("blob:")) im.crossOrigin = "anonymous";
+                      im.onload = () => {
+                        try {
+                          const cv = document.createElement("canvas");
+                          cv.width = im.naturalWidth || im.width;
+                          cv.height = im.naturalHeight || im.height;
+                          cv.getContext("2d").drawImage(im, 0, 0);
+                          cv.toBlob((blob) => {
+                            if (objUrl) URL.revokeObjectURL(objUrl);
+                            blob ? resolve(blob) : reject(new Error("blob"));
+                          }, "image/png");
+                        } catch (e) {
+                          if (objUrl) URL.revokeObjectURL(objUrl);
+                          reject(e);
+                        }
+                      };
+                      im.onerror = (e) => {
+                        if (objUrl) URL.revokeObjectURL(objUrl);
+                        reject(e);
+                      };
+                      im.src = srcUrl;
+                    });
+                  })();
+                  await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
+                  if (hint) hint.textContent = "✅ 사진 복사 완료! PC 카톡방에서 Ctrl+V(붙여넣기) 하세요.";
+                  showToast("사진 복사 완료! PC 카톡방에서 Ctrl+V 하세요.");
+                } catch (_) {
+                  showToast("복사에 실패해 이미지 저장으로 진행할게요.");
+                  const a = document.createElement("a");
+                  a.href = p.img; a.download = (p.code || "product") + ".jpg"; a.click();
+                }
                 return;
               }
               try {
@@ -10298,7 +10320,10 @@
     function saveBizOcr(id, obj) {
       if (!id) return;
       try {
-        localStorage.setItem(BIZ_OCR_PREFIX + String(id), JSON.stringify(obj || {}));
+        const key = BIZ_OCR_PREFIX + String(id);
+        const val = JSON.stringify(obj || {});
+        if (typeof safeSet === "function") safeSet(key, val);
+        else localStorage.setItem(key, val);
       } catch (_) {}
     }
     function parseBizCertText(text) {
@@ -10816,10 +10841,22 @@
       const ocrConfirmBtn = document.getElementById("bdOcrConfirmBtn");
       if (ocrConfirmBtn) ocrConfirmBtn.onclick = async function () {
         if (await saveOcrWithConfirm(true)) {
-          ocrConfirmBtn.style.background = (!r.img && r.drive_url) ? "#047857" : "#059669";
-          ocrConfirmBtn.textContent = (!r.img && r.drive_url) ? "📁 드라이브 백업 완료" : "✅ 검수 확정됨 (백업 대기)";
-          showToast("✅ 검수 확정 완료! 다음 백업 때 구글 드라이브로 옮겨집니다.");
           try { render(); } catch (_) {}
+          const allRows = typeof loadBizCertRows === "function" ? loadBizCertRows() : [];
+          const nextPending = allRows.find(function (x) {
+            if (!x || String(x.id) === String(r.id)) return false;
+            if (!x.img && x.drive_url) return false;
+            const m = loadBizOcr(x.id) || {};
+            return !m.confirmed;
+          });
+          if (nextPending) {
+            showToast("✅ 검수 확정 완료! 다음 미검수 사업자등록증으로 넘어갑니다.");
+            openBizDetail(nextPending.id);
+          } else {
+            window.__bizDetailId = "";
+            if (modal) modal.style.display = "none";
+            showToast("🎉 검수 확정 완료! 남아 있는 미검수 건이 없습니다.");
+          }
         }
       };
       const hasSavedOcr = !!(savedOcr.bizNo || savedOcr.ceo || savedOcr.addr || savedOcr.bizType || savedOcr.bizItem);
