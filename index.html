@@ -3502,9 +3502,6 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
             <div class="section-label">비고</div>
             <div class="note-box" style="white-space:pre-line;">${escapeHtml(item.mediaNote || (item.steps && item.steps.length ? item.steps.join("\n") : "등록된 비고가 없습니다."))}</div>
           ` : `
-            <div class="section-label">확인 · 조치 순서</div>
-            <div class="stack" id="stepsWrap"></div>
-
             <div class="section-label">비고</div>
             <div class="msg-box">${escapeHtml(item.sms)}</div>
           `}
