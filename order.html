@@ -11272,6 +11272,7 @@
                   <span style="flex:0 0 auto;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">👤 주문자</span>
                   <span style="font-size:14.5px;font-weight:900;color:#0f172a;white-space:nowrap;">${escapeHtml(o.ordererPhone || o.addr.phone || "")}</span>
                   ${cardCode ? `<span style="font-size:11.5px;font-weight:900;color:#1d4ed8;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;">· [${escapeHtml(cardCode)}] ${escapeHtml(cardCodeLabel || "약칭없음")}</span>` : ""}
+                  ${(o.isGuest || (o.addr && String(o.addr.id || "").startsWith("guest_"))) ? '<span style="background:#f3e8ff;color:#6d28d9;border:2px solid #a855f7;border-radius:8px;padding:3px 10px;font-size:15.5px;font-weight:900;white-space:nowrap;margin-left:6px;">⚡ 비회원 주문</span>' : ''}
                 </div>
                 <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;margin-left:auto;">
                   ${o.canceled ? "" : `<button type="button" class="mini-btn" data-toggle-shipped="${escapeHtml(o.id)}" style="padding:3px 8px;font-size:11px;font-weight:900;margin:0;${o.shipped ? 'background:#2563eb;color:#fff;border-color:#2563eb;' : 'background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;'}">${o.shipped ? '🚚 발송완료' : '🚚 발송하기'}</button>`}
@@ -14974,6 +14975,7 @@
 
       const orderObj = {
         id: "o_" + Date.now(),
+        isGuest: !!_guestOrderMode,
         date: dateStr,
         addr: selAddr,
         deliveryType: window.__selectedDeliveryType || "택배",
