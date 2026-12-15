@@ -4126,7 +4126,14 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       { const vk = document.getElementById("addVoiceKeywords"); if (vk) vk.value = ""; }
       document.getElementById("addWarn").value = "";
       document.getElementById("addMediaNote").value = "";
-      { const pd = document.getElementById("addPhotoData"); if (pd) pd.value = ""; const pi = document.getElementById("addPhotoInput"); if (pi) pi.value = ""; const pv = document.getElementById("addVideoUrl"); if (pv) pv.value = ""; if (typeof window.__asShowPhotoPreview === "function") window.__asShowPhotoPreview("", ""); } const vi = document.getElementById("addVideoInput"); if (vi) vi.value = ""; if (typeof window.__asShowVideoPreview === "function") window.__asShowVideoPreview(pv ? pv.value : "", (pv && pv.value) ? "현재 등록된 영상" : "");
+      {
+        const pd = document.getElementById("addPhotoData"); if (pd) pd.value = "";
+        const pi = document.getElementById("addPhotoInput"); if (pi) pi.value = "";
+        const pv = document.getElementById("addVideoUrl"); if (pv) pv.value = "";
+        const vi = document.getElementById("addVideoInput"); if (vi) vi.value = "";
+        if (typeof window.__asShowPhotoPreview === "function") window.__asShowPhotoPreview("", "");
+        if (typeof window.__asShowVideoPreview === "function") window.__asShowVideoPreview("", "");
+      }
       document.getElementById("addSteps").value = "";
       document.getElementById("addMsg").value = "";
       document.getElementById("addRelLabel").value = "";
@@ -4347,6 +4354,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         subCat,
         title,
         short: short || "직접 추가한 AS 안내",
+        voiceKeywords,
         relLabel: relLabel || (relId ? "🔗 관련안내" : (relUrl ? "🔗 관련링크" : "")),
         relId,
         relUrl,
