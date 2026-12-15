@@ -1192,7 +1192,7 @@
       position: fixed;
       right: 16px;
       bottom: calc(116px + env(safe-area-inset-bottom));
-      z-index: 70;
+      z-index: 35;
       padding: 12px 19px;
       border-radius: 999px;
       border: 2px solid rgba(255, 255, 255, 0.72);
@@ -1397,6 +1397,10 @@
       font-family: inherit;
     }
 
+
+    body { padding-bottom: 180px !important; }
+    .modal-backdrop, .sheet-backdrop { z-index: 200 !important; }
+    .modal-card, .sheet-card { margin-bottom: 24px; }
   </style>
 </head>
 <body>
@@ -4741,9 +4745,9 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       };
     })();
   </script>
-  <button type="button" id="asInstallFloatingBtn" style="position:fixed;left:16px;bottom:calc(116px + env(safe-area-inset-bottom));z-index:70;padding:8px 12px;border-radius:999px;border:1.5px solid #7c3aed;background:#f5f3ff;color:#6d28d9;font-size:12px;font-weight:900;box-shadow:0 4px 12px rgba(109,40,217,.22);cursor:pointer;">📲 홈 화면 바로가기</button>
-  <button type="button" id="fanNoticeFloatingBtn" onclick="if(window.openFanNoticePopup)window.openFanNoticePopup();" style="position:fixed;left:16px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:70;padding:8px 12px;border-radius:999px;border:1.5px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:900;box-shadow:0 4px 12px rgba(185,28,28,.2);cursor:pointer;">🚨 공지 보기</button>
-  <button type="button" onclick="location.replace(location.pathname+'?v='+Date.now())" style="position:fixed;right:16px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:70;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:12px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;">↻ 새로고침</button>
+  <button type="button" id="asInstallFloatingBtn" style="position:fixed;left:16px;bottom:calc(116px + env(safe-area-inset-bottom));z-index:35;padding:8px 12px;border-radius:999px;border:1.5px solid #7c3aed;background:#f5f3ff;color:#6d28d9;font-size:12px;font-weight:900;box-shadow:0 4px 12px rgba(109,40,217,.22);cursor:pointer;">📲 홈 화면 바로가기</button>
+  <button type="button" id="fanNoticeFloatingBtn" onclick="if(window.openFanNoticePopup)window.openFanNoticePopup();" style="position:fixed;left:16px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:35;padding:8px 12px;border-radius:999px;border:1.5px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:900;box-shadow:0 4px 12px rgba(185,28,28,.2);cursor:pointer;">🚨 공지 보기</button>
+  <button type="button" onclick="location.replace(location.pathname+'?v='+Date.now())" style="position:fixed;right:16px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:35;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;background:rgba(255,255,255,.94);color:#1e293b;font-size:12px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.15);cursor:pointer;">↻ 새로고침</button>
   <script>
     (function () {
       var btn = document.getElementById("asInstallFloatingBtn");
