@@ -8077,6 +8077,22 @@
           else if (v.skipped) showToast("우편번호 없이 등록합니다 · 송장 CSV 만들 때 다시 채웁니다");
           else if (zip) showToast(`📮 주소 확인됨 · [${zip}]`);
           if (!zip) zipMiss = true;
+        } else if (!zipStd && typeof lookupZip === "function") {
+          // 수정 등록 등으로 우편번호가 이미 있어도 AI 검색 주소(zipStd)는 확인 창에 띄워 줍니다
+          const saveBtnEl = document.getElementById("saveAddrBtn");
+          const saveLabel = saveBtnEl ? saveBtnEl.textContent : "";
+          if (saveBtnEl) { saveBtnEl.disabled = true; saveBtnEl.textContent = "📮 AI 주소 확인 중..."; }
+          try {
+            const lk = await lookupZip(addr, { noCache: true });
+            if (lk && lk.zip) {
+              zipStd = String(lk.std || lk.road || lk.jibun || "");
+              if (zipStd) zipSrc = "ai";
+              if (!zip) zip = String(lk.zip || "");
+            }
+          } catch (_) {}
+          finally {
+            if (saveBtnEl) { saveBtnEl.disabled = false; saveBtnEl.textContent = saveLabel; }
+          }
         }
         if (zipEl && zip) zipEl.value = zip;
 
