@@ -977,6 +977,7 @@
     let soldoutHoldPreviewPid = "";
     let soldoutReleaseHoldPid = "";
     let orderFilter = "all"; // all | pending | done
+    let _adminOrderLimit = 50;
     let adminSubTab = "orders"; // upload | orders | ledger | trash | addrbook | bizcert | settings
     try {
       if (!_specialLink) {
@@ -11229,7 +11230,8 @@
           'background:#fdf2f8;border-color:#f9a8d4;border-left:5px solid #db2777;',
           'background:#fff7ed;border-color:#fdba74;border-left:5px solid #ea580c;'
         ];
-        filteredOrders.forEach((o, ordIdx) => {
+        const visibleOrders = filteredOrders.slice(0, _adminOrderLimit);
+        visibleOrders.forEach((o, ordIdx) => {
           // 📦 관리자 접수 목록 카드: 품목마다 [상품코드]를 앞에 붙이고 "수량 × 단가"로 보여 줍니다
           //  · 예: "[927639] 4종 짱구 파스텔 시계 (20개 × 5,100원)" ("(20개 × 가격문의)"는 단가 0 품목)
           //  · 📋 여러 품목은 쉼표로 붙이지 않고 **한 줄에 한 품목씩**(<br>) 보여 줍니다
@@ -11345,6 +11347,15 @@
             </div>
           `;
         });
+        if (filteredOrders.length > visibleOrders.length) {
+          const remain = filteredOrders.length - visibleOrders.length;
+          ordersHtml += `
+            <div style="display:flex;gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed #cbd5e1;">
+              <button type="button" id="adminOrdMoreBtn" class="btn" style="flex:2;padding:11px;font-size:13.5px;font-weight:900;background:#eff6ff;color:#1d4ed8;border:1.5px solid #93c5fd;">📄 ${Math.min(50, remain)}건 더 보기 (${visibleOrders.length}/${filteredOrders.length}건)</button>
+              <button type="button" id="adminOrdAllBtn" class="btn" style="flex:1;padding:11px;font-size:13px;font-weight:800;background:#f8fafc;color:#475569;border:1.5px solid #cbd5e1;">전체 보기</button>
+            </div>
+          `;
+        }
       }
       ordersHtml += `</div>`;
 
@@ -12666,6 +12677,10 @@
         };
       });
 
+      const ordMoreBtn = document.getElementById("adminOrdMoreBtn");
+      if (ordMoreBtn) ordMoreBtn.onclick = () => { _adminOrderLimit += 50; render(); };
+      const ordAllBtn = document.getElementById("adminOrdAllBtn");
+      if (ordAllBtn) ordAllBtn.onclick = () => { _adminOrderLimit = 99999; render(); };
       const selAllBox = document.getElementById("ordSelectAll");
       const selCountEl = document.getElementById("ordSelCount");
       const delSelBtn = document.querySelector('[data-bulk-del="selected"]');
