@@ -6534,7 +6534,7 @@
           const seenV = {};
           const out = [];
           list.forEach(function (x) { if (x.v !== 0 && !seenV[x.v]) { seenV[x.v] = 1; out.push(x); } });
-          let mult = 4;
+          let mult = 2;
           while (out.length < 3 && mult < 12) {
             const v = step * mult;
             if (!seenV[v]) { seenV[v] = 1; out.push({ v: v, t: "+수량(" + v + ")", c: "indigo" }); }
