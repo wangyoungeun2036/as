@@ -5001,7 +5001,8 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           <button type="button" id="asAiChatClose" style="border:none;background:rgba(255,255,255,0.16);color:#fff;border-radius:8px;width:30px;height:30px;font-size:16px;font-weight:900;cursor:pointer;">✕</button>
         </div>
       </div>
-      <div class="ai-chat-body" id="asAiChatBody"></div>
+      <div id="asAiQueryBar" style="display:none;padding:8px 14px;background:#eff6ff;border-bottom:1.5px solid #bfdbfe;font-size:13px;font-weight:900;color:#1e3a8a;align-items:center;gap:6px;flex-shrink:0;">🔍 검색어: <span id="asAiQueryText" style="color:#2563eb;"></span></div>
+      <div class="ai-chat-body" id="asAiChatBody" style="padding-bottom:45vh;"></div>
       <form class="ai-chat-foot" id="asAiChatForm">
         <input type="text" id="asAiChatInput" placeholder="글 입력..." autocomplete="off" style="padding:9px 11px;font-size:13px;">
         <button type="submit" id="asAiChatSend" style="padding:9px 11px;font-size:12px;background:#475569;">전송</button>
@@ -5186,16 +5187,18 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       }
 
       let lastUserRowEl = null;
+      const queryBarEl = document.getElementById("asAiQueryBar");
+      const queryTextEl = document.getElementById("asAiQueryText");
       function scrollToSearchPair(rowFallback) {
         setTimeout(() => {
           const target = lastUserRowEl || rowFallback;
           if (target && body) {
-            const top = Math.max(0, target.offsetTop - 10);
-            body.scrollTop = top;
+            const relTop = target.offsetTop - body.offsetTop;
+            body.scrollTop = Math.max(0, relTop - 10);
           } else if (body) {
             body.scrollTop = body.scrollHeight;
           }
-        }, 30);
+        }, 40);
       }
 
       function appendUserBubble(text) {
@@ -5204,6 +5207,10 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         row.innerHTML = `<div class="ai-bubble">${esc(text)}</div>`;
         body.appendChild(row);
         lastUserRowEl = row;
+        if (queryBarEl && queryTextEl) {
+          queryTextEl.textContent = String(text || "");
+          queryBarEl.style.display = "flex";
+        }
         scrollToSearchPair(row);
       }
 
@@ -5553,7 +5560,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           modal.setAttribute("aria-hidden", "true");
         }
       });
-      if (resetBtn) resetBtn.addEventListener("click", appendBotWelcome);
+      if (resetBtn) resetBtn.addEventListener("click", () => { lastUserRowEl = null; if (queryBarEl) queryBarEl.style.display = "none"; appendBotWelcome(); });
 
       let aiRecognition = null;
       if (voiceBtn) {
