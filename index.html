@@ -1352,18 +1352,20 @@
     #asAiChatInput:focus { border-color: #2563eb; }
     #asAiChatVoice {
       flex: 0 0 auto;
-      width: 40px;
-      height: 40px;
+      padding: 10px 15px;
       border-radius: 999px;
-      border: 1.5px solid #cbd5e1;
-      background: #f8fafc;
-      color: #1e293b;
-      font-size: 16px;
+      border: none;
+      background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 900;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 0;
+      gap: 4px;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+      font-family: inherit;
     }
     #asAiChatVoice.listening {
       background: #fee2e2;
@@ -4867,9 +4869,9 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       </div>
       <div class="ai-chat-body" id="asAiChatBody"></div>
       <form class="ai-chat-foot" id="asAiChatForm">
-        <input type="text" id="asAiChatInput" placeholder="예: 미니 좌우 느려요, 카드기 셋팅, 필증..." autocomplete="off">
-        <button type="button" id="asAiChatVoice" title="음성으로 물어보기" aria-label="음성으로 물어보기">🎤</button>
-        <button type="submit" id="asAiChatSend">물어보기</button>
+        <button type="button" id="asAiChatVoice" title="음성으로 물어보기" aria-label="음성으로 물어보기">🎤 말로 물어보기</button>
+        <input type="text" id="asAiChatInput" placeholder="글 입력..." autocomplete="off" style="padding:9px 11px;font-size:13px;">
+        <button type="submit" id="asAiChatSend" style="padding:9px 12px;font-size:12.5px;background:#475569;">전송</button>
       </form>
     </div>
   </div>
@@ -4969,7 +4971,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         const scored = items.map(it => {
           const cat = String(it.category || "");
           const catName = typeof getCatName === "function" ? getCatName(cat) : cat;
-          if (!wantParts && cat === "부품사진") return { it, score: -1 };
+          if (!wantParts && (cat === "부품사진" || cat.includes("부품") || catName.includes("부품"))) return { it, score: -1 };
           if (catFilter && cat !== catFilter && catName !== catFilter) return { it, score: -1 };
 
           const title = String(it.title || "").toLowerCase();
@@ -5229,8 +5231,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         modal.classList.add("open");
         modal.setAttribute("aria-hidden", "false");
         if (!body.children.length) appendBotWelcome();
-        setTimeout(() => inp.focus(), 100);
-      });
+              });
       if (closeBtn) closeBtn.addEventListener("click", () => {
         modal.classList.remove("open");
         modal.setAttribute("aria-hidden", "true");
@@ -5261,7 +5262,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           rec.interimResults = false;
           rec.maxAlternatives = 1;
           voiceBtn.classList.add("listening");
-          voiceBtn.textContent = "⏹️";
+          voiceBtn.textContent = "⏹️ 듣는 중";
           inp.placeholder = "듣고 있어요... 증상이나 부품명을 말씀해 주세요";
           rec.onresult = (ev) => {
             const spoken = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
@@ -5276,13 +5277,13 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           rec.onend = () => {
             aiRecognition = null;
             voiceBtn.classList.remove("listening");
-            voiceBtn.textContent = "🎤";
+            voiceBtn.textContent = "🎤 말로 물어보기";
             inp.placeholder = "예: 미니 좌우 느려요, 카드기 셋팅, 필증...";
           };
           try { rec.start(); } catch (_) {
             aiRecognition = null;
             voiceBtn.classList.remove("listening");
-            voiceBtn.textContent = "🎤";
+            voiceBtn.textContent = "🎤 말로 물어보기";
           }
         });
       }
