@@ -7638,9 +7638,11 @@
           <div class="chip-row" style="flex-wrap:wrap;margin-bottom:${showForm ? "12px" : "2px"};">
             ${slotBtns.join("")}
           </div>
+          <div style="margin-bottom:8px;"><button type="button" onclick="window.__openVoiceAddrModal && window.__openVoiceAddrModal()" style="width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #a78bfa;background:linear-gradient(135deg,#f5f3ff 0%,#eff6ff 100%);color:#4c1d95;font-size:13.5px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">🎤 말로 주소 등록하기 <span style="font-size:10.5px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:1px 6px;border-radius:999px;">테스트 중</span></button></div>
           <div id="addrTabFormBox" style="display:${showForm ? "block" : "none"};${showForm ? "border-top:1px dashed #cbd5e1;padding-top:12px;" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
               <span style="font-size:13px;font-weight:900;color:#0f172a;">${editingAddrId ? "✏️ 배송지 수정" : "➕ 새 배송지 등록"}</span>
+              <button type="button" id="voiceAddrOpenBtn" onclick="window.__openVoiceAddrModal && window.__openVoiceAddrModal()" style="margin-left:auto;margin-right:6px;padding:5px 10px;border-radius:999px;border:1.5px solid #a78bfa;background:#f5f3ff;color:#5b21b6;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🎤 말로 등록 <span style="font-size:9.5px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:0 4px;border-radius:999px;">테스트</span></button>
               <button type="button" class="mini-btn" id="addrFormCloseBtn" style="padding:3px 8px;font-size:11.5px;color:#64748b;">✕ 닫기</button>
             </div>
             <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
@@ -15961,6 +15963,237 @@
         rec.onerror = () => { statusEl.textContent = "음성 인식에 실패했어요. 다시 말씀해 주세요."; };
         rec.onend = () => { listening = false; micBtn.textContent = "🎤 말하기"; };
         try { rec.start(); } catch (_) { listening = false; micBtn.textContent = "🎤 말하기"; }
+      };
+    })();
+  </script>
+  <!-- 🎤 말로 주소 등록 (테스트 중) 모달 -->
+  <div id="voiceAddrModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.62);z-index:98;align-items:center;justify-content:center;padding:14px;">
+    <div style="width:100%;max-width:410px;background:#fff;border-radius:18px;padding:16px;box-shadow:0 20px 44px rgba(15,23,42,0.36);display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:16px;font-weight:900;color:#0f172a;">🎤 말로 주소 등록</span>
+          <span style="font-size:11px;font-weight:900;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:2px 8px;border-radius:999px;">🧪 테스트 중</span>
+        </div>
+        <button type="button" id="vaCloseBtn" style="padding:6px 11px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:12.5px;font-weight:800;cursor:pointer;">닫기</button>
+      </div>
+      <div id="vaStepBadge" style="font-size:12px;font-weight:900;color:#5b21b6;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:10px;padding:7px 10px;">1 / 3단계 · 전화번호</div>
+      <div id="vaPromptText" style="font-size:15px;font-weight:900;color:#0f172a;line-height:1.45;">전화번호를 말씀해 주세요.</div>
+      <div id="vaHeardBox" style="display:none;background:#f8fafc;border:1.5px solid #93c5fd;border-radius:12px;padding:11px 12px;font-size:14px;font-weight:900;color:#1e3a8a;line-height:1.5;"></div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <input type="text" id="vaManualInput" placeholder="직접 입력하거나 말하기로 들려주세요" style="flex:1;min-width:0;padding:10px 11px;border:1.5px solid #cbd5e1;border-radius:11px;font-size:13.5px;background:#fff;color:#0f172a;" />
+        <button type="button" id="vaApplyInputBtn" style="flex:0 0 auto;padding:10px 12px;border-radius:11px;border:none;background:#0f172a;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;">확인</button>
+      </div>
+      <div id="vaConfirmRow" style="display:none;gap:8px;">
+        <button type="button" id="vaNoBtn" style="flex:1;padding:11px;border-radius:12px;border:1.5px solid #fca5a5;background:#fef2f2;color:#dc2626;font-size:13.5px;font-weight:900;cursor:pointer;">아니오 · 다시 말하기</button>
+        <button type="button" id="vaYesBtn" style="flex:1.2;padding:11px;border-radius:12px;border:none;background:#16a34a;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;">예 · 다음</button>
+      </div>
+      <button type="button" id="vaMicBtn" style="width:100%;padding:13px;border-radius:13px;border:none;background:linear-gradient(135deg,#7c3aed 0%,#2563eb 100%);color:#fff;font-size:14.5px;font-weight:900;cursor:pointer;box-shadow:0 4px 12px rgba(124,58,237,.35);">🎤 말하기 시작</button>
+      <div id="vaStatus" style="font-size:12px;font-weight:800;color:#64748b;min-height:16px;text-align:center;"></div>
+    </div>
+  </div>
+  <script>
+    (function initVoiceAddrTest() {
+      const modal = document.getElementById("voiceAddrModal");
+      const closeBtn = document.getElementById("vaCloseBtn");
+      const stepBadge = document.getElementById("vaStepBadge");
+      const promptEl = document.getElementById("vaPromptText");
+      const heardBox = document.getElementById("vaHeardBox");
+      const manualInp = document.getElementById("vaManualInput");
+      const applyBtn = document.getElementById("vaApplyInputBtn");
+      const confirmRow = document.getElementById("vaConfirmRow");
+      const yesBtn = document.getElementById("vaYesBtn");
+      const noBtn = document.getElementById("vaNoBtn");
+      const micBtn = document.getElementById("vaMicBtn");
+      const statusEl = document.getElementById("vaStatus");
+      if (!modal) return;
+
+      let step = 1; // 1: phone, 2: addr, 3: name
+      let rec = null;
+      let listening = false;
+      const state = { phone: "", addr: "", zip: "", name: "" };
+
+      function beep() {
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          const ctx = new AC();
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = 880;
+          g.gain.value = 0.08;
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start();
+          setTimeout(() => { try { osc.stop(); ctx.close(); } catch (_) {} }, 160);
+        } catch (_) {}
+      }
+
+      function speakAndListen(msg, autoListen) {
+        try {
+          if (window.speechSynthesis) {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(msg);
+            u.lang = "ko-KR";
+            u.rate = 1.05;
+            u.onend = () => { if (autoListen) { beep(); startMic(); } };
+            window.speechSynthesis.speak(u);
+            return;
+          }
+        } catch (_) {}
+        if (autoListen) { beep(); startMic(); }
+      }
+
+      function krPhoneNormalize(raw) {
+        const map = { "공":"0","영":"0","일":"1","하나":"1","이":"2","둘":"2","삼":"3","셋":"3","사":"4","넷":"4","오":"5","다섯":"5","육":"6","여섯":"6","칠":"7","일곱":"7","팔":"8","여덟":"8","구":"9","아홉":"9" };
+        let s = String(raw || "");
+        Object.keys(map).forEach(k => { s = s.split(k).join(map[k]); });
+        const d = s.replace(/\D/g, "");
+        if (d.length === 11) return d.slice(0,3) + "-" + d.slice(3,7) + "-" + d.slice(7);
+        if (d.length === 10) return d.slice(0,3) + "-" + d.slice(3,6) + "-" + d.slice(6);
+        return d;
+      }
+
+      function renderStep(speakPrompt) {
+        confirmRow.style.display = "none";
+        heardBox.style.display = "none";
+        manualInp.value = "";
+        statusEl.textContent = "";
+        if (step === 1) {
+          stepBadge.textContent = "1 / 3단계 · 전화번호";
+          promptEl.textContent = "전화번호를 말씀해 주세요.";
+          manualInp.placeholder = "예: 01011112222";
+          yesBtn.textContent = "예 · 다음";
+          if (speakPrompt) speakAndListen("전화번호를 말씀해 주세요", true);
+        } else if (step === 2) {
+          stepBadge.textContent = "2 / 3단계 · 배송 주소";
+          promptEl.textContent = "주소를 말씀해 주세요. (상세주소까지)";
+          manualInp.placeholder = "예: 인천 남동구 논현고잔로 102 103동 1004호";
+          yesBtn.textContent = "예 · 다음";
+          if (speakPrompt) speakAndListen("주소를 말씀해 주세요", true);
+        } else if (step === 3) {
+          stepBadge.textContent = "3 / 3단계 · 매장명(받는 분)";
+          promptEl.textContent = "매장명이나 받으실 분 이름을 말씀해 주세요.";
+          manualInp.placeholder = "예: 메가컴퍼니 홍길동";
+          yesBtn.textContent = "예 · 등록 완료";
+          if (speakPrompt) speakAndListen("매장명이나 받으실 분 이름을 말씀해 주세요", true);
+        }
+      }
+
+      async function handleValue(raw) {
+        const val = String(raw || "").trim();
+        if (!val) return;
+        // Confirmation voice shortcuts while confirmRow is visible
+        if (confirmRow.style.display === "flex") {
+          const norm = val.replace(/[\s.,!?]/g, "");
+          if (/^(예|네|맞아|맞아요|응|다음|등록)/.test(norm)) { yesBtn.click(); return; }
+          if (/^(아니|아니오|아니요|다시|틀렸)/.test(norm)) { noBtn.click(); return; }
+        }
+        if (step === 1) {
+          const phone = krPhoneNormalize(val);
+          if (phone.replace(/\D/g, "").length < 9) {
+            statusEl.textContent = "전화번호 숫자가 부족해요. 다시 말씀해 주세요.";
+            return;
+          }
+          state.phone = phone;
+          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${phone}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 전화번호가 맞습니까?</div>`;
+          heardBox.style.display = "block";
+          confirmRow.style.display = "flex";
+        } else if (step === 2) {
+          state.addr = val;
+          state.zip = "";
+          statusEl.textContent = "우편번호를 확인하고 있어요...";
+          try {
+            if (typeof kakaoSearchDocs === "function") {
+              // 앞부분 도로명/번지 단위로도 검색해 우편번호 추출
+              const q1 = val.replace(/\s+\d+동.*$/,"").trim();
+              let r = await kakaoSearchDocs("address", q1, 3500);
+              if (!r.ok || !r.docs.length) r = await kakaoSearchDocs("address", val, 3500);
+              if (r.ok && r.docs.length && typeof kakaoDocToCandidate === "function") {
+                const c = kakaoDocToCandidate(r.docs[0]);
+                if (c && c.zip) state.zip = c.zip;
+              }
+            }
+          } catch (_) {}
+          statusEl.textContent = "";
+          heardBox.innerHTML = `${state.zip ? `<span style="display:inline-block;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:1px 6px;font-size:12px;margin-bottom:4px;">📮 우편번호 ${state.zip}</span><br/>` : ""}<div style="font-size:14.5px;color:#1e3a8a;">${val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 주소가 맞습니까?</div>`;
+          heardBox.style.display = "block";
+          confirmRow.style.display = "flex";
+        } else if (step === 3) {
+          state.name = val;
+          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 이름으로 바로 등록할까요?</div>`;
+          heardBox.style.display = "block";
+          confirmRow.style.display = "flex";
+        }
+      }
+
+      function startMic() {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          statusEl.textContent = "이 브라우저는 음성인식이 안 돼요. 위 칸에 직접 입력해 주세요.";
+          return;
+        }
+        if (listening && rec) { try { rec.stop(); } catch (_) {} return; }
+        rec = new SR();
+        rec.lang = "ko-KR";
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        listening = true;
+        micBtn.textContent = "⏹ 듣는 중... (말씀하세요)";
+        statusEl.textContent = "듣고 있어요...";
+        rec.onresult = (ev) => {
+          const t = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
+          if (t) {
+            manualInp.value = t;
+            handleValue(t);
+          }
+        };
+        rec.onerror = () => { statusEl.textContent = "잘 안 들렸어요. 아래 버튼을 눌러 다시 말씀해 주세요."; };
+        rec.onend = () => { listening = false; micBtn.textContent = "🎤 말하기"; };
+        try { rec.start(); } catch (_) { listening = false; micBtn.textContent = "🎤 말하기"; }
+      }
+
+      yesBtn.onclick = () => {
+        if (step === 1) { step = 2; renderStep(true); }
+        else if (step === 2) { step = 3; renderStep(true); }
+        else if (step === 3) {
+          modal.style.display = "none";
+          try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+          const box = document.getElementById("addrTabFormBox");
+          if (box) box.style.display = "block";
+          const extra = document.getElementById("addrExtraFields");
+          if (extra) extra.style.display = "block";
+          const fNick = document.getElementById("fNick");
+          const fName = document.getElementById("fName");
+          const fPhone = document.getElementById("fPhone");
+          const fAddr = document.getElementById("fAddr");
+          const fZip = document.getElementById("fZip");
+          if (fNick) fNick.value = state.name;
+          if (fName) fName.value = state.name;
+          if (fPhone) fPhone.value = state.phone;
+          if (fAddr) fAddr.value = state.addr;
+          if (fZip && state.zip) fZip.value = state.zip;
+          const saveBtn = document.getElementById("saveAddrBtn");
+          if (saveBtn) saveBtn.click();
+          else if (typeof showToast === "function") showToast("음성으로 입력한 주소를 채워 넣었어요!");
+        }
+      };
+      noBtn.onclick = () => { renderStep(true); };
+      micBtn.onclick = () => { beep(); startMic(); };
+      applyBtn.onclick = () => handleValue(manualInp.value);
+      manualInp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); handleValue(manualInp.value); } };
+      closeBtn.onclick = () => {
+        modal.style.display = "none";
+        try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+        if (listening && rec) { try { rec.stop(); } catch (_) {} }
+      };
+      modal.onclick = (e) => { if (e.target === modal) closeBtn.click(); };
+
+      window.__openVoiceAddrModal = () => {
+        step = 1;
+        state.phone = ""; state.addr = ""; state.zip = ""; state.name = "";
+        modal.style.display = "flex";
+        renderStep(true);
       };
     })();
   </script>
