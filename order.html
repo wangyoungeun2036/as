@@ -10772,24 +10772,28 @@
         return /^https?:$/i.test(location.protocol || "") && /github\.io/i.test(location.hostname || "");
       };
       window.__ordLoadImgEl = function (src) {
+        const s = String(src || "");
+        if (/^https?:\/\//i.test(s)) {
+          return fetch(s, { mode: "cors", cache: "no-store" })
+            .then(function (resp) {
+              if (!resp.ok) throw new Error("fetch");
+              return resp.blob();
+            })
+            .then(function (blob) {
+              return new Promise(function (res, rej) {
+                const u = URL.createObjectURL(blob);
+                const im = new Image();
+                im.onload = function () { res(im); };
+                im.onerror = function () { rej(new Error("img")); };
+                im.src = u;
+              });
+            });
+        }
         return new Promise(function (res, rej) {
           const im = new Image();
-          if (/^https?:\/\//i.test(String(src || ""))) im.crossOrigin = "anonymous";
           im.onload = function () { res(im); };
-          im.onerror = function () {
-            if (/^https?:\/\//i.test(String(src || ""))) {
-              fetch(src).then(function (resp) { return resp.blob(); }).then(function (blob) {
-                const u = URL.createObjectURL(blob);
-                const im2 = new Image();
-                im2.onload = function () { res(im2); };
-                im2.onerror = function () { rej(new Error("img")); };
-                im2.src = u;
-              }).catch(function () { rej(new Error("img")); });
-            } else {
-              rej(new Error("img"));
-            }
-          };
-          im.src = src;
+          im.onerror = function () { rej(new Error("img")); };
+          im.src = s;
         });
       };
       window.__ordOcrWithBackend = async function (imgSrc, mode) {
