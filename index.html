@@ -1178,24 +1178,35 @@
     #asSearchFabWrap {
       display: none !important;
     }
+    @keyframes aiFabGlow {
+      0%, 100% {
+        box-shadow: 0 6px 18px rgba(37, 99, 235, 0.45), 0 0 0 0 rgba(59, 130, 246, 0.55);
+        transform: scale(1);
+      }
+      50% {
+        box-shadow: 0 8px 26px rgba(79, 70, 229, 0.7), 0 0 0 8px rgba(59, 130, 246, 0);
+        transform: scale(1.04);
+      }
+    }
     #asAiChatFab {
       position: fixed;
       right: 16px;
       bottom: calc(116px + env(safe-area-inset-bottom));
       z-index: 70;
-      padding: 9px 14px;
+      padding: 12px 19px;
       border-radius: 999px;
-      border: none;
-      background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+      border: 2px solid rgba(255, 255, 255, 0.72);
+      background: linear-gradient(135deg, #2563eb 0%, #7c3aed 55%, #ec4899 100%);
       color: #fff;
       font-family: inherit;
-      font-size: 13px;
+      font-size: 15px;
       font-weight: 900;
-      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.34);
+      letter-spacing: -0.01em;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
+      animation: aiFabGlow 1.8s ease-in-out infinite;
     }
     #asAiChatModal {
       position: fixed;
@@ -4854,12 +4865,12 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
     })();
   </script>
 
-  <button type="button" id="asAiChatFab">💬 AI AS 상담</button>
+  <button type="button" id="asAiChatFab">🎤 AI 음성검색</button>
   <div id="asAiChatModal" aria-hidden="true">
     <div class="ai-chat-sheet" role="dialog" aria-label="AI AS 상담">
       <div class="ai-chat-head">
         <div>
-          <div style="font-size:15px;font-weight:900;">💬 토이즈팝 AI AS 상담</div>
+          <div style="font-size:15px;font-weight:900;">🎤 토이즈팝 AI 음성검색</div>
           <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">증상이나 부품명을 말(🎤)·글로 바로 물어보세요</div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
@@ -5105,10 +5116,35 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           </div>`);
       }
 
+      function handleAddressQuery(q) {
+        const boxEl = document.getElementById("asAddressText");
+        const addrFull = boxEl ? boxEl.textContent.trim() : "인천 남동구 논현고잔로 102 1층 메가컴퍼니 자동문앞 01084524422";
+        const addrShort = "인천 남동구 논현고잔로 102 1층 메가컴퍼니 자동문앞 01084524422";
+        const cardCenters = getItemsByCategory("카드기관련").filter(it => {
+          const sub = typeof getCardSubCat === "function" ? getCardSubCat(it) : "";
+          return sub.includes("센터") || String(it.title || "").includes("센터") || String(it.title || "").includes("주소");
+        });
+        appendBotHtml(`
+          <div class="ai-bubble">📦 AS · 수리 보내실 주소 안내입니다!</div>
+          <div class="ai-ans-card" style="border-color:#3b82f6;background:#eff6ff;">
+            <span class="ai-ans-cat" style="background:#dbeafe;color:#1d4ed8;">📦 기계 AS 보내실 주소</span>
+            <div class="ai-ans-title" style="font-size:15px;color:#0f172a;">인천 남동구 논현고잔로 102 1층 메가컴퍼니 자동문앞</div>
+            <div style="font-size:13px;font-weight:800;color:#1e293b;">연락처: 010-8452-4422</div>
+            <div class="ai-ans-warn">⚠️ ${esc(addrFull)}</div>
+            <button type="button" data-ai-copy-addr="${esc(addrShort)}" style="padding:10px 14px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;font-family:inherit;">📋 AS 주소 바로 복사하기</button>
+          </div>
+          ${cardCenters.map(renderAnswerCard).join("")}
+        `);
+      }
+
       function handleQuery(text) {
         const q = String(text || "").trim();
         if (!q) return;
         appendUserBubble(q);
+        if (/주소|수리|보낼\s*곳|택배|어디로|센터/.test(q) && !/카드기\s*불량|집게|좌우|전원/.test(q)) {
+          handleAddressQuery(q);
+          return;
+        }
         const detected = detectMachineCat(q);
         if (detected) {
           selectedMachineCat = detected;
@@ -5136,6 +5172,24 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       }
 
       body.addEventListener("click", (e) => {
+        const copyBtn = e.target.closest("[data-ai-copy-addr]");
+        if (copyBtn) {
+          const val = copyBtn.getAttribute("data-ai-copy-addr") || "";
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(val).catch(() => {});
+          } else {
+            const ta = document.createElement("textarea");
+            ta.value = val;
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand("copy"); } catch (_) {}
+            document.body.removeChild(ta);
+          }
+          copyBtn.textContent = "✅ 복사 완료!";
+          if (typeof showToast === "function") showToast("AS 보내실 주소를 복사했어요!");
+          setTimeout(() => { copyBtn.textContent = "📋 AS 주소 바로 복사하기"; }, 2000);
+          return;
+        }
         const grpBtn = e.target.closest("[data-ai-group]");
         if (grpBtn) {
           const g = grpBtn.getAttribute("data-ai-group");
