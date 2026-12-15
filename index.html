@@ -1347,6 +1347,27 @@
       outline: none;
     }
     #asAiChatInput:focus { border-color: #2563eb; }
+    #asAiChatVoice {
+      flex: 0 0 auto;
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      color: #1e293b;
+      font-size: 16px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    #asAiChatVoice.listening {
+      background: #fee2e2;
+      border-color: #ef4444;
+      color: #b91c1c;
+      animation: pulse 1s infinite;
+    }
     #asAiChatSend {
       flex: 0 0 auto;
       padding: 10px 16px;
@@ -4306,6 +4327,50 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         inp.value = "";
         showToast("검색어를 지웠어요");
       });
+      const voiceBtn = document.getElementById("asAiChatVoice");
+      let aiRecognition = null;
+      if (voiceBtn) {
+        voiceBtn.addEventListener("click", () => {
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SR) {
+            if (typeof showToast === "function") showToast("이 브라우저에서는 음성인식을 지원하지 않아요. 크롬에서 이용해 주세요!");
+            return;
+          }
+          if (aiRecognition) {
+            try { aiRecognition.stop(); } catch (_) {}
+            return;
+          }
+          const rec = new SR();
+          aiRecognition = rec;
+          rec.lang = "ko-KR";
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          voiceBtn.classList.add("listening");
+          voiceBtn.textContent = "⏹️";
+          inp.placeholder = "듣고 있어요... 증상을 말씀해 주세요";
+          rec.onresult = (ev) => {
+            const spoken = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
+            if (spoken.trim()) {
+              inp.value = "";
+              handleQuery(spoken.trim());
+            }
+          };
+          rec.onerror = () => {
+            if (typeof showToast === "function") showToast("음성을 잘 못 들었어요. 다시 한번 눌러 말씀해 주세요.");
+          };
+          rec.onend = () => {
+            aiRecognition = null;
+            voiceBtn.classList.remove("listening");
+            voiceBtn.textContent = "🎤";
+            inp.placeholder = "예: 미니 좌우가 느려요, 집게가 약해요...";
+          };
+          try { rec.start(); } catch (_) {
+            aiRecognition = null;
+            voiceBtn.classList.remove("listening");
+            voiceBtn.textContent = "🎤";
+          }
+        });
+      }
       form.addEventListener("submit", (e) => {
         e.preventDefault();
         runAsSearchFromBar();
@@ -4851,6 +4916,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       <div class="ai-chat-body" id="asAiChatBody"></div>
       <form class="ai-chat-foot" id="asAiChatForm">
         <input type="text" id="asAiChatInput" placeholder="예: 미니 좌우가 느려요, 집게가 약해요..." autocomplete="off">
+        <button type="button" id="asAiChatVoice" title="음성으로 물어보기" aria-label="음성으로 물어보기">🎤</button>
         <button type="submit" id="asAiChatSend">물어보기</button>
       </form>
     </div>
@@ -4887,7 +4953,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         const t = String(text || "").toLowerCase();
         if (/미니|4인/.test(t)) return "토이즈팝 미니(4인용)";
         if (/토이즈팝\s*2|2인/.test(t)) return "토이즈팝 2(2인용)";
-        if (/중형|일반/.test(t)) return "토이즈팝";
+        if (/구형|중형|일반/.test(t)) return "토이즈팝";
         if (/카드기|단말기|결제/.test(t)) return "카드기관련";
         if (/필증/.test(t)) return "필증";
         if (/메뉴얼|매뉴얼|설명서/.test(t)) return "메뉴얼";
@@ -4963,7 +5029,15 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         row.className = "ai-msg-row bot";
         row.innerHTML = `
           <div class="ai-bubble">안녕하세요! 토이즈팝 AI AS 상담입니다 😊
-기기 종류와 증상을 편하게 말씀해 주시면 해결 방법과 영상·부품을 바로 찾아드릴게요.</div>
+먼저 기기 종류를 고르시거나, 아래에 말(🎤) 또는 글로 증상을 물어봐 주세요!</div>
+          <div style="font-size:11.5px;font-weight:900;color:#334155;margin-top:2px;">📂 큰 대분류 선택</div>
+          <div class="ai-chip-row">
+            <button type="button" class="ai-chip-btn" style="background:#eef2ff;border-color:#818cf8;color:#3730a3;" data-ai-cat="토이즈팝 미니(4인용)" data-ai-cat-label="토이즈팝 미니">🕹️ 토이즈팝 미니</button>
+            <button type="button" class="ai-chip-btn" style="background:#eef2ff;border-color:#818cf8;color:#3730a3;" data-ai-cat="토이즈팝 2(2인용)" data-ai-cat-label="토이즈팝 2">🕹️ 토이즈팝 2</button>
+            <button type="button" class="ai-chip-btn" style="background:#eef2ff;border-color:#818cf8;color:#3730a3;" data-ai-cat="토이즈팝" data-ai-cat-label="구형 토이즈팝">🕹️ 구형 토이즈팝</button>
+            <button type="button" class="ai-chip-btn" style="background:#eef2ff;border-color:#818cf8;color:#3730a3;" data-ai-cat="카드기관련" data-ai-cat-label="카드기 관련">💳 카드기 관련</button>
+          </div>
+          <div style="font-size:11.5px;font-weight:900;color:#334155;margin-top:4px;">💬 자주 묻는 증상</div>
           <div class="ai-chip-row">
             <button type="button" class="ai-chip-btn" data-ai-q="집게 힘이 약해요">🦾 집게 힘이 약해요</button>
             <button type="button" class="ai-chip-btn" data-ai-q="좌우 이동이 느려요">🐢 좌우 이동이 느려요</button>
@@ -5018,10 +5092,10 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
             <div class="ai-bubble">입력하신 증상과 딱 맞는 안내 항목을 못 찾았어요 😅
 기기를 먼저 골라주시거나 다른 단어로 물어봐 주세요!</div>
             <div class="ai-chip-row">
-              <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝">토이즈팝(중형)</button>
-              <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝 미니(4인용)">토이즈팝 미니</button>
-              <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝 2(2인용)">토이즈팝 2</button>
-              <button type="button" class="ai-chip-btn" data-ai-cat="카드기관련">카드기 관련</button>
+              <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝" data-ai-cat-label="구형 토이즈팝">구형 토이즈팝</button>
+              <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝 미니(4인용)" data-ai-cat-label="토이즈팝 미니">토이즈팝 미니</button>
+              <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝 2(2인용)" data-ai-cat-label="토이즈팝 2">토이즈팝 2</button>
+              <button type="button" class="ai-chip-btn" data-ai-cat="카드기관련" data-ai-cat-label="카드기 관련">카드기 관련</button>
             </div>`;
         } else {
           const prefix = selectedMachineCat
@@ -5032,10 +5106,10 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
             ${matches.map(renderAnswerCard).join("")}
             ${!selectedMachineCat ? `
               <div class="ai-chip-row">
-                <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝">토이즈팝(중형)만</button>
-                <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝 미니(4인용)">미니(4인용)만</button>
-                <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝 2(2인용)">토이즈팝 2만</button>
-                <button type="button" class="ai-chip-btn" data-ai-cat="카드기관련">카드기만</button>
+                <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝" data-ai-cat-label="구형 토이즈팝">구형 토이즈팝만</button>
+                <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝 미니(4인용)" data-ai-cat-label="토이즈팝 미니">토이즈팝 미니만</button>
+                <button type="button" class="ai-chip-btn" data-ai-cat="토이즈팝 2(2인용)" data-ai-cat-label="토이즈팝 2">토이즈팝 2만</button>
+                <button type="button" class="ai-chip-btn" data-ai-cat="카드기관련" data-ai-cat-label="카드기 관련">카드기 관련만</button>
               </div>` : `<div class="ai-bubble" style="font-size:12.5px;color:#475569;">해결이 안 되셨다면 다른 증상이나 기기 이름을 추가로 말씀해 주세요!</div>`}`;
         }
         body.appendChild(row);
@@ -5051,10 +5125,21 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         const catBtn = e.target.closest("[data-ai-cat]");
         if (catBtn) {
           selectedMachineCat = catBtn.getAttribute("data-ai-cat") || "";
+          const catLabel = catBtn.getAttribute("data-ai-cat-label") || selectedMachineCat;
           if (lastQueryText) {
-            handleQuery(selectedMachineCat + " " + lastQueryText);
+            handleQuery(catLabel + " " + lastQueryText);
           } else {
-            appendBotWelcome();
+            appendUserBubble(catLabel);
+            const catItems = (typeof getAllItems === "function" ? getAllItems() : [])
+              .filter(it => String(it.category || "") === selectedMachineCat || (typeof getCatName === "function" && getCatName(it.category || "") === selectedMachineCat))
+              .slice(0, 6);
+            const botRow = document.createElement("div");
+            botRow.className = "ai-msg-row bot";
+            botRow.innerHTML = `
+              <div class="ai-bubble">${esc(catLabel)} 선택됐어요! 아래 증상을 누르시거나 마이크(🎤)·입력창으로 물어봐 주세요.</div>
+              ${catItems.length ? `<div class="ai-chip-row">${catItems.map(it => `<button type="button" class="ai-chip-btn" data-ai-q="${esc(it.title)}">${esc(it.title)}</button>`).join("")}</div>` : ""}`;
+            body.appendChild(botRow);
+            scrollChatBottom();
           }
         }
       });
