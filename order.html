@@ -8083,7 +8083,14 @@
         }
 
         // ✅ 등록 전 최종 확인: 자동으로 나눈 내용이 맞는지 보고 등록 (수정하기를 누르면 직접 입력칸을 펼칩니다)
-        const previewOk = await openAddrPreview({ nick, name, phone, addr, inputAddr: (v && v.inputAddr) || typedAddr0, memo, zip, zipSrc: zipSrc, zipStd: zipStd });
+        let finalZipStd = zipStd;
+        let finalZipSrc = zipSrc;
+        if (!finalZipStd && window.__voiceAddrAiStd) {
+          finalZipStd = window.__voiceAddrAiStd;
+          if (!finalZipSrc || finalZipSrc === "text") finalZipSrc = "ai";
+        }
+        window.__voiceAddrAiStd = "";
+        const previewOk = await openAddrPreview({ nick, name, phone, addr, inputAddr: (v && v.inputAddr) || typedAddr0, memo, zip, zipSrc: finalZipSrc, zipStd: finalZipStd });
         if (!previewOk || !previewOk.ok) {
           // 🗑️ 삭제(취소): 아무것도 등록하지 않고, 입력한 내용도 비웁니다
           if (previewOk && previewOk.cancel) {
@@ -16144,6 +16151,7 @@
           const detailTailMatch = val.match(/(\d+동.*|\d+호.*|\d+층.*|지하.*|문앞.*|경비실.*)$/);
           const tail = detailTailMatch ? (" " + detailTailMatch[1].trim()) : "";
           const aiCombined = aiStd ? (aiStd + (tail && !aiStd.includes(tail.trim()) ? tail : "")) : "";
+          state.aiStd = aiStd || "";
           if (aiCombined) state.addr = aiCombined;
           heardBox.innerHTML = `
             <div style="font-size:12px;color:#64748b;margin-bottom:4px;">🗣️ 말씀하신 주소: ${val}</div>
@@ -16224,6 +16232,7 @@
           if (fPhone) fPhone.value = state.phone;
           if (fAddr) fAddr.value = state.addr;
           if (fZip && state.zip) fZip.value = state.zip;
+          window.__voiceAddrAiStd = state.aiStd || "";
           const saveBtn = document.getElementById("saveAddrBtn");
           if (saveBtn) saveBtn.click();
           else if (typeof showToast === "function") showToast("음성으로 입력한 주소를 채워 넣었어요!");
@@ -16242,7 +16251,8 @@
 
       window.__openVoiceAddrModal = () => {
         step = 1;
-        state.phone = ""; state.addr = ""; state.zip = ""; state.name = "";
+        state.phone = ""; state.addr = ""; state.zip = ""; state.aiStd = ""; state.name = "";
+        window.__voiceAddrAiStd = "";
         modal.style.display = "flex";
         renderStep(true);
       };
