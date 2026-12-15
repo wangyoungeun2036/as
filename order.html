@@ -10684,6 +10684,40 @@
           }
         }
       });
+      // 대표자 성명 보정: '성명' 앞 글자가 깨져도(예: 'HR! 명 : 황홍규 생 년 월 일 ...') '생년월일' 앞 값으로 추출
+      if (!out.ceo) {
+        for (let i = 0; i < lines.length; i++) {
+          const ln = lines[i];
+          if (/생\s*년\s*월\s*일/.test(ln) && !/공\s*동\s*사\s*업\s*자/.test(ln)) {
+            const beforeBirth = ln.split(/생\s*년\s*월\s*일/)[0].trim();
+            const ci = beforeBirth.search(/[:：|｜ㆍ•]/);
+            let v = ci >= 0 ? cleanBizVal(beforeBirth.slice(ci + 1)) : beforeBirth.replace(/^.*?(?:성\s*[명영]|대\s*표\s*자|[A-Za-z0-9!|]{1,6}\s*[명영])\s*[:：|｜ㆍ•]?\s*/, "");
+            v = v.replace(/^[\s:：.\-|｜ㆍ•]+/, "").replace(/[\s|｜\[\]]+$/, "").trim();
+            if (v && v.length <= 25 && !/메일주소|사업자등록|개\s*업|상\s*호|\d{4}\s*년/.test(v)) {
+              out.ceo = v;
+              break;
+            }
+          }
+        }
+      }
+      if (!out.ceo) {
+        const nameIdx = lines.findIndex(function (l) { return /(?:상\s*호|법\s*인\s*[명영])/.test(l) && !/사업자등록/.test(l); });
+        if (nameIdx >= 0) {
+          for (let k = nameIdx + 1; k < Math.min(lines.length, nameIdx + 3); k++) {
+            const ln = lines[k];
+            if (/개\s*업|소\s*재\s*지|등\s*록\s*번\s*호/.test(ln)) break;
+            const ci = ln.search(/[:：]/);
+            if (ci >= 0) {
+              let v = ln.slice(ci + 1).split(/생\s*년\s*월\s*일|개\s*업|주\s*민/)[0];
+              v = v.replace(/^[\s:：.\-|｜]+/, "").replace(/[\s|｜\[\]]+$/, "").trim();
+              if (/^[가-힣]{2,5}(?:\s*외\s*\d+\s*명)?$/.test(v)) {
+                out.ceo = v;
+                break;
+              }
+            }
+          }
+        }
+      }
       // 법인사업자 등에서 '본점 소재지'보다 '사업장 소재지'를 항상 1순위로 사용
       if (bizPlaceAddr) out.addr = bizPlaceAddr;
       else if (hqAddr) out.addr = hqAddr;
@@ -11254,7 +11288,13 @@
           adminUnlocked = true;
           applyAdminBackdrop();
           try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} // 상품 사진 글자 인식 미리 준비
-          ensureAudioCtx(); // 방금 누른 클릭으로 알림음이 바로 울리게
+          try {
+            ensureAudioCtx(); // 방금 누른 클릭으로 알림음이 바로 울리게
+            if (_audioCtx && _audioCtx.state === "suspended") _audioCtx.resume().then(() => { try { refreshAlertBadge(); } catch (_) {} });
+            if ("Notification" in window && Notification.permission === "default") {
+              Notification.requestPermission().then(() => { try { refreshAlertBadge(); } catch (_) {} });
+            }
+          } catch (_) {}
           showToast("관리자 모드 · 주문 목록과 거래처 DB를 불러오는 중...");
           try { await window.pullOrders(); } catch (_) {}
           // 📒 거래처 DB(3,947건)는 여기(관리자 잠금 해제)에서 한 번만 불러옵니다
