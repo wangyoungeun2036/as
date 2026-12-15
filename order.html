@@ -13594,6 +13594,12 @@
               return;
             }
             const goodCode = !!code && code !== "인식대기";
+            if (goodCode && !window.__pendingProdSaveId) {
+              const dupProd = getMergedProducts().find(p => String(p.code || "").trim() === code);
+              if (dupProd && !confirm(`이미 등록된 상품코드(${code} · ${dupProd.name || dupProd.title || ""})가 있어요.\n중복 등록할까요?`)) {
+                return;
+              }
+            }
             // 서버 저장이 실패해 다시 눌렀을 때는 같은 항목에 다시 올립니다 (같은 상품이 두 개로 늘어나지 않게)
             const id = window.__pendingProdSaveId || ("cp_" + Date.now());
             window.__pendingProdSaveId = id;
