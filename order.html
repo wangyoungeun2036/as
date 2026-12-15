@@ -5973,7 +5973,8 @@
 
       let H = 80 + (isCanceled ? 56 : (isShipped ? 68 : 0)); // 제목 / 취소 또는 발송완료 배너 공간
       H += 16 + 26 + 30;                                  // 구분선 · 일시 · 주문번호
-      H += 16 + codeLines.length * 32 + aliasLines.length * 32 + clientBarBlockH + (ordererPhone ? 32 : 0); // 구분선 · 거래처코드 · 약칭(줄바꿈 포함) · 거래처코드 바코드 · 주문자 전화번호
+      const isGuestOrder = !!(orderObj && (orderObj.isGuest || (orderObj.addr && String(orderObj.addr.id || "").startsWith("guest_"))));
+      H += 16 + codeLines.length * 32 + aliasLines.length * 32 + clientBarBlockH + (ordererPhone ? 32 : 0) + (isGuestOrder ? 44 : 0); // 구분선 · 거래처코드 · 약칭(줄바꿈 포함) · 거래처코드 바코드 · 주문자 전화번호
       H += 16;                                            // 구분선
       H += 34 + 34 + (isQuick ? 52 : 0);                  // (퀵: 1.5배 배송방법) · 받는분 · 연락처
       H += addrLines.length * 32 + memoLines.length * 24; // 주소 · 비고
@@ -6088,6 +6089,20 @@
       if (ordererPhone) {
         ctx.font = "bold 21px 'Pretendard', sans-serif";
         ctx.fillText("주문자 전화번호: " + ordererPhone, pad, y); y += 32;
+      }
+      if (isGuestOrder) {
+        ctx.save();
+        ctx.fillStyle = "#f3e8ff";
+        ctx.fillRect(pad, y, W - pad * 2, 36);
+        ctx.strokeStyle = "#7c3aed";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(pad, y, W - pad * 2, 36);
+        ctx.font = "bold 24px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#6d28d9";
+        ctx.textAlign = "center";
+        ctx.fillText("⚡ 비회원 주문", W / 2, y + 6);
+        ctx.restore();
+        y += 44;
       }
 
       // ── 받는분 · 주소 (받는분은 배송지 닉네임, 없으면 받는분 이름) ──
