@@ -558,7 +558,7 @@
       <h2>➕ 새 상품 올리기</h2>
       <div class="field" style="background:#eff6ff;padding:10px;border-radius:10px;border:1.5px solid #93c5fd;">
         <label style="color:#1e40af;font-weight:800;">📷 상품 사진 등록 (최대 3장 · 자동 압축 · PC Ctrl+V 붙여넣기)</label>
-        <input type="file" id="newProdImgFile" accept="image/*" multiple />
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="file" id="newProdImgFile" accept="image/*" multiple style="width:auto;max-width:195px;flex:0 0 auto;padding:6px;" /><span tabindex="0" style="flex:1;min-width:140px;padding:9px 10px;border:1.5px dashed #60a5fa;border-radius:8px;background:#fff;color:#1d4ed8;font-size:12px;font-weight:800;text-align:center;cursor:text;">📋 여기 클릭 후 Ctrl+V</span></div>
         <div style="margin-top:5px;font-size:11.5px;color:#1d4ed8;font-weight:700;">💡 PC에서는 사진 복사 후 이 화면에서 <b>Ctrl+V</b>로 바로 붙일 수 있어요.</div>
         <div id="newProdImgPreviews" style="display:none;gap:8px;flex-wrap:wrap;margin-top:8px;"></div>
         <img id="newProdImgPreview" src="" style="display:none;width:96px;height:96px;object-fit:cover;border-radius:10px;margin-top:6px;border:1px solid #cbd5e1;" />
