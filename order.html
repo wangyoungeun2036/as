@@ -318,16 +318,16 @@
     }
     .cat-tabs {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 5px;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 4px;
     }
     .cat-tab-btn {
       border: 1px solid rgba(148, 163, 184, 0.45);
       background: rgba(255, 255, 255, 0.08);
       color: #e2e8f0;
       border-radius: 9px;
-      padding: 7px 2px;
-      font-size: 12.5px;
+      padding: 7px 1px;
+      font-size: 11.5px;
       font-weight: 800;
       cursor: pointer;
       white-space: nowrap;
@@ -578,8 +578,9 @@
       <div class="field" style="margin-top:4px;">
         <label>상품 분류</label>
         <select id="newProdCat" style="width:100%;padding:9px 10px;border:1px solid #cbd5e1;border-radius:10px;font-size:13.5px;font-weight:800;background:#fff;">
-          <option value="잡화">잡화</option>
           <option value="텀블러">텀블러</option>
+          <option value="미니용">미니용</option>
+          <option value="중형용">중형용</option>
           <option value="사물함">사물함</option>
           <option value="기타" selected>기타</option>
         </select>
@@ -619,7 +620,8 @@
     <div class="cat-tabs" id="prodCatTabs">
       <button type="button" class="cat-tab-btn active" data-prod-cat="전체">전체</button>
       <button type="button" class="cat-tab-btn" data-prod-cat="텀블러">텀블러</button>
-      <button type="button" class="cat-tab-btn" data-prod-cat="잡화">잡화</button>
+      <button type="button" class="cat-tab-btn" data-prod-cat="미니용">미니용</button>
+      <button type="button" class="cat-tab-btn" data-prod-cat="중형용">중형용</button>
       <button type="button" class="cat-tab-btn" data-prod-cat="사물함">사물함</button>
       <button type="button" class="cat-tab-btn" data-prod-cat="기타">기타</button>
     </div>
@@ -5189,10 +5191,16 @@
     function getProdConfig(id) {
       try { return JSON.parse(localStorage.getItem("ord_cfg_" + id) || "null"); } catch { return null; }
     }
-    const PROD_CATEGORIES = ["텀블러", "잡화", "사물함", "기타"];
+    const PROD_CATEGORIES = ["텀블러", "미니용", "중형용", "사물함", "기타"];
+    function normalizeProdCategory(raw) {
+      const s = String(raw || "").trim();
+      if (s === "잡화") return "미니용";
+      return PROD_CATEGORIES.includes(s) ? s : "기타";
+    }
     let activeProdCategory = (function () {
       try {
-        const v = sessionStorage.getItem("ord_prod_cat") || "전체";
+        let v = sessionStorage.getItem("ord_prod_cat") || "전체";
+        if (v === "잡화") v = "미니용";
         return (v === "전체" || PROD_CATEGORIES.includes(v)) ? v : "전체";
       } catch (_) { return "전체"; }
     })();
@@ -5398,7 +5406,7 @@
           halfBoxQty: (cfg && cfg.halfBoxQty !== undefined) ? Number(cfg.halfBoxQty) : (p.halfBoxQty || 0),
           boxQty: (cfg && cfg.boxQty !== undefined) ? Number(cfg.boxQty) : (p.boxQty || 0),
           spec: (cfg && cfg.spec !== undefined) ? String(cfg.spec) : String(p.spec || ""),
-          category: (cfg && cfg.category && PROD_CATEGORIES.includes(String(cfg.category))) ? String(cfg.category) : ((p.category && PROD_CATEGORIES.includes(String(p.category))) ? String(p.category) : "기타"),
+          category: (cfg && cfg.category) ? normalizeProdCategory(cfg.category) : (p.category ? normalizeProdCategory(p.category) : "기타"),
           unit: (cfg && cfg.unit) ? cfg.unit : p.unit,
           price: (cfg && cfg.price !== undefined) ? Number(cfg.price) : p.price,
           stock: (cfg && cfg.stock !== undefined) ? cfg.stock : (p.stock !== undefined ? p.stock : null),
@@ -6550,8 +6558,8 @@
           html += `
           <div class="prod-card" data-search="${escapeHtml(searchHay)}" data-cat="${escapeHtml(curCat)}" style="align-items:stretch;position:relative;${isMatch ? '' : 'display:none;'}${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}${isPending ? 'background:#f8fafc;border-color:#94a3b8;' : ''}">
             ${isAdminOrderSort ? `
-              <div style="flex:0 0 46px;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:4px;">
-                ${PROD_CATEGORIES.map(c => `<button type="button" class="mini-btn" data-quick-cat-pid="${escapeHtml(p.id)}" data-quick-cat-val="${escapeHtml(c)}" style="width:100%;padding:5px 2px;font-size:10.5px;font-weight:900;border-radius:7px;line-height:1.1;${curCat === c ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : 'background:#f8fafc;color:#475569;border-color:#cbd5e1;'}">${escapeHtml(c)}</button>`).join("")}
+              <div style="flex:0 0 44px;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:3px;">
+                ${PROD_CATEGORIES.map(c => `<button type="button" class="mini-btn" data-quick-cat-pid="${escapeHtml(p.id)}" data-quick-cat-val="${escapeHtml(c)}" style="width:100%;padding:4px 1px;font-size:10px;font-weight:900;border-radius:6px;line-height:1.05;${curCat === c ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : 'background:#f8fafc;color:#475569;border-color:#cbd5e1;'}">${escapeHtml(c)}</button>`).join("")}
               </div>
             ` : ""}
             <div style="flex:0 0 42%;max-width:142px;min-width:0;display:flex;flex-direction:column;gap:4px;">
@@ -11286,9 +11294,10 @@
                 <div style="font-size:11px;font-weight:900;color:#475569;line-height:1.2;margin-bottom:3px;">분류</div>
                 <select data-cat-id="${escapeHtml(p.id)}" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;font-weight:800;background:#fff;">
                   <option value="텀블러" ${(p.category === "텀블러") ? "selected" : ""}>텀블러</option>
-                  <option value="잡화" ${(p.category === "잡화") ? "selected" : ""}>잡화</option>
+                  <option value="미니용" ${(p.category === "미니용") ? "selected" : ""}>미니용</option>
+                  <option value="중형용" ${(p.category === "중형용") ? "selected" : ""}>중형용</option>
                   <option value="사물함" ${(p.category === "사물함") ? "selected" : ""}>사물함</option>
-                  <option value="기타" ${(p.category !== "텀블러" && p.category !== "잡화" && p.category !== "사물함") ? "selected" : ""}>기타</option>
+                  <option value="기타" ${(p.category !== "텀블러" && p.category !== "미니용" && p.category !== "중형용" && p.category !== "사물함") ? "selected" : ""}>기타</option>
                 </select>
               </div>
             </div>
