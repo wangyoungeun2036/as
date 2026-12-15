@@ -5001,7 +5001,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           <button type="button" id="asAiChatClose" style="border:none;background:rgba(255,255,255,0.16);color:#fff;border-radius:8px;width:30px;height:30px;font-size:16px;font-weight:900;cursor:pointer;">✕</button>
         </div>
       </div>
-      <div id="asAiQueryBar" style="display:none;padding:8px 14px;background:#eff6ff;border-bottom:1.5px solid #bfdbfe;font-size:13px;font-weight:900;color:#1e3a8a;align-items:center;gap:6px;flex-shrink:0;">🔍 검색어: <span id="asAiQueryText" style="color:#2563eb;"></span></div>
+      <div id="asAiQueryBar" style="display:flex;min-height:36px;padding:8px 14px;background:#eff6ff;border-bottom:1.5px solid #bfdbfe;font-size:13px;font-weight:900;color:#1e3a8a;align-items:center;gap:6px;flex-shrink:0;box-sizing:border-box;">🔍 <span id="asAiQueryText" style="color:#2563eb;">검색어를 말씀하거나 입력해 주세요</span></div>
       <div class="ai-chat-body" id="asAiChatBody" style="padding-bottom:45vh;"></div>
       <form class="ai-chat-foot" id="asAiChatForm">
         <input type="text" id="asAiChatInput" placeholder="글 입력..." autocomplete="off" style="padding:9px 11px;font-size:13px;">
@@ -5187,18 +5187,23 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       }
 
       let lastUserRowEl = null;
+      let scrollTimer = null;
       const queryBarEl = document.getElementById("asAiQueryBar");
       const queryTextEl = document.getElementById("asAiQueryText");
       function scrollToSearchPair(rowFallback) {
-        setTimeout(() => {
-          const target = lastUserRowEl || rowFallback;
-          if (target && body) {
-            const relTop = target.offsetTop - body.offsetTop;
-            body.scrollTop = Math.max(0, relTop - 10);
-          } else if (body) {
-            body.scrollTop = body.scrollHeight;
-          }
-        }, 40);
+        if (scrollTimer) clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => {
+          scrollTimer = null;
+          requestAnimationFrame(() => {
+            const target = lastUserRowEl || rowFallback;
+            if (target && body) {
+              const relTop = target.offsetTop - body.offsetTop;
+              body.scrollTop = Math.max(0, relTop - 10);
+            } else if (body) {
+              body.scrollTop = body.scrollHeight;
+            }
+          });
+        }, 60);
       }
 
       function appendUserBubble(text) {
@@ -5208,10 +5213,8 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         body.appendChild(row);
         lastUserRowEl = row;
         if (queryBarEl && queryTextEl) {
-          queryTextEl.textContent = String(text || "");
-          queryBarEl.style.display = "flex";
+          queryTextEl.textContent = "검색어: " + String(text || "");
         }
-        scrollToSearchPair(row);
       }
 
       function appendBotHtml(html) {
@@ -5578,7 +5581,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           modal.setAttribute("aria-hidden", "true");
         }
       });
-      if (resetBtn) resetBtn.addEventListener("click", () => { lastUserRowEl = null; if (queryBarEl) queryBarEl.style.display = "none"; appendBotWelcome(); });
+      if (resetBtn) resetBtn.addEventListener("click", () => { lastUserRowEl = null; if (queryTextEl) queryTextEl.textContent = "검색어를 말씀하거나 입력해 주세요"; appendBotWelcome(); });
 
       let aiRecognition = null;
       if (voiceBtn) {
