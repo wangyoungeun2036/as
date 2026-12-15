@@ -11174,16 +11174,19 @@
         if (orderFilter === "unshipped") return !o.shipped && !o.canceled;
         if (orderFilter === "done") return !!o.done && !o.canceled;
         if (orderFilter === "canceled") return !!o.canceled;
+        if (orderFilter === "guest") return !o.canceled && !!(o.isGuest || (o.addr && String(o.addr.id || "").startsWith("guest_")));
         return !o.canceled; // 전체 = 진행 중인 주문(미처리 + 완료)
       });
       const doneOrders = activeOrders.filter(o => !!o.done);
       const unshippedOrders = activeOrders.filter(o => !o.shipped);
+      const guestOrders = activeOrders.filter(o => !!(o.isGuest || (o.addr && String(o.addr.id || "").startsWith("guest_"))));
       // 📅 일별 주문 합계 (취소 주문 제외)
       const dailySummaryMap = {};
       activeOrders.forEach(o => {
         const dKey = String(displayKst24(o.date) || "").slice(0, 10) || "날짜없음";
-        if (!dailySummaryMap[dKey]) dailySummaryMap[dKey] = { count: 0, total: 0 };
+        if (!dailySummaryMap[dKey]) dailySummaryMap[dKey] = { count: 0, guestCount: 0, total: 0 };
         dailySummaryMap[dKey].count += 1;
+        if (o.isGuest || (o.addr && String(o.addr.id || "").startsWith("guest_"))) dailySummaryMap[dKey].guestCount += 1;
         dailySummaryMap[dKey].total += (Number(myOrdTotal(o)) || 0);
       });
       const dailyKeys = Object.keys(dailySummaryMap).sort((a, b) => b.localeCompare(a));
@@ -11193,7 +11196,7 @@
         const isToday = dKey === todayKstStr;
         return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:7px;${isToday ? 'background:#dbeafe;border:1px solid #93c5fd;' : 'background:#fff;border:1px solid #e2e8f0;'}">
           <span style="font-size:12.5px;font-weight:900;color:${isToday ? '#1e40af' : '#334155'};">${escapeHtml(dKey)}${isToday ? ' <span style="background:#2563eb;color:#fff;font-size:10px;padding:1px 5px;border-radius:5px;margin-left:3px;">오늘</span>' : ''}</span>
-          <span style="font-size:12.5px;font-weight:800;color:#475569;">${row.count}건 · <b style="color:#b91c1c;font-size:13.5px;">${row.total.toLocaleString("ko-KR")}원</b></span>
+          <span style="font-size:12.5px;font-weight:800;color:#475569;">${row.count}건${row.guestCount > 0 ? ` <span style="color:#6d28d9;font-size:11.5px;">(비회원 ${row.guestCount})</span>` : ''} · <b style="color:#b91c1c;font-size:13.5px;">${row.total.toLocaleString("ko-KR")}원</b></span>
         </div>`;
       };
       const dailySummaryHtml = dailyKeys.length ? `
@@ -11222,6 +11225,7 @@
               <button type="button" class="mini-btn" data-ord-filter="unshipped" style="${orderFilter==='unshipped' ? 'background:#7c3aed;color:#fff;border-color:#7c3aed;' : ''}">🚚 미발송 (${unshippedOrders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="done" style="${orderFilter==='done' ? 'background:#059669;color:#fff;border-color:#059669;' : ''}">완료 (${doneOrders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="canceled" style="${orderFilter==='canceled' ? 'background:#334155;color:#fff;border-color:#334155;' : 'background:#f8fafc;color:#475569;'}">🚫 취소 (${canceledOrders.length})</button>
+              <button type="button" class="mini-btn" data-ord-filter="guest" style="${orderFilter==='guest' ? 'background:#7c3aed;color:#fff;border-color:#7c3aed;' : 'background:#faf5ff;color:#6d28d9;border-color:#c4b5fd;'}">⚡ 비회원 (${guestOrders.length})</button>
             </div>
           </div>
           ${dailySummaryHtml}
