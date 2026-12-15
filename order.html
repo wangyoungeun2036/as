@@ -14459,18 +14459,7 @@
           <button type="button" class="btn" data-deliv-type="택배" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '택배' ? '#1d4ed8' : '#cbd5e1'};background:${delivType === '택배' ? '#eff6ff' : '#fff'};color:${delivType === '택배' ? '#1d4ed8' : '#475569'};">📦 택배 (기본)</button>
           <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>
         </div>
-        ${(_guestOrderMode || authReady) ? "" : `
-          <div class="grid-2" style="margin-top:2px;gap:8px;">
-            <div class="field" style="margin-bottom:0;">
-              <label>주문자 전화번호 (필수)</label>
-              <input id="ordererPhoneInput" inputmode="tel" value="${escapeHtml(ordererPhoneVal)}" placeholder="예: 010-1234-5678" />
-            </div>
-            <div class="field" style="margin-bottom:0;">
-              <label style="color:#9a3412;">4자리 PIN (필수)</label>
-              <input id="orderPinInput" type="tel" inputmode="numeric" maxlength="4" value="${escapeHtml(orderPinVal)}" placeholder="숫자 4자리" autocomplete="off" style="background:#fff;-webkit-text-security:disc;" />
-            </div>
-          </div>
-        `}
+
         <div class="field" style="margin-top:8px;">
           <label>비고 (배송 메모)</label>
           <input id="orderMemoInput" value="${escapeHtml(memoVal)}" placeholder="예: 카운터에 놔주세요, 2호점 먼저 발송..." />
@@ -14942,71 +14931,12 @@
           showToast("먼저 받을 배송지를 등록해 주세요.");
           return;
         }
-        // 📞 주문자 전화번호는 필수입니다 (이미 등록된 번호가 있으면 입력칸 없이 바로 사용합니다)
-        ordererDigits = String(document.getElementById("ordererPhoneInput")?.value || loadCustomerAuth().phone || "").replace(/\D/g, "");
-        if (ordererDigits.length < 9) {
-          showToast("주문자 전화번호를 꼭 입력해 주세요");
-          const phEl = document.getElementById("ordererPhoneInput");
-          if (phEl) {
-            try { phEl.focus(); phEl.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) {}
-          }
-          return;
+        const authNow = loadCustomerAuth();
+        if (!(authNow.phone && String(authNow.pin || "").length === 4)) {
+          const got = await openFirstAuthModal(selAddr.phone || "");
+          if (!got) return;
         }
-      }
-      // 🔑 첫 주문이면 4자리 PIN까지 함께 받아 전화번호와 하나로 묶어 둡니다
-      //    (비회원 주문이거나 이미 기억된 기기면 PIN 확인을 건너뜁니다)
-      const authNow = loadCustomerAuth();
-      const authNowReady = _guestOrderMode || !!(authNow.phone && String(authNow.pin || "").length === 4);
-      if (!authNowReady) {
-        const pinEl = document.getElementById("orderPinInput");
-        const pin = String(pinEl?.value || "").trim();
-        if (!/^\d{4}$/.test(pin)) {
-          showToast("4자리 PIN을 꼭 입력해 주세요 (내 배송지·주문내역 관리용)");
-          if (pinEl) { try { pinEl.focus(); pinEl.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) {} }
-          return;
-        }
-        const checkBtn = document.getElementById("submitOrderBtn");
-        const checkLabel = checkBtn ? checkBtn.textContent : "";
-        if (checkBtn) { checkBtn.disabled = true; checkBtn.textContent = "번호·PIN 확인 중..."; }
-        let remote = null;
-        try {
-          remote = await remoteLoadAddrs(ordererDigits, pin);
-        } catch (_) {
-          remote = null;
-        } finally {
-          if (checkBtn) { checkBtn.disabled = false; checkBtn.textContent = checkLabel; }
-        }
-        if (!remote) {
-          showToast("서버에 연결하지 못했어요 · 인터넷을 확인하고 다시 눌러 주세요");
-          return;
-        }
-        if (remote.ok === false) {
-          // 이미 등록된 번호인데 PIN이 다름 → 이 사람의 배송지를 열 수 없으므로 막습니다
-          showToast("이미 등록된 번호예요 · 기존 4자리 PIN을 입력해 주세요");
-          if (pinEl) {
-            try { pinEl.value = ""; pinEl.focus(); pinEl.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) {}
-          }
-          return;
-        }
-        // 확인됨 → 내 번호·PIN 기억 (ord_orderer_phone 도 formatAuthPhone 으로 함께 저장)
-        saveCustomerAuth(ordererDigits, pin);
-        _orderPinDraft = "";
-        const deviceList = loadAddrs();
-        if (remote.found && Array.isArray(remote.addrs) && remote.addrs.length) {
-          // 기존 번호 + 맞는 PIN → 서버 배송지를 불러와 병합 (이 기기에 입력한 배송지는 그대로 유지)
-          const merged = mergeAddrs(deviceList, remote.addrs);
-          saveAddrs(merged);
-          // 서버 배송지가 15개 제한에 밀려 빠지면 서버 목록은 덮어쓰지 않고 그대로 둡니다
-          const keepAll = remote.addrs.every(a => merged.some(b => (a.id && b.id === a.id) || addrDedupeKey(a) === addrDedupeKey(b)));
-          if (keepAll) { try { await remoteSaveAddrs(ordererDigits, pin, merged); } catch (_) {} }
-          showToast(keepAll
-            ? "기존 배송지를 불러왔어요 · 이 번호와 PIN을 기억해 둘게요"
-            : "기존 배송지를 불러왔어요 (배송지 15개가 꽉 차 서버 목록은 그대로 두었어요)");
-        } else {
-          // 새 번호 → 이 번호·PIN과 지금 이 기기의 배송지를 서버에 저장
-          try { await remoteSaveAddrs(ordererDigits, pin, deviceList); } catch (_) {}
-          showToast("전화번호·PIN을 저장했어요 · 다음 주문부터는 다시 묻지 않아요");
-        }
+        ordererDigits = String(loadCustomerAuth().phone || selAddr.phone || "").replace(/\D/g, "");
       }
       // 📮 우편번호가 비었거나 주소 지역과 다르면 주소로 다시 찾아 바로잡습니다
       try {
@@ -15017,7 +14947,7 @@
         }
       } catch (_) {}
       const memo = (document.getElementById("orderMemoInput")?.value || "").trim() || guestMemoFromBulk;
-      const ordererPhone = _guestOrderMode ? (selAddr.phone || "") : (document.getElementById("ordererPhoneInput")?.value || "").trim();
+      const ordererPhone = _guestOrderMode ? (selAddr.phone || "") : (formatAuthPhone(loadCustomerAuth().phone || "") || selAddr.phone || "").trim();
       if (ordererPhone) { try { localStorage.setItem("ord_orderer_phone", ordererPhone); } catch (_) {} }
       const dateStr = formatKst24();
 
