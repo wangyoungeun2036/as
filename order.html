@@ -6677,42 +6677,15 @@
         const qtyBtns = (function () {
           const mid = Number(halfBox) > 0 ? Number(halfBox) : 0;
           const b = Number(box) > 0 ? Number(box) : 0;
-          let list = [];
-          if (mid > 0 && mid !== step) {
-            if (b > 0) {
-              list = [{ v: mid, t: "+기본(" + mid + ")", c: "indigo" }, { v: step, t: "+추가(" + step + ")", c: "gray" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
-            } else {
-              list = [{ v: mid, t: "+기본(" + mid + ")", c: "indigo" }, { v: step, t: "+추가(" + step + ")", c: "gray" }, { v: mid * 2, t: "+2배(" + (mid * 2) + ")", c: "indigo" }];
-            }
-          } else if (mid > 0 && b > 0) {
-            list = [{ v: step, t: "+수량(" + step + ")", c: "gray" }, { v: mid, t: "+수량(" + mid + ")", c: "indigo" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
-          } else if (b > 0) {
-            if (b > step * 2) {
-              list = [{ v: step, t: "+수량(" + step + ")", c: "gray" }, { v: step * 2, t: "+수량(" + (step * 2) + ")", c: "indigo" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }];
-            } else {
-              list = [{ v: step, t: "+수량(" + step + ")", c: "gray" }, { v: b, t: "+1박스(" + b + ")", c: "amber" }, { v: b * 2, t: "+2박스(" + (b * 2) + ")", c: "amber" }];
-            }
-          } else if (mid > 0) {
-            list = [{ v: step, t: "+수량(" + step + ")", c: "gray" }, { v: mid, t: "+수량(" + mid + ")", c: "indigo" }, { v: mid * 2, t: "+수량(" + (mid * 2) + ")", c: "indigo" }];
-          } else {
-            list = [{ v: step, t: "+수량(" + step + ")", c: "gray" }, { v: step * 2, t: "+수량(" + (step * 2) + ")", c: "indigo" }, { v: step * 3, t: "+수량(" + (step * 3) + ")", c: "indigo" }];
-          }
-          // 같은 수량이 두 번 나오지 않게, 모자라면 단위 배수로 채웁니다
-          const seenV = {};
-          const out = [];
-          list.forEach(function (x) { if (x.v !== 0 && !seenV[x.v]) { seenV[x.v] = 1; out.push(x); } });
-          let mult = 2;
-          while (out.length < 3 && mult < 12) {
-            const v = step * mult;
-            if (!seenV[v]) { seenV[v] = 1; out.push({ v: v, t: "+수량(" + v + ")", c: "indigo" }); }
-            mult++;
-          }
-          const sliced = out.slice(0, 3);
-          // +기본/+추가 조합(mid !== step)이 아닐 때는 항상 작은 수량부터 순서대로(예: 30 → 60 → 150) 정렬
-          if (!(mid > 0 && mid !== step)) {
-            sliced.sort(function (a, b) { return Number(a.v) - Number(b.v); });
-          }
-          return sliced;
+          const baseQty = mid > 0 ? mid : step;
+          const thirdBtn = b > 0
+            ? { v: b, t: "+1박스(" + b + ")", c: "amber" }
+            : { v: baseQty * 2, t: "+수량(" + (baseQty * 2) + ")", c: "indigo" };
+          return [
+            { v: baseQty, t: "+기본(" + baseQty + ")", c: "indigo" },
+            { v: step, t: "+수량(" + step + ")", c: "gray" },
+            thirdBtn
+          ];
         })();
           const hasStockLimit = (p.stock !== null && p.stock !== undefined && p.stock !== "");
           const stockNum = hasStockLimit ? Math.max(0, Number(p.stock) || 0) : null;
