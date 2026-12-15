@@ -10774,8 +10774,21 @@
       window.__ordLoadImgEl = function (src) {
         return new Promise(function (res, rej) {
           const im = new Image();
+          if (/^https?:\/\//i.test(String(src || ""))) im.crossOrigin = "anonymous";
           im.onload = function () { res(im); };
-          im.onerror = function () { rej(new Error("img")); };
+          im.onerror = function () {
+            if (/^https?:\/\//i.test(String(src || ""))) {
+              fetch(src).then(function (resp) { return resp.blob(); }).then(function (blob) {
+                const u = URL.createObjectURL(blob);
+                const im2 = new Image();
+                im2.onload = function () { res(im2); };
+                im2.onerror = function () { rej(new Error("img")); };
+                im2.src = u;
+              }).catch(function () { rej(new Error("img")); });
+            } else {
+              rej(new Error("img"));
+            }
+          };
           im.src = src;
         });
       };
