@@ -965,8 +965,9 @@
     // 새로고침(F5·↻ 새로고침)해도 보던 탭 그대로 — sessionStorage 는 새로고침에는 남고,
     // 새 링크·새 탭으로 열면 비어 있어서 처음 화면으로 시작합니다
     const _qs = new URLSearchParams(location.search);
-    const _specialLink = ["item", "share", "r"].some(k => (_qs.get(k) || "").trim());
-    let activeTab = "order";
+    const _tabParam = (_qs.get("tab") || "").trim().toLowerCase();
+    const _specialLink = ["item", "share", "r", "tab"].some(k => (_qs.get(k) || "").trim());
+    let activeTab = (_tabParam === "addr" || _tabParam === "address") ? "address" : (_tabParam === "biz" ? "biz" : "order");
     let searchQ = "";
     let focusItemCode = (new URLSearchParams(location.search).get("item") || "").trim();
     let autoShareCode = (new URLSearchParams(location.search).get("share") || "").trim();
@@ -7093,7 +7094,10 @@
         <div class="card-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
             <h2 style="margin:0;">✨ 사업자등록증 등록 · 선택 (${bizList.length}/${MAX_BIZ})</h2>
-            <button type="button" class="mini-btn" id="bizTabAddMoreBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(6~15)</button>
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+              <button type="button" class="mini-btn" id="bizCopyDirectLinkBtn" style="padding:4px 8px;font-size:11.5px;font-weight:900;background:#ecfdf5;color:#047857;border:1.5px solid #6ee7b7;border-radius:8px;white-space:nowrap;">🔗 전용링크</button>
+              <button type="button" class="mini-btn" id="bizTabAddMoreBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(6~15)</button>
+            </div>
           </div>
           <div class="chip-row" style="flex-wrap:wrap;margin-bottom:${_bizFormOpen ? "12px" : "8px"};">
             ${bizSlotBtns.join("")}
@@ -7147,6 +7151,15 @@
         </div>`;
       document.getElementById("mainRoot").innerHTML = html;
       const openBizForm = () => { _bizFormOpen = true; render(); };
+      const bizLinkBtn = document.getElementById("bizCopyDirectLinkBtn");
+      if (bizLinkBtn) bizLinkBtn.onclick = () => {
+        const u = location.origin + location.pathname + "?tab=biz";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(u).then(() => showToast("📋 사업자등록증 전용링크가 복사되었어요!")).catch(() => prompt("아래 링크를 복사하세요:", u));
+        } else {
+          prompt("아래 링크를 복사하세요:", u);
+        }
+      };
       const bizAddMoreBtn = document.getElementById("bizTabAddMoreBtn");
       if (bizAddMoreBtn) bizAddMoreBtn.onclick = openBizForm;
       document.querySelectorAll("[data-biz-slot-add]").forEach(btn => { btn.onclick = openBizForm; });
@@ -7634,7 +7647,10 @@
         <div class="card-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
             <h2 style="margin:0;">✨ 배송지 등록 · 선택 (${addrs.length}/15)</h2>
-            <button type="button" class="mini-btn" id="addrTabAddMoreBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(6~15)</button>
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+              <button type="button" class="mini-btn" id="addrCopyDirectLinkBtn" style="padding:4px 8px;font-size:11.5px;font-weight:900;background:#ecfdf5;color:#047857;border:1.5px solid #6ee7b7;border-radius:8px;white-space:nowrap;">🔗 전용링크</button>
+              <button type="button" class="mini-btn" id="addrTabAddMoreBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(6~15)</button>
+            </div>
           </div>
           <div class="chip-row" style="flex-wrap:wrap;margin-bottom:${showForm ? "12px" : "2px"};">
             ${slotBtns.join("")}
@@ -7761,6 +7777,15 @@
       if (textAutoBtn) textAutoBtn.onclick = () => {
         _activeAddrSlotNo = (loadAddrs().length || 0) + 1;
         openAddrFormInTab();
+      };
+      const addrLinkBtn = document.getElementById("addrCopyDirectLinkBtn");
+      if (addrLinkBtn) addrLinkBtn.onclick = () => {
+        const u = location.origin + location.pathname + "?tab=addr";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(u).then(() => showToast("📋 배송지 전용링크가 복사되었어요!")).catch(() => prompt("아래 링크를 복사하세요:", u));
+        } else {
+          prompt("아래 링크를 복사하세요:", u);
+        }
       };
       const addMoreBtn = document.getElementById("addrTabAddMoreBtn");
       if (addMoreBtn) addMoreBtn.onclick = () => {
