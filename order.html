@@ -5341,6 +5341,11 @@
       localStorage.setItem("ord_prod_order", JSON.stringify(ids));
       return true;
     }
+    function setProdCategoryQuick(id, cat) {
+      const cur = getProdConfig(id) || {};
+      cur.category = String(cat || "기타").trim() || "기타";
+      localStorage.setItem("ord_cfg_" + id, JSON.stringify(cur));
+    }
     function moveVisibleProdOrder(id, delta, visibleIds) {
       const vis = Array.isArray(visibleIds) ? visibleIds.map(String) : [];
       const vIdx = vis.indexOf(String(id));
@@ -6527,14 +6532,12 @@
           const isMatch = focusedProd || ((!qTrim || searchHay.includes(qTrim)) && catMatch);
           const prodImgs = getProdImgs(p);
           const hasMultiImgs = prodImgs.length > 1;
-          const vSortIdx = (isAdminOrderSort && !isSoldOut) ? visibleSortIds.indexOf(String(p.id)) : -1;
+          const curCat = (p.category && PROD_CATEGORIES.includes(String(p.category))) ? String(p.category) : "기타";
           html += `
-          <div class="prod-card" data-search="${escapeHtml(searchHay)}" data-cat="${escapeHtml(p.category || '기타')}" style="align-items:stretch;position:relative;${isMatch ? '' : 'display:none;'}${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}${isPending ? 'background:#f8fafc;border-color:#94a3b8;' : ''}">
-            ${vSortIdx >= 0 ? `
-              <div style="flex:0 0 28px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;">
-                <button type="button" class="mini-btn" data-ord-move-up="${escapeHtml(p.id)}" ${vSortIdx === 0 ? 'disabled style="opacity:0.35;width:28px;height:34px;padding:0;font-size:13px;font-weight:900;border-radius:8px;"' : 'style="width:28px;height:34px;padding:0;font-size:13px;font-weight:900;background:#fef3c7;border-color:#f59e0b;color:#92400e;border-radius:8px;"'} title="위로 이동">▲</button>
-                <span style="font-size:10.5px;font-weight:900;color:#92400e;line-height:1;">${vSortIdx + 1}</span>
-                <button type="button" class="mini-btn" data-ord-move-down="${escapeHtml(p.id)}" ${vSortIdx === visibleSortIds.length - 1 ? 'disabled style="opacity:0.35;width:28px;height:34px;padding:0;font-size:13px;font-weight:900;border-radius:8px;"' : 'style="width:28px;height:34px;padding:0;font-size:13px;font-weight:900;background:#fef3c7;border-color:#f59e0b;color:#92400e;border-radius:8px;"'} title="아래로 이동">▼</button>
+          <div class="prod-card" data-search="${escapeHtml(searchHay)}" data-cat="${escapeHtml(curCat)}" style="align-items:stretch;position:relative;${isMatch ? '' : 'display:none;'}${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}${isPending ? 'background:#f8fafc;border-color:#94a3b8;' : ''}">
+            ${isAdminOrderSort ? `
+              <div style="flex:0 0 46px;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:4px;">
+                ${PROD_CATEGORIES.map(c => `<button type="button" class="mini-btn" data-quick-cat-pid="${escapeHtml(p.id)}" data-quick-cat-val="${escapeHtml(c)}" style="width:100%;padding:5px 2px;font-size:10.5px;font-weight:900;border-radius:7px;line-height:1.1;${curCat === c ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : 'background:#f8fafc;color:#475569;border-color:#cbd5e1;'}">${escapeHtml(c)}</button>`).join("")}
               </div>
             ` : ""}
             <div style="flex:0 0 42%;max-width:142px;min-width:0;display:flex;flex-direction:column;gap:4px;">
@@ -6616,24 +6619,16 @@
       const goBtn = document.getElementById("goAddrBtn");
       if (goBtn) goBtn.onclick = () => switchTab("address");
 
-      document.querySelectorAll("[data-ord-move-up]").forEach(btn => {
+      document.querySelectorAll("[data-quick-cat-pid]").forEach(btn => {
         btn.onclick = () => {
-          const pid = btn.getAttribute("data-ord-move-up");
-          if (moveVisibleProdOrder(pid, -1, visibleSortIds)) {
-            const sy = window.scrollY;
-            render();
-            window.scrollTo(0, sy);
-          }
-        };
-      });
-      document.querySelectorAll("[data-ord-move-down]").forEach(btn => {
-        btn.onclick = () => {
-          const pid = btn.getAttribute("data-ord-move-down");
-          if (moveVisibleProdOrder(pid, 1, visibleSortIds)) {
-            const sy = window.scrollY;
-            render();
-            window.scrollTo(0, sy);
-          }
+          const pid = btn.getAttribute("data-quick-cat-pid");
+          const cat = btn.getAttribute("data-quick-cat-val") || "기타";
+          setProdCategoryQuick(pid, cat);
+          const sy = window.scrollY;
+          render();
+          window.scrollTo(0, sy);
+          try { if (typeof window.flushOrderKV === "function") window.flushOrderKV(); } catch (_) {}
+          showToast("분류를 '" + cat + "'(으)로 바꿨어요");
         };
       });
 
@@ -11295,6 +11290,12 @@
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <button type="button" class="mini-btn" data-save-cfg="${escapeHtml(p.id)}">저장</button><button type="button" class="mini-btn" data-del-prod="${escapeHtml(p.id)}" style="color:#dc2626;">삭제</button>
+              <span style="margin-left:auto;display:inline-flex;align-items:center;gap:4px;">
+                <button type="button" class="mini-btn" data-adm-move-up="${escapeHtml(p.id)}" ${idx === 0 ? 'disabled style="opacity:0.4;"' : 'style="background:#f8fafc;"'} title="위로 이동">▲</button>
+                <button type="button" class="mini-btn" data-adm-move-down="${escapeHtml(p.id)}" ${idx === prods.length - 1 ? 'disabled style="opacity:0.4;"' : 'style="background:#f8fafc;"'} title="아래로 이동">▼</button>
+                <input type="number" min="1" max="${prods.length}" data-adm-ord-in="${escapeHtml(p.id)}" value="${idx + 1}" style="width:44px;padding:3px 4px;border:1px solid #cbd5e1;border-radius:6px;font-size:11.5px;font-weight:800;text-align:center;" />
+                <button type="button" class="mini-btn" data-adm-move-go="${escapeHtml(p.id)}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">이동</button>
+              </span>
             </div>
           </div>
         `;
@@ -13651,6 +13652,42 @@
           } catch (_) { savedOk = false; }
           doneSaveCfg();
           if (savedOk) showToast("단위/가격/재고를 저장했어요.");
+        };
+      });
+
+      document.querySelectorAll("[data-adm-move-up]").forEach(btn => {
+        btn.onclick = () => {
+          const pid = btn.getAttribute("data-adm-move-up");
+          if (moveProdOrder(pid, -1, false)) {
+            const sy = window.scrollY;
+            render();
+            window.scrollTo(0, sy);
+            try { if (typeof window.flushOrderKV === "function") window.flushOrderKV(); } catch (_) {}
+          }
+        };
+      });
+      document.querySelectorAll("[data-adm-move-down]").forEach(btn => {
+        btn.onclick = () => {
+          const pid = btn.getAttribute("data-adm-move-down");
+          if (moveProdOrder(pid, 1, false)) {
+            const sy = window.scrollY;
+            render();
+            window.scrollTo(0, sy);
+            try { if (typeof window.flushOrderKV === "function") window.flushOrderKV(); } catch (_) {}
+          }
+        };
+      });
+      document.querySelectorAll("[data-adm-move-go]").forEach(btn => {
+        btn.onclick = () => {
+          const pid = btn.getAttribute("data-adm-move-go");
+          const inEl = document.querySelector(`[data-adm-ord-in="${pid}"]`);
+          const targetPos = inEl ? Number(inEl.value) : 1;
+          if (moveProdOrder(pid, targetPos, true)) {
+            const sy = window.scrollY;
+            render();
+            window.scrollTo(0, sy);
+            try { if (typeof window.flushOrderKV === "function") window.flushOrderKV(); } catch (_) {}
+          }
         };
       });
 
