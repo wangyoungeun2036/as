@@ -7649,7 +7649,7 @@
             </div>
             <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
-                <label style="margin:0;">📋 주소+연락처 통째로 붙여넣기 <span style="font-size:15.5px;font-weight:900;color:#1d4ed8;">자동 분리</span></label>
+                <label style="margin:0;">📋 주소+연락처 통째로 붙여넣기 <span style="font-size:15px;font-weight:900;color:#1d4ed8;">🤖 AI 자동 분리</span></label>
                 <button type="button" class="mini-btn" id="toggleAddrExtraBtn" style="flex-shrink:0;padding:5px 10px;font-size:12px;background:#fff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">✏️ 직접 입력</button>
               </div>
               <textarea id="bulkAddrInput" rows="5" placeholder="예시)
@@ -7751,9 +7751,11 @@
         _addrFormOpen = true;
         render();
         setTimeout(() => {
+          const box = document.getElementById("addrTabFormBox");
+          if (box) { try { box.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {} }
           const b = document.getElementById("bulkAddrInput");
           if (b) { try { b.focus(); } catch (_) {} }
-        }, 50);
+        }, 80);
       };
       const textAutoBtn = document.getElementById("textAutoAddrOpenBtn");
       if (textAutoBtn) textAutoBtn.onclick = () => {
