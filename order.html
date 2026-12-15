@@ -13052,11 +13052,25 @@
       })();
 
       function loadImgEl(src) {
+        const s = String(src || "");
+        if (/^https?:\/\//i.test(s)) {
+          return fetch(s, { mode: "cors", cache: "no-store" })
+            .then(function (resp) { if (!resp.ok) throw new Error("fetch"); return resp.blob(); })
+            .then(function (blob) {
+              return new Promise(function (res, rej) {
+                const u = URL.createObjectURL(blob);
+                const im = new Image();
+                im.onload = function () { res(im); };
+                im.onerror = function () { rej(new Error("img")); };
+                im.src = u;
+              });
+            });
+        }
         return new Promise(function (res, rej) {
           const im = new Image();
           im.onload = function () { res(im); };
           im.onerror = function () { rej(new Error("img")); };
-          im.src = src;
+          im.src = s;
         });
       }
 
