@@ -14183,7 +14183,14 @@
           }
         };
         m.classList.add("open");
-        setTimeout(() => { try { (ph && !ph.value ? ph : (pin || ph)).focus(); } catch (_) {} }, 250);
+        const _vPin = String(window.__voiceAddrPin || "").replace(/\D/g, "").slice(0, 4);
+        window.__voiceAddrPin = "";
+        if (_vPin.length === 4 && pin && okBtn && ph && ph.value) {
+          pin.value = _vPin;
+          setTimeout(() => { okBtn.click(); }, 120);
+        } else {
+          setTimeout(() => { try { (ph && !ph.value ? ph : (pin || ph)).focus(); } catch (_) {} }, 250);
+        }
       });
     }
 
@@ -16018,7 +16025,7 @@
       </div>
       <div id="vaConfirmRow" style="display:none;gap:8px;">
         <button type="button" id="vaNoBtn" style="flex:1;padding:11px;border-radius:12px;border:1.5px solid #fca5a5;background:#fef2f2;color:#dc2626;font-size:13.5px;font-weight:900;cursor:pointer;">아니오 · 다시 말하기</button>
-        <button type="button" id="vaYesBtn" style="flex:1.2;padding:11px;border-radius:12px;border:none;background:#16a34a;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;">예 · 다음</button>
+        <button type="button" id="vaYesBtn" style="flex:1.2;padding:11px;border-radius:12px;border:none;background:#16a34a;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;">OK · 다음</button>
       </div>
       <button type="button" id="vaMicBtn" style="width:100%;padding:13px;border-radius:13px;border:none;background:linear-gradient(135deg,#7c3aed 0%,#2563eb 100%);color:#fff;font-size:14.5px;font-weight:900;cursor:pointer;box-shadow:0 4px 12px rgba(124,58,237,.35);">🎤 말하기 시작</button>
       <div id="vaStatus" style="font-size:12px;font-weight:800;color:#64748b;min-height:16px;text-align:center;"></div>
@@ -16096,28 +16103,36 @@
           stepBadge.textContent = "1 / 4단계 · 전화번호";
           promptEl.textContent = "전화번호를 말씀해 주세요.";
           manualInp.placeholder = "예: 01011112222";
-          yesBtn.textContent = "예 · 다음";
-          promptEl.textContent = "전화번호를 삐 소리 후 또박또박 말씀해 주세요.";
-          if (speakPrompt) speakAndListen("전화번호를 삐 소리 후 또박또박 말씀해 주세요", true);
+          yesBtn.textContent = "OK · 다음";
+          promptEl.textContent = "전화번호를 삐 소리 후 천천히 말씀해 주세요.";
+          if (speakPrompt) speakAndListen("전화번호를 삐 소리 후 천천히 말씀해 주세요", true);
         } else if (step === 2) {
           stepBadge.textContent = "2 / 4단계 · 배송 주소";
           promptEl.textContent = "주소를 말씀해 주세요. (상세주소까지)";
           manualInp.placeholder = "예: 인천 남동구 논현고잔로 102 103동 1004호";
-          yesBtn.textContent = "예 · 다음";
-          promptEl.textContent = "주소를 삐 소리 후 또박또박 말씀해 주세요.";
-          if (speakPrompt) speakAndListen("주소를 삐 소리 후 또박또박 말씀해 주세요", true);
+          yesBtn.textContent = "OK · 다음";
+          promptEl.textContent = "주소를 삐 소리 후 천천히 말씀해 주세요.";
+          if (speakPrompt) speakAndListen("주소를 삐 소리 후 천천히 말씀해 주세요", true);
         } else if (step === 3) {
           stepBadge.textContent = "3 / 4단계 · 매장명(받는 분)";
-          promptEl.textContent = "매장명이나 받으실 분 이름을 삐 소리 후 또박또박 말씀해 주세요.";
+          promptEl.textContent = "매장명이나 받으실 분 이름을 삐 소리 후 천천히 말씀해 주세요.";
           manualInp.placeholder = "예: 메가컴퍼니 홍길동";
-          yesBtn.textContent = "예 · 다음";
-          if (speakPrompt) speakAndListen("매장명이나 받으실 분 이름을 삐 소리 후 또박또박 말씀해 주세요", true);
+          yesBtn.textContent = "OK · 다음";
+          if (speakPrompt) speakAndListen("매장명이나 받으실 분 이름을 삐 소리 후 천천히 말씀해 주세요", true);
         } else if (step === 4) {
-          stepBadge.textContent = "4 / 4단계 · 비고 (배송 메모)";
-          promptEl.textContent = "비고에 넣을 내용이 있으면 삐 소리 후 또박또박 말씀해 주세요. (없으면 '없음')";
+          const _curA = (typeof loadAuth === "function" ? loadAuth() : {}) || {};
+          const _firstR = !_curA.phone || String(_curA.pin || "").length !== 4;
+          stepBadge.textContent = _firstR ? "4 / 5단계 · 비고 (배송 메모)" : "4 / 4단계 · 비고 (배송 메모)";
+          promptEl.textContent = "비고에 넣을 내용이 있으면 삐 소리 후 천천히 말씀해 주세요. (없으면 '없음')";
           manualInp.placeholder = "예: 카운터에 놔주세요 (또는 없음)";
-          yesBtn.textContent = "예 · 등록 완료";
-          if (speakPrompt) speakAndListen("비고에 넣을 메모가 있으면 삐 소리 후 또박또박 말씀해 주세요. 없으면 없음이라고 말씀하세요", true);
+          yesBtn.textContent = _firstR ? "OK · 다음" : "OK · 등록 완료";
+          if (speakPrompt) speakAndListen("비고에 넣을 메모가 있으면 삐 소리 후 천천히 말씀해 주세요. 없으면 없음이라고 말씀하세요", true);
+        } else if (step === 5) {
+          stepBadge.textContent = "5 / 5단계 · 핀번호 4자리 (처음 등록)";
+          promptEl.textContent = "처음 등록이시라 핀번호 4자리를 등록해야 합니다. 전화번호와 핀번호 4자리는 꼭 기억하세요. 숫자 4자리를 삐 소리 후 천천히 말씀해 주세요.";
+          manualInp.placeholder = "예: 1234";
+          yesBtn.textContent = "OK · 등록 완료";
+          if (speakPrompt) speakAndListen("처음 등록이시라 핀번호 4자리를 등록해야 합니다. 전화번호와 핀번호 4자리는 꼭 기억하세요. 숫자 4자리를 삐 소리 후 천천히 말씀해 주세요", true);
         }
       }
 
@@ -16127,7 +16142,7 @@
         // Confirmation voice shortcuts while confirmRow is visible
         if (confirmRow.style.display === "flex") {
           const norm = val.replace(/[\s.,!?]/g, "");
-          if (/^(예|네|맞아|맞아요|응|다음|등록)/.test(norm)) { yesBtn.click(); return; }
+          if (/^(ok|오케이|오키|오케|오캐이|케이|예|네|맞아|맞아요|응|확인|다음|등록)/i.test(norm)) { yesBtn.click(); return; }
           if (/^(아니|아니오|아니요|다시|틀렸)/.test(norm)) { noBtn.click(); return; }
         }
         if (step === 1) {
@@ -16137,10 +16152,10 @@
             return;
           }
           state.phone = phone;
-          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${phone}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 전화번호가 맞습니까? (예 / 아니오 로 말씀하세요)</div>`;
+          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${phone}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 전화번호가 맞습니까? (OK / 아니오 로 말씀하세요)</div>`;
           heardBox.style.display = "block";
           confirmRow.style.display = "flex";
-          speakAndListen("맞으면 예, 틀리면 아니오를 삐 소리 후 또박또박 말씀해 주세요", true);
+          speakAndListen("맞으면 오케이, 틀리면 아니오를 삐 소리 후 천천히 말씀해 주세요", true);
         } else if (step === 2) {
           state.addr = val;
           state.zip = "";
@@ -16180,22 +16195,35 @@
             <div style="font-size:12.5px;color:#475569;margin-top:2px;">AI 확인 주소가 맞습니까? (예 누르면 다음 단계로 넘어가 등록합니다)</div>`;
           heardBox.style.display = "block";
           confirmRow.style.display = "flex";
-          yesBtn.textContent = aiStd ? "예 · 일치 (다음)" : "예 · 그대로 (다음)";
-          speakAndListen(aiStd ? "AI가 확인한 주소가 맞습니까? 삐 소리 후 예 또는 아니오로 또박또박 말씀해 주세요" : "말씀하신 주소가 맞습니까? 삐 소리 후 예 또는 아니오로 또박또박 말씀해 주세요", true);
+          yesBtn.textContent = aiStd ? "OK · 일치 (다음)" : "OK · 그대로 (다음)";
+          speakAndListen(aiStd ? "AI가 확인한 주소가 맞습니까? 삐 소리 후 오케이 또는 아니오로 천천히 말씀해 주세요" : "말씀하신 주소가 맞습니까? 삐 소리 후 오케이 또는 아니오로 천천히 말씀해 주세요", true);
         } else if (step === 3) {
           state.name = val;
-          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 이름이 맞습니까? (예 / 아니오 로 말씀하세요)</div>`;
+          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 이름이 맞습니까? (OK / 아니오 로 말씀하세요)</div>`;
           heardBox.style.display = "block";
           confirmRow.style.display = "flex";
-          speakAndListen("이 이름이 맞습니까? 삐 소리 후 예 또는 아니오로 또박또박 말씀해 주세요", true);
+          speakAndListen("이 이름이 맞습니까? 삐 소리 후 오케이 또는 아니오로 천천히 말씀해 주세요", true);
         } else if (step === 4) {
           const normMemo = val.replace(/[\s.,!?]/g, "");
           const isNone = /^(없음|없어요|없습니다|없어|패스|건너뛰기|안적음)$/.test(normMemo);
           state.memo = isNone ? "" : val;
-          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${isNone ? "(비고 없음)" : val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이대로 등록할까요? (예 / 아니오 로 말씀하세요)</div>`;
+          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${isNone ? "(비고 없음)" : val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이대로 등록할까요? (OK / 아니오 로 말씀하세요)</div>`;
           heardBox.style.display = "block";
           confirmRow.style.display = "flex";
-          speakAndListen((isNone ? "비고 없이 " : "이 비고로 ") + "등록할까요? 삐 소리 후 예 또는 아니오로 또박또박 말씀해 주세요", true);
+          const _curA2 = (typeof loadAuth === "function" ? loadAuth() : {}) || {};
+          const _firstR2 = !_curA2.phone || String(_curA2.pin || "").length !== 4;
+          speakAndListen((isNone ? "비고 없이 " : "이 비고로 ") + (_firstR2 ? "다음으로 넘어갈까요?" : "등록할까요?") + " 삐 소리 후 오케이 또는 아니오로 천천히 말씀해 주세요", true);
+        } else if (step === 5) {
+          const pinDigits = krPhoneNormalize(val).replace(/\D/g, "").slice(0, 4);
+          if (pinDigits.length !== 4) {
+            statusEl.textContent = "숫자 4자리가 아니에요. 핀번호 4자리를 다시 천천히 말씀해 주세요.";
+            return;
+          }
+          state.pin = pinDigits;
+          heardBox.innerHTML = `<div style="font-size:18px;letter-spacing:3px;color:#1e3a8a;">${pinDigits}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 핀번호 4자리로 등록할까요? (OK / 아니오 로 말씀하세요)</div>`;
+          heardBox.style.display = "block";
+          confirmRow.style.display = "flex";
+          speakAndListen("핀번호 " + pinDigits.split("").join(" ") + " 가 맞습니까? 맞으면 오케이, 틀리면 아니오를 삐 소리 후 천천히 말씀해 주세요", true);
         }
       }
 
@@ -16240,6 +16268,15 @@
         else if (step === 2) { step = 3; renderStep(true); }
         else if (step === 3) { step = 4; renderStep(true); }
         else if (step === 4) {
+          const _curA3 = (typeof loadAuth === "function" ? loadAuth() : {}) || {};
+          const _firstR3 = !_curA3.phone || String(_curA3.pin || "").length !== 4;
+          if (_firstR3) { step = 5; renderStep(true); return; }
+          finishVoiceAddr();
+        } else if (step === 5) {
+          finishVoiceAddr();
+        }
+      };
+      function finishVoiceAddr() {
           modal.style.display = "none";
           try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
           const box = document.getElementById("addrTabFormBox");
@@ -16274,11 +16311,11 @@
             }
           } catch (_) {}
           if (typeof showToast === "function") showToast(_isFirstReg ? `✅ ${nextNum}번으로 등록합니다 · 처음 등록이시라 PIN 4자리를 설정해 주세요! (전화번호+PIN 꼭 기억)` : `✅ ${nextNum}번으로 등록합니다!`, 4500);
+          window.__voiceAddrPin = state.pin || "";
           const saveBtn = document.getElementById("saveAddrBtn");
           if (saveBtn) saveBtn.click();
           else if (typeof showToast === "function") showToast("음성으로 입력한 주소를 채워 넣었어요!");
-        }
-      };
+      }
       noBtn.onclick = () => { renderStep(true); };
       micBtn.onclick = () => { beep(); startMic(); };
       applyBtn.onclick = () => handleValue(manualInp.value);
@@ -16292,7 +16329,7 @@
 
       window.__openVoiceAddrModal = () => {
         step = 1;
-        state.phone = ""; state.addr = ""; state.zip = ""; state.aiStd = ""; state.name = ""; state.memo = "";
+        state.phone = ""; state.addr = ""; state.zip = ""; state.aiStd = ""; state.name = ""; state.memo = ""; state.pin = ""; window.__voiceAddrPin = "";
         window.__voiceAddrAiStd = "";
         modal.style.display = "flex";
         renderStep(true);
