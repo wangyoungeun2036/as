@@ -6836,9 +6836,14 @@
             loopJumpTimer = setTimeout(() => {
               const curW = track.clientWidth || 1;
               if (Math.round(track.scrollLeft / curW) >= realCount) {
-                track.scrollTo({ left: 0, behavior: "auto" });
+                track.style.scrollSnapType = "none";
+                track.style.scrollBehavior = "auto";
+                track.scrollLeft = 0;
+                void track.offsetWidth;
+                track.style.scrollSnapType = "";
+                track.style.scrollBehavior = "";
               }
-            }, 180);
+            }, 350);
           }
         }, { passive: true });
       });
@@ -6858,7 +6863,12 @@
             track.scrollTo({ left: next * w, behavior: "smooth" });
           } else {
             if (cur <= 0 && realCount > 1) {
-              track.scrollTo({ left: realCount * w, behavior: "auto" });
+              track.style.scrollSnapType = "none";
+              track.style.scrollBehavior = "auto";
+              track.scrollLeft = realCount * w;
+              void track.offsetWidth;
+              track.style.scrollSnapType = "";
+              track.style.scrollBehavior = "";
               requestAnimationFrame(() => track.scrollTo({ left: (realCount - 1) * w, behavior: "smooth" }));
             } else {
               track.scrollTo({ left: Math.max(0, cur - 1) * w, behavior: "smooth" });
