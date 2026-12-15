@@ -15087,7 +15087,7 @@
             : (o.done
               ? _viewBtnBase + "border:1.5px solid #15803d;background:#15803d;color:#fff;"
               : _viewBtnBase + "border:1.5px solid #1d4ed8;background:#1d4ed8;color:#fff;");
-          const viewBtnLabel = o.canceled ? "📄 주문서 보기" : (o.done ? "🧾 영수증 보기" : "📄 주문서 보기");
+          const viewBtnLabel = o.canceled ? "🚫 취소주문서 보기" : (o.done ? "🧾 영수증 보기" : "📄 주문서 보기");
           // 🎨 주문건마다 바탕색을 번갈아 가며(짝수: 흰색, 홀수: 은은한 연파랑) 주어 구분이 또렷하게 됩니다
           const cardBg = o.canceled
             ? (oidx % 2 === 0 ? '#f8fafc' : '#f1f5f9')
