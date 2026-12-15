@@ -6540,7 +6540,12 @@
             if (!seenV[v]) { seenV[v] = 1; out.push({ v: v, t: "+수량(" + v + ")", c: "indigo" }); }
             mult++;
           }
-          return out.slice(0, 3);
+          const sliced = out.slice(0, 3);
+          // +기본/+추가 조합(mid !== step)이 아닐 때는 항상 작은 수량부터 순서대로(예: 30 → 60 → 150) 정렬
+          if (!(mid > 0 && mid !== step)) {
+            sliced.sort(function (a, b) { return Number(a.v) - Number(b.v); });
+          }
+          return sliced;
         })();
           const hasStockLimit = (p.stock !== null && p.stock !== undefined && p.stock !== "");
           const stockNum = hasStockLimit ? Math.max(0, Number(p.stock) || 0) : null;
