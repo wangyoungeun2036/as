@@ -5162,6 +5162,22 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         const q = String(text || "").trim();
         if (!q) return;
         appendUserBubble(q);
+        if (/부품\s*쇼핑몰|쇼핑몰|부품몰|리드몰|leadmall/i.test(q)) {
+          appendBotHtml(`
+            <div class="ai-bubble">🛒 토이즈팝 부품쇼핑몰 링크입니다!</div>
+            <div class="ai-ans-card" style="border:2px solid #059669;background:#ecfdf5;">
+              <span class="ai-ans-cat" style="background:#059669;color:#fff;">🛒 부품쇼핑몰</span>
+              <div class="ai-ans-title" style="font-size:15px;color:#065f46;">토이즈팝 부품쇼핑몰 (leadmall.kr)</div>
+              <a href="https://leadmall.kr" target="_blank" rel="noopener" style="font-size:13px;font-weight:800;color:#047857;word-break:break-all;">https://leadmall.kr</a>
+              <div style="font-size:13.5px;font-weight:900;color:#0f172a;margin-top:4px;">부품쇼핑몰로 바로 이동할까요?</div>
+              <div class="ai-chip-row">
+                <a href="https://leadmall.kr" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;padding:9px 18px;border-radius:999px;background:#059669;color:#fff;font-size:13.5px;font-weight:900;text-decoration:none;">예 · 바로가기</a>
+                <button type="button" class="ai-chip-btn" data-ai-no-mall="1" style="background:#fff;border-color:#cbd5e1;color:#475569;padding:9px 15px;">아니오</button>
+              </div>
+            </div>
+          `);
+          return;
+        }
         if (/주소|수리|보낼\s*곳|택배|어디로|센터/.test(q) && !/카드기\s*불량|집게|좌우|전원/.test(q)) {
           handleAddressQuery(q);
           return;
@@ -5299,6 +5315,12 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           return;
         }
 
+        const noMallBtn = e.target.closest("[data-ai-no-mall]");
+        if (noMallBtn) {
+          appendUserBubble("아니오");
+          appendBotHtml(`<div class="ai-bubble">알겠어요! 다른 증상이나 부품명이 있으면 계속 물어봐 주세요 😊</div>`);
+          return;
+        }
         const qBtn = e.target.closest("[data-ai-q]");
         if (qBtn) {
           handleQuery(qBtn.getAttribute("data-ai-q"));
