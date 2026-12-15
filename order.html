@@ -2618,6 +2618,7 @@
       if (!ping) { try { ping = await FS.readPing(); } catch (_) {} }
       try { await window.pullOrderMeta(); } catch (_) {}
       const newCount = await pullOrdersAndDetectNew(admin);
+      if (!admin) { try { await refreshMyOrdersFromServer(true); } catch (_) {} }
       if (ping) savePingSeen(ping);
       else if (!FS.isRateLimited()) {
         // 이 매장에 아직 신호 문서가 없습니다 — 지금 상태로 한 번 만들어 둡니다 (다음부터는 1건만 읽습니다)
@@ -11549,7 +11550,7 @@
               <button type="button" class="mini-btn" onclick="const b=document.querySelector('[data-pbuy-id=&quot;${escapeHtml(p.id)}&quot;]');const f=document.querySelector('[data-pfree-id=&quot;${escapeHtml(p.id)}&quot;]');if(b)b.value=0;if(f)f.value=0;" style="padding:2px 6px;font-size:10.5px;background:#f8fafc;border-color:#cbd5e1;color:#64748b;">해제</button>
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <button type="button" class="mini-btn" data-save-cfg="${escapeHtml(p.id)}">저장</button><button type="button" class="mini-btn" data-del-prod="${escapeHtml(p.id)}" style="color:#dc2626;">삭제</button>
+              <button type="button" class="mini-btn" data-save-cfg="${escapeHtml(p.id)}">저장</button><button type="button" class="mini-btn" data-del-prod="${escapeHtml(p.id)}" style="color:#dc2626;">삭제</button><button type="button" class="mini-btn" data-adm-soldout="${escapeHtml(p.id)}" style="${_soldNow ? 'background:#dc2626;color:#fff;border-color:#dc2626;font-weight:900;' : 'background:#fff1f2;color:#b91c1c;border-color:#fca5a5;font-weight:900;'}">${_soldNow ? '🔴 품절해제' : '🚫 품절'}</button>
               <span style="margin-left:auto;display:inline-flex;align-items:center;gap:4px;">
                 <button type="button" class="mini-btn" data-adm-move-up="${escapeHtml(p.id)}" ${idx === 0 ? 'disabled style="opacity:0.4;"' : 'style="background:#f8fafc;"'} title="위로 이동">▲</button>
                 <button type="button" class="mini-btn" data-adm-move-down="${escapeHtml(p.id)}" ${idx === prods.length - 1 ? 'disabled style="opacity:0.4;"' : 'style="background:#f8fafc;"'} title="아래로 이동">▼</button>
@@ -13875,6 +13876,22 @@
         };
       }
 
+      document.querySelectorAll("[data-adm-soldout]").forEach(btn => {
+        btn.onclick = () => {
+          const pid = btn.dataset.admSoldout;
+          const p = getMergedProducts().find(x => x.id === pid);
+          if (!p) return;
+          if (isProdSoldOut(p)) {
+            openStockResetModal(pid);
+            return;
+          }
+          delete cart[pid];
+          saveProdConfig(p.id, p.unit, p.price, p.stepQty, p.boxQty, undefined, true);
+          localStorage.setItem("ord_soldout_" + pid, "1");
+          render();
+          showToast("🔴 품절로 변경했어요");
+        };
+      });
       document.querySelectorAll("[data-del-prod]").forEach(btn => {
         btn.onclick = () => {
           const pid = btn.getAttribute("data-del-prod");
