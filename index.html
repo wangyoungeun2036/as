@@ -5104,12 +5104,12 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           const cardAddr = "서울 구로구 구로3동 197-7 에이스테크노타워 2차 5층 501호 (주)팜체크 02-6970-9939";
           appendBotHtml(`
             <div class="ai-bubble">💳 카드기(단말기) A/S 센터 주소 안내입니다!</div>
-            <div class="ai-ans-card" style="border-color:#8b5cf6;background:#f5f3ff;">
-              <span class="ai-ans-cat" style="background:#ede9fe;color:#6d28d9;">💳 카드기(단말기) 수리센터</span>
+            <div class="ai-ans-card" style="border:2px solid #7c3aed;background:#f5f3ff;">
+              <span class="ai-ans-cat" style="background:#6d28d9;color:#fff;font-size:13px;padding:4px 10px;">💳 <span style="color:#fde047;font-size:14px;">카드기 AS</span> 수리센터</span>
               <div class="ai-ans-title" style="font-size:15px;color:#0f172a;">서울 구로구 구로3동 197-7 에이스테크노타워 2차 5층 501호 (주)팜체크</div>
               <div style="font-size:13px;font-weight:800;color:#1e293b;">연락처: 02-6970-9939</div>
               <div class="ai-ans-warn">⚠️ 박스에 증상과 전화번호를 동봉해서 보내세요!</div>
-              <button type="button" data-ai-copy-addr="${esc(cardAddr)}" style="padding:10px 14px;border-radius:10px;border:none;background:#7c3aed;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;font-family:inherit;">📋 카드기 AS 주소 복사하기</button>
+              <button type="button" data-ai-copy-addr="${esc(cardAddr)}" data-ai-copy-label="카드기 AS" style="padding:11px 14px;border-radius:10px;border:none;background:#7c3aed;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;font-family:inherit;">📋 <span style="color:#fde047;font-size:16px;text-decoration:underline;text-underline-offset:3px;">카드기 AS</span> 주소 복사하기</button>
             </div>
           `);
           return;
@@ -5137,19 +5137,19 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         const cardAddr = "서울 구로구 구로3동 197-7 에이스테크노타워 2차 5층 501호 (주)팜체크 02-6970-9939";
         appendBotHtml(`
           <div class="ai-bubble">📦 AS · 수리 보내실 주소 안내입니다!</div>
-          <div class="ai-ans-card" style="border-color:#3b82f6;background:#eff6ff;">
-            <span class="ai-ans-cat" style="background:#dbeafe;color:#1d4ed8;">📦 기계 AS 보내실 주소</span>
+          <div class="ai-ans-card" style="border:2px solid #2563eb;background:#eff6ff;">
+            <span class="ai-ans-cat" style="background:#1d4ed8;color:#fff;font-size:13px;padding:4px 10px;">🕹️ <span style="color:#fde047;font-size:14px;">기계 AS</span> 보내실 주소</span>
             <div class="ai-ans-title" style="font-size:15px;color:#0f172a;">인천 남동구 논현고잔로 102 1층 메가컴퍼니 자동문앞</div>
             <div style="font-size:13px;font-weight:800;color:#1e293b;">연락처: 010-8452-4422</div>
             <div class="ai-ans-warn">⚠️ ${esc(addrFull)}</div>
-            <button type="button" data-ai-copy-addr="${esc(addrShort)}" style="padding:10px 14px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;font-family:inherit;">📋 기계 AS 주소 복사하기</button>
+            <button type="button" data-ai-copy-addr="${esc(addrShort)}" data-ai-copy-label="기계 AS" style="padding:11px 14px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;font-family:inherit;">📋 <span style="color:#fde047;font-size:16px;text-decoration:underline;text-underline-offset:3px;">기계 AS</span> 주소 복사하기</button>
           </div>
-          <div class="ai-ans-card" style="border-color:#8b5cf6;background:#f5f3ff;">
-            <span class="ai-ans-cat" style="background:#ede9fe;color:#6d28d9;">💳 카드기(단말기) 수리센터</span>
+          <div class="ai-ans-card" style="border:2px solid #7c3aed;background:#f5f3ff;">
+            <span class="ai-ans-cat" style="background:#6d28d9;color:#fff;font-size:13px;padding:4px 10px;">💳 <span style="color:#fde047;font-size:14px;">카드기 AS</span> 수리센터</span>
             <div class="ai-ans-title" style="font-size:15px;color:#0f172a;">서울 구로구 구로3동 197-7 에이스테크노타워 2차 5층 501호 (주)팜체크</div>
             <div style="font-size:13px;font-weight:800;color:#1e293b;">연락처: 02-6970-9939</div>
             <div class="ai-ans-warn">⚠️ 박스에 증상과 전화번호를 동봉해서 보내세요!</div>
-            <button type="button" data-ai-copy-addr="${esc(cardAddr)}" style="padding:10px 14px;border-radius:10px;border:none;background:#7c3aed;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;font-family:inherit;">📋 카드기 AS 주소 복사하기</button>
+            <button type="button" data-ai-copy-addr="${esc(cardAddr)}" data-ai-copy-label="카드기 AS" style="padding:11px 14px;border-radius:10px;border:none;background:#7c3aed;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;font-family:inherit;">📋 <span style="color:#fde047;font-size:16px;text-decoration:underline;text-underline-offset:3px;">카드기 AS</span> 주소 복사하기</button>
           </div>
         `);
       }
@@ -5202,9 +5202,12 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
             try { document.execCommand("copy"); } catch (_) {}
             document.body.removeChild(ta);
           }
-          copyBtn.textContent = "✅ 복사 완료!";
-          if (typeof showToast === "function") showToast("AS 보내실 주소를 복사했어요!");
-          setTimeout(() => { copyBtn.textContent = "📋 AS 주소 바로 복사하기"; }, 2000);
+          const lbl = copyBtn.getAttribute("data-ai-copy-label") || "AS";
+          copyBtn.textContent = `✅ ${lbl} 주소 복사 완료!`;
+          if (typeof showToast === "function") showToast(`${lbl} 주소를 복사했어요!`);
+          setTimeout(() => {
+            copyBtn.innerHTML = `📋 <span style="color:#fde047;font-size:16px;text-decoration:underline;text-underline-offset:3px;">${esc(lbl)}</span> 주소 복사하기`;
+          }, 2000);
           return;
         }
         const grpBtn = e.target.closest("[data-ai-group]");
