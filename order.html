@@ -16055,6 +16055,8 @@
       // 마우스/PC·설정에 따라 터치가 아니라 click 으로만 들어오는 경우
       modal.addEventListener("click", (e) => {
         if (Date.now() - (window.__zoomOpenedAt || 0) < 220) return;
+        if (Date.now() - (window.__zoomMouseDragAt || 0) < 450) return;
+        if (e.target === img && scale > 1.02) return;
         closeZoom(false);
       });
 
