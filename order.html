@@ -1009,6 +1009,46 @@
       url: "https://yvzxpfmymtiartxdqgam.supabase.co",
       key: "sb_publishable_tuRwGyCdpP1eTYB1Tdf_FQ_kL82ltS0"
     };
+    window.__uploadToMediaStorage = async function(dataUrlOrBlob, folder, customName) {
+      try {
+        if (!dataUrlOrBlob) return null;
+        if (typeof dataUrlOrBlob === "string" && /^https?:\/\//i.test(dataUrlOrBlob)) return dataUrlOrBlob;
+        let blob = null;
+        let mime = "image/jpeg";
+        if (typeof dataUrlOrBlob === "string" && dataUrlOrBlob.indexOf("data:") === 0) {
+          const parts = dataUrlOrBlob.split(",");
+          if (parts.length < 2) return null;
+          mime = (parts[0].match(/data:([^;]+)/) || [])[1] || "image/jpeg";
+          const bin = atob(parts[1]);
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          blob = new Blob([arr], { type: mime });
+        } else if (dataUrlOrBlob instanceof Blob) {
+          blob = dataUrlOrBlob;
+          mime = blob.type || "application/octet-stream";
+        } else {
+          return null;
+        }
+        const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : mime.includes("mp4") ? "mp4" : mime.includes("webm") ? "webm" : "jpg";
+        const safeFolder = String(folder || "misc").replace(/[^a-zA-Z0-9_\-]/g, "");
+        const fname = (customName ? String(customName).replace(/[^a-zA-Z0-9_\-]/g, "") : (Date.now() + "_" + Math.random().toString(36).slice(2, 7))) + "." + ext;
+        const objPath = safeFolder + "/" + fname;
+        const res = await fetch(SUPABASE_CONFIG.url + "/storage/v1/object/media/" + objPath, {
+          method: "POST",
+          headers: {
+            "apikey": SUPABASE_CONFIG.key,
+            "Authorization": "Bearer " + SUPABASE_CONFIG.key,
+            "Content-Type": mime,
+            "x-upsert": "true"
+          },
+          body: blob
+        });
+        if (!res.ok) return null;
+        return SUPABASE_CONFIG.url + "/storage/v1/object/public/media/" + objPath;
+      } catch (_) {
+        return null;
+      }
+    };
 
     const FS = (function () {
       const BASE = SUPABASE_CONFIG.url;
@@ -7331,7 +7371,15 @@
         const f = (ocrRes && ocrRes.fields) || {};
         const nick = String(chosenNick || f.name || "").trim() || "사업자등록증";
         if (nick && nick !== "사업자등록증") f.name = nick;
-        const item = { id: "biz_" + Date.now(), kind: "biz", nick: nick, name: nick, phone: formatAuthPhone(auth.phone), addr: "", zip: "", img: dataUrl, at: formatKst24() };
+        const bizId = "biz_" + Date.now();
+        let finalBizImg = dataUrl;
+        if (window.__uploadToMediaStorage) {
+          bizSetStatus("☁️ 사진 저장 중...", "#1d4ed8");
+          const phNorm = String(auth.phone || "").replace(/\D/g, "").replace(/^0/, "");
+          const upUrl = await window.__uploadToMediaStorage(dataUrl, "biz", phNorm + "_" + bizId);
+          if (upUrl) finalBizImg = upUrl;
+        }
+        const item = { id: bizId, kind: "biz", nick: nick, name: nick, phone: formatAuthPhone(auth.phone), addr: "", zip: "", img: finalBizImg, at: formatKst24() };
         saveAddrs(loadAddrs().concat([item]));
         if (f.bizNo || f.name || f.ceo || f.addr || f.bizType || f.bizItem || f.email) {
           saveBizOcr(item.id, f);
@@ -10887,12 +10935,16 @@
           ${tel ? `<a href="tel:${escapeHtml(tel)}" style="margin-left:auto;text-decoration:none;font-size:12px;font-weight:900;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:4px 10px;white-space:nowrap;">📞 전화</a>` : ""}
         </div>
         ${r.img
-          ? `<img src="${escapeHtml(r.img)}" alt="사업자등록증 사진" style="display:block;width:100%;max-height:42vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-top:8px;" />
-             <button type="button" data-bd-save="1" style="width:100%;margin-top:6px;padding:8px;border:1px solid #93c5fd;border-radius:9px;background:#fff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;">📥 사진 저장</button>`
+          ? `<img src="${escapeHtml(r.img)}" id="bdZoomImg" alt="사업자등록증 사진" title="누르면 크게 확대" style="display:block;width:100%;max-height:42vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-top:8px;cursor:zoom-in;" />
+             <div style="display:flex;gap:6px;margin-top:6px;">
+               <button type="button" data-bd-zoom="1" style="flex:1;padding:8px;border:1px solid #2563eb;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;">🔍 크게 확대 보기</button>
+               <button type="button" data-bd-save="1" style="flex:1;padding:8px;border:1px solid #93c5fd;border-radius:9px;background:#fff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;">📥 사진 저장</button>
+             </div>`
           : (r.drive_url
             ? (() => {
                 const dm = String(r.drive_url || "").match(/\/d\/([^/]+)/);
-                const thumb = dm ? `<img src="https://drive.google.com/thumbnail?id=${escapeHtml(dm[1])}&sz=w1200" alt="사업자등록증 사진" style="display:block;width:100%;max-height:42vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-top:8px;" onerror="this.style.display='none';" />` : "";
+                const thumbUrl = dm ? `https://drive.google.com/thumbnail?id=${escapeHtml(dm[1])}&sz=w1600` : "";
+                const thumb = dm ? `<img src="${thumbUrl}" id="bdZoomImg" alt="사업자등록증 사진" title="누르면 크게 확대" style="display:block;width:100%;max-height:42vh;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;margin-top:8px;cursor:zoom-in;" onerror="this.style.display='none';" />` : "";
                 return `${thumb}<a href="${escapeHtml(r.drive_url)}" target="_blank" rel="noopener" style="display:block;margin-top:8px;font-size:13px;font-weight:900;color:#047857;background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:11px;text-align:center;text-decoration:none;">📁 구글 드라이브에 보관됨 · 원본 보기 ↗</a>`;
               })()
             : `<div style="margin-top:8px;font-size:12px;color:#94a3b8;background:#fff;border:1px dashed #cbd5e1;border-radius:10px;padding:14px;text-align:center;">사진이 없어요</div>`)}
@@ -10930,6 +10982,14 @@
       modal.classList.add("open");
       try { bindPhoneClientBlocks(); } catch (_) {}
       try { bindAddrZipButtons(); } catch (_) {}
+      const openBdZoom = () => {
+        const zUrl = r.img || (function(){ const dm = String(r.drive_url || "").match(/\/d\/([^/]+)/); return dm ? ("https://drive.google.com/thumbnail?id=" + dm[1] + "&sz=w1600") : ""; })();
+        if (zUrl && typeof window.openImgZoom === "function") window.openImgZoom([zUrl], 0, dispName);
+      };
+      const bdZoomImgEl = document.getElementById("bdZoomImg");
+      if (bdZoomImgEl) bdZoomImgEl.onclick = openBdZoom;
+      const bdZoomBtnEl = box.querySelector("[data-bd-zoom]");
+      if (bdZoomBtnEl) bdZoomBtnEl.onclick = openBdZoom;
       const readOcrInputs = function () {
         return {
           bizNo: (document.getElementById("bdOcrBizNo")?.value || "").trim(),
@@ -13629,7 +13689,11 @@
                 out = encode(plans[pi][0], plans[pi][1]);
                 if (out.length <= IMG_LIMIT) break;
               }
-              resolve(out);
+              if (out && window.__uploadToMediaStorage) {
+                window.__uploadToMediaStorage(out, "prod").then(u => resolve(u || out)).catch(() => resolve(out));
+              } else {
+                resolve(out);
+              }
             };
             img.onerror = reject;
             img.src = ev.target.result;

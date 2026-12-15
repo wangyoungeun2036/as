@@ -1687,7 +1687,7 @@
           <video id="addVideoPreview" playsinline controls controlsList="nodownload noplaybackrate" disablePictureInPicture oncontextmenu="return false;" style="width:100%;max-height:220px;border-radius:10px;background:#000;"></video>
           <div id="addVideoSize" style="margin-top:4px;font-size:12px;line-height:1.45;color:#475569;"></div>
         </div>
-        <div style="margin-top:6px;font-size:12px;line-height:1.5;color:#6d28d9;">내 폰에서 고른 영상(4MB 이하)은 바로 저장되며, 내려받기 메뉴가 없는 전용 플레이어로 재생됩니다.</div>
+        <div style="margin-top:6px;font-size:12px;line-height:1.5;color:#6d28d9;">내 폰에서 고른 영상(최대 50MB)은 저장소에 바로 올라가며, 내려받기 메뉴가 없는 전용 플레이어로 재생됩니다.</div>
         <button type="button" class="btn" id="clearVideoBtn" style="margin-top:8px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">🗑 영상 삭제</button>
       </div>
       <div class="field" style="display:none;">
@@ -4086,22 +4086,46 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         if (vSize) vSize.textContent = msg || "";
       }
       window.__asShowVideoPreview = showVideoPreview;
-      vInp.addEventListener("change", () => {
+      vInp.addEventListener("change", async () => {
         const f = vInp.files && vInp.files[0];
         if (!f) return;
         const mb = f.size / (1024 * 1024);
-        if (mb > 4.5) {
-          alert(`선택하신 영상이 ${mb.toFixed(1)}MB입니다.\n현재 무료 웹 저장소는 4MB 이하 영상만 바로 올릴 수 있어요.\n(카톡에 나에게 보내기 후 다시 저장하거나 30초 내외로 자르면 2~3MB로 줄어듭니다!)`);
+        if (mb > 49.5) {
+          alert(`선택하신 영상이 ${mb.toFixed(1)}MB입니다.\n저장소 1개 파일 한도(50MB)를 넘어요. 30초~1분 정도로 줄여서 올려 주세요!`);
           vInp.value = "";
           return;
         }
-        const reader = new FileReader();
-        reader.onload = () => {
-          const dataUrl = String(reader.result || "");
-          vUrl.value = dataUrl;
-          showVideoPreview(dataUrl, `선택됨: ${f.name} (${mb.toFixed(2)}MB) · 저장 누르면 바로 반영됩니다.`);
-        };
-        reader.readAsDataURL(f);
+        showVideoPreview(URL.createObjectURL(f), `☁️ 저장소에 올리는 중... (${f.name} · ${mb.toFixed(2)}MB)`);
+        try {
+          const sbUrl = "https://yvzxpfmymtiartxdqgam.supabase.co";
+          const sbKey = "sb_publishable_tuRwGyCdpP1eTYB1Tdf_FQ_kL82ltS0";
+          const mime = f.type || "video/mp4";
+          const ext = mime.includes("webm") ? "webm" : (mime.includes("quicktime") || (f.name || "").toLowerCase().endsWith(".mov") ? "mov" : "mp4");
+          const objPath = "as-video/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "." + ext;
+          const res = await fetch(sbUrl + "/storage/v1/object/media/" + objPath, {
+            method: "POST",
+            headers: { "apikey": sbKey, "Authorization": "Bearer " + sbKey, "Content-Type": mime, "x-upsert": "true" },
+            body: f
+          });
+          if (res.ok) {
+            const pubUrl = sbUrl + "/storage/v1/object/public/media/" + objPath;
+            vUrl.value = pubUrl;
+            showVideoPreview(pubUrl, `✅ 저장소 업로드 완료 (${f.name} · ${mb.toFixed(2)}MB) · 저장 누르면 바로 반영됩니다.`);
+            return;
+          }
+        } catch (_) {}
+        if (mb <= 4.5) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = String(reader.result || "");
+            vUrl.value = dataUrl;
+            showVideoPreview(dataUrl, `선택됨: ${f.name} (${mb.toFixed(2)}MB) · 저장 누르면 바로 반영됩니다.`);
+          };
+          reader.readAsDataURL(f);
+        } else {
+          alert("영상 업로드에 실패했어요. 잠시 후 다시 시도해 주세요.");
+          vInp.value = "";
+        }
       });
       if (vClear) {
         vClear.addEventListener("click", () => {
