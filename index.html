@@ -1363,20 +1363,20 @@
     #asAiChatInput:focus { border-color: #2563eb; }
     #asAiChatVoice {
       flex: 0 0 auto;
-      padding: 10px 15px;
+      padding: 11px 16px;
       border-radius: 999px;
-      border: none;
-      background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.72);
+      background: linear-gradient(135deg, #2563eb 0%, #7c3aed 55%, #ec4899 100%);
       color: #fff;
-      font-size: 13.5px;
+      font-size: 14px;
       font-weight: 900;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 4px;
-      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+      gap: 5px;
       font-family: inherit;
+      animation: aiFabGlow 1.8s ease-in-out infinite;
     }
     #asAiChatVoice.listening {
       background: #fee2e2;
@@ -4880,9 +4880,9 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       </div>
       <div class="ai-chat-body" id="asAiChatBody"></div>
       <form class="ai-chat-foot" id="asAiChatForm">
-        <button type="button" id="asAiChatVoice" title="음성으로 물어보기" aria-label="음성으로 물어보기">🎤 말로 물어보기</button>
         <input type="text" id="asAiChatInput" placeholder="글 입력..." autocomplete="off" style="padding:9px 11px;font-size:13px;">
-        <button type="submit" id="asAiChatSend" style="padding:9px 12px;font-size:12.5px;background:#475569;">전송</button>
+        <button type="submit" id="asAiChatSend" style="padding:9px 11px;font-size:12px;background:#475569;">전송</button>
+        <button type="button" id="asAiChatVoice" title="음성 검색" aria-label="음성 검색">🎤 음성 검색</button>
       </form>
     </div>
   </div>
@@ -5066,7 +5066,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         selectedMachineCat = "";
         partsSearchMode = false;
         appendBotHtml(`
-          <div class="ai-bubble">안녕하세요! 토이즈팝 AI AS 상담입니다 😊\n말(🎤)이나 글로 증상·부품명을 바로 물어보시거나, 아래 분류를 눌러 찾아보세요!</div>
+          <div class="ai-bubble">안녕하세요! 토이즈팝 AI 음성검색입니다 😊\n말(🎤)이나 글로 증상·부품명을 바로 물어보시거나, 아래 분류를 눌러 찾아보세요!</div>
           <div class="ai-chip-row">
             <button type="button" class="ai-chip-btn" style="background:#eef2ff;border-color:#818cf8;color:#3730a3;" data-ai-group="machine">🕹️ 기계관련</button>
             <button type="button" class="ai-chip-btn" style="background:#eef2ff;border-color:#818cf8;color:#3730a3;" data-ai-group="card">💳 카드기관련</button>
@@ -5331,13 +5331,13 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           rec.onend = () => {
             aiRecognition = null;
             voiceBtn.classList.remove("listening");
-            voiceBtn.textContent = "🎤 말로 물어보기";
+            voiceBtn.textContent = "🎤 음성 검색";
             inp.placeholder = "예: 미니 좌우 느려요, 카드기 셋팅, 필증...";
           };
           try { rec.start(); } catch (_) {
             aiRecognition = null;
             voiceBtn.classList.remove("listening");
-            voiceBtn.textContent = "🎤 말로 물어보기";
+            voiceBtn.textContent = "🎤 음성 검색";
           }
         });
       }
