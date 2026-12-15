@@ -5100,6 +5100,20 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       function showCardSubList(subName) {
         selectedMachineCat = "카드기관련";
         partsSearchMode = false;
+        if (subName === "A/S 센터") {
+          const cardAddr = "서울 구로구 구로3동 197-7 에이스테크노타워 2차 5층 501호 (주)팜체크 02-6970-9939";
+          appendBotHtml(`
+            <div class="ai-bubble">💳 카드기(단말기) A/S 센터 주소 안내입니다!</div>
+            <div class="ai-ans-card" style="border-color:#8b5cf6;background:#f5f3ff;">
+              <span class="ai-ans-cat" style="background:#ede9fe;color:#6d28d9;">💳 카드기(단말기) 수리센터</span>
+              <div class="ai-ans-title" style="font-size:15px;color:#0f172a;">서울 구로구 구로3동 197-7 에이스테크노타워 2차 5층 501호 (주)팜체크</div>
+              <div style="font-size:13px;font-weight:800;color:#1e293b;">연락처: 02-6970-9939</div>
+              <div class="ai-ans-warn">⚠️ 박스에 증상과 전화번호를 동봉해서 보내세요!</div>
+              <button type="button" data-ai-copy-addr="${esc(cardAddr)}" style="padding:10px 14px;border-radius:10px;border:none;background:#7c3aed;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;font-family:inherit;">📋 카드기 AS 주소 복사하기</button>
+            </div>
+          `);
+          return;
+        }
         const allCard = getItemsByCategory("카드기관련");
         const matched = allCard.filter(it => {
           const sub = typeof getCardSubCat === "function" ? getCardSubCat(it) : "";
@@ -5120,10 +5134,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
         const boxEl = document.getElementById("asAddressText");
         const addrFull = boxEl ? boxEl.textContent.trim() : "인천 남동구 논현고잔로 102 1층 메가컴퍼니 자동문앞 01084524422";
         const addrShort = "인천 남동구 논현고잔로 102 1층 메가컴퍼니 자동문앞 01084524422";
-        const cardCenters = getItemsByCategory("카드기관련").filter(it => {
-          const sub = typeof getCardSubCat === "function" ? getCardSubCat(it) : "";
-          return sub.includes("센터") || String(it.title || "").includes("센터") || String(it.title || "").includes("주소");
-        });
+        const cardAddr = "서울 구로구 구로3동 197-7 에이스테크노타워 2차 5층 501호 (주)팜체크 02-6970-9939";
         appendBotHtml(`
           <div class="ai-bubble">📦 AS · 수리 보내실 주소 안내입니다!</div>
           <div class="ai-ans-card" style="border-color:#3b82f6;background:#eff6ff;">
@@ -5131,9 +5142,15 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
             <div class="ai-ans-title" style="font-size:15px;color:#0f172a;">인천 남동구 논현고잔로 102 1층 메가컴퍼니 자동문앞</div>
             <div style="font-size:13px;font-weight:800;color:#1e293b;">연락처: 010-8452-4422</div>
             <div class="ai-ans-warn">⚠️ ${esc(addrFull)}</div>
-            <button type="button" data-ai-copy-addr="${esc(addrShort)}" style="padding:10px 14px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;font-family:inherit;">📋 AS 주소 바로 복사하기</button>
+            <button type="button" data-ai-copy-addr="${esc(addrShort)}" style="padding:10px 14px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;font-family:inherit;">📋 기계 AS 주소 복사하기</button>
           </div>
-          ${cardCenters.map(renderAnswerCard).join("")}
+          <div class="ai-ans-card" style="border-color:#8b5cf6;background:#f5f3ff;">
+            <span class="ai-ans-cat" style="background:#ede9fe;color:#6d28d9;">💳 카드기(단말기) 수리센터</span>
+            <div class="ai-ans-title" style="font-size:15px;color:#0f172a;">서울 구로구 구로3동 197-7 에이스테크노타워 2차 5층 501호 (주)팜체크</div>
+            <div style="font-size:13px;font-weight:800;color:#1e293b;">연락처: 02-6970-9939</div>
+            <div class="ai-ans-warn">⚠️ 박스에 증상과 전화번호를 동봉해서 보내세요!</div>
+            <button type="button" data-ai-copy-addr="${esc(cardAddr)}" style="padding:10px 14px;border-radius:10px;border:none;background:#7c3aed;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;font-family:inherit;">📋 카드기 AS 주소 복사하기</button>
+          </div>
         `);
       }
 
