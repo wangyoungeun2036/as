@@ -7782,14 +7782,14 @@
       const authReady = !!(auth.phone && String(auth.pin || "").length === 4);
       const authPhoneText = formatAuthPhone(auth.phone);
       const showForm = _addrFormOpen || _addrFromOrderModal || !!editingAddrId;
-      const slotTotal = Math.max(5, addrs.length);
+      const slotTotal = Math.max(4, addrs.length);
       const slotBtns = [];
       for (let si = 0; si < slotTotal; si++) {
         const a = addrs[si];
         if (a) {
-          slotBtns.push(`<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-tab-slot-pick="${escapeHtml(a.id)}">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`);
+          slotBtns.push(`<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-tab-slot-pick="${escapeHtml(a.id)}" style="font-size:11.5px;padding:7px 4px;white-space:nowrap;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`);
         } else {
-          slotBtns.push(`<button type="button" class="addr-chip" data-tab-slot-add="${si + 1}" style="border:1.5px dashed #93c5fd;background:#f8fbff;color:#1d4ed8;font-weight:800;">+ ${si + 1}번 등록</button>`);
+          slotBtns.push(`<button type="button" class="addr-chip" data-tab-slot-add="${si + 1}" style="border:1.5px dashed #93c5fd;background:#f8fbff;color:#1d4ed8;font-weight:800;font-size:11.5px;padding:7px 2px;white-space:nowrap;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;">+${si + 1}번 등록</button>`);
         }
       }
       let html = `
@@ -7803,10 +7803,10 @@
             <h2 style="margin:0;">✨ 배송지 등록 · 선택 (${addrs.length}/15)</h2>
             <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
               <button type="button" class="mini-btn" id="addrCopyDirectLinkBtn" style="padding:4px 8px;font-size:11.5px;font-weight:900;background:#ecfdf5;color:#047857;border:1.5px solid #6ee7b7;border-radius:8px;white-space:nowrap;">🔗 전용링크</button>
-              <button type="button" class="mini-btn" id="addrTabAddMoreBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(6~15)</button>
+              <button type="button" class="mini-btn" id="addrTabAddMoreBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(5~15)</button>
             </div>
           </div>
-          <div class="chip-row" style="flex-wrap:wrap;margin-bottom:${showForm ? "12px" : "2px"};">
+          <div class="chip-row" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:${showForm ? "12px" : "2px"};">
             ${slotBtns.join("")}
           </div>
           <div style="margin-bottom:8px;"><button type="button" class="va-addr-sparkle-btn" onclick="window.__openVoiceAddrModal && window.__openVoiceAddrModal()" style="width:100%;padding:11px 12px;border-radius:12px;border:2px solid #8b5cf6;background:linear-gradient(135deg,#ede9fe 0%,#dbeafe 100%);color:#4c1d95;font-size:14px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">🎤 말로 주소 등록하기</button>
@@ -14665,23 +14665,23 @@
       const selAddr = addrs.find(a => a.id === selId) || null;
 
       let addrHtml = "";
-      const slotTotal = Math.max(5, addrs.length);
+      const slotTotal = Math.max(4, addrs.length);
       const slotBtns = [];
       for (let si = 0; si < slotTotal; si++) {
         const a = addrs[si];
         if (a) {
-          slotBtns.push(`<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-modal-addr="${escapeHtml(a.id)}">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`);
+          slotBtns.push(`<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-modal-addr="${escapeHtml(a.id)}" style="font-size:11.5px;padding:7px 4px;white-space:nowrap;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`);
         } else {
-          slotBtns.push(`<button type="button" class="addr-chip" data-modal-add-addr="${si + 1}" style="border:1.5px dashed #93c5fd;background:#f8fbff;color:#1d4ed8;font-weight:800;">+ ${si + 1}번 등록</button>`);
+          slotBtns.push(`<button type="button" class="addr-chip" data-modal-add-addr="${si + 1}" style="border:1.5px dashed #93c5fd;background:#f8fbff;color:#1d4ed8;font-weight:800;font-size:11.5px;padding:7px 2px;white-space:nowrap;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;">+${si + 1}번 등록</button>`);
         }
       }
       addrHtml = `
         <div class="addr-strip addr-highlight" style="margin-bottom:10px;">
           <div class="addr-strip-head" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
             <span>✨ 받을 배송지 선택 (${addrs.length}/15)</span>
-            <button type="button" class="mini-btn" id="modalGoAddrBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(6~15)</button>
+            <button type="button" class="mini-btn" id="modalGoAddrBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(5~15)</button>
           </div>
-          <div class="chip-row" style="flex-wrap:wrap;">
+          <div class="chip-row" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;">
             ${slotBtns.join("")}
           </div>
           ${selAddr ? `<div class="selected-addr-detail"><b>${escapeHtml(selAddr.nick)}</b> · ${escapeHtml(selAddr.name)} (${escapeHtml(selAddr.phone)})<br/>${zipOfAddr(selAddr) ? `<b style="color:#0e7490;">📮 [${zipOfAddr(selAddr)}]</b> ` : ""}${escapeHtml(selAddr.addr)}</div>` : ""}
