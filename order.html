@@ -15966,6 +15966,16 @@
       };
     })();
   </script>
+  <style>
+    @keyframes vaMicPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(220,38,38,0.65), 0 4px 14px rgba(124,58,237,0.4); transform: scale(1); }
+      50% { box-shadow: 0 0 0 10px rgba(220,38,38,0), 0 6px 20px rgba(220,38,38,0.55); transform: scale(1.025); }
+    }
+    .va-mic-listening {
+      background: linear-gradient(135deg, #dc2626 0%, #f97316 100%) !important;
+      animation: vaMicPulse 1s infinite !important;
+    }
+  </style>
   <!-- 🎤 말로 주소 등록 (테스트 중) 모달 -->
   <div id="voiceAddrModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.62);z-index:98;align-items:center;justify-content:center;padding:14px;">
     <div style="width:100%;max-width:410px;background:#fff;border-radius:18px;padding:16px;box-shadow:0 20px 44px rgba(15,23,42,0.36);display:flex;flex-direction:column;gap:10px;">
@@ -16096,9 +16106,10 @@
             return;
           }
           state.phone = phone;
-          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${phone}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 전화번호가 맞습니까?</div>`;
+          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${phone}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 전화번호가 맞습니까? (예 / 아니오 로 말씀하세요)</div>`;
           heardBox.style.display = "block";
           confirmRow.style.display = "flex";
+          speakAndListen("예 또는 아니오로 말씀해 주세요", true);
         } else if (step === 2) {
           state.addr = val;
           state.zip = "";
@@ -16116,14 +16127,16 @@
             }
           } catch (_) {}
           statusEl.textContent = "";
-          heardBox.innerHTML = `${state.zip ? `<span style="display:inline-block;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:1px 6px;font-size:12px;margin-bottom:4px;">📮 우편번호 ${state.zip}</span><br/>` : ""}<div style="font-size:14.5px;color:#1e3a8a;">${val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 주소가 맞습니까?</div>`;
+          heardBox.innerHTML = `${state.zip ? `<span style="display:inline-block;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:1px 6px;font-size:12px;margin-bottom:4px;">📮 우편번호 ${state.zip}</span><br/>` : ""}<div style="font-size:14.5px;color:#1e3a8a;">${val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 주소가 맞습니까? (예 / 아니오 로 말씀하세요)</div>`;
           heardBox.style.display = "block";
           confirmRow.style.display = "flex";
+          speakAndListen("이 주소가 맞습니까? 예 또는 아니오로 말씀해 주세요", true);
         } else if (step === 3) {
           state.name = val;
-          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 이름으로 바로 등록할까요?</div>`;
+          heardBox.innerHTML = `<div style="font-size:16px;color:#1e3a8a;">${val}</div><div style="font-size:12.5px;color:#475569;margin-top:2px;">이 이름으로 바로 등록할까요? (예 / 아니오 로 말씀하세요)</div>`;
           heardBox.style.display = "block";
           confirmRow.style.display = "flex";
+          speakAndListen("이 이름으로 등록할까요? 예 또는 아니오로 말씀해 주세요", true);
         }
       }
 
@@ -16139,17 +16152,27 @@
         rec.interimResults = false;
         rec.maxAlternatives = 1;
         listening = true;
-        micBtn.textContent = "⏹ 듣는 중... (말씀하세요)";
-        statusEl.textContent = "듣고 있어요...";
+        let gotResult = false;
+        micBtn.classList.add("va-mic-listening");
+        micBtn.textContent = "🔴 인식 중... 말씀하세요 ✨";
+        statusEl.textContent = "🎤 마이크가 켜져 있어요! 지금 말씀하세요.";
         rec.onresult = (ev) => {
           const t = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
           if (t) {
+            gotResult = true;
             manualInp.value = t;
             handleValue(t);
           }
         };
-        rec.onerror = () => { statusEl.textContent = "잘 안 들렸어요. 아래 버튼을 눌러 다시 말씀해 주세요."; };
-        rec.onend = () => { listening = false; micBtn.textContent = "🎤 말하기"; };
+        rec.onerror = () => { statusEl.textContent = "인식 대기 중... 다시 말씀해 주세요."; };
+        rec.onend = () => {
+          listening = false;
+          micBtn.classList.remove("va-mic-listening");
+          micBtn.textContent = "🎤 말하기 (켜기)";
+          if (!gotResult && modal.style.display === "flex" && !(window.speechSynthesis && window.speechSynthesis.speaking)) {
+            setTimeout(() => { if (modal.style.display === "flex" && !listening) startMic(); }, 350);
+          }
+        };
         try { rec.start(); } catch (_) { listening = false; micBtn.textContent = "🎤 말하기"; }
       }
 
