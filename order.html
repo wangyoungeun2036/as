@@ -8076,13 +8076,33 @@
         let remoteAuth = null;   // 이미 서버에 있는 번호인지 확인한 결과 (아래 등록에서 재사용)
         const saveLabel0 = saveBtn ? saveBtn.textContent : "";
         if (needReg) {
-          // 🔑 첫 등록 팝업 — "주소록 관리를 위해 전화번호 + 4자리 PIN 설정이 필요합니다"
-          //  · 팝업에서 설정·확인을 마치면 **그대로 이 배송지 등록까지 이어서** 진행됩니다
+          // 🔑 첫 등록 팝업 — 말로 주소 등록에서 4자리 PIN까지 이미 입력했으면 팝업 없이 바로 등록
           if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "번호·PIN 확인 중..."; }
           let got = null;
           try {
             const firstPhone = (String(phone || "").replace(/\D/g, "") === "0100000000") ? "" : phone;
-            got = await openFirstAuthModal(firstPhone);
+            const phoneDigits = String(firstPhone || "").replace(/\D/g, "");
+            const vPin = String(window.__voiceAddrPin || "").replace(/\D/g, "").slice(0, 4);
+            window.__voiceAddrPin = "";
+            if (vPin.length === 4 && phoneDigits.length >= 9 && phoneDigits.length <= 11) {
+              try {
+                const rem = await remoteLoadAddrs(phoneDigits, vPin);
+                if (rem && rem.ok !== false) {
+                  saveCustomerAuth(phoneDigits, vPin);
+                  try {
+                    if (Array.isArray(rem.addrs) && rem.addrs.length) {
+                      saveAddrs(mergeAddrs(loadAddrs(), rem.addrs));
+                    }
+                  } catch (_) {}
+                  got = { phone: phoneDigits, pin: vPin, remote: rem };
+                } else if (rem && rem.ok === false) {
+                  showToast("이미 등록된 번호예요 · 기존 4자리 PIN을 입력해 주세요");
+                }
+              } catch (_) {}
+            }
+            if (!got) {
+              got = await openFirstAuthModal(firstPhone);
+            }
           } catch (_) { got = null; }
           finally { if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = saveLabel0; } }
           if (!got) return;
@@ -14191,14 +14211,7 @@
           }
         };
         m.classList.add("open");
-        const _vPin = String(window.__voiceAddrPin || "").replace(/\D/g, "").slice(0, 4);
-        window.__voiceAddrPin = "";
-        if (_vPin.length === 4 && pin && okBtn && ph && ph.value) {
-          pin.value = _vPin;
-          setTimeout(() => { okBtn.click(); }, 120);
-        } else {
-          setTimeout(() => { try { (ph && !ph.value ? ph : (pin || ph)).focus(); } catch (_) {} }, 250);
-        }
+        setTimeout(() => { try { (ph && !ph.value ? ph : (pin || ph)).focus(); } catch (_) {} }, 250);
       });
     }
 
