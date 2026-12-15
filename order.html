@@ -817,10 +817,13 @@
         <input type="checkbox" id="prodImgsOcrApplyChk" checked style="width:16px;height:16px;accent-color:#16a34a;flex-shrink:0;" />
         <span>인식된 라벨 정보로 상품코드·상품명·규격·가격도 함께 바꾸기</span>
       </label>
-      <label id="prodImgsAddLabel" style="display:block;text-align:center;padding:10px;border-radius:10px;border:1.5px dashed #3b82f6;background:#eff6ff;color:#1d4ed8;font-size:13px;font-weight:900;cursor:pointer;margin-bottom:6px;">
-        ➕ 사진 추가하기 (최대 3장 · Ctrl+V 붙여넣기)
-        <input type="file" id="prodImgsModalFile" accept="image/*" multiple style="display:none;" />
-      </label>
+      <div id="prodImgsAddLabel" style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+        <label style="flex:0 0 auto;padding:9px 13px;border-radius:10px;border:1.5px solid #3b82f6;background:#eff6ff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">
+          ➕ 사진 추가
+          <input type="file" id="prodImgsModalFile" accept="image/*" multiple style="display:none;" />
+        </label>
+        <span tabindex="0" style="flex:1;padding:9px 10px;border-radius:10px;border:1.5px dashed #60a5fa;background:#fff;color:#1d4ed8;font-size:12px;font-weight:800;text-align:center;cursor:text;">📋 여기 클릭 후 Ctrl+V</span>
+      </div>
       <div style="font-size:11.5px;color:#64748b;text-align:center;margin-bottom:10px;">💡 PC에서는 사진 복사 후 이 창에서 Ctrl+V로 바로 붙일 수 있어요.</div>
       <div style="display:flex;gap:8px;">
         <button type="button" class="btn" id="prodImgsCancelBtn" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">취소</button>
@@ -14066,7 +14069,7 @@
               wrap.appendChild(del);
               grid.appendChild(wrap);
             });
-            if (addLbl) addLbl.style.display = curImgs.length >= 3 ? "none" : "block";
+            if (addLbl) addLbl.style.display = curImgs.length >= 3 ? "none" : "flex";
           };
           drawGrid();
           const handleEditProdFiles = async (files) => {
