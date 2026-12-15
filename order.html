@@ -799,7 +799,7 @@
     <div id="zoomStageRow" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;width:100%;max-width:1280px;max-height:calc(100vh - 110px);overflow:hidden;">
       <div style="position:relative;display:flex;align-items:center;justify-content:center;flex:1 1 360px;min-width:0;max-width:100%;overflow:hidden;">
         <button type="button" id="zoomPrevBtn" style="display:none;position:absolute;left:4px;top:50%;transform:translateY(-50%);z-index:4;width:36px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,0.35);background:rgba(15,23,42,0.65);color:#fff;font-size:20px;font-weight:900;cursor:pointer;">‹</button>
-        <img id="zoomImg" src="" alt="" draggable="false" style="max-width:100%;max-height:min(76vh, calc(100vh - 190px));border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;" />
+        <img id="zoomImg" src="" alt="" draggable="false" style="cursor:grab;max-width:100%;max-height:min(76vh, calc(100vh - 190px));border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;" />
         <button type="button" id="zoomNextBtn" style="display:none;position:absolute;right:4px;top:50%;transform:translateY(-50%);z-index:4;width:36px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,0.35);background:rgba(15,23,42,0.65);color:#fff;font-size:20px;font-weight:900;cursor:pointer;">›</button>
       </div>
       <div id="zoomBizPanel" style="display:none;flex:0 0 auto;width:min(360px, 100%);max-height:min(74vh, calc(100vh - 130px));overflow-y:auto;background:#f8fafc;border:1.5px solid #93c5fd;border-radius:14px;padding:12px;z-index:5;touch-action:auto;-webkit-user-select:text;user-select:text;cursor:default;">
@@ -15876,11 +15876,13 @@
 
       let mouseDragging = false, mouseMoved = false, mStartX = 0, mStartY = 0, mLastTx = 0, mLastTy = 0;
       modal.addEventListener("mousedown", (e) => {
-        if (e.button !== 0 || scale <= 1.02) return;
-        if (isBackBtn(e.target) || isNavBtn(e.target) || (e.target && e.target.closest && e.target.closest("#zoomSaveBtn"))) return;
+        if (e.button !== 0) return;
+        if (isBackBtn(e.target) || isNavBtn(e.target) || (e.target && e.target.closest && (e.target.closest("#zoomSaveBtn") || e.target.closest("#zoomBizPanel")))) return;
+        if (e.target !== img && scale <= 1.02) return;
         mouseDragging = true; mouseMoved = false;
         mStartX = e.clientX; mStartY = e.clientY;
         mLastTx = tx; mLastTy = ty;
+        img.style.cursor = "grabbing";
         e.preventDefault();
       });
       window.addEventListener("mousemove", (e) => {
@@ -15895,6 +15897,7 @@
       window.addEventListener("mouseup", () => {
         if (mouseDragging) {
           mouseDragging = false;
+          img.style.cursor = "grab";
           if (mouseMoved) {
             window.__zoomMouseDragAt = Date.now();
           }
