@@ -13897,17 +13897,17 @@
           const ph = parts[0] || "";
           const idx = Number(parts[1]);
           const rec = (ADDR_BOOK.list || []).find(x => normPhone(x && x.phone) === normPhone(ph));
-          if (!rec || !Array.isArray(rec.addrs)) return;
+          if (!rec || !Array.isArray(rec.addrs)) { showToast("대상 주소를 찾지 못했어요. 새로고침 후 다시 눌러 주세요."); return; }
           const allAddrs = rec.addrs;
-          const shipList = allAddrs.filter(x => !isBizAddr(x));
-          const bizList = allAddrs.filter(isBizAddr);
+          const shipList = allAddrs.filter(x => !isBizAddr(x) && !(x && x.isMetaBlocked));
+          const keepRest = allAddrs.filter(x => isBizAddr(x) || (x && x.isMetaBlocked));
           const target = shipList[idx];
-          if (!target) return;
+          if (!target) { showToast("주소 인덱스가 바뀌었어요. 새로고침 후 다시 눌러 주세요."); return; }
           if (!confirm(`[${target.nick || target.name || "배송지"}] ${target.addr || ""}\n이 주소를 삭제할까요?`)) return;
-          const pw = prompt("삭제하려면 관리자 비밀번호를 입력해 주세요:");
+          const pw = (sessionStorage.getItem("ord_admin_pw") || "").trim() || prompt("삭제하려면 관리자 비밀번호를 입력해 주세요:");
           if (!pw) return;
           const nextShip = shipList.filter((_, i) => i !== idx);
-          const nextAll = nextShip.concat(bizList);
+          const nextAll = nextShip.concat(keepRest);
           const doneBusy = window.setBtnBusy(btn, "삭제 중...");
           try {
             if (nextAll.length === 0) {
