@@ -1867,7 +1867,7 @@
       };
       const subEl = document.getElementById("ordQtySub");
       if (subEl) subEl.innerHTML =
-        '<b style="font-size:14px;color:#0f172a;">' + escapeHtml((o.addr && o.addr.nick) || "") + '</b> <span style="color:#1d4ed8;font-weight:900;">' + escapeHtml((o.addr && o.addr.phone) || "") + '</span><br>' +
+        '<b style="font-size:14px;color:#0f172a;">' + escapeHtml((o.addr && o.addr.nick) || "") + '</b> <span style="color:#1d4ed8;font-weight:900;">' + escapeHtml(displayPhone(o.addr && o.addr.phone)) + '</span><br>' +
         '<span style="font-size:11.5px;color:#64748b;">' + escapeHtml(displayKst24(o.date)) + (o.orderSeqNo ? " · No." + escapeHtml(o.orderSeqNo) : "") + ' · −/+ 로 조절하거나 숫자를 직접 넣으세요</span>';
       const listEl = document.getElementById("ordQtyList");
       if (listEl) listEl.innerHTML = ordQtyRowsHtml();
@@ -1953,7 +1953,7 @@
         '<div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-bottom:6px;">이 주문을 취소할까요? 차감된 재고도 복구됩니다.</div>' +
         ((opts && opts.fromZero) ? '<div style="font-size:12.5px;color:#b45309;font-weight:800;margin-bottom:6px;">수량을 모두 0으로 바꾸셔서 주문 취소로 진행합니다.</div>' : "") +
         '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;font-size:12.5px;color:#475569;line-height:1.6;margin-bottom:9px;word-break:keep-all;">' +
-          '<b>' + escapeHtml((o.addr && o.addr.nick) || "") + '</b> · ' + escapeHtml((o.addr && o.addr.phone) || "") + '<br>' +
+          '<b>' + escapeHtml((o.addr && o.addr.nick) || "") + '</b> · ' + escapeHtml(displayPhone(o.addr && o.addr.phone)) + '<br>' +
           escapeHtml(itemsTxt) + '<br>합계 ' + total.toLocaleString("ko-KR") + '원</div>' +
         '<div style="font-size:12.5px;line-height:1.75;">· 재고가 잡힌 상품은 <b>주문한 수량만큼 재고가 되살아납니다</b>.<br>· 취소한 주문은 관리자 <b>🚫 취소</b> 목록에 남고, 손님 🧾 주문내역에는 <b>🚫 주문취소</b>로 보여요.<br>· <b>미처리</b> 건수·미처리 일괄 인쇄·장부/송장 CSV 에서는 빠집니다.</div>';
       const yes = document.getElementById("ordCancelYesBtn");
@@ -5042,6 +5042,10 @@
     function escapeHtml(s) {
       return String(s || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     }
+    function displayPhone(ph) {
+      const s = String(ph || "").trim();
+      return (!s || s === "010-0000-0000") ? "전화번호 미입력" : s;
+    }
 
     // === 📮 관리자에서 고친 배송지 → 손님 배송지 목록에도 반영 ===
     //  · 손님 배송지는 전화번호+PIN 으로만 열리기 때문에 관리자가 직접 고칠 수 없습니다.
@@ -6332,7 +6336,7 @@
       ctx.font = "bold 24px 'Pretendard', sans-serif";
       ctx.fillText("받는  분: " + receiverLabel, pad, y); y += 34;
       ctx.font = "bold 25px 'Pretendard', sans-serif";
-      ctx.fillText("연 락 처: " + orderObj.addr.phone, pad, y); y += 34;
+      ctx.fillText("연 락 처: " + displayPhone(orderObj.addr.phone), pad, y); y += 34;
       ctx.font = "bold 24px 'Pretendard', sans-serif";
       addrLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 32; });
       if (memoLines.length) {
@@ -8055,7 +8059,7 @@
                   <button type="button" class="mini-btn" data-del-addr="${escapeHtml(a.id)}" style="color:#dc2626;">삭제</button>
                 </div>
               </div>
-              <div style="font-size:12.5px;color:#334155;">${escapeHtml(a.name)} · ${escapeHtml(a.phone)}<br/>${zipOfAddr(a) ? `<span style="display:inline-block;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:0 5px;font-size:11.5px;font-weight:800;">📮 [${zipOfAddr(a)}]</span> ` : ""}${escapeHtml(a.addr)}${a.memo ? `<br/><span style="color:#0369a1;font-weight:700;">비고: ${escapeHtml(a.memo)}</span>` : ""}</div>
+              <div style="font-size:12.5px;color:#334155;">${escapeHtml(a.name)} · ${escapeHtml(displayPhone(a.phone))}<br/>${zipOfAddr(a) ? `<span style="display:inline-block;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:6px;padding:0 5px;font-size:11.5px;font-weight:800;">📮 [${zipOfAddr(a)}]</span> ` : ""}${escapeHtml(a.addr)}${a.memo ? `<br/><span style="color:#0369a1;font-weight:700;">비고: ${escapeHtml(a.memo)}</span>` : ""}</div>
             </div>
           `;
         });
@@ -8405,7 +8409,7 @@
         if (!name) name = nick || addr.split(/\s+/).slice(0, 2).join(" ") || "배송지";
         if (!nick) nick = name;   // 닉네임은 받는 분과 같게
         if (!nick) nick = "배송지";
-        if (!phone) phone = "010-0000-0000";
+        if (!phone) phone = "전화번호 미입력";
 
         // 📮 등록 전 주소 확인: 우편번호로 주소가 맞는지 확인하고, 애매하면 손님에게 바로 묻는다
         if (!zip) zip = extractZipFromText(addr).zip;
@@ -8490,7 +8494,7 @@
           const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ""; };
           setVal("fNick", nick);
           setVal("fName", name);
-          setVal("fPhone", phone === "010-0000-0000" ? "" : phone);
+          setVal("fPhone", (phone === "010-0000-0000" || phone === "전화번호 미입력") ? "" : phone);
           setVal("fAddr", addr);
           setVal("fMemo", memo);
           if (zip) setVal("fZip", zip);
@@ -11742,7 +11746,7 @@
                         <span style="flex:0 0 auto;background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">📦 받는분</span>
                         <span style="font-size:17px;font-weight:900;color:#0f172a;letter-spacing:-0.2px;">${escapeHtml(o.addr.nick)}</span>
                         ${(o.addr.name && o.addr.name !== o.addr.nick) ? `<span style="font-size:12px;font-weight:700;color:#64748b;">(${escapeHtml(o.addr.name)})</span>` : ""}
-                        <span style="font-size:15px;font-weight:800;color:#1d4ed8;white-space:nowrap;">${escapeHtml(o.addr.phone)}</span>
+                        <span style="font-size:15px;font-weight:800;color:${displayPhone(o.addr.phone) === "전화번호 미입력" ? "#64748b" : "#1d4ed8"};white-space:nowrap;">${escapeHtml(displayPhone(o.addr.phone))}</span>
                       </div>
                     </div>
               <div style="color:#475569;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -11828,7 +11832,7 @@
                   <input type="text" id="oeName_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.name)}" placeholder="받는분" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
                 </div>
                 <div class="grid-2" style="margin-bottom:4px;">
-                  <input type="text" id="oePhone_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.phone)}" placeholder="연락처" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+                  <input type="text" id="oePhone_${escapeHtml(o.id)}" value="${escapeHtml(displayPhone(o.addr.phone) === "전화번호 미입력" ? "" : o.addr.phone)}" placeholder="연락처" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
                   <input type="text" id="oeClientCode_${escapeHtml(o.id)}" value="${escapeHtml(getClientCodeForAddr(o.addr))}" placeholder="거래처코드" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #93c5fd;border-radius:6px;font-size:12px;" />
                 </div>
                 <input type="text" id="oeZip_${escapeHtml(o.id)}" inputmode="numeric" maxlength="5" value="${escapeHtml(confirmedZipOfOrder(o))}" placeholder="우편번호 5자리 (주소로 자동 조회)" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #a5f3fc;border-radius:6px;font-size:12px;margin-bottom:6px;background:#f0fdff;font-weight:800;color:#0e7490;" />
@@ -14912,7 +14916,7 @@
       if (!addr) { showToast("주소를 입력해 주세요."); return null; }
       if (!name) name = nick || addr.split(/\s+/).slice(0, 2).join(" ") || "배송지";
       nick = name; // 신규 등록 시 닉네임은 받는 분 명칭과 일치
-      if (!phone) phone = "010-0000-0000";
+      if (!phone) phone = "전화번호 미입력";
 
       // 📮 등록 전 주소 확인 (배송지 탭과 같은 로직)
       if (!zip) zip = extractZipFromText(addr).zip;
@@ -15223,7 +15227,7 @@
             <span style="font-size:15.5px;font-weight:900;color:#0f172a;min-width:0;word-break:keep-all;">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick || "배송지")}</span>
             ${badge}
           </div>
-          <div style="margin-top:3px;font-size:12.5px;color:#475569;line-height:1.5;">${escapeHtml(a.name || "")}${a.phone ? " · " + escapeHtml(a.phone) : ""}</div>
+          <div style="margin-top:3px;font-size:12.5px;color:#475569;line-height:1.5;">${escapeHtml(a.name || "")} · ${escapeHtml(displayPhone(a.phone))}</div>
           <div style="margin-top:2px;font-size:12.5px;color:#1e293b;line-height:1.5;word-break:keep-all;">${zip ? `📮 [${zip}] ` : ""}${escapeHtml(a.addr || "")}</div>
         </button>`;
     }
@@ -15388,7 +15392,7 @@
 
       const textLines = [
         `[상품 주문서] ${orderObj.date}`,
-        `배송지: ${orderObj.addr.nick} / ${orderObj.addr.name} (${orderObj.addr.phone})`,
+        `배송지: ${orderObj.addr.nick} / ${orderObj.addr.name} (${displayPhone(orderObj.addr.phone)})`,
         `주소: ${orderObj.addr.addr}`,
         ...orderObj.items.map(it => `- ${it.title} [${it.unit}] × ${it.qty} = ${it.price > 0 ? (it.qty * it.price).toLocaleString("ko-KR") + "원" : "가격문의"}`),
         orderObj.memo ? `메모: ${orderObj.memo}` : ""
