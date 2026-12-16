@@ -15730,7 +15730,7 @@
           memo: guestMemoFromBulk,
           zip: gPreviewOk.zip || gZip
         };
-        ordererDigits = gPhoneDigits;
+        ordererDigits = String(gPhone || "").replace(/\D/g, "");
       } else {
         const addrs = loadAddrs();
         selAddr = addrs.find(a => a.id === getSelectedAddrId()) || addrs[0];
