@@ -5663,9 +5663,8 @@
       _addrsPullAt = Date.now();
       try {
         const data = await remoteLoadAddrs(auth.phone, auth.pin);
-        if (!data || !data.ok || !Array.isArray(data.addrs) || !data.addrs.length) return false;
-        const merged = mergeAddrs(data.addrs, loadAddrs());
-        saveAddrs(merged);
+        if (!data || !data.ok || !Array.isArray(data.addrs)) return false;
+        saveAddrs(data.addrs);
         return true;
       } catch (_) { return false; }
     }
@@ -15838,7 +15837,7 @@
       // 📍 배송지 탭을 열면 서버의 최신 배송지를 조용히 받아 옵니다 (관리자 수정·다른 기기 변경 반영)
       if (tab === "address") {
         if (!_addrFromOrderModal) { _addrFormOpen = false; editingAddrId = null; }
-        refreshMyAddrsFromServer().then(function (ok) { if (ok && activeTab === "address") render(); }).catch(function () {});
+        refreshMyAddrsFromServer(true).then(function (ok) { if (ok && activeTab === "address") render(); }).catch(function () {});
       } else {
         _addrFromOrderModal = false;
         _addrFormOpen = false;
