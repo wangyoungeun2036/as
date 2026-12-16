@@ -16120,8 +16120,6 @@
       _pendingOrder = null;
       _receiptDone = true;
 
-      // 미리보기의 '접수 시 자동 부여' → 확정된 주문번호(예: 20261211.1)로 영수증을 다시 그립니다
-      if (seqNo) {
       // 영수증 2번 보여주지 않고 바로 닫기 (입금 계좌는 🧾 주문내역에서 확인 가능)
       _askBankCopyOnReceiptClose = false;
       closeReceiptModal();
