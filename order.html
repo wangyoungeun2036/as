@@ -10658,7 +10658,7 @@
     //  · 서버 addresses 표(전화번호+PIN 별 배송지)를 관리자 비밀번호로 한 번에 받아옵니다
     //  · 서버에 목록 함수가 아직 없으면(404) 한 번만 실행할 SQL을 보여 줍니다
     const ADDRBOOK_SQL = `create or replace function public.admin_get_addresses(p_pw text)\nreturns jsonb language plpgsql security definer as $$\ndeclare rows_out jsonb;\nbegin\n  if not public._is_admin(p_pw) then return jsonb_build_object('ok', false, 'error', '관리자 인증 필요'); end if;\n  select coalesce(jsonb_agg(jsonb_build_object('phone', a.phone, 'addrs', a.addrs, 'updated_at', a.updated_at)), '[]'::jsonb)\n    into rows_out from public.addresses a;\n  return jsonb_build_object('ok', true, 'addresses', rows_out);\nend;\n$$;\ngrant execute on function public.admin_get_addresses(text) to anon;`;
-    let ADDR_BOOK = { list: [], at: "", error: "", needSql: false, loading: false, asked: false };
+    let ADDR_BOOK = { list: [], at: "", error: "", needSql: false, loading: false, asked: false, search: "" };
     // 📍 등록 주소 탭: 확정 전 배송지의 우편번호를 AI가 한 번 찾아 추천으로 보여 줍니다 (10분에 한 번·최대 12건)
     let _addrZipScanAt = 0;
     async function autoRecommendAddrZips() {
@@ -10759,9 +10759,42 @@
         return String(b.at).localeCompare(String(a.at));
       });
       const newCount = rows.filter(r => r.n === 0).length;
+      const abQuery = String(ADDR_BOOK.search || "").trim().toLowerCase();
+      const abQueryDigits = abQuery.replace(/\D/g, "");
+      const abClientNamesFor = function (code) {
+        const cc = String(code || "").trim();
+        if (!cc || typeof CLIENT_DB === "undefined" || !Array.isArray(CLIENT_DB.list)) return "";
+        const c = CLIENT_DB.list.find(x => String((x && x.c) || "").trim() === cc);
+        if (!c) return "";
+        return [c.n, c.d, c.l].filter(Boolean).join(" ").toLowerCase();
+      };
+      const abMatchAddr = function (r, a) {
+        if (!abQuery) return true;
+        const textPool = [
+          a && a.name,
+          a && a.nick,
+          a && a.phone,
+          r && r.phoneRaw,
+          r && r.phone,
+          abClientNamesFor(addrClientCodeFor(a))
+        ].filter(Boolean).join(" ").toLowerCase();
+        if (textPool.indexOf(abQuery) >= 0) return true;
+        if (abQueryDigits) {
+          const phPool = [
+            String((r && r.phone) || "").replace(/\D/g, ""),
+            String((r && r.phoneRaw) || "").replace(/\D/g, ""),
+            String((a && a.phone) || "").replace(/\D/g, "")
+          ].join(" ");
+          if (phPool.indexOf(abQueryDigits) >= 0) return true;
+        }
+        return false;
+      };
       // ✅ 배송지(주소) 단위 매칭 현황 — 미매칭/매칭완료 탭
       let missN = 0, doneN = 0;
-      rows.forEach(r => r.addrs.forEach(a => { if (addrClientCodeFor(a)) doneN++; else missN++; }));
+      rows.forEach(r => r.addrs.forEach(a => {
+        if (!abMatchAddr(r, a)) return;
+        if (addrClientCodeFor(a)) doneN++; else missN++;
+      }));
       const flt = (ADDR_BOOK.filter === "done" || ADDR_BOOK.filter === "all") ? ADDR_BOOK.filter : "miss";
       const passFlt = function (a) {
         const has = !!addrClientCodeFor(a);
@@ -10778,6 +10811,10 @@
           <h2 style="margin-bottom:6px;">📍 등록 주소 (${rows.length}명)</h2>
           <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:8px;">손님이 <b>주문 없이 먼저 등록</b>한 배송지까지 모두 보입니다 · <b style="color:#b45309;">🆕 미주문 신규 ${newCount}명</b>${ADDR_BOOK.at ? ` · ${escapeHtml(ADDR_BOOK.at)} 기준` : ""}</div>
           <button type="button" class="mini-btn" id="addrBookReloadBtn" style="width:100%;margin-bottom:8px;padding:8px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">${ADDR_BOOK.loading ? "⏳ 불러오는 중..." : "🔄 등록 주소 새로고침"}</button>
+          <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
+            <input id="addrBookSearchInput" type="search" value="${escapeHtml(ADDR_BOOK.search || "")}" placeholder="🔍 전화번호 · 받는분 · 상호 검색..." style="flex:1;min-width:0;padding:9px 11px;border:1.5px solid #93c5fd;border-radius:10px;font-size:13.5px;background:#fff;color:#0f172a;" />
+            ${abQuery ? `<button type="button" id="addrBookSearchClearBtn" class="mini-btn" style="padding:8px 11px;background:#f1f5f9;color:#334155;border-color:#cbd5e1;font-weight:900;">✕</button>` : ""}
+          </div>
           <div style="display:flex;gap:5px;margin-bottom:8px;">
             ${tabBtn("miss", "❓ 미매칭", missN, "#c2410c")}
             ${tabBtn("done", "✅ 매칭완료", doneN, "#15803d")}
@@ -10826,7 +10863,7 @@
         const picked = groupTone(r.phone || r.phoneRaw, prevToneIdx);
         const tone = picked.tone;
         const visIdx = r.addrs.map(function (a, i) { return i; })
-          .filter(function (i) { return passFlt(r.addrs[i]); })
+          .filter(function (i) { return passFlt(r.addrs[i]) && abMatchAddr(r, r.addrs[i]); })
           .sort(function (i, j) { return ((r.times && r.times[j]) || 0) - ((r.times && r.times[i]) || 0); });   // 🆕 신규등록순 (최근 배송지 먼저)
         if (!visIdx.length) return;   // 이 탭에 보여 줄 배송지가 없는 손님은 건너뜀
         prevToneIdx = picked.idx;
@@ -12545,6 +12582,32 @@
       }
       const addrBookReloadBtn = document.getElementById("addrBookReloadBtn");
       if (addrBookReloadBtn) addrBookReloadBtn.onclick = () => { ADDR_BOOK.asked = false; loadAddrBook(); };
+      const abSearchEl = document.getElementById("addrBookSearchInput");
+      if (abSearchEl) {
+        let abComposing = false;
+        const applyAbSearch = () => {
+          ADDR_BOOK.search = abSearchEl.value || "";
+          const pos = abSearchEl.selectionStart;
+          render();
+          const nextEl = document.getElementById("addrBookSearchInput");
+          if (nextEl) {
+            try {
+              nextEl.focus();
+              if (typeof pos === "number") nextEl.setSelectionRange(pos, pos);
+            } catch (_) {}
+          }
+        };
+        abSearchEl.addEventListener("compositionstart", () => { abComposing = true; });
+        abSearchEl.addEventListener("compositionend", () => { abComposing = false; applyAbSearch(); });
+        abSearchEl.addEventListener("input", () => { if (!abComposing) applyAbSearch(); });
+      }
+      const abSearchClearBtn = document.getElementById("addrBookSearchClearBtn");
+      if (abSearchClearBtn) abSearchClearBtn.onclick = () => {
+        ADDR_BOOK.search = "";
+        render();
+        const nextEl = document.getElementById("addrBookSearchInput");
+        if (nextEl) { try { nextEl.focus(); } catch (_) {} }
+      };
       if (adminSubTab === "addrbook") setTimeout(function () { try { autoRecommendAddrZips(); } catch (_) {} }, 600);
       // 📌 📍 등록 주소 · 📄 사업자등록증 카드의 거래처코드 입력·저장·끊기 버튼
       if (adminSubTab === "addrbook" || adminSubTab === "bizcert") { try { bindPhoneClientBlocks(); } catch (_) {} }
