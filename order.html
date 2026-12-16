@@ -17183,7 +17183,7 @@
             <div style="border:1.5px solid #cbd5e1;border-radius:12px;padding:10px 12px;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;gap:10px;">
               <div style="min-width:0;flex:1;">
                 <div style="font-size:11px;font-weight:800;color:#64748b;">코드 ${escVo(p.code)}</div>
-                <div style="font-size:13.5px;font-weight:900;color:#0f172a;word-break:break-word;">${escVo(p.name)}</div>
+                <div style="font-size:13.5px;font-weight:900;color:#0f172a;word-break:break-word;">${escVo(p.title || p.name || "")}</div>
                 <div style="font-size:12px;font-weight:800;color:#dc2626;margin-top:2px;">${unitPrice.toLocaleString()}원 · 기본 ${minQ}개${p.boxQty ? ` / 1박스 ${boxQ}개` : ""}</div>
               </div>
               <button type="button" data-vo-add="${escVo(p.id)}" data-vo-qty="${addQty}" style="flex:0 0 auto;padding:9px 12px;border-radius:10px;border:none;background:#16a34a;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🛒 ${addQty}개 담기</button>
