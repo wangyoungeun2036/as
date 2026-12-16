@@ -12212,6 +12212,7 @@
         if (missingGst.length && typeof ordBulkWrite === "function") ordBulkWrite(missingGst, []);
       } catch (_) {}
       // 📅 일별 주문 합계 (취소 주문 제외)
+      const missingZipOrders = activeOrders.filter(o => o && o.addr && String(o.addr.addr || "").trim() && !confirmedZipOfAddr(o.ordererPhone || (o.addr && o.addr.phone) || "", o.addr));
       const dailySummaryMap = {};
       activeOrders.forEach(o => {
         const dKey = String(displayKst24(o.date) || "").slice(0, 10) || "날짜없음";
@@ -12258,6 +12259,7 @@
             <div style="display:flex;gap:4px;flex-wrap:wrap;">
               <button type="button" class="mini-btn" id="printPendingAllBtn" style="background:#0f172a;color:#fff;border-color:#0f172a;">🖨️ 미확인 일괄 인쇄</button>
               <button type="button" class="mini-btn" id="printSelectedBtn" title="체크한 주문만 한 번에 인쇄" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;">🖨️ 선택 일괄 인쇄</button>
+              ${missingZipOrders.length ? `<button type="button" class="mini-btn" id="bulkFindMissingZipBtn" title="우편번호가 확정되지 않은 주문을 카카오 지도로 한 번에 조회·확정" style="background:#4338ca;color:#fff;border-color:#4338ca;font-weight:900;">📮 미확정 우편번호 찾기 (${missingZipOrders.length}건)</button>` : ""}
               <button type="button" class="mini-btn" data-ord-filter="all" style="${orderFilter==='all' ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : ''}">전체 (${activeOrders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="pending" style="${orderFilter==='pending' ? 'background:#dc2626;color:#fff;border-color:#dc2626;' : ''}">주문 미확인 (${pendingOrders.length})</button>
               <button type="button" class="mini-btn" data-ord-filter="unshipped" style="${orderFilter==='unshipped' ? 'background:#7c3aed;color:#fff;border-color:#7c3aed;' : ''}">🚚 미발송 (${unshippedOrders.length})</button>
@@ -13090,6 +13092,44 @@
         };
       }
 
+      const bulkFindMissingZipBtn = document.getElementById("bulkFindMissingZipBtn");
+      if (bulkFindMissingZipBtn) {
+        bulkFindMissingZipBtn.onclick = async () => {
+          const allActive = loadVisibleOrders().filter(o => !o.canceled && o.addr && String(o.addr.addr || "").trim());
+          const todo = allActive.filter(o => !confirmedZipOfAddr(o.ordererPhone || (o.addr && o.addr.phone) || "", o.addr));
+          if (!todo.length) { showToast("미확정 우편번호 주문이 없어요!"); return; }
+          if (!confirm(`미확정 우편번호 ${todo.length}건의 후보를 카카오 지도에서 조회만 해 둘까요?\n(확정은 사장님이 주소 확인 후 직접 눌러 주세요)`)) return;
+          const doneBusy = window.setBtnBusy(bulkFindMissingZipBtn, "우편번호 후보 조회 중...");
+          let okCnt = 0, missCnt = 0;
+          try {
+            for (let i = 0; i < todo.length; i++) {
+              const o = todo[i];
+              bulkFindMissingZipBtn.textContent = `📮 후보 찾는 중 (${i + 1}/${todo.length})...`;
+              const ph = clientDigits(o.ordererPhone || (o.addr && o.addr.phone) || "");
+              const text = String(o.addr.addr || "").trim();
+              let cand = null;
+              try { cand = await lookupZipCandidateForAddr(text); } catch (_) { cand = null; }
+              const zip = (cand && cand.zip && !isPhonePrefixZip(addrZipText(o.addr), cand.zip)) ? normalizeZip(cand.zip) : "";
+              if (zip) {
+                try { writeZipCache(text, zip, cand.std || cand.query || ""); } catch (_) {}
+                try {
+                  if (typeof saveAddrZipPending === "function") {
+                    saveAddrZipPending(ph, o.addr, zip, cand.std || cand.query || "", cand.source || "kakao");
+                  }
+                } catch (_) {}
+                okCnt++;
+              } else {
+                missCnt++;
+              }
+              await new Promise(r => setTimeout(r, 240));
+            }
+          } finally {
+            doneBusy();
+          }
+          showToast(`🔍 후보 ${okCnt}건 조회 완료 (미매칭 ${missCnt}건) · 각 주문에서 주소 확인 후 확정해 주세요!`, 5000);
+          render();
+        };
+      }
       // 🖨️ 체크한 주문만 일괄 인쇄 — 미처리 일괄 인쇄와 똑같이 출력 횟수 +1 · 처리완료 확인창까지 동일
       const printSelBtn = document.getElementById("printSelectedBtn");
       if (printSelBtn) {
