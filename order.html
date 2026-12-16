@@ -1459,19 +1459,28 @@
       }
       const p = String(pw == null ? "" : pw).trim();
       if (!p) return false;
+      window.__lastAdminVerifyErr = "";
       try {
         const res = await fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/admin_set_kv", {
           method: "POST",
           headers: { "Content-Type": "application/json", "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key },
           body: JSON.stringify({ p_pw: p, p_ns: "ORDER_PROD", p_entries: {} })
         });
+        if (!res.ok) {
+          window.__lastAdminVerifyErr = "서버 응답 HTTP " + res.status;
+          return false;
+        }
         const j = await res.json();
         if (j && j.ok === true) {
           _adminFailCount = 0;
           _adminLockUntil = 0;
           return true;
         }
-      } catch (_) {}
+        window.__lastAdminVerifyErr = "입력 " + p.length + "자 · 불일치";
+      } catch (e) {
+        window.__lastAdminVerifyErr = "연결 실패: " + ((e && e.message) || "네트워크 오류");
+        return false;
+      }
       _adminFailCount++;
       if (_adminFailCount >= 5) {
         _adminLockUntil = Date.now() + 60000;
@@ -11814,7 +11823,7 @@
             <div class="field">
               <label>관리자 비밀번호</label>
               <div style="display:flex;gap:6px;align-items:center;">
-                <input type="text" id="adminPwIn" autocomplete="off" placeholder="비밀번호 입력" style="flex:1;min-width:0;-webkit-text-security:disc;" />
+                <input type="text" id="adminPwIn" autocomplete="new-password" placeholder="비밀번호 입력" style="flex:1;min-width:0;-webkit-text-security:disc;" />
                 <button type="button" class="mini-btn" id="toggleAdminPwBtn" style="flex:0 0 auto;padding:8px 10px;font-size:12px;font-weight:800;white-space:nowrap;">👁️ 보기</button>
               </div>
             </div>
@@ -11839,7 +11848,7 @@
         document.getElementById("unlockAdminBtn").onclick = async () => {
           const pw = document.getElementById("adminPwIn").value.trim();
           if (!pw) { showToast("비밀번호를 입력해 주세요."); return; }
-          if (!(await verifyAdmin(pw))) { showToast("비밀번호가 맞지 않습니다."); return; }
+          if (!(await verifyAdmin(pw))) { showToast("비밀번호가 맞지 않습니다" + (window.__lastAdminVerifyErr ? " (" + window.__lastAdminVerifyErr + ")" : ""), 4000); return; }
           sessionStorage.setItem("ord_admin_pw", pw);
           sessionStorage.setItem("ord_admin_unlocked", "1");
           try {
