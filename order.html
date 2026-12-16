@@ -8858,12 +8858,24 @@
           const id = btn.getAttribute("data-del-addr");
           const curAll = loadAddrs();
           const target = curAll.find(x => x.id === id);
+          if (!target) return;
+          const auth = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : null;
+          const pKey = auth && auth.phone ? normPhone(auth.phone) : "";
+          const savedPin = auth && auth.pin ? String(auth.pin).trim() : "";
+          if (pKey && savedPin.length === 4) {
+            const enteredPin = prompt(`[${target.nick || target.name || "배송지"}] 주소를 삭제하려면\n${courierHyphenPhone(pKey)} 의 4자리 PIN 번호를 입력해 주세요:`, "");
+            if (enteredPin === null) return;
+            if (String(enteredPin).trim() !== savedPin) {
+              alert("PIN 번호가 일치하지 않아 삭제할 수 없어요.");
+              return;
+            }
+          } else {
+            if (!confirm(`[${target.nick || target.name || "배송지"}] 주소를 삭제할까요?`)) return;
+          }
           const rest = curAll.filter(x => x.id !== id);
           if (target && target.clientCode) {
             const cCode = String(target.clientCode).trim();
             if (cCode) {
-              const auth = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : null;
-              const pKey = auth && auth.phone ? normPhone(auth.phone) : "";
               if (pKey) {
                 const bMap = loadAddrBlockMap();
                 const arr = Array.isArray(bMap[pKey]) ? bMap[pKey].slice() : [];
