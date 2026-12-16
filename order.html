@@ -9003,15 +9003,16 @@
     }
     function getClientCodeForAddr(addr) {
       if (!addr) return "";
-      if (addr.clientCode) return addr.clientCode;
       // ❌ 매칭 끊기(clientUnlinked)가 켜진 주문은 저장된 코드도 다시 붙이지 않습니다
       if (addr.clientUnlinked) return "";
       const map = loadClientCodeMap();
       const keys = clientCodeKeys(addr);
       for (let i = 0; i < keys.length; i++) {
         const v = String(map[keys[i]] || "").trim();
+        if (v === "__UNLINKED__") return "";
         if (v) return v;
       }
+      if (addr.clientCode) return addr.clientCode;
       // 📞 등록 주소·사업자등록증 탭에서 저장한 「전화번호별 거래처」도 같은 기준으로 씁니다
       const rec = phoneClientRecord(addr.phone || "");
       if (rec && rec.code && !rec.unlinked) return String(rec.code).trim();
@@ -9023,7 +9024,7 @@
       const clean = String(code || "").trim();
       clientCodeKeys(addr).forEach(function (k) {
         if (clean) map[k] = clean;
-        else delete map[k];
+        else map[k] = "__UNLINKED__";
       });
       // 예전에 「전화번호만」으로 저장해 둔 코드는 다른 지점까지 잘못 붙일 수 있어 지웁니다
       const ph = clientDigits(addr.phone || "");
@@ -9415,8 +9416,14 @@
           try { await saveOrderPatchToServer(jobs[i].id, { addr: jobs[i].addr }); } catch (_) {}
         }
       }
-      // ④ 손님 배송지 목록(다른 기기·손님 폰)에도 같은 주소만 바뀌게 교정표를 올립니다
+      // ④ 손님 배송지 목록(다른 기기·손님 폰)에도 같은 주소만 바뀌게 교정표를 올리고, 서버 주소록(addresses)도 바로 갱신합니다
       try { saveAddrFixFromOrder(prev, obj, obj.phone || ent.phone); } catch (_) {}
+      try {
+        const admPw = sessionStorage.getItem("ord_admin_pw") || "";
+        if (admPw && ent.rec && ent.rec.phone && Array.isArray(ent.rec.addrs) && FS && typeof FS.adminUpdateCustomerAddrs === "function") {
+          await FS.adminUpdateCustomerAddrs(ent.rec.phone, ent.rec.addrs, admPw);
+        }
+      } catch (_) {}
       return jobs.length;
     }
     function bindAddrClientBlocks() {
