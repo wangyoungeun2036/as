@@ -8301,10 +8301,10 @@
           <div style="margin-top:16px;border-top:1px dashed #cbd5e1;padding-top:12px;">
             <div style="background:${authReady ? "#ecfdf5" : "#f8fafc"};border:1.5px solid ${authReady ? "#86efac" : "#cbd5e1"};border-radius:10px;padding:9px 11px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <div style="font-size:12.5px;color:${authReady ? "#065f46" : "#475569"};line-height:1.4;min-width:0;">
+                <div style="font-size:12.5px;color:${authReady ? "#065f46" : "#475569"};line-height:1.4;min-width:0;word-break:keep-all;">
                   ${authReady
                     ? `✅ <b>내 전화번호 ${escapeHtml(authPhoneText)}</b> · PIN ●●●● <span style="font-weight:700;font-size:11.5px;color:#047857;">(자동 기억)</span>`
-                    : `🔑 <b>다른 기기 주소록</b>`}
+                    : `🔑 <b>등록한 주소가 안 보이면 전화번호+핀번호 4자리를 입력하세요</b>`}
                 </div>
                 ${authReady
                   ? `<div style="display:flex;gap:5px;flex-shrink:0;align-items:center;"><button type="button" class="mini-btn" id="custAuthToggleBtn" style="font-size:11.5px;padding:5px 9px;font-weight:900;">주소록 불러오기 및 핀번호 등록</button><button type="button" class="mini-btn" id="custAuthDisconnectBtn" style="font-size:11.5px;padding:5px 8px;color:#dc2626;border-color:#fca5a5;background:#fef2f2;font-weight:900;">연결 끊기</button></div>`
