@@ -16274,12 +16274,17 @@
     })();
 
     // [← 이전] : 아직 서버에 저장하지 않았으므로 되돌릴 것이 없습니다. 장바구니 그대로 수정 화면으로.
-    function backToEditFromReceipt(stockIssue) {
+    function backToEditFromReceipt(stockIssue, customMsg) {
       closeReceiptModal();
       if (!_pendingOrder) return;
+      if (stockIssue) _guestOrderStep = 1;
       renderOrderModalBody();
       document.getElementById("orderModal").classList.add("open");
-      showToast(stockIssue ? "수량을 줄인 뒤 [주문서 미리보기]를 다시 눌러 주세요" : "수정할 내용을 바꾼 뒤 [주문서 미리보기]를 다시 눌러 주세요");
+      if (customMsg) {
+        showToast(customMsg, 4500);
+      } else {
+        showToast(stockIssue ? "수량을 줄인 뒤 [주문서 미리보기]를 다시 눌러 주세요" : "수정할 내용을 바꾼 뒤 [주문서 미리보기]를 다시 눌러 주세요", 3500);
+      }
     }
 
     // 접수 성공 후 처리: 이 기기 기록 · 내 주문내역 반영 · 영수증은 그대로 두고 완료 표시
@@ -16417,9 +16422,9 @@
           return;
         }
         if (err && err.userMessage) {
-          // 재고 부족 등 → 접수되지 않았습니다. 수정 화면으로 돌려보냅니다.
-          showToast(err.userMessage);
-          backToEditFromReceipt(true);
+          // 재고 부족 등 → 접수되지 않았습니다. 1단계 수량 수정 화면으로 돌려보내고 실제 사유를 그대로 띄웁니다.
+          try { if (typeof syncFromRemote === "function") syncFromRemote(); } catch (_) {}
+          backToEditFromReceipt(true, String(err.userMessage) + " · 수량 수정 후 다시 눌러 주세요");
           return;
         }
         // 연결 실패 → 저장하지 않았으니 알림도 울리지 않았습니다. 장바구니는 그대로 두고 다시 시도할 수 있게 합니다.
