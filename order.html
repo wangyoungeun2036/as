@@ -62,40 +62,43 @@
     .topbar > div { min-width: 0; flex: 1 1 auto; }
     .topbar h1 { margin: 0; font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .topbar .sub { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .topbar-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+    .topbar-actions { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; flex-wrap: nowrap; }
     .as-top-btn {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
       white-space: nowrap;
-      padding: 8px 12px;
+      padding: 6px 10px;
       border-radius: 999px;
-      border: 2px solid #94a3b8;
+      border: 1.5px solid #94a3b8;
       background: #1e293b;
       color: #e2e8f0;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 800;
       line-height: 1.1;
       text-decoration: none;
-      box-shadow: 0 4px 12px rgba(15,23,42,.28), 0 1px 3px rgba(15,23,42,.22);
     }
     .history-top-btn {
       flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
       white-space: nowrap;
-      padding: 8px 12px;
+      padding: 6px 10px;
       border-radius: 999px;
-      border: 2px solid #eab308;
+      border: 1.5px solid #eab308;
       background: #fef08a;
       color: #713f12;
-      font-size: 13.5px;
+      font-size: 12px;
       font-weight: 800;
       line-height: 1.1;
-      box-shadow: 0 3px 10px rgba(0,0,0,.28);
       cursor: pointer;
     }
-    @media (max-width: 400px) {
-      .topbar { padding: 10px 12px; gap: 6px; }
-      .topbar h1 { font-size: 16px; }
-      .history-top-btn { padding: 7px 10px; font-size: 12.5px; }
-      .as-top-btn { padding: 7px 9px; font-size: 12px; }
+    @media (max-width: 440px) {
+      .topbar { padding: 9px 10px; gap: 5px; }
+      .topbar h1 { font-size: 14.5px; }
+      .topbar .sub { font-size: 10px; }
+      .topbar-actions { gap: 4px; }
+      .history-top-btn, .as-top-btn { padding: 5px 7px; font-size: 11px; }
+      #voiceOrderFabBtn { padding: 5px 7px !important; font-size: 11px !important; }
     }
     .tabs {
       display: flex;
@@ -541,7 +544,9 @@
       <div class="sub">배송지 최대 15개 저장</div>
     </div>
     <div class="topbar-actions">
-      <button type="button" id="voiceOrderFabBtn" style="padding:7px 11px;border-radius:999px;border:1.5px solid #c4b5fd;background:#f5f3ff;color:#5b21b6;font-size:12px;font-weight:900;letter-spacing:-0.01em;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">🎤 음성주문 <span style="font-size:10px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:1px 5px;border-radius:999px;">테스트</span></button>
+      <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});">🧾 주문내역</button>
+      <a class="as-top-btn" href="https://wangyoungeun2036.github.io/as/" target="_blank" rel="noopener noreferrer">🔧 AS안내</a>
+      <button type="button" id="voiceOrderFabBtn" style="padding:6px 10px;border-radius:999px;border:1.5px solid #c4b5fd;background:#f5f3ff;color:#5b21b6;font-size:12px;font-weight:900;letter-spacing:-0.01em;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">🎤 음성주문 <span style="font-size:10px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:1px 5px;border-radius:999px;">테스트</span></button>
     </div>
   </header>
 
@@ -935,12 +940,6 @@
         <button type="button" class="btn" id="bizDetailClose" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 닫기</button>
       </div>
     </div>
-  </div>
-  <div id="asHistoryFloatingWrap" style="position:fixed;left:14px;bottom:calc(182px + env(safe-area-inset-bottom));z-index:40;">
-    <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});">🧾 주문내역</button>
-  </div>
-  <div id="asFloatingWrap" style="position:fixed;left:14px;bottom:calc(136px + env(safe-area-inset-bottom));z-index:40;">
-    <a class="as-top-btn" href="https://wangyoungeun2036.github.io/as/" target="_blank" rel="noopener noreferrer">🔧 AS안내</a>
   </div>
   <div style="position:fixed;right:14px;bottom:calc(136px + env(safe-area-inset-bottom));z-index:40;">
     <button type="button" onclick="this.innerHTML='⏳ 새로고침 중'; this.disabled=true; try{sessionStorage.setItem('ord_force_sync','1');}catch(_){} setTimeout(function(){location.reload();}, 60);" style="padding:7px 12px;border-radius:999px;border:2px solid #eab308;background:#facc15;color:#111827;font-size:12.5px;font-weight:900;letter-spacing:-0.01em;box-shadow:0 4px 12px rgba(234,179,8,.45), 0 1px 3px rgba(15,23,42,.22);cursor:pointer;">↻ 새로고침</button>
