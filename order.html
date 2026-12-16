@@ -577,6 +577,7 @@
     .prod-slide-arrow.prev { left: 4px; }
     .prod-slide-arrow.next { right: 4px; }
     .prod-slide-badge { position: absolute; right: 5px; bottom: 5px; z-index: 4; padding: 2px 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.68); color: #fff; font-size: 10px; font-weight: 900; pointer-events: none; letter-spacing: 0.02em; }
+    .tab-btn.tab-admin-stealth { color: transparent !important; background: transparent !important; border-color: transparent !important; box-shadow: none !important; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   </style>
 </head>
 <body>
@@ -610,7 +611,7 @@
     <button type="button" class="tab-btn active" data-tab="order">🛒 주문하기</button>
     <button type="button" class="tab-btn" data-tab="address" id="tabAddress">📍 배송지 (<span id="addrCountBadge">0</span>/15)</button>
     <button type="button" class="tab-btn tab-long" data-tab="biz" id="tabBiz" style="display:none;">📄 사업자등록증 (<span id="bizCountBadge">0</span>/15)</button>
-    <button type="button" class="tab-btn" data-tab="admin">📋 관리자</button>
+    <button type="button" class="tab-btn tab-admin-stealth" data-tab="admin" id="tabAdmin">📋 관리자</button>
   </nav>
 
   <div id="adminSubTabs" style="display:none;max-width:640px;margin:12px auto 0;padding:0 12px;"></div>
@@ -11819,6 +11820,7 @@
             if (window.purgeOwnerVisitorId) window.purgeOwnerVisitorId();
           } catch (_) {}
           adminUnlocked = true;
+          syncAdminTabVisibility();
           applyAdminBackdrop();
           try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} // 상품 사진 글자 인식 미리 준비
           try {
@@ -15648,8 +15650,36 @@
     const _addrConfirmCloseBtn = document.getElementById("addrConfirmCloseBtn");
     if (_addrConfirmCloseBtn) _addrConfirmCloseBtn.onclick = () => closeAddrConfirm({ action: "cancel" });
 
+    function syncAdminTabVisibility() {
+      const admBtn = document.getElementById("tabAdmin");
+      if (!admBtn) return;
+      if (adminUnlocked) admBtn.classList.remove("tab-admin-stealth");
+      else admBtn.classList.add("tab-admin-stealth");
+    }
+    syncAdminTabVisibility();
+
+    let _adminTapCount = 0;
+    let _adminTapLastAt = 0;
     document.querySelectorAll(".tab-btn").forEach(btn => {
-      btn.onclick = () => switchTab(btn.getAttribute("data-tab"));
+      btn.onclick = () => {
+        const t = btn.getAttribute("data-tab");
+        if (t === "admin" && !adminUnlocked) {
+          const now = Date.now();
+          if (now - _adminTapLastAt <= 1200) _adminTapCount++;
+          else _adminTapCount = 1;
+          _adminTapLastAt = now;
+          if (_adminTapCount < 3) return;
+          _adminTapCount = 0;
+          _adminTapLastAt = 0;
+          switchTab("admin");
+          setTimeout(() => {
+            const pwEl = document.getElementById("adminPwIn");
+            if (pwEl) { try { pwEl.focus(); } catch (_) {} }
+          }, 60);
+          return;
+        }
+        switchTab(t);
+      };
     });
     document.querySelectorAll("#prodCatTabs [data-prod-cat]").forEach(btn => {
       btn.onclick = () => {
