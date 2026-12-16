@@ -1861,11 +1861,7 @@
       }
       // 🧾 DB가 발급한 날짜별 순번(예: 20261211.001)을 영수증에 그대로 쓰도록 함께 돌려줍니다
       if (res.duplicate) return { ok: true, duplicate: true, orderSeqNo: res.orderSeqNo || "" };
-      // 🎁 증정 수량(bonusQty)도 재고에서 함께 차감합니다 (예: 24개 주문 + 6개 증정 = 총 30개 차감)
-      const bonusDeltas = items.filter(it => Number(it.bonusQty) > 0).map(it => ({ it: it, delta: Number(it.bonusQty) }));
-      if (bonusDeltas.length) {
-        try { await applyOrderStockDeltas(bonusDeltas); } catch (_) {}
-      }
+      // 🎁 증정 수량(bonusQty)도 서버 submit_order(_deduct_stock)에서 주문 수량과 함께 한 번에 차감합니다
       if (order && typeof order === "object") order.date = createdAt;
       return { ok: true, orderSeqNo: res.orderSeqNo || "" };
     }
