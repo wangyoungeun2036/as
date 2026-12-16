@@ -15665,6 +15665,8 @@
       picked.forEach(p => {
         const q = cart[p.id];
         const step = p.stepQty || 1;
+        const minQty = Number(p.halfBoxQty || 0) || step;
+        const atMin = q <= minQty;
         const sub = p.price * q;
         total += sub;
         const thumbUrl = (typeof getProdImgs === "function" ? getProdImgs(p)[0] : "") || p.img || "";
@@ -15683,7 +15685,7 @@
             <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:6px;">
               <span style="font-size:12px;color:#64748b;">개당 ${p.price > 0 ? p.price.toLocaleString("ko-KR") + "원" : "문의"}</span>
               <div style="display:flex;align-items:center;gap:6px;">
-                <button type="button" class="mini-btn" data-cart-dec="${escapeHtml(p.id)}" data-step="${step}">-${step}</button>
+                <button type="button" class="mini-btn" data-cart-dec="${escapeHtml(p.id)}" data-step="${step}" data-min="${minQty}" style="${atMin ? "opacity:0.4;cursor:not-allowed;" : ""}">-${step}</button>
                 <span style="min-width:46px;text-align:center;font-size:14px;font-weight:900;color:#0f172a;">${q}개</span>
                 <button type="button" class="mini-btn" data-cart-inc="${escapeHtml(p.id)}" data-step="${step}" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;">+${step}</button>
                 <button type="button" class="mini-btn" data-cart-del="${escapeHtml(p.id)}" style="color:#dc2626;border-color:#fecaca;background:#fef2f2;">삭제</button>
@@ -15864,9 +15866,19 @@
         btn.onclick = () => {
           const id = btn.getAttribute("data-cart-dec");
           const step = Number(btn.getAttribute("data-step") || 1);
-          const next = (cart[id] || 0) - step;
-          if (next <= 0) delete cart[id];
-          else cart[id] = next;
+          const minQty = Number(btn.getAttribute("data-min") || step);
+          const cur = cart[id] || 0;
+          if (cur <= minQty) {
+            showToast(`기본수량(${minQty}개) 이하로는 줄일 수 없어요. 빼시려면 삭제를 눌러주세요`);
+            return;
+          }
+          const next = cur - step;
+          if (next <= minQty) {
+            cart[id] = minQty;
+            if (next < minQty) showToast(`기본수량(${minQty}개)까지만 줄일 수 있어요`);
+          } else {
+            cart[id] = next;
+          }
           syncAfterCartEdit();
         };
       });
