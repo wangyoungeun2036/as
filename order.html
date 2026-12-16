@@ -13321,7 +13321,7 @@
         };
       });
       document.querySelectorAll("[data-ab-cand-chk]").forEach(chk => {
-        chk.onchange = () => {
+        chk.onchange = async () => {
           const ph = normPhone(chk.getAttribute("data-ab-cand-chk") || "");
           const code = String(chk.getAttribute("data-cand-code") || "").trim();
           const nick = String(chk.getAttribute("data-cand-nick") || "거래처").trim();
