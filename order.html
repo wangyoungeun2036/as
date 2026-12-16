@@ -123,14 +123,15 @@
       cursor: pointer;
     }
     @media (max-width: 520px) {
-      .topbar { flex-wrap: wrap; padding: 8px 10px; gap: 6px; }
-      .topbar > div { flex: 1 1 100%; min-width: 0; }
-      .topbar h1 { font-size: 15px; }
-      .topbar .sub { font-size: 10.5px; }
-      .topbar-actions { flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
-      .history-top-btn, .as-top-btn { padding: 5px 8px; font-size: 11px; }
-      #voiceOrderFabBtn { padding: 5px 8px !important; font-size: 11px !important; }
-      .tabs { top: 76px; }
+      .topbar { flex-wrap: nowrap; padding: 8px 8px; gap: 4px; }
+      .topbar > div { flex: 1 1 auto; min-width: 0; }
+      .topbar h1 { font-size: 13.5px; letter-spacing: -0.02em; }
+      .topbar .sub { font-size: 9.5px; }
+      .topbar-actions { flex: 0 0 auto; flex-wrap: nowrap; gap: 3px; }
+      .history-top-btn, .as-top-btn { padding: 4px 6px; font-size: 10.5px; letter-spacing: -0.02em; }
+      #voiceOrderFabBtn { padding: 4px 6px !important; font-size: 10.5px !important; gap: 2px !important; letter-spacing: -0.02em !important; }
+      #voiceOrderFabBtn span { font-size: 8.5px !important; padding: 0 3px !important; }
+      .tabs { top: 48px; }
     }
     .tabs {
       display: flex;
@@ -16197,7 +16198,7 @@
           return (!!op && myPhones.has(op)) || (!!oph && myPhones.has(oph));
         }).length;
       } catch (_) { n = 0; }
-      btn.textContent = n > 0 ? `🧾 주문내역 · 미입금 ${n}건` : "🧾 주문내역";
+      btn.textContent = n > 0 ? `🧾 주문내역·미입금${n}` : "🧾 주문내역";
       btn.title = n > 0 ? `입금대기중 주문 ${n}건` : "주문내역";
       if (n > 0) {
         // 💸 미입금이 있으면 빨간 강조 — 손님이 바로 알아보게
