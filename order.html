@@ -16112,22 +16112,11 @@
       _pendingOrder = null;
       _receiptDone = true;
 
-      // 주문서 화면 그대로 유지: 계좌는 이미 표시 중, "제출이 완료되었습니다" + 버튼 "주문 완료됨"으로 변경
+      // 주문 완료 시 영수증 창 + 뒤쪽 장바구니 창까지 모두 닫고 메인 화면으로 이동 + "제출이 완료되었습니다" 안내
       _askBankCopyOnReceiptClose = false;
-      try { if (seqNo) renderReceiptImage(orderObj, true); } catch (_) {}
-      try { renderReceiptBank(true, orderObj); } catch (_) {}
-      const back = document.getElementById("receiptBackEditBtn");
-      if (back) { back.disabled = false; back.style.display = "none"; }
-      const hint = document.getElementById("receiptSubmitHint");
-      if (hint) hint.style.display = "none";
-      const sb = document.getElementById("receiptStatusBox");
-      if (sb) {
-        sb.style.display = "block";
-        sb.innerHTML = `✅ 제출이 완료되었습니다!`;
-      }
-      const sub = document.getElementById("receiptSubmitBtn");
-      if (sub) { sub.disabled = false; sub.style.opacity = ""; sub.textContent = "✅ 주문 완료됨"; }
-      showToast(res && res.duplicate ? "이미 접수된 주문이에요" : "✅ 제출이 완료되었습니다!");
+      closeReceiptModal();
+      try { const om = document.getElementById("orderModal"); if (om) om.classList.remove("open"); } catch (_) {}
+      showToast(res && res.duplicate ? "이미 접수된 주문이에요" : "✅ 제출이 완료되었습니다! (주문 완료됨)", 3200);
       render();
       try { window.pullOrderMeta(); } catch (_) {}
     }
