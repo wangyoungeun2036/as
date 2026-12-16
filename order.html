@@ -10819,10 +10819,11 @@
             ${tabBtn("done", "✅ 매칭완료", doneN, "#15803d")}
             ${tabBtn("all", "전체", missN + doneN, "#1d4ed8")}
           </div>
-          <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;padding:6px 8px;border-radius:9px;background:#fef2f2;border:1px solid #fecaca;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;padding:6px 8px;border-radius:9px;background:#fef2f2;border:1px solid #fecaca;">
             <button type="button" class="mini-btn" id="abSelAllBtn" style="font-size:11.5px;padding:4px 8px;background:#fff;color:#334155;border-color:#cbd5e1;font-weight:800;">☑️ 전체선택</button>
             <button type="button" class="mini-btn" id="abSelClearBtn" style="font-size:11.5px;padding:4px 8px;background:#fff;color:#64748b;border-color:#cbd5e1;font-weight:800;">선택해제</button>
-            <button type="button" class="mini-btn" id="abBulkDelBtn" style="margin-left:auto;font-size:12px;padding:5px 11px;background:#dc2626;color:#fff;border-color:#dc2626;font-weight:900;">🗑️ 선택 삭제 (${((ADDR_BOOK.selected && ADDR_BOOK.selected.size) || 0) + ((ADDR_BOOK.selectedAddrs && ADDR_BOOK.selectedAddrs.size) || 0)}건)</button>
+            <button type="button" class="mini-btn" id="abBulkZipSaveBtn" style="margin-left:auto;font-size:12px;padding:5px 10px;background:#4338ca;color:#fff;border-color:#4338ca;font-weight:900;">📮 우편번호 저장 (${((ADDR_BOOK.selected && ADDR_BOOK.selected.size) || 0) + ((ADDR_BOOK.selectedAddrs && ADDR_BOOK.selectedAddrs.size) || 0)}건)</button>
+            <button type="button" class="mini-btn" id="abBulkDelBtn" style="font-size:12px;padding:5px 10px;background:#dc2626;color:#fff;border-color:#dc2626;font-weight:900;">🗑️ 선택 삭제 (${((ADDR_BOOK.selected && ADDR_BOOK.selected.size) || 0) + ((ADDR_BOOK.selectedAddrs && ADDR_BOOK.selectedAddrs.size) || 0)}건)</button>
           </div>
       `;
       if (ADDR_BOOK.error) {
@@ -13453,9 +13454,11 @@
       if (!ADDR_BOOK.selected) ADDR_BOOK.selected = new Set();
       if (!ADDR_BOOK.selectedAddrs) ADDR_BOOK.selectedAddrs = new Set();
       const refreshBulkDelBtn = () => {
-        const b = document.getElementById("abBulkDelBtn");
         const cnt = ADDR_BOOK.selected.size + ADDR_BOOK.selectedAddrs.size;
+        const b = document.getElementById("abBulkDelBtn");
         if (b) b.textContent = `🗑️ 선택 삭제 (${cnt}건)`;
+        const zb = document.getElementById("abBulkZipSaveBtn");
+        if (zb) zb.textContent = `📮 우편번호 저장 (${cnt}건)`;
       };
       document.querySelectorAll(".ab-sel-chk").forEach(chk => {
         chk.onchange = () => {
@@ -13490,6 +13493,68 @@
         ADDR_BOOK.selectedAddrs.clear();
         document.querySelectorAll(".ab-sel-chk, .ab-addr-chk").forEach(chk => { chk.checked = false; });
         refreshBulkDelBtn();
+      };
+      const abBulkZipSaveBtn = document.getElementById("abBulkZipSaveBtn");
+      if (abBulkZipSaveBtn) abBulkZipSaveBtn.onclick = async () => {
+        const custTargets = Array.from(ADDR_BOOK.selected || []);
+        const custSet = new Set(custTargets.map(normPhone));
+        const addrTargets = Array.from(ADDR_BOOK.selectedAddrs || []).filter(k => !custSet.has(normPhone(k.split("|")[0] || "")));
+        if (!custTargets.length && !addrTargets.length) { showToast("우편번호를 찾아 저장할 손님이나 주소를 먼저 체크해 주세요."); return; }
+        const todo = [];
+        const seen = new Set();
+        custTargets.forEach(ph => {
+          const rec = (ADDR_BOOK.list || []).find(x => normPhone(x && x.phone) === normPhone(ph));
+          if (!rec || !Array.isArray(rec.addrs)) return;
+          rec.addrs.forEach((a, idx) => {
+            if (!a || isBizAddr(a) || !String(a.addr || "").trim()) return;
+            const k = `${normPhone(rec.phone)}|${idx}`;
+            if (seen.has(k)) return;
+            seen.add(k);
+            todo.push({ phone: clientDigits(rec.phone || ""), a: a });
+          });
+        });
+        addrTargets.forEach(k => {
+          const { phone, a } = abAddrByKey(k);
+          if (!a || isBizAddr(a) || !String(a.addr || "").trim()) return;
+          const sk = `${normPhone(phone)}|${k.split("|")[1] || ""}`;
+          if (seen.has(sk)) return;
+          seen.add(sk);
+          todo.push({ phone: clientDigits(phone || ""), a: a });
+        });
+        if (!todo.length) { showToast("선택된 주소가 없어요."); return; }
+        const doneBusy = window.setBtnBusy(abBulkZipSaveBtn, "우편번호 검색 중...");
+        let saved = 0, already = 0, miss = 0;
+        try {
+          for (let i = 0; i < todo.length; i++) {
+            const t = todo[i];
+            abBulkZipSaveBtn.textContent = `우편번호 저장 중 (${i + 1}/${todo.length})...`;
+            if (confirmedZipOfAddr(t.phone, t.a)) { already++; continue; }
+            const text = String(t.a.addr || "").trim();
+            let pend = addrZipPendingOf(t.phone, t.a);
+            let zip = normalizeZip(pend && pend.zip);
+            if (!zip) {
+              let cand = null;
+              try { cand = await lookupZipCandidateForAddr(text); } catch (_) { cand = null; }
+              if (cand && cand.zip && !isPhonePrefixZip(addrZipText(t.a), cand.zip)) {
+                zip = normalizeZip(cand.zip);
+                try { writeZipCache(text, zip, cand.std || cand.query || ""); } catch (_) {}
+              }
+              await new Promise(r => setTimeout(r, 250));
+            }
+            if (zip) {
+              await confirmAddrZipEverywhere(t.phone, t.a, zip);
+              saved++;
+            } else {
+              miss++;
+            }
+          }
+          showToast(`✅ 우편번호 ${saved}건 저장 완료! (기존 확정 ${already}건${miss ? ` · 미인식 ${miss}건` : ""})`, 4000);
+          render();
+        } catch (err) {
+          showToast("우편번호 일괄 저장 중 오류: " + ((err && err.message) || err));
+        } finally {
+          doneBusy();
+        }
       };
       const abBulkDelBtn = document.getElementById("abBulkDelBtn");
       if (abBulkDelBtn) abBulkDelBtn.onclick = async () => {
