@@ -1605,14 +1605,17 @@
       // 🏢 거래처 DB 자동 매칭 (주문자 번호 + 등록된 받는자 번호 일치) & 관리자 수동 연결/끊기 반영
       try {
         const blockMap = loadAddrBlockMap();
-        const blockedSet = new Set((Array.isArray(blockMap[p]) ? blockMap[p] : []).map(x => String(x || "").trim()).filter(Boolean));
+        const blockedList = Array.isArray(blockMap[p]) ? blockMap[p] : [];
+        const metaBlockedCodes = fixedAddrs.filter(a => a && a.isMetaBlocked && a.clientCode).map(a => String(a.clientCode).trim());
+        const blockedSet = new Set([].concat(blockedList, metaBlockedCodes).map(x => String(x || "").trim()).filter(Boolean));
         if (blockedSet.size) {
           const beforeLen = fixedAddrs.length;
-          fixedAddrs = fixedAddrs.filter(a => !(a && a.autoClient && blockedSet.has(String(a.clientCode || "").trim())));
+          fixedAddrs = fixedAddrs.filter(a => !(a && !a.isMetaBlocked && a.autoClient && blockedSet.has(String(a.clientCode || "").trim())));
           if (fixedAddrs.length !== beforeLen) fixedChanged = true;
         }
-        const shipAddrs = fixedAddrs.filter(a => !isBizAddr(a));
+        const shipAddrs = fixedAddrs.filter(a => !isBizAddr(a) && !(a && a.isMetaBlocked));
         const bizAddrs = fixedAddrs.filter(isBizAddr);
+        const metaBlocked = fixedAddrs.filter(a => a && a.isMetaBlocked);
         const extraPhones = shipAddrs.map(a => String((a && a.phone) || "").replace(/\D/g, "")).filter(ph => ph.length >= 8);
         const cmRes = await FS.getClientAddrsByPin(p, k, extraPhones);
         const linkMap = loadAddrLinkMap();
@@ -1669,7 +1672,7 @@
             added++;
           }
           if (added > 0) {
-            fixedAddrs = shipAddrs.concat(bizAddrs);
+            fixedAddrs = shipAddrs.concat(bizAddrs, metaBlocked);
             fixedChanged = true;
           }
         }
@@ -5453,7 +5456,8 @@
     function loadAddrs() {
       try {
         const raw = JSON.parse(localStorage.getItem("ord_addrs") || "[]");
-        return applyAddrFix("", raw).list;   // 관리자에서 고친 배송지가 있으면 그 값으로 보여 줍니다
+        const visible = (Array.isArray(raw) ? raw : []).filter(a => !(a && a.isMetaBlocked));
+        return applyAddrFix("", visible).list;   // 관리자에서 고친 배송지가 있으면 그 값으로 보여 줍니다
       } catch { return []; }
     }
     // ☁️ 이 기기에 저장된 내 배송지를 서버 최신값으로 조용히 새로고침 (60초에 한 번)
@@ -5475,15 +5479,27 @@
 
     function saveAddrs(list) {
       const all = (Array.isArray(list) ? list : []).filter(Boolean);
-      const out = all.filter(a => !isBizAddr(a)).map(function (a) {
+      const prevMeta = (function () {
+        try {
+          const raw = JSON.parse(localStorage.getItem("ord_addrs") || "[]");
+          return (Array.isArray(raw) ? raw : []).filter(a => a && a.isMetaBlocked);
+        } catch (_) { return []; }
+      })();
+      const listMeta = all.filter(a => a && a.isMetaBlocked);
+      const metaMap = new Map();
+      prevMeta.concat(listMeta).forEach(m => {
+        const c = String((m && m.clientCode) || "").trim();
+        if (c) metaMap.set(c, { id: "__blk_" + c, isMetaBlocked: true, clientCode: c });
+      });
+      const out = all.filter(a => !isBizAddr(a) && !(a && a.isMetaBlocked)).map(function (a) {
         const own = normalizeZip(a.zip);
         if (!own) return a;
         // 주소의 시도와 다른 지역 우편번호(예: 인천 주소에 01040)나
         // 배송지 연락처 앞 5자리(01033)는 저장하지 않습니다
         return (isZipMatchingRegion(a.addr, own) && !isPhonePrefixZip(addrZipText(a), own)) ? a : Object.assign({}, a, { zip: "" });
       }).slice(0, MAX_ADDR);
-      const biz = all.filter(isBizAddr).slice(0, MAX_BIZ);
-      localStorage.setItem("ord_addrs", JSON.stringify(out.concat(biz)));
+      const biz = all.filter(a => isBizAddr(a) && !(a && a.isMetaBlocked)).slice(0, MAX_BIZ);
+      localStorage.setItem("ord_addrs", JSON.stringify(out.concat(biz, Array.from(metaMap.values()))));
     }
     function getSelectedAddrId() {
       const stored = localStorage.getItem("ord_selected_addr_id") || "";
@@ -8828,11 +8844,36 @@
       document.querySelectorAll("[data-del-addr]").forEach(btn => {
         btn.onclick = () => {
           const id = btn.getAttribute("data-del-addr");
-          const rest = loadAddrs().filter(x => x.id !== id);
+          const curAll = loadAddrs();
+          const target = curAll.find(x => x.id === id);
+          const rest = curAll.filter(x => x.id !== id);
+          if (target && target.clientCode) {
+            const cCode = String(target.clientCode).trim();
+            if (cCode) {
+              const auth = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : null;
+              const pKey = auth && auth.phone ? normPhone(auth.phone) : "";
+              if (pKey) {
+                const bMap = loadAddrBlockMap();
+                const arr = Array.isArray(bMap[pKey]) ? bMap[pKey].slice() : [];
+                if (!arr.includes(cCode)) arr.push(cCode);
+                bMap[pKey] = arr;
+                saveAddrBlockMap(bMap);
+                const lMap = loadAddrLinkMap();
+                if (Array.isArray(lMap[pKey])) {
+                  lMap[pKey] = lMap[pKey].filter(x => String((x && x.code) || "").trim() !== cCode);
+                  saveAddrLinkMap(lMap);
+                }
+              }
+              rest.push({ id: "__blk_" + cCode, isMetaBlocked: true, clientCode: cCode });
+            }
+          }
           // ⭐ 기본 배송지를 지우면 남은 배송지 중 첫 곳을 기본으로 올립니다
-          if (rest.length && !rest.some(a => a && a.isDefault)) rest[0] = Object.assign({}, rest[0], { isDefault: true });
+          if (rest.length && !rest.some(a => a && !a.isMetaBlocked && a.isDefault)) {
+            const firstIdx = rest.findIndex(a => a && !a.isMetaBlocked);
+            if (firstIdx >= 0) rest[firstIdx] = Object.assign({}, rest[firstIdx], { isDefault: true });
+          }
           saveAddrsAndSync(rest);
-          showToast("배송지를 삭제했어요.");
+          showToast(target && target.clientCode ? "배송지를 삭제하고 거래처 자동 매칭도 끊었어요." : "배송지를 삭제했어요.");
           render();
         };
       });
