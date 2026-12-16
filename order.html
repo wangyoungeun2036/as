@@ -16488,26 +16488,23 @@
       } catch (_) {}
     })();
   </script>
-  <!-- 🎤 음성 주문 (테스트 중) 모달 -->
-  <div id="voiceOrderModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:97;align-items:center;justify-content:center;padding:14px;">
-    <div style="width:100%;max-width:420px;max-height:86vh;background:#fff;border-radius:18px;padding:16px;box-shadow:0 20px 44px rgba(15,23,42,0.34);display:flex;flex-direction:column;gap:10px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span style="font-size:16px;font-weight:900;color:#0f172a;">🎤 음성 주문</span>
+  <!-- 🎤 음성 주문 (상하 스크롤하며 보면서 주문하는 콤팩트 바) -->
+  <div id="voiceOrderModal" style="display:none;position:fixed;left:8px;right:8px;top:calc(98px + env(safe-area-inset-top));z-index:97;pointer-events:none;">
+    <div style="pointer-events:auto;width:100%;max-width:460px;margin:0 auto;background:rgba(255,255,255,0.97);backdrop-filter:blur(6px);border:2px solid #7c3aed;border-radius:14px;padding:9px 11px;box-shadow:0 10px 26px rgba(15,23,42,0.24);display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+        <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+          <span style="font-size:13.5px;font-weight:900;color:#4c1d95;white-space:nowrap;">🎤 상품코드를 불러주세요</span>
+          <span style="font-size:10.5px;font-weight:700;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">예) 927596 1박스</span>
         </div>
-        <button type="button" id="voiceOrderCloseBtn" style="padding:6px 11px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:12.5px;font-weight:800;cursor:pointer;">닫기</button>
+        <button type="button" id="voiceOrderCloseBtn" style="padding:4px 9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:11.5px;font-weight:800;cursor:pointer;flex:0 0 auto;">닫기</button>
       </div>
-      <div style="font-size:12.5px;line-height:1.45;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
-        🧪 <b>테스트 중인 기능</b>입니다. 상품명이나 코드, 수량을 말해 보세요.<br/>
-        <span style="color:#6d28d9;font-weight:800;">예) "치이카와 2박스", "키티 텀블러 30개", "927596 1박스"</span>
+      <div style="display:flex;gap:5px;align-items:center;">
+        <input type="text" id="voiceOrderInput" placeholder="예: 927596 1박스" autocomplete="off" style="flex:1;min-width:0;padding:7px 10px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:13px;background:#fff;color:#0f172a;" />
+        <button type="button" id="voiceOrderRunBtn" style="flex:0 0 auto;padding:7px 11px;border-radius:10px;border:none;background:#0f172a;color:#fff;font-size:12px;font-weight:900;cursor:pointer;">찾기</button>
+        <button type="button" id="voiceOrderMicBtn" style="flex:0 0 auto;padding:7px 12px;border-radius:10px;border:none;background:linear-gradient(135deg,#7c3aed 0%,#2563eb 100%);color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;box-shadow:0 3px 10px rgba(124,58,237,.3);">🎤 말하기</button>
       </div>
-      <div style="display:flex;gap:6px;align-items:center;">
-        <input type="text" id="voiceOrderInput" placeholder="예: 치이카와 2박스" autocomplete="off" style="flex:1;min-width:0;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:12px;font-size:14px;background:#fff;color:#0f172a;" />
-        <button type="button" id="voiceOrderRunBtn" style="flex:0 0 auto;padding:10px 13px;border-radius:12px;border:none;background:#0f172a;color:#fff;font-size:13px;font-weight:900;cursor:pointer;">찾기</button>
-        <button type="button" id="voiceOrderMicBtn" style="flex:0 0 auto;padding:10px 14px;border-radius:12px;border:none;background:linear-gradient(135deg,#7c3aed 0%,#2563eb 100%);color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;box-shadow:0 4px 12px rgba(124,58,237,.35);">🎤 말하기</button>
-      </div>
-      <div id="voiceOrderStatus" style="font-size:12px;font-weight:800;color:#6d28d9;min-height:16px;"></div>
-      <div id="voiceOrderResults" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;max-height:46vh;"></div>
+      <div id="voiceOrderStatus" style="font-size:11.5px;font-weight:800;color:#6d28d9;empty-cells:hide;"></div>
+      <div id="voiceOrderResults" style="overflow-y:auto;display:flex;flex-direction:column;gap:6px;max-height:28vh;"></div>
     </div>
   </div>
   <script>
@@ -16550,7 +16547,7 @@
         const parsed = parseVoiceOrderText(raw);
         const q = parsed.query;
         if (!q) {
-          statusEl.textContent = "상품 이름이나 코드를 함께 말씀해 주세요!";
+          statusEl.textContent = "상품코드를 불러주세요! (예: 927596 1박스)";
           return;
         }
         const prods = (typeof getMergedProducts === "function" ? getMergedProducts() : []).filter(p => typeof isProdSoldOut !== "function" || !isProdSoldOut(p));
