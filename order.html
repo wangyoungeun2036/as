@@ -1639,7 +1639,12 @@
     async function submitOrder(order) {
       const auth = loadCustomerAuth();
       const phone = normPhone(auth.phone || (order && order.addr && order.addr.phone) || "");
-      const items = (order && order.items) || [];
+      const items = ((order && order.items) || []).filter(function (it) { return Number(it && it.qty) > 0; });
+      if (!items.length) {
+        const err = new Error("주문 수량이 0개인 상품은 접수할 수 없어요.");
+        err.userMessage = "주문 수량이 0개인 상품은 접수할 수 없어요.";
+        throw err;
+      }
       const total = items.reduce(function (s, it) { return s + (Number(it.price || 0) * Number(it.qty || 0)); }, 0);
       const itemsText = items.map(function (it) { return "[" + (it.code || it.id) + "] " + it.title + " x " + it.qty; }).join(" / ");
       const id = String((order && order.id) || ("o_" + Date.now()));
@@ -15612,6 +15617,13 @@
         showToast("접수할 주문서가 없어요 · 장바구니에서 다시 [주문서 미리보기]를 눌러 주세요");
         return;
       }
+      const validItems = (orderObj.items || []).filter(it => Number(it && it.qty) > 0);
+      if (!validItems.length) {
+        showToast("주문 수량이 0개예요 · 상품을 다시 담아 주세요");
+        closeReceiptModal();
+        return;
+      }
+      orderObj.items = validItems;
       if (!isValidReceiverPhone(orderObj.addr && orderObj.addr.phone)) {
         alert("받는 분 전화번호 형식이 없거나 올바르지 않아요!\n전화번호가 없으면 주문할 수 없어요.");
         const entered = prompt("받는 분 전화번호를 입력해 주세요 (예: 010-1234-5678)", "");
@@ -15803,12 +15815,18 @@
         ordererPhone,
         memo,
         items: picked.map(p => {
-          const b = calcProdBonus(p, cart[p.id]);
-          const it = { id: p.id, code: p.code || p.id, title: p.title, spec: p.spec || "", unit: p.unit, qty: cart[p.id], price: p.price };
+          const q = Number(cart[p.id] || 0);
+          if (!(q > 0)) return null;
+          const b = calcProdBonus(p, q);
+          const it = { id: p.id, code: p.code || p.id, title: p.title, spec: p.spec || "", unit: p.unit, qty: q, price: p.price };
           if (b.bonus > 0) { it.bonusQty = b.bonus; it.totalQty = b.totalQty; it.effPrice = b.effPrice; }
           return it;
-        })
+        }).filter(Boolean)
       };
+      if (!orderObj.items.length) {
+        showToast("장바구니가 비었어요 · 상품을 다시 담아 주세요");
+        return;
+      }
       // 여기서는 서버에 저장하지 않습니다. 영수증 미리보기만 띄웁니다(관리자 알림 없음).
       _pendingOrder = orderObj;
       document.getElementById("orderModal").classList.remove("open");
