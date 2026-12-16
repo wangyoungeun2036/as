@@ -1450,6 +1450,53 @@
     // 관리자 잠금: HTML에 해시를 두지 않고 서버(Supabase DB)에서만 비밀번호를 검증합니다. (5회 실패 시 60초 잠금)
     let _adminFailCount = 0;
     let _adminLockUntil = 0;
+    // ⌨️ PC에서 한/영 상태가 꼬여 한글이 입력돼도 두벌식 자판 기준 영문으로 자동 변환합니다
+    const _KO_CONSONANT = { 'ㄱ':'r','ㄲ':'R','ㄴ':'s','ㄷ':'e','ㄸ':'E','ㄹ':'f','ㅁ':'a','ㅂ':'q','ㅃ':'Q','ㅅ':'t','ㅆ':'T','ㅇ':'d','ㅈ':'w','ㅉ':'W','ㅊ':'c','ㅋ':'z','ㅌ':'x','ㅍ':'v','ㅎ':'g' };
+    const _KO_VOWEL = { 'ㅏ':'k','ㅐ':'o','ㅑ':'i','ㅒ':'O','ㅓ':'j','ㅔ':'p','ㅕ':'u','ㅖ':'P','ㅗ':'h','ㅘ':'hk','ㅙ':'ho','ㅚ':'hl','ㅛ':'y','ㅜ':'n','ㅝ':'nj','ㅞ':'np','ㅟ':'nl','ㅠ':'b','ㅡ':'m','ㅢ':'ml','ㅣ':'l' };
+    const _KO_CHO = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+    const _KO_JUNG = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
+    const _KO_JONG = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+    const _KO_JONG_COMP = { 'ㄳ':'rt','ㄵ':'sw','ㄶ':'sg','ㄺ':'fr','ㄻ':'fa','ㄼ':'fq','ㄽ':'ft','ㄾ':'fx','ㄿ':'fv','ㅀ':'fg','ㅄ':'qt' };
+    function hangulToQwerty(str) {
+      let out = "";
+      for (const ch of String(str || "")) {
+        const code = ch.charCodeAt(0);
+        if (code >= 0xAC00 && code <= 0xD7A3) {
+          const offset = code - 0xAC00;
+          const cho = Math.floor(offset / (21 * 28));
+          const jung = Math.floor((offset % (21 * 28)) / 28);
+          const jong = offset % 28;
+          out += _KO_CONSONANT[_KO_CHO[cho]] || "";
+          out += _KO_VOWEL[_KO_JUNG[jung]] || "";
+          const jChar = _KO_JONG[jong];
+          if (jChar) out += _KO_JONG_COMP[jChar] || _KO_CONSONANT[jChar] || "";
+        } else if (_KO_CONSONANT[ch]) {
+          out += _KO_CONSONANT[ch];
+        } else if (_KO_VOWEL[ch]) {
+          out += _KO_VOWEL[ch];
+        } else {
+          out += ch;
+        }
+      }
+      return out;
+    }
+    function bindLatinPwInput(el) {
+      if (!el || el.__latinPwBound) return;
+      el.__latinPwBound = 1;
+      const fix = () => {
+        const v = String(el.value || "");
+        if (/[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(v)) {
+          const conv = hangulToQwerty(v);
+          if (conv !== v) {
+            el.value = conv;
+            try { el.setSelectionRange(conv.length, conv.length); } catch (_) {}
+          }
+        }
+      };
+      el.addEventListener("input", fix);
+      el.addEventListener("compositionend", fix);
+    }
+
     async function verifyAdmin(pw) {
       const now = Date.now();
       if (now < _adminLockUntil) {
@@ -1457,7 +1504,8 @@
         showToast("비밀번호를 5회 틀려 " + left + "초 동안 잠겼어요.");
         return false;
       }
-      const p = String(pw == null ? "" : pw).trim();
+      let p = String(pw == null ? "" : pw).trim();
+      if (/[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(p)) p = hangulToQwerty(p);
       if (!p) return false;
       window.__lastAdminVerifyErr = "";
       try {
@@ -11841,6 +11889,7 @@
           };
         }
         if (_admPwEl) {
+          bindLatinPwInput(_admPwEl);
           _admPwEl.addEventListener("keydown", (ev) => {
             if (ev.key === "Enter") { ev.preventDefault(); document.getElementById("unlockAdminBtn").click(); }
           });
