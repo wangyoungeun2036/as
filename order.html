@@ -15235,37 +15235,12 @@
       });
       const guestVoiceBtn = document.getElementById("guestVoiceAddrBtn");
       if (guestVoiceBtn) guestVoiceBtn.onclick = () => {
-        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SR) {
-          alert("이 브라우저는 음성인식을 지원하지 않아요. 키보드 마이크 또는 직접 입력을 이용해 주세요.");
+        if (typeof window.__openVoiceAddrModal === "function") {
+          window.__voiceAddrFromOrderModal = true;
+          window.__openVoiceAddrModal();
           return;
         }
-        try {
-          const rec = new SR();
-          rec.lang = "ko-KR";
-          rec.interimResults = false;
-          rec.maxAlternatives = 1;
-          guestVoiceBtn.disabled = true;
-          guestVoiceBtn.textContent = "🔴 말씀하세요...";
-          rec.onresult = (ev) => {
-            const t = (ev.results && ev.results[0] && ev.results[0][0]) ? ev.results[0][0].transcript.trim() : "";
-            if (t && guestBulkEl) {
-              const cur = guestBulkEl.value.trim();
-              guestBulkEl.value = cur ? (cur + "\n" + t) : t;
-              _guestOrderDraft = guestBulkEl.value;
-              showToast("🎤 음성으로 주소가 입력되었어요!");
-            }
-          };
-          rec.onerror = () => { showToast("🎤 음성인식이 취소되었거나 실패했어요."); };
-          rec.onend = () => {
-            guestVoiceBtn.disabled = false;
-            guestVoiceBtn.textContent = "🎤 음성 주소받기";
-          };
-          rec.start();
-        } catch (_) {
-          guestVoiceBtn.disabled = false;
-          guestVoiceBtn.textContent = "🎤 음성 주소받기";
-        }
+        showToast("음성 주소 등록 창을 열 수 없어요.");
       };
       const ordererPhoneEl = document.getElementById("ordererPhoneInput");
       if (ordererPhoneEl) ordererPhoneEl.addEventListener("input", () => {
@@ -17522,9 +17497,63 @@
           finishVoiceAddr();
         }
       };
-      function finishVoiceAddr() {
+      async function finishVoiceAddr() {
           modal.style.display = "none";
           try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+          if (window.__voiceAddrFromOrderModal) {
+            window.__voiceAddrFromOrderModal = false;
+            try {
+              const curAuth = (typeof loadCustomerAuth === "function" ? loadCustomerAuth() : {}) || {};
+              const phoneDigits = String(state.phone || "").replace(/\D/g, "");
+              const vPin = String(state.pin || "").replace(/\D/g, "").slice(0, 4);
+              if ((!curAuth.phone || String(curAuth.pin || "").length !== 4) && phoneDigits.length >= 9 && vPin.length === 4) {
+                try {
+                  const rem = await remoteLoadAddrs(phoneDigits, vPin);
+                  if (rem && rem.ok !== false) {
+                    saveCustomerAuth(phoneDigits, vPin);
+                    if (Array.isArray(rem.addrs) && rem.addrs.length) {
+                      saveAddrs(mergeAddrs(loadAddrs(), rem.addrs));
+                    }
+                  } else if (rem && rem.ok === false) {
+                    showToast("이미 등록된 번호예요 · 기존 4자리 PIN을 확인해 주세요");
+                    if (typeof openFirstAuthModal === "function") await openFirstAuthModal(state.phone);
+                  }
+                } catch (_) {}
+              }
+              const list = (typeof loadAddrs === "function" ? loadAddrs() : []) || [];
+              const newItem = {
+                id: "a_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+                nick: state.name || "배송지",
+                name: state.name || "배송지",
+                phone: state.phone || "",
+                addr: state.addr || "",
+                memo: state.memo || "",
+                zip: state.zip || ""
+              };
+              list.push(newItem);
+              if (typeof saveAddrs === "function") saveAddrs(list);
+              try { selectedAddrId = newItem.id; } catch (_) {}
+              const auth2 = (typeof loadCustomerAuth === "function" ? loadCustomerAuth() : {}) || {};
+              if (auth2.phone && String(auth2.pin || "").length === 4 && typeof FS !== "undefined" && FS.saveAddresses) {
+                try { await FS.saveAddresses(auth2.phone, auth2.pin, list); } catch (_) {}
+              }
+              _guestOrderMode = false;
+              _guestOrderStep = 2;
+              if (typeof renderOrderModalBody === "function") renderOrderModalBody();
+              const num = list.length;
+              try {
+                if (window.speechSynthesis) {
+                  const u = new SpeechSynthesisUtterance(`${num}번 회원 배송지로 등록했어요. 주문서 미리보기를 눌러 주세요.`);
+                  u.lang = "ko-KR";
+                  window.speechSynthesis.speak(u);
+                }
+              } catch (_) {}
+              if (typeof showToast === "function") showToast(`✅ ${num}번 회원 배송지로 등록되었어요!`);
+            } catch (_) {
+              if (typeof showToast === "function") showToast("음성 배송지 저장 중 오류가 났어요. 다시 시도해 주세요.");
+            }
+            return;
+          }
           const box = document.getElementById("addrTabFormBox");
           if (box) box.style.display = "block";
           const extra = document.getElementById("addrExtraFields");
