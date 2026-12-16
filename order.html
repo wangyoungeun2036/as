@@ -13623,7 +13623,7 @@
         el.value = String(value);
       }
       (function bindProdFieldTouch() {
-        ["newProdCode", "newProdTitle", "newProdStep", "newProdBox", "newProdPrice"].forEach(function (id) {
+        ["newProdCode", "newProdTitle", "newProdStep", "newProdHalfBox", "newProdBox", "newProdPrice"].forEach(function (id) {
           const el = document.getElementById(id);
           if (!el) return;
           el.addEventListener("input", function () { el.setAttribute("data-touched", "1"); });
@@ -14288,11 +14288,11 @@
             if (f.code || f.title) {
               if (f.code) fillProdField("newProdCode", f.code);
               if (f.title) fillProdField("newProdTitle", f.title);
-              if (f.stepQty || f.hasSoWan) fillProdField("newProdStep", f.stepQty);
+              if (f.stepQty > 0) fillProdField("newProdStep", f.stepQty);
               if (f.boxQty) fillProdField("newProdBox", f.boxQty);
               if (f.price) fillProdField("newProdPrice", f.price);
               if (f.spec) fillProdField("newProdSpec", f.spec);
-              setProdOcrStatus("✅ 인식 완료" + (f.code ? " · " + f.code : "") + (f.title ? " · " + f.title : "") + ((f.stepQty || f.hasSoWan) ? " · " + f.stepQty + "개 단위" : "") + (f.boxQty ? " · 한박스 " + f.boxQty : "") + (f.spec ? " · " + f.spec : "") + (f.price ? " · " + f.price.toLocaleString("ko-KR") + "원" : ""), "#047857");
+              setProdOcrStatus("✅ 인식 완료" + (f.code ? " · " + f.code : "") + (f.title ? " · " + f.title : "") + (f.stepQty > 0 ? " · " + f.stepQty + "개 단위" : "") + (f.boxQty ? " · 한박스 " + f.boxQty : "") + (f.spec ? " · " + f.spec : "") + (f.price ? " · " + f.price.toLocaleString("ko-KR") + "원" : ""), "#047857");
             } else {
               setProdOcrStatus("⚠️ 사진에서 글자를 찾지 못했어요 (직접 입력하거나 조금 더 선명한 사진으로 올려 주세요)", "#b45309");
             }
@@ -14512,7 +14512,7 @@
               const f = _ocrJob.fields;
               fillProdField("newProdCode", f.code);
               if (f.title) fillProdField("newProdTitle", f.title);
-              if (f.stepQty || f.hasSoWan) fillProdField("newProdStep", f.stepQty);
+              if (f.stepQty > 0) fillProdField("newProdStep", f.stepQty);
               if (f.boxQty) fillProdField("newProdBox", f.boxQty);
               if (f.spec) fillProdField("newProdSpec", f.spec);
             }
@@ -14524,7 +14524,7 @@
             const imgData = imgList[0] || "";
             const code = document.getElementById("newProdCode").value.trim();
             const title = document.getElementById("newProdTitle").value.trim();
-            const stepQty = Math.max(0, Number(document.getElementById("newProdStep").value) || 0);
+            const stepQty = Math.max(1, Number(document.getElementById("newProdStep").value) || 1);
             const halfBoxQty = Math.max(0, Number((document.getElementById("newProdHalfBox") || {}).value) || 0);
             const boxQty = Math.max(0, Number(document.getElementById("newProdBox").value) || 0);
             const price = Math.max(0, Number(document.getElementById("newProdPrice").value) || 0);
@@ -14821,11 +14821,11 @@
             const applyOcr = !!(ocrPatch && ocrApplyChk && ocrApplyChk.checked);
             const nextCode = applyOcr && ocrPatch.code ? ocrPatch.code : p.code;
             const nextTitle = applyOcr && ocrPatch.title ? ocrPatch.title : p.title;
-            const nextStep = applyOcr && (ocrPatch.hasSoWan || ocrPatch.stepQty > 0) ? ocrPatch.stepQty : p.stepQty;
+            const nextStep = applyOcr && (ocrPatch.stepQty > 0) ? ocrPatch.stepQty : p.stepQty;
             const nextBox = applyOcr && ocrPatch.boxQty > 0 ? ocrPatch.boxQty : p.boxQty;
             const nextPrice = applyOcr && ocrPatch.price > 0 ? ocrPatch.price : p.price;
             const nextSpec = applyOcr && ocrPatch.spec ? ocrPatch.spec : (p.spec || "");
-            const nextUnit = applyOcr && (ocrPatch.hasSoWan || ocrPatch.stepQty > 0) ? (nextStep + "개 단위") : p.unit;
+            const nextUnit = applyOcr && (ocrPatch.stepQty > 0) ? (nextStep + "개 단위") : p.unit;
             saveProdConfig(p.id, nextUnit, nextPrice, nextStep, nextBox, undefined, undefined, nextTitle, nextCode, undefined, undefined, curImgs, nextSpec);
             try {
               const rawCp = (window.__ordCprodGet ? window.__ordCprodGet("ord_cprod_" + p.id) : localStorage.getItem("ord_cprod_" + p.id));
