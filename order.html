@@ -15180,9 +15180,12 @@
       if (submitBtnEl) submitBtnEl.textContent = isStep1 ? "선택내역 맞음 · 다음 →" : "주문서 미리보기";
 
       document.getElementById("orderModalBody").innerHTML = isStep2 ? `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 10px;">
-          <button type="button" id="guestOrderToggleBtn" style="padding:7px 11px;border-radius:10px;border:1.5px solid ${_guestOrderMode ? '#94a3b8' : '#7c3aed'};background:${_guestOrderMode ? '#f1f5f9' : '#f5f3ff'};color:${_guestOrderMode ? '#334155' : '#6d28d9'};font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">${_guestOrderMode ? '← 회원(배송지) 주문' : '⚡ 비회원 주문하기'}</button>
-          <div style="font-size:14.5px;font-weight:900;color:#0f172a;">선택 ${picked.length}종 · ${total.toLocaleString("ko-KR")}원</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 10px;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;flex:1;min-width:210px;">
+            <button type="button" id="memberOrderModeBtn" style="flex:1;padding:8px 10px;border-radius:10px;border:2px solid ${!_guestOrderMode ? '#1d4ed8' : '#cbd5e1'};background:${!_guestOrderMode ? '#eff6ff' : '#fff'};color:${!_guestOrderMode ? '#1d4ed8' : '#475569'};font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;">👤 회원 주문</button>
+            <button type="button" id="guestOrderModeBtn" style="flex:1;padding:8px 10px;border-radius:10px;border:2px solid ${_guestOrderMode ? '#7c3aed' : '#cbd5e1'};background:${_guestOrderMode ? '#f5f3ff' : '#fff'};color:${_guestOrderMode ? '#6d28d9' : '#475569'};font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;">⚡ 비회원 주문</button>
+          </div>
+          <div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-left:auto;">선택 ${picked.length}종 · ${total.toLocaleString("ko-KR")}원</div>
         </div>
         ${_guestOrderMode ? `
           <div style="background:#faf5ff;border:1.5px solid #c4b5fd;border-radius:12px;padding:11px 12px;margin-bottom:10px;">
@@ -15212,8 +15215,7 @@
         <div style="max-height:340px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
           ${rowsHtml || '<div style="padding:14px 0;text-align:center;color:#64748b;font-size:13px;">장바구니가 비었어요.</div>'}
         </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 12px;">
-          <button type="button" id="guestOrderToggleBtn" style="padding:7px 11px;border-radius:10px;border:1.5px solid ${_guestOrderMode ? '#94a3b8' : '#7c3aed'};background:${_guestOrderMode ? '#f1f5f9' : '#f5f3ff'};color:${_guestOrderMode ? '#334155' : '#6d28d9'};font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">${_guestOrderMode ? '← 회원(배송지) 주문' : '⚡ 비회원 주문하기'}</button>
+        <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:10px 0 12px;">
           <div style="font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
         </div>
         <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;padding:9px 11px;font-size:12.5px;font-weight:800;color:#334155;text-align:center;">
@@ -15222,11 +15224,18 @@
       `;
 
       // 📞 주문자 전화번호는 입력하는 대로 이 기기에 저장해 두어 다음 주문 때 자동으로 채웁니다
-      const guestToggleBtn = document.getElementById("guestOrderToggleBtn");
-      if (guestToggleBtn) guestToggleBtn.onclick = () => {
+      const memberModeBtn = document.getElementById("memberOrderModeBtn");
+      if (memberModeBtn) memberModeBtn.onclick = () => {
         const gEl = document.getElementById("guestBulkInput");
         if (gEl) _guestOrderDraft = gEl.value || "";
-        _guestOrderMode = !_guestOrderMode;
+        _guestOrderMode = false;
+        renderOrderModalBody();
+      };
+      const guestModeBtn = document.getElementById("guestOrderModeBtn");
+      if (guestModeBtn) guestModeBtn.onclick = () => {
+        const gEl = document.getElementById("guestBulkInput");
+        if (gEl) _guestOrderDraft = gEl.value || "";
+        _guestOrderMode = true;
         renderOrderModalBody();
       };
       const guestBulkEl = document.getElementById("guestBulkInput");
