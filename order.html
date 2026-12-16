@@ -1250,6 +1250,38 @@
         } catch (_) {}
         return { ok: false, addrs: [] };
       }
+      async function getClientLinks(phone, pin) {
+        try {
+          const r = await rpc("get_client_links", { p_phone: String(phone || ""), p_pin: String(pin || "") });
+          if (r && r.json && r.json.ok && Array.isArray(r.json.links)) return r.json.links;
+        } catch (_) {}
+        return null;
+      }
+      async function setClientLinkBlocked(phone, pin, clientCode) {
+        try {
+          const r = await rpc("set_client_link_blocked", { p_phone: String(phone || ""), p_pin: String(pin || ""), p_client_code: String(clientCode || "") });
+          return !!(r && r.json && r.json.ok);
+        } catch (_) { return false; }
+      }
+      async function adminGetClientLinks(pw) {
+        try {
+          const r = await rpc("admin_get_client_links", { p_pw: String(pw || "") });
+          if (r && r.json && r.json.ok && Array.isArray(r.json.links)) return r.json.links;
+        } catch (_) {}
+        return null;
+      }
+      async function adminUpsertClientLink(pw, phone, clientCode, addrKey, status) {
+        try {
+          const r = await rpc("admin_upsert_client_link", {
+            p_pw: String(pw || ""),
+            p_phone: String(phone || ""),
+            p_client_code: String(clientCode || ""),
+            p_addr_key: String(addrKey || ""),
+            p_status: String(status || "linked")
+          });
+          return !!(r && r.json && r.json.ok);
+        } catch (_) { return false; }
+      }
       async function saveAddresses(phone, pin, addrs) {
         const r = await rpc("save_addresses", { p_phone: String(phone || ""), p_pin: String(pin || ""), p_addrs: Array.isArray(addrs) ? addrs : [] });
         if (!(r.json && typeof r.json === "object")) throw new Error(errorText(r));
@@ -1427,6 +1459,10 @@
         setKV: setKV,
         getAddresses: getAddresses,
         getClientAddrsByPin: getClientAddrsByPin,
+        getClientLinks: getClientLinks,
+        setClientLinkBlocked: setClientLinkBlocked,
+        adminGetClientLinks: adminGetClientLinks,
+        adminUpsertClientLink: adminUpsertClientLink,
         saveAddresses: saveAddresses,
         getMyOrders: getMyOrders,
         adminGetOrders: adminGetOrders,
@@ -1647,14 +1683,41 @@
     function loadAddrBlockMap() {
       try { const o = JSON.parse(localStorage.getItem(ADDR_BLOCK_MAP_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (_) { return {}; }
     }
+    function _syncClientLinkDiff(prevObj, nextObj, isBlock) {
+      try {
+        const admPw = sessionStorage.getItem("ord_admin_pw") || "";
+        const auth = (!admPw && typeof loadCustomerAuth === "function") ? loadCustomerAuth() : null;
+        const pKeys = new Set([...Object.keys(prevObj || {}), ...Object.keys(nextObj || {})]);
+        pKeys.forEach(ph => {
+          const prevArr = Array.isArray((prevObj || {})[ph]) ? prevObj[ph].map(x => typeof x === "string" ? x : String((x && x.code) || "")).filter(Boolean) : [];
+          const nextArr = Array.isArray((nextObj || {})[ph]) ? nextObj[ph].map(x => typeof x === "string" ? x : String((x && x.code) || "")).filter(Boolean) : [];
+          const pSet = new Set(prevArr), nSet = new Set(nextArr);
+          nextArr.forEach(c => {
+            if (!pSet.has(c)) {
+              if (admPw && FS && FS.adminUpsertClientLink) FS.adminUpsertClientLink(admPw, ph, c, "", isBlock ? "unlinked" : "linked");
+              else if (isBlock && auth && auth.phone && auth.pin && FS && FS.setClientLinkBlocked) FS.setClientLinkBlocked(auth.phone, auth.pin, c);
+            }
+          });
+          prevArr.forEach(c => {
+            if (!nSet.has(c) && admPw && FS && FS.adminUpsertClientLink) {
+              FS.adminUpsertClientLink(admPw, ph, c, "", "delete");
+            }
+          });
+        });
+      } catch (_) {}
+    }
     function saveAddrBlockMap(m) {
+      const prev = loadAddrBlockMap();
       try { ordBulkWrite([[ADDR_BLOCK_MAP_KEY, JSON.stringify(m || {})]], []); } catch (_) { try { localStorage.setItem(ADDR_BLOCK_MAP_KEY, JSON.stringify(m || {})); } catch (_) {} }
+      _syncClientLinkDiff(prev, m, true);
     }
     function loadAddrLinkMap() {
       try { const o = JSON.parse(localStorage.getItem(ADDR_LINK_MAP_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (_) { return {}; }
     }
     function saveAddrLinkMap(m) {
+      const prev = loadAddrLinkMap();
       try { ordBulkWrite([[ADDR_LINK_MAP_KEY, JSON.stringify(m || {})]], []); } catch (_) { try { localStorage.setItem(ADDR_LINK_MAP_KEY, JSON.stringify(m || {})); } catch (_) {} }
+      _syncClientLinkDiff(prev, m, false);
     }
 
     // --- 손님 배송지 (전화번호 + 4자리 PIN) ---
@@ -1675,12 +1738,25 @@
         fixedChanged = fx.changed;
       } catch (_) {}
 
-      // 🏢 거래처 DB 자동 매칭 (주문자 번호 + 등록된 받는자 번호 일치) & 관리자 수동 연결/끊기 반영
+      // 🏢 거래처 DB 자동 매칭 (주문자 번호 일치) & 새 client_links 전용 테이블 + 관리자 수동 연결/끊기 반영
       try {
         const blockMap = loadAddrBlockMap();
         const blockedList = Array.isArray(blockMap[p]) ? blockMap[p] : [];
         const metaBlockedCodes = fixedAddrs.filter(a => a && a.isMetaBlocked && a.clientCode).map(a => String(a.clientCode).trim());
-        const blockedSet = new Set([].concat(blockedList, metaBlockedCodes).map(x => String(x || "").trim()).filter(Boolean));
+        const tableLinks = await FS.getClientLinks(p, k);
+        const tblBlocked = Array.isArray(tableLinks) ? tableLinks.filter(x => x && x.status === "unlinked").map(x => String(x.client_code || "").trim()) : [];
+        const tblLinkedRows = Array.isArray(tableLinks) ? tableLinks.filter(x => x && x.status === "linked" && x.client_code) : [];
+        const tblLinked = tblLinkedRows.map(x => String(x.client_code || "").trim());
+        const tblManualCands = tblLinkedRows.filter(x => x.addr).map(x => ({
+          code: String(x.client_code || "").trim(),
+          nick: String(x.nick || x.name || "거래처").trim(),
+          name: String(x.name || x.nick || "거래처").trim(),
+          phone: String(x.c_phone || displayPhone(p)).trim(),
+          addr: String(x.addr || "").trim(),
+          manualLink: true
+        }));
+        const blockedSet = new Set([].concat(blockedList, metaBlockedCodes, tblBlocked).map(x => String(x || "").trim()).filter(Boolean));
+        tblLinked.forEach(c => blockedSet.delete(c));
         if (blockedSet.size) {
           const beforeLen = fixedAddrs.length;
           fixedAddrs = fixedAddrs.filter(a => !(a && !a.isMetaBlocked && a.autoClient && blockedSet.has(String(a.clientCode || "").trim())));
@@ -1692,7 +1768,9 @@
         const cmRes = await FS.getClientAddrsByPin(p, k, []);
         const linkMap = loadAddrLinkMap();
         const manualLinks = Array.isArray(linkMap[p]) ? linkMap[p] : [];
-        const candidates = [].concat(manualLinks, (cmRes && Array.isArray(cmRes.addrs)) ? cmRes.addrs : []);
+        const seenMan = new Set(tblManualCands.map(x => x.code));
+        const mergedManual = tblManualCands.concat(manualLinks.filter(x => x && !seenMan.has(String(x.code || "").trim())));
+        const candidates = [].concat(mergedManual, (cmRes && Array.isArray(cmRes.addrs)) ? cmRes.addrs : []);
         if (candidates.length && shipAddrs.length < MAX_ADDR) {
           const normAddrCmp = (s) => String(s || "")
             .replace(/\(\s*\d{5}\s*\)|\[\s*\d{5}\s*\]/g, "")
@@ -1728,8 +1806,8 @@
             if (!c.manualLink && cCode && blockedSet.has(cCode)) continue;
             if (cCode && existCodeSet.has(cCode)) continue;
             const key = normAddrCmp(cAddr);
-            if (!key || existSet.has(key)) continue;
-            existSet.add(key);
+            if (!c.manualLink && (!key || existSet.has(key))) continue;
+            if (key) existSet.add(key);
             if (cCode) existCodeSet.add(cCode);
             const itemObj = {
               id: (c.manualLink ? "cl_" : "ca_") + (cCode || Date.now()) + "_" + i,
