@@ -6686,13 +6686,7 @@
 
       const isAdminOrderSort = Boolean(sessionStorage.getItem("ord_admin_pw")) && !focusedProd;
       const visibleSortIds = prods.filter(x => !isProdSoldOut(x)).map(x => String(x.id));
-      let html = focusedProd
-        ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:10px 12px;background:#eff6ff;border:1.5px solid #93c5fd;border-radius:12px;">
-             <span style="font-size:13px;font-weight:800;color:#1e40af;">📌 선택한 상품 바로 보기</span>
-             <button type="button" class="btn btn-primary" data-show-all-prods="1" style="padding:7px 12px;font-size:12.5px;border-radius:9px;">🛍️ 다른 상품 보기</button>
-           </div>
-           <div class="prod-list">`
-        : `<div class="prod-list">`;
+      let html = `<div class="prod-list">`;
       renderProds.forEach(p => {
         const q = cart[p.id] || 0;
         const step = p.stepQty || 1;
