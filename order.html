@@ -577,7 +577,7 @@
     .prod-slide-arrow.prev { left: 4px; }
     .prod-slide-arrow.next { right: 4px; }
     .prod-slide-badge { position: absolute; right: 5px; bottom: 5px; z-index: 4; padding: 2px 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.68); color: #fff; font-size: 10px; font-weight: 900; pointer-events: none; letter-spacing: 0.02em; }
-    .tab-btn.tab-admin-stealth { color: transparent !important; background: transparent !important; border-color: transparent !important; box-shadow: none !important; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+    .tab-btn.tab-admin-stealth, .tab-btn.active.tab-admin-stealth { color: transparent !important; background: transparent !important; border-color: transparent !important; border-bottom-color: transparent !important; box-shadow: none !important; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   </style>
 </head>
 <body>
@@ -9464,7 +9464,7 @@
         let badge = "";
         if (fixed) badge = `<b style="background:#dcfce7;color:#15803d;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:900;white-space:nowrap;">✅ 우편번호 [${escapeHtml(fixed)}]</b>`;
         else if (pend) badge = `<b style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:6px;padding:0 5px;font-size:11px;white-space:nowrap;">📮 추천 [${escapeHtml(pend.zip)}]</b><button type="button" class="mini-btn" data-ab-confirm="${key}" style="font-size:11px;font-weight:900;padding:3px 8px;background:#4338ca;color:#fff;border-color:#4338ca;">확정하기</button>`;
-        else badge = `<b style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;border-radius:6px;padding:0 5px;font-size:11px;white-space:nowrap;">📮 미확정</b><button type="button" class="mini-btn" data-ab-find="${key}" style="font-size:11px;padding:3px 8px;background:#fff7ed;color:#c2410c;border-color:#fdba74;font-weight:900;">수동찾기</button>`;
+        else badge = `<b style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;border-radius:6px;padding:0 5px;font-size:11px;white-space:nowrap;">📮 미확정</b><button type="button" class="mini-btn" data-ab-find="${key}" style="font-size:11px;padding:3px 8px;background:#fff7ed;color:#c2410c;border-color:#fdba74;font-weight:900;">📮 우편번호 수동찾기</button>`;
         rows.push(`<div style="margin-top:5px;padding-top:5px;border-top:1px dashed #cbd5e1;">
           <div style="font-size:12px;color:#334155;line-height:1.45;word-break:keep-all;"><b style="color:#0f172a;">📍 ${escapeHtml(nick)}</b> · ${escapeHtml(String(a.addr || ""))}</div>
           <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:3px;">${badge}</div>
@@ -10952,7 +10952,7 @@
           const fixedZip = confirmedZipOfAddr(r.phone, a);
           const pendZip = fixedZip ? null : addrZipPendingOf(r.phone, a);
           const zipKey = escapeHtml(String(r.phone || "") + "|" + String(aidx));
-          const findBtn = `<button type="button" class="mini-btn" data-ab-find="${zipKey}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;font-weight:900;">📮 수동찾기</button>`;
+          const findBtn = `<button type="button" class="mini-btn" data-ab-find="${zipKey}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;font-weight:900;">📮 우편번호 수동찾기</button>`;
           const abClientKey = String(r.phone || "") + "|" + String(aidx);
           const custRow = `<span style="flex:1 1 100%;min-width:0;font-size:11px;font-weight:800;color:#0f766e;word-break:keep-all;">손님기준: ${escapeHtml(ad)}</span>`;
           let zipStrip = "";
@@ -12152,7 +12152,7 @@
                     return `<b style="flex:0 0 auto;background:#dcfce7;color:#15803d;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:11.5px;font-weight:900;">✅ 우편번호 확정완료 [${escapeHtml(confirmedZip)}]</b>` + addrLine;
                   }
                   const custRow = `<span style="flex:1 1 100%;min-width:0;font-size:11px;font-weight:800;color:#0f766e;word-break:keep-all;">손님기준: ${escapeHtml(addrTxt)}</span>`;
-                  const findBtn = `<button type="button" class="mini-btn" data-find-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;font-weight:900;">📮 수동찾기</button>`;
+                  const findBtn = `<button type="button" class="mini-btn" data-find-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#fff7ed;color:#c2410c;border-color:#fdba74;font-weight:900;">📮 우편번호 수동찾기</button>`;
                   if (pend) {
                     return `<b style="flex:0 0 auto;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:6px;padding:0 5px;font-size:11.5px;">📮 추천 [${escapeHtml(pend.zip)}]</b>`
                       + `<button type="button" class="mini-btn" data-confirm-zip="${escapeHtml(o.id)}" style="flex:0 0 auto;font-size:11.5px;font-weight:900;padding:3px 9px;background:#4338ca;color:#fff;border-color:#4338ca;letter-spacing:-0.02em;">확정하기</button>`
@@ -15658,8 +15658,7 @@
     function syncAdminTabVisibility() {
       const admBtn = document.getElementById("tabAdmin");
       if (!admBtn) return;
-      if (adminUnlocked) admBtn.classList.remove("tab-admin-stealth");
-      else admBtn.classList.add("tab-admin-stealth");
+      admBtn.classList.add("tab-admin-stealth");
     }
     syncAdminTabVisibility();
 
