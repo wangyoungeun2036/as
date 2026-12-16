@@ -11,17 +11,21 @@
         const origScrollTo = window.scrollTo.bind(window);
         window.scrollTo = function (a, b) {
           try {
+            const sc = document.getElementById("appScrollWrap") || document.body;
             if (typeof a === "object" && a) {
-              if (document.body) document.body.scrollTo(a);
-            } else if (document.body) {
-              document.body.scrollTop = Number(b) || 0;
+              if (sc) sc.scrollTo(a);
+            } else if (sc) {
+              sc.scrollTop = Number(b) || 0;
             }
           } catch (_) {}
           return origScrollTo.apply(window, arguments);
         };
         Object.defineProperty(window, "scrollY", {
           configurable: true,
-          get: function () { return (document.body && document.body.scrollTop) || window.pageYOffset || 0; }
+          get: function () {
+            const sc = document.getElementById("appScrollWrap");
+            return (sc && sc.scrollTop) || (document.body && document.body.scrollTop) || window.pageYOffset || 0;
+          }
         });
       } catch (_) {}
     })();
@@ -54,27 +58,32 @@
       --radius: 14px;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html {
-      height: 100%;
-      overflow: hidden;
-    }
-    body {
+    html, body {
       margin: 0;
       height: 100%;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
-      overscroll-behavior-y: contain;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    body {
       font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
       background: var(--bg);
       color: var(--text);
+    }
+    #appScrollWrap {
+      position: fixed;
+      inset: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
       /* 맨 아래 상품 카드·버튼이 하단 장바구니 바 및 떠다니는 버튼(주문내역·검색 등)에 가리지 않게 충분한 여백 확보 */
       padding-bottom: calc(220px + env(safe-area-inset-bottom));
     }
     /* 📋 관리자로 열려 있을 때는 바탕색을 따뜻한 연노랑으로 — 손님 화면과 한눈에 구분됩니다(헷갈림 방지)
        · 관리자 잠금이 풀린 기기에서만 붙는 표시이고, 잠그면(새로 열어 잠금 상태면) 원래 회색으로 돌아갑니다
        · 흰 상품 카드·글씨는 그대로라 읽기 편합니다 */
-    html.admin-mode, body.admin-mode { background: #fef3c7; }
-    body.admin-mode { padding-bottom: calc(260px + env(safe-area-inset-bottom)); }
+    html.admin-mode, body.admin-mode, body.admin-mode #appScrollWrap { background: #fef3c7; }
+    body.admin-mode #appScrollWrap { padding-bottom: calc(260px + env(safe-area-inset-bottom)); }
     body.admin-mode .tabs { background: #fffbeb; }
     body.admin-mode .tab-btn.active { background: #fef9c3; }
     .topbar {
@@ -581,6 +590,7 @@
       <a id="openExternalBtn" href="#" style="display:none;margin-top:8px;padding:10px;border-radius:10px;background:#fee500;color:#191919;font-size:13px;font-weight:900;text-align:center;text-decoration:none;">🌐 외부 브라우저(크롬)로 열어 카톡방 선택하기</a>
     </div>
   </div>
+  <div id="appScrollWrap">
   <header class="topbar">
     <div>
       <h1>🛒 상품 주문서</h1>
@@ -666,6 +676,7 @@
     </div>
   </div>
   <main class="wrap" id="mainRoot"></main>
+  </div>
 
   <div class="cart-bar" id="cartBar">
     <div class="cat-tabs" id="prodCatTabs">
