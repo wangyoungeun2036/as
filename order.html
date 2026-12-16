@@ -6994,6 +6994,7 @@
           const isPriceInquiry = !(Number(p.price) > 0);
           const noOrder = isSoldOut || isPending || isPriceInquiry;
           if (noOrder && cart[p.id]) delete cart[p.id];
+          const isPicked = !noOrder && (Number(cart[p.id] || 0) > 0);
           const specStr = (p.spec && String(p.spec).trim()) ? String(p.spec).trim() : "";
           let displayTitle = String(p.title || "");
           if (specStr) {
@@ -7008,7 +7009,7 @@
           const hasMultiImgs = prodImgs.length > 1;
           const curCat = (p.category && PROD_CATEGORIES.includes(String(p.category))) ? String(p.category) : "기타";
           html += `
-          <div class="prod-card" data-search="${escapeHtml(searchHay)}" data-cat="${escapeHtml(curCat)}" style="align-items:stretch;position:relative;${isMatch ? '' : 'display:none;'}${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}${isPending ? 'background:#f8fafc;border-color:#94a3b8;' : ''}">
+          <div class="prod-card" data-search="${escapeHtml(searchHay)}" data-cat="${escapeHtml(curCat)}" style="align-items:stretch;position:relative;${isMatch ? '' : 'display:none;'}${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}${isPending ? 'background:#f8fafc;border-color:#94a3b8;' : ''}${isPicked ? 'background:#eef6ff;border-color:#93c5fd;box-shadow:0 2px 10px rgba(37,99,235,0.10);' : ''}">
             ${isAdminOrderSort ? `
               <div style="flex:0 0 44px;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:3px;">
                 ${PROD_CATEGORIES.map(c => `<button type="button" class="mini-btn" data-quick-cat-pid="${escapeHtml(p.id)}" data-quick-cat-val="${escapeHtml(c)}" style="width:100%;padding:4px 1px;font-size:10px;font-weight:900;border-radius:6px;line-height:1.05;${curCat === c ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : 'background:#f8fafc;color:#475569;border-color:#cbd5e1;'}">${escapeHtml(c)}</button>`).join("")}
