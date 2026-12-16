@@ -1631,8 +1631,7 @@
         const shipAddrs = fixedAddrs.filter(a => !isBizAddr(a) && !(a && a.isMetaBlocked));
         const bizAddrs = fixedAddrs.filter(isBizAddr);
         const metaBlocked = fixedAddrs.filter(a => a && a.isMetaBlocked);
-        const extraPhones = shipAddrs.map(a => String((a && a.phone) || "").replace(/\D/g, "")).filter(ph => ph.length >= 8);
-        const cmRes = await FS.getClientAddrsByPin(p, k, extraPhones);
+        const cmRes = await FS.getClientAddrsByPin(p, k, []);
         const linkMap = loadAddrLinkMap();
         const manualLinks = Array.isArray(linkMap[p]) ? linkMap[p] : [];
         const candidates = [].concat(manualLinks, (cmRes && Array.isArray(cmRes.addrs)) ? cmRes.addrs : []);
@@ -10881,10 +10880,6 @@
             ${(() => {
               const pNorm = normPhone(r.phone || r.phoneRaw);
               const phSet = new Set([pNorm].filter(Boolean));
-              (r.addrs || []).forEach(a => {
-                const d = clientDigits(a && a.phone);
-                if (d.length >= 8) phSet.add(d);
-              });
               const bMap = loadAddrBlockMap();
               const blockedSet = new Set((Array.isArray(bMap[pNorm]) ? bMap[pNorm] : []).map(x => String(x || "").trim()));
               const lMap = loadAddrLinkMap();
