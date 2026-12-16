@@ -7009,7 +7009,7 @@
           const hasMultiImgs = prodImgs.length > 1;
           const curCat = (p.category && PROD_CATEGORIES.includes(String(p.category))) ? String(p.category) : "기타";
           html += `
-          <div class="prod-card" data-search="${escapeHtml(searchHay)}" data-cat="${escapeHtml(curCat)}" style="align-items:stretch;position:relative;${isMatch ? '' : 'display:none;'}${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}${isPending ? 'background:#f8fafc;border-color:#94a3b8;' : ''}${isPicked ? 'background:#dbeafe;border:2px solid #2563eb;box-shadow:0 3px 12px rgba(37,99,235,0.18);' : ''}">
+          <div class="prod-card" data-search="${escapeHtml(searchHay)}" data-cat="${escapeHtml(curCat)}" style="align-items:stretch;position:relative;${isMatch ? '' : 'display:none;'}${isSoldOut ? 'background:#fef2f2;border-color:#f87171;opacity:0.84;' : ''}${isPending ? 'background:#f8fafc;border-color:#94a3b8;' : ''}${isPicked ? 'background:#bfdbfe;border:2.5px solid #1d4ed8;box-shadow:0 3px 12px rgba(29,78,216,0.22);' : ''}">
             ${isAdminOrderSort ? `
               <div style="flex:0 0 44px;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:3px;">
                 ${PROD_CATEGORIES.map(c => `<button type="button" class="mini-btn" data-quick-cat-pid="${escapeHtml(p.id)}" data-quick-cat-val="${escapeHtml(c)}" style="width:100%;padding:4px 1px;font-size:10px;font-weight:900;border-radius:6px;line-height:1.05;${curCat === c ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : 'background:#f8fafc;color:#475569;border-color:#cbd5e1;'}">${escapeHtml(c)}</button>`).join("")}
@@ -15774,11 +15774,8 @@
         <div style="max-height:340px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
           ${rowsHtml || '<div style="padding:14px 0;text-align:center;color:#64748b;font-size:13px;">장바구니가 비었어요.</div>'}
         </div>
-        <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:10px 0 12px;">
+        <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:10px 0 4px;">
           <div style="font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
-        </div>
-        <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;padding:9px 11px;font-size:12.5px;font-weight:800;color:#334155;text-align:center;">
-          👆 위 선택 내역과 수량이 맞는지 확인한 뒤 아래 <b>[선택내역 맞음 · 다음 →]</b>을 눌러 주소를 입력해 주세요.
         </div>
       `;
 
