@@ -1208,7 +1208,17 @@
 
       // ───────── 설정값(KV): 상품설정·삭제표시·입금계좌 · AS안내 ─────────
       async function getKV(ns) {
-        const r = await rest("kv_store?ns=eq." + encodeURIComponent(ns || "ORDER_PROD") + "&select=k,v");
+        const targetNs = ns || "ORDER_PROD";
+        const pw = adminPw();
+        if (pw) {
+          try {
+            const ar = await rpc("admin_get_kv", { p_pw: pw, p_ns: targetNs });
+            if (ar && ar.json && ar.json.ok && ar.json.entries && typeof ar.json.entries === "object") {
+              return ar.json.entries;
+            }
+          } catch (_) {}
+        }
+        const r = await rest("kv_store?ns=eq." + encodeURIComponent(targetNs) + "&select=k,v");
         if (r.status !== 200 || !Array.isArray(r.json)) throw new Error(errorText(r));
         const out = {};
         r.json.forEach(function (row) {
