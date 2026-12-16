@@ -13414,6 +13414,16 @@
                 lm[bph] = list;
                 added++;
               }
+              try {
+                const rec = (ADDR_BOOK.list || []).find(x => normPhone(x.phone || x.phoneRaw) === bph);
+                if (rec && Array.isArray(rec.addrs)) {
+                  rec.addrs.forEach(a => {
+                    if (a && !addrClientCodeFor(a) && typeof clientAddrSame === "function" && clientAddrSame(a.addr, addr)) {
+                      saveClientCodeForAddr(a, code);
+                    }
+                  });
+                }
+              } catch (_) {}
             });
             saveAddrBlockMap(bm);
             saveAddrLinkMap(lm);
