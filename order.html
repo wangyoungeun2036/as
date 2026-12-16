@@ -13321,7 +13321,7 @@
           for (let i = 0; i < targets.length; i++) {
             const ph = targets[i];
             await FS.adminDeleteCustomerAddrs(ph, pw);
-            ADDR_BOOK.rows = (ADDR_BOOK.rows || []).filter(x => normPhone(x && x.phone) !== normPhone(ph));
+            ADDR_BOOK.list = (ADDR_BOOK.list || []).filter(x => normPhone(x && x.phone) !== normPhone(ph));
             ADDR_BOOK.selected.delete(ph);
             okCnt++;
           }
@@ -13344,7 +13344,7 @@
           const doneBusy = window.setBtnBusy(btn, "삭제 중...");
           try {
             await FS.adminDeleteCustomerAddrs(ph, pw);
-            ADDR_BOOK.rows = (ADDR_BOOK.rows || []).filter(x => normPhone(x && x.phone) !== normPhone(ph));
+            ADDR_BOOK.list = (ADDR_BOOK.list || []).filter(x => normPhone(x && x.phone) !== normPhone(ph));
             ADDR_BOOK.selected.delete(ph);
             showToast("🗑️ 등록된 손님 주소를 삭제했어요.");
             render();
@@ -13361,22 +13361,27 @@
           const parts = rawKey.split("|");
           const ph = parts[0] || "";
           const idx = Number(parts[1]);
-          const row = (ADDR_BOOK.rows || []).find(x => normPhone(x && x.phone) === normPhone(ph));
-          if (!row || !Array.isArray(row.addrs) || !row.addrs[idx]) return;
-          const target = row.addrs[idx];
+          const rec = (ADDR_BOOK.list || []).find(x => normPhone(x && x.phone) === normPhone(ph));
+          if (!rec || !Array.isArray(rec.addrs)) return;
+          const allAddrs = rec.addrs;
+          const shipList = allAddrs.filter(x => !isBizAddr(x));
+          const bizList = allAddrs.filter(isBizAddr);
+          const target = shipList[idx];
+          if (!target) return;
           if (!confirm(`[${target.nick || target.name || "배송지"}] ${target.addr || ""}\n이 주소를 삭제할까요?`)) return;
           const pw = prompt("삭제하려면 관리자 비밀번호를 입력해 주세요:");
           if (!pw) return;
-          const nextAddrs = row.addrs.filter((_, i) => i !== idx);
+          const nextShip = shipList.filter((_, i) => i !== idx);
+          const nextAll = nextShip.concat(bizList);
           const doneBusy = window.setBtnBusy(btn, "삭제 중...");
           try {
-            if (nextAddrs.length === 0) {
-              await FS.adminDeleteCustomerAddrs(ph, pw);
-              ADDR_BOOK.rows = (ADDR_BOOK.rows || []).filter(x => normPhone(x && x.phone) !== normPhone(ph));
+            if (nextAll.length === 0) {
+              await FS.adminDeleteCustomerAddrs(rec.phone || ph, pw);
+              ADDR_BOOK.list = (ADDR_BOOK.list || []).filter(x => normPhone(x && x.phone) !== normPhone(ph));
               ADDR_BOOK.selected.delete(ph);
             } else {
-              await FS.adminUpdateCustomerAddrs(ph, nextAddrs, pw);
-              row.addrs = nextAddrs;
+              await FS.adminUpdateCustomerAddrs(rec.phone || ph, nextAll, pw);
+              rec.addrs = nextAll;
             }
             showToast("🗑️ 해당 주소를 삭제했어요.");
             render();
