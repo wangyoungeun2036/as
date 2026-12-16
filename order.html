@@ -6746,14 +6746,6 @@
       let doneOrder = false;
       try { doneOrder = !!(orderObj && orderObj.done === true); } catch (_) { doneOrder = false; }
       if (doneOrder) { box.style.display = "none"; if (wait) wait.style.display = "none"; return; }
-      let submitted = !!viewOnly;
-      if (!submitted) { try { submitted = !!_receiptDone; } catch (_) { submitted = false; } }
-      if (!submitted) {
-        // ✅ 제출 전에는 입금 계좌가 일절 보이지 않습니다 (계좌가 등록돼 있을 때만 안내 문구)
-        box.style.display = "none";
-        if (wait) wait.style.display = digits ? "block" : "none";
-        return;
-      }
       if (!digits) { box.style.display = "none"; if (wait) wait.style.display = "none"; return; }
       if (wait) wait.style.display = "none";
       box.style.display = "block";
@@ -16120,10 +16112,22 @@
       _pendingOrder = null;
       _receiptDone = true;
 
-      // 영수증 2번 보여주지 않고 바로 닫기 (입금 계좌는 🧾 주문내역에서 확인 가능)
+      // 주문서 화면 그대로 유지: 계좌는 이미 표시 중, "제출이 완료되었습니다" + 버튼 "주문 완료됨"으로 변경
       _askBankCopyOnReceiptClose = false;
-      closeReceiptModal();
-      showToast(res && res.duplicate ? "이미 접수된 주문이에요" : "✅ 주문서가 정상 접수되었습니다!");
+      try { if (seqNo) renderReceiptImage(orderObj, true); } catch (_) {}
+      try { renderReceiptBank(true, orderObj); } catch (_) {}
+      const back = document.getElementById("receiptBackEditBtn");
+      if (back) { back.disabled = false; back.style.display = "none"; }
+      const hint = document.getElementById("receiptSubmitHint");
+      if (hint) hint.style.display = "none";
+      const sb = document.getElementById("receiptStatusBox");
+      if (sb) {
+        sb.style.display = "block";
+        sb.innerHTML = `✅ 제출이 완료되었습니다!`;
+      }
+      const sub = document.getElementById("receiptSubmitBtn");
+      if (sub) { sub.disabled = false; sub.style.opacity = ""; sub.textContent = "✅ 주문 완료됨"; }
+      showToast(res && res.duplicate ? "이미 접수된 주문이에요" : "✅ 제출이 완료되었습니다!");
       render();
       try { window.pullOrderMeta(); } catch (_) {}
     }
