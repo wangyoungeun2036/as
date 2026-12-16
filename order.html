@@ -16122,28 +16122,12 @@
 
       // 미리보기의 '접수 시 자동 부여' → 확정된 주문번호(예: 20261211.1)로 영수증을 다시 그립니다
       if (seqNo) {
-        try { renderReceiptImage(orderObj, true); } catch (_) {}
-      }
-      // 🔒 계좌는 제출을 마친 지금부터 보여 줍니다 (제출 전 미리보기에는 감춤)
-      try { renderReceiptBank(true, orderObj); } catch (_) {}
-
-      const back = document.getElementById("receiptBackEditBtn");
-      if (back) { back.disabled = false; back.style.display = "none"; }
-      const hint = document.getElementById("receiptSubmitHint");
-      if (hint) hint.style.display = "none";
-      const sb = document.getElementById("receiptStatusBox");
-      if (sb) {
-        sb.style.display = "block";
-        sb.innerHTML = `✅ 주문서가 정상 접수되었습니다!<div style="margin-top:3px;font-weight:700;font-size:12px;color:#047857;">필요하시면 위의 📥 저장 · 🖨️ 인쇄로 주문서를 남겨 두세요.</div>`;
-      }
-      const sub = document.getElementById("receiptSubmitBtn");
-      if (sub) { sub.disabled = false; sub.style.opacity = ""; sub.textContent = "확인 · 닫기"; }
-
-      showToast(res && res.duplicate ? "이미 접수된 주문이에요" : "주문서가 정상 접수되었습니다!");
+      // 영수증 2번 보여주지 않고 바로 닫기 (입금 계좌는 🧾 주문내역에서 확인 가능)
+      _askBankCopyOnReceiptClose = false;
+      closeReceiptModal();
+      showToast(res && res.duplicate ? "이미 접수된 주문이에요" : "✅ 주문서가 정상 접수되었습니다!");
       render();
       try { window.pullOrderMeta(); } catch (_) {}
-      // 🏦 계좌 복사 팝업 비활성화
-      _askBankCopyOnReceiptClose = false;
     }
 
     // [✅ 최종 주문서 제출] : 여기서 처음으로 서버에 접수됩니다 (관리자 알림은 이 순간에만 울립니다)
