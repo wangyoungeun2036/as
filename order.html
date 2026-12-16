@@ -15721,16 +15721,38 @@
           zipStd: gZipStd
         });
         if (!gPreviewOk || !gPreviewOk.ok) return;
-        selAddr = {
-          id: "guest_" + Date.now(),
-          nick: gName,
-          name: gName,
-          phone: gPhone,
-          addr: gPreviewOk.addr || gAddr,
-          memo: guestMemoFromBulk,
-          zip: gPreviewOk.zip || gZip
-        };
-        ordererDigits = String(gPhone || "").replace(/\D/g, "");
+        const authNowG = loadCustomerAuth();
+        if (!(authNowG.phone && String(authNowG.pin || "").length === 4)) {
+          const gotG = await openFirstAuthModal(gPhone || "");
+          if (!gotG) return;
+        }
+        const finalAuthG = loadCustomerAuth();
+        ordererDigits = String(finalAuthG.phone || gPhone || "").replace(/\D/g, "");
+        const resolvedAddrStr = (gPreviewOk.addr || gAddr || "").trim();
+        const resolvedZipStr = (gPreviewOk.zip || gZip || "").trim();
+        let curAddrsG = loadAddrs();
+        const normPhoneG = String(gPhone || "").replace(/\D/g, "");
+        const dupG = curAddrsG.find(a => a && String(a.addr || "").trim() === resolvedAddrStr && String(a.phone || "").replace(/\D/g, "") === normPhoneG);
+        if (dupG) {
+          selAddr = dupG;
+        } else {
+          selAddr = {
+            id: "a_" + Date.now(),
+            nick: gName,
+            name: gName,
+            phone: gPhone,
+            addr: resolvedAddrStr,
+            memo: guestMemoFromBulk,
+            zip: resolvedZipStr
+          };
+          curAddrsG.push(selAddr);
+          saveAddrs(curAddrsG);
+          if (ordererDigits && String(finalAuthG.pin || "").length === 4) {
+            try { await FS.saveAddresses(ordererDigits, curAddrsG, finalAuthG.pin); } catch (_) {}
+          }
+        }
+        try { setSelectedAddrId(selAddr.id); } catch (_) {}
+        try { renderAddrList(); renderMemberBar(); refreshOrderModalAddrUI(); } catch (_) {}
       } else {
         const addrs = loadAddrs();
         selAddr = addrs.find(a => a.id === getSelectedAddrId()) || addrs[0];
