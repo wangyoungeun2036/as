@@ -14568,8 +14568,8 @@
             };
             localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
             const newCatVal = (document.getElementById("newProdCat") && document.getElementById("newProdCat").value) || "기타";
-            if (stockVal !== null || (promoBuy > 0 && promoFree > 0) || spec || stepQty === 0 || newCatVal !== "기타") {
-              saveProdConfig(id, stepQty + "개 단위", price, stepQty, boxQty, stockVal, undefined, undefined, undefined, promoBuy, promoFree, undefined, spec, undefined, newCatVal);
+            if (stockVal !== null || (promoBuy > 0 && promoFree > 0) || spec || halfBoxQty > 0 || newCatVal !== "기타") {
+              saveProdConfig(id, stepQty + "개 단위", price, stepQty, boxQty, stockVal, undefined, undefined, undefined, promoBuy, promoFree, undefined, spec, halfBoxQty, newCatVal);
             }
             // ① 서버(Supabase)에 실제로 올라간 것을 확인한 뒤에만 '등록 완료'로 넘어갑니다
             //    (예전에는 250ms 뒤 비동기로 올려서, 저장 직후 화면을 닫으면 상품이 사라졌습니다)
