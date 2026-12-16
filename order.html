@@ -1803,17 +1803,16 @@
             .replace(/제주특별자치도|제주도/g, "제주")
             .replace(/[\s,]+/g, "")
             .trim();
-          // 🧹 이미 실수로 중복 들어간 연결/자동 배송지(같은 코드+주소 또는 같은 이름+주소)가 있으면 1개만 남기고 정리합니다
+          // 🧹 이름·전화·주소가 완전히 똑같은 쌍둥이 배송지가 있으면 1개만 남기고 정리합니다
           const seenShipKeys = new Set();
           const dedupedShip = [];
           shipAddrs.forEach(a => {
             if (!a) return;
             const ak = normAddrCmp(a.addr || "");
             const nm = String(a.nick || a.name || "").replace(/\s+/g, "").trim();
+            const ph = String(a.phone || "").replace(/\D/g, "");
             const cc = String(a.clientCode || "").trim();
-            const dupKey = (String(a.id || "").startsWith("cl_") || String(a.id || "").startsWith("ca_"))
-              ? ((cc ? ("c:" + cc) : ("k:" + ak + "|" + nm)))
-              : ("id:" + String(a.id || Math.random()));
+            const dupKey = (ak && nm) ? ("k:" + ak + "|" + nm + "|" + ph + "|" + cc) : ("id:" + String(a.id || Math.random()));
             if (seenShipKeys.has(dupKey)) { fixedChanged = true; return; }
             seenShipKeys.add(dupKey);
             dedupedShip.push(a);
