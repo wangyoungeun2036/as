@@ -13349,25 +13349,80 @@
           const q = String(inp.value || "").trim().toLowerCase();
           if (!q || typeof CLIENT_DB === "undefined" || !Array.isArray(CLIENT_DB.list)) { resBox.innerHTML = ""; return; }
           const hits = [];
-          for (let i = 0; i < CLIENT_DB.list.length && hits.length < 6; i++) {
+          for (let i = 0; i < CLIENT_DB.list.length && hits.length < 12; i++) {
             const c = CLIENT_DB.list[i];
             if (!c) continue;
             const text = [c.c, c.n, c.l, c.d, c.r, c.a, ...(Array.isArray(c.p) ? c.p : [])].join(" ").toLowerCase();
             if (text.includes(q)) hits.push(c);
           }
-          resBox.innerHTML = hits.map(c => {
+          if (!hits.length) {
+            resBox.innerHTML = `<div style="font-size:11px;color:#94a3b8;">검색 결과 없음</div>`;
+            return;
+          }
+          const barHtml = `<div style="display:flex;align-items:center;gap:6px;padding:4px 6px;background:#eff6ff;border:1px solid #93c5fd;border-radius:6px;margin-bottom:2px;">
+            <button type="button" class="mini-btn ab-cand-selall-btn" style="font-size:10.5px;padding:2px 7px;background:#fff;color:#1e40af;border-color:#93c5fd;font-weight:800;">☑️ 전체선택</button>
+            <span style="font-size:10.5px;color:#475569;">검색 ${hits.length}건</span>
+            <button type="button" class="mini-btn ab-cand-multi-link-btn" style="margin-left:auto;font-size:11px;padding:3px 9px;background:#1d4ed8;color:#fff;border-color:#1d4ed8;font-weight:900;">🔗 선택한 0건 거래처 연결</button>
+          </div>`;
+          resBox.innerHTML = barHtml + hits.map(c => {
             const code = String(c.c || "").trim();
             const nick = String(c.d || "").trim() || String(c.l || "").trim() || String(c.n || "").trim() || "거래처";
             const name = String(c.n || c.l || "거래처").trim();
             const phone = (Array.isArray(c.p) && c.p[0]) ? courierHyphenPhone(c.p[0]) : courierHyphenPhone(ph);
             const addr = String(c.a || "").trim();
-            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:4px 6px;font-size:11px;">
-              <span style="min-width:0;word-break:keep-all;"><b style="color:#1e40af;">[${escapeHtml(code)}] ${escapeHtml(nick)}</b> · ${escapeHtml(addr)}</span>
+            return `<label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:4px 6px;font-size:11px;cursor:pointer;">
+              <input type="checkbox" class="ab-cand-pick-chk" data-ph="${escapeHtml(ph)}" data-code="${escapeHtml(code)}" data-nick="${escapeHtml(nick)}" data-name="${escapeHtml(name)}" data-phone="${escapeHtml(phone)}" data-addr="${escapeHtml(addr)}" style="width:16px;height:16px;flex:0 0 auto;accent-color:#1d4ed8;cursor:pointer;" />
+              <span style="flex:1 1 auto;min-width:0;word-break:keep-all;"><b style="color:#1e40af;">[${escapeHtml(code)}] ${escapeHtml(nick)}</b> · ${escapeHtml(addr)}</span>
               <button type="button" class="mini-btn ab-cand-add-btn" data-ph="${escapeHtml(ph)}" data-code="${escapeHtml(code)}" data-nick="${escapeHtml(nick)}" data-name="${escapeHtml(name)}" data-phone="${escapeHtml(phone)}" data-addr="${escapeHtml(addr)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#16a34a;color:#fff;border-color:#16a34a;font-weight:900;">+ 추가</button>
-            </div>`;
-          }).join("") || `<div style="font-size:11px;color:#94a3b8;">검색 결과 없음</div>`;
+            </label>`;
+          }).join("");
+          const refreshMultiBtn = () => {
+            const cnt = resBox.querySelectorAll(".ab-cand-pick-chk:checked").length;
+            const mb = resBox.querySelector(".ab-cand-multi-link-btn");
+            if (mb) mb.textContent = `🔗 선택한 ${cnt}건 거래처 연결`;
+          };
+          resBox.querySelectorAll(".ab-cand-pick-chk").forEach(chk => {
+            chk.onchange = refreshMultiBtn;
+          });
+          const selAllBtn = resBox.querySelector(".ab-cand-selall-btn");
+          if (selAllBtn) selAllBtn.onclick = () => {
+            const chks = Array.from(resBox.querySelectorAll(".ab-cand-pick-chk"));
+            const allChecked = chks.length > 0 && chks.every(x => x.checked);
+            chks.forEach(x => { x.checked = !allChecked; });
+            selAllBtn.textContent = allChecked ? "☑️ 전체선택" : "선택해제";
+            refreshMultiBtn();
+          };
+          const multiBtn = resBox.querySelector(".ab-cand-multi-link-btn");
+          if (multiBtn) multiBtn.onclick = () => {
+            const checked = Array.from(resBox.querySelectorAll(".ab-cand-pick-chk:checked"));
+            if (!checked.length) { showToast("연결할 거래처를 먼저 체크해 주세요"); return; }
+            const bm = loadAddrBlockMap();
+            const lm = loadAddrLinkMap();
+            let added = 0;
+            checked.forEach(chk => {
+              const bph = normPhone(chk.getAttribute("data-ph") || "");
+              const code = String(chk.getAttribute("data-code") || "").trim();
+              const nick = String(chk.getAttribute("data-nick") || "거래처").trim();
+              const name = String(chk.getAttribute("data-name") || nick).trim();
+              const phone = String(chk.getAttribute("data-phone") || "").trim();
+              const addr = String(chk.getAttribute("data-addr") || "").trim();
+              if (!bph || !code) return;
+              if (Array.isArray(bm[bph])) bm[bph] = bm[bph].filter(x => x !== code);
+              const list = Array.isArray(lm[bph]) ? lm[bph].slice() : [];
+              if (!list.some(x => x && String(x.code || "") === code)) {
+                list.push({ code: code, nick: nick, name: name, phone: phone, addr: addr, manualLink: true });
+                lm[bph] = list;
+                added++;
+              }
+            });
+            saveAddrBlockMap(bm);
+            saveAddrLinkMap(lm);
+            showToast(`✅ 선택한 ${checked.length}건 거래처를 연결했어요!`);
+            render();
+          };
           resBox.querySelectorAll(".ab-cand-add-btn").forEach(btn => {
-            btn.onclick = () => {
+            btn.onclick = (ev) => {
+              if (ev && ev.preventDefault) ev.preventDefault();
               const bph = normPhone(btn.getAttribute("data-ph") || "");
               const code = String(btn.getAttribute("data-code") || "").trim();
               const nick = String(btn.getAttribute("data-nick") || "거래처").trim();
