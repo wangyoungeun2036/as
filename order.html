@@ -1386,6 +1386,16 @@
           return ph !== "99900000001" && ph !== "99900000002" && ph !== "99900000003";
         });
       }
+      async function adminDeleteCustomerAddrs(phone, pw) {
+        const r = await rpc("admin_delete_customer_addrs", { p_pw: pw, p_phone: String(phone || "") });
+        if (!(r.json && r.json.ok)) throw rpcError(r, (r.json && r.json.error) || "삭제하지 못했어요");
+        return r.json;
+      }
+      async function adminUpdateCustomerAddrs(phone, addrs, pw) {
+        const r = await rpc("admin_update_customer_addrs", { p_pw: pw, p_phone: String(phone || ""), p_addrs: addrs || [] });
+        if (!(r.json && r.json.ok)) throw rpcError(r, (r.json && r.json.error) || "수정하지 못했어요");
+        return r.json;
+      }
       // ───────── 🪶 ping — 바뀐 것만 다시 받기 위한 버전 신호 (1건) ─────────
       async function readPing() {
         const r = await rest("ping?select=orders_ver,prod_ver,as_ver&limit=1");
@@ -1422,6 +1432,8 @@
         getClients: getClients,
         importClients: importClients,
         adminGetAddresses: adminGetAddresses,
+        adminDeleteCustomerAddrs: adminDeleteCustomerAddrs,
+        adminUpdateCustomerAddrs: adminUpdateCustomerAddrs,
         readPing: readPing,
         bumpPing: bumpPing,
         flushPing: flushPing,
@@ -10800,6 +10812,7 @@
                 : `<span style="background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:900;white-space:nowrap;">주문 ${r.n}건</span>`}
               <span style="margin-left:auto;font-size:11px;color:#64748b;white-space:nowrap;">배송지 ${r.addrs.length}개</span>
               <button type="button" class="mini-btn" data-ab-link-client="${escapeHtml(r.phone || r.phoneRaw)}" style="font-size:10.5px;padding:2px 7px;background:#eef2ff;color:#4338ca;border-color:#c7d2fe;font-weight:900;">➕ 거래처 연결</button>
+              <button type="button" class="mini-btn" data-ab-del-customer="${escapeHtml(r.phone || r.phoneRaw)}" style="font-size:10.5px;padding:2px 7px;background:#fef2f2;color:#dc2626;border-color:#fca5a5;font-weight:900;">🗑️ 손님 삭제</button>
             </div>
             ${(() => {
               const pNorm = normPhone(r.phone || r.phoneRaw);
@@ -10884,6 +10897,7 @@
           html += `
             <div style="margin-top:6px;padding:6px 8px;border:1px dashed rgba(148,163,184,.5);border-radius:9px;background:rgba(255,255,255,.78);font-size:12.5px;color:#334155;line-height:1.5;word-break:keep-all;">
               <b style="font-size:13.5px;color:#0f172a;">${escapeHtml(nick)}</b> · ${escapeHtml(ph)}
+              <button type="button" class="mini-btn" data-ab-del-addr="${zipKey}" style="margin-left:4px;font-size:10.5px;padding:1px 6px;background:#fef2f2;color:#dc2626;border-color:#fca5a5;font-weight:900;">🗑️ 삭제</button>
               ${a && a.autoClient ? `<span style="margin-left:4px;font-size:10.5px;font-weight:900;background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd;border-radius:6px;padding:1px 5px;">🤖 자동매칭</span> <button type="button" class="mini-btn" data-ab-unlink-auto="${escapeHtml(r.phone || "")}|${escapeHtml(a.clientCode || "")}" style="font-size:10.5px;padding:1px 6px;background:#fef2f2;color:#b91c1c;border-color:#fecaca;font-weight:900;">✂️ 매칭 끊기</button>` : ""}
               <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:3px;">${zipStrip}</div>
               ${fixedZip ? `<div style="margin-top:2px;color:#475569;">${escapeHtml(ad)}</div>` : ""}
@@ -13232,6 +13246,57 @@
             showToast(`✂️ [${code}] ${nick} 매칭을 끊었어요!`);
           }
           render();
+        };
+      });
+      document.querySelectorAll("[data-ab-del-customer]").forEach(btn => {
+        btn.onclick = async () => {
+          const ph = String(btn.getAttribute("data-ab-del-customer") || "").trim();
+          if (!ph) return;
+          if (!confirm(`${courierHyphenPhone(ph)} 손님의 등록된 주소를 모두 삭제할까요?\n(테스트 주소 정리에 사용 · 복구 불가)`)) return;
+          const pw = prompt("삭제하려면 관리자 비밀번호를 입력해 주세요:");
+          if (!pw) return;
+          const doneBusy = window.setBtnBusy(btn, "삭제 중...");
+          try {
+            await FS.adminDeleteCustomerAddrs(ph, pw);
+            _abRows = _abRows.filter(x => String((x && (x.phone || x.phoneRaw)) || "").trim() !== ph);
+            showToast("🗑️ 등록된 손님 주소를 삭제했어요.");
+            render();
+          } catch (e) {
+            alert((e && (e.userMessage || e.message)) || "비밀번호가 틀렸거나 삭제에 실패했어요.");
+          } finally {
+            doneBusy();
+          }
+        };
+      });
+      document.querySelectorAll("[data-ab-del-addr]").forEach(btn => {
+        btn.onclick = async () => {
+          const rawKey = String(btn.getAttribute("data-ab-del-addr") || "");
+          const parts = rawKey.split("|");
+          const ph = parts[0] || "";
+          const idx = Number(parts[1]);
+          const row = _abRows.find(x => String((x && x.phone) || "") === ph);
+          if (!row || !Array.isArray(row.addrs) || !row.addrs[idx]) return;
+          const target = row.addrs[idx];
+          if (!confirm(`[${target.nick || target.name || "배송지"}] ${target.addr || ""}\n이 주소를 삭제할까요?`)) return;
+          const pw = prompt("삭제하려면 관리자 비밀번호를 입력해 주세요:");
+          if (!pw) return;
+          const nextAddrs = row.addrs.filter((_, i) => i !== idx);
+          const doneBusy = window.setBtnBusy(btn, "삭제 중...");
+          try {
+            if (nextAddrs.length === 0) {
+              await FS.adminDeleteCustomerAddrs(ph, pw);
+              _abRows = _abRows.filter(x => String((x && x.phone) || "") !== ph);
+            } else {
+              await FS.adminUpdateCustomerAddrs(ph, nextAddrs, pw);
+              row.addrs = nextAddrs;
+            }
+            showToast("🗑️ 해당 주소를 삭제했어요.");
+            render();
+          } catch (e) {
+            alert((e && (e.userMessage || e.message)) || "비밀번호가 틀렸거나 삭제에 실패했어요.");
+          } finally {
+            doneBusy();
+          }
         };
       });
       document.querySelectorAll("[data-save-cc]").forEach(btn => {
