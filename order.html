@@ -16856,9 +16856,39 @@
         iosGuide.onclick = function (e) { if (e.target === iosGuide) iosGuide.style.display = "none"; };
       }
 
-      btn.onclick = function () {
+      btn.onclick = async function () {
         const ua = navigator.userAgent || "";
         const isKakao = /KAKAOTALK/i.test(ua);
+        const isIOS = /iPhone|iPad|iPod/i.test(ua);
+        const isAndroid = /Android/i.test(ua);
+
+        async function openSamsungChromeGuide() {
+          if (deferredPrompt) {
+            try {
+              deferredPrompt.prompt();
+              await deferredPrompt.userChoice;
+              deferredPrompt = null;
+              return;
+            } catch (_) {}
+          }
+          if (isKakao) {
+            location.href = "intent://wangyoungeun2036.github.io/as/order.html#Intent;scheme=https;package=com.android.chrome;end";
+          } else if (chromeGuide) {
+            chromeGuide.style.display = "block";
+          }
+        }
+
+        // 📱 폰 기종 자동 인식: 아이폰은 바로 사파리 안내, 안드로이드(삼성폰)는 바로 크롬 안내
+        if (isIOS) {
+          if (iosGuide) iosGuide.style.display = "block";
+          return;
+        }
+        if (isAndroid) {
+          await openSamsungChromeGuide();
+          return;
+        }
+
+        // PC 등 기종 판별이 안 되는 경우에만 선택 창 표시
         actionsEl.innerHTML = "";
 
         const iosBtn = document.createElement("button");
@@ -16879,17 +16909,7 @@
         andBtn.textContent = "🤖 삼성폰 (크롬)";
         andBtn.onclick = async function () {
           closeModal();
-          if (deferredPrompt) {
-            try {
-              deferredPrompt.prompt();
-              await deferredPrompt.userChoice;
-              deferredPrompt = null;
-            } catch (_) {}
-          } else if (isKakao) {
-            location.href = "intent://wangyoungeun2036.github.io/as/order.html#Intent;scheme=https;package=com.android.chrome;end";
-          } else {
-            if (chromeGuide) chromeGuide.style.display = "block";
-          }
+          await openSamsungChromeGuide();
         };
         actionsEl.appendChild(andBtn);
 
