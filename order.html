@@ -6797,7 +6797,7 @@
         html += `<div id="prodLoadMoreWrap" style="margin:12px 0 4px;text-align:center;"><button type="button" id="prodLoadMoreBtn" class="btn btn-ghost" style="width:100%;padding:12px;font-size:13.5px;font-weight:800;border-radius:12px;border:1.5px dashed #93c5fd;color:#1d4ed8;background:#eff6ff;">📦 상품 더 보기 (${renderProds.length} / ${matchedProds.length}개)</button></div>`;
       }
       if (focusedProd) {
-        html += `<button type="button" class="btn" data-show-all-prods="1" style="width:100%;margin-top:12px;padding:12px;background:#f1f5f9;border:1.5px solid #cbd5e1;color:#0f172a;font-size:14px;">🛍️ 다른 상품 보기 (전체 목록)</button>`;
+        html += `<button type="button" class="btn" data-show-all-prods="1" style="width:100%;margin-top:12px;padding:13px;background:linear-gradient(135deg,#fffbeb 0%,#eff6ff 100%);border:2px solid #f59e0b;color:#1e40af;font-size:14.5px;font-weight:900;animation:addrSparkle 1.15s ease-in-out infinite;">🛍️ 다른 상품 보기 (전체 목록)</button>`;
       }
       document.getElementById("mainRoot").innerHTML = html;
       const moreBtn = document.getElementById("prodLoadMoreBtn");
