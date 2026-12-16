@@ -15962,6 +15962,7 @@
       return true;
     }
     function openOrderModalNow() {
+      _guestOrderStep = 1;
       window.__selectedDeliveryType = "택배";
       renderOrderModalBody();
       document.getElementById("orderModal").classList.add("open");
@@ -16127,6 +16128,7 @@
       // 주문 완료 시 영수증 창 + 뒤쪽 장바구니 창까지 모두 닫고 메인 화면으로 이동 + 화면 중앙에 크게 "제출이 완료되었습니다" 표시
       _askBankCopyOnReceiptClose = false;
       closeReceiptModal();
+      _guestOrderStep = 1;
       try { const om = document.getElementById("orderModal"); if (om) om.classList.remove("open"); } catch (_) {}
       if (res && res.duplicate) {
         showToast("이미 접수된 주문이에요", 3000);
