@@ -16676,10 +16676,10 @@
   </div>
   <!-- 🌐 크롬 메뉴(⋮) 위치 화살표 안내 오버레이 -->
   <div id="chromeGuideOverlay" style="display:none;position:fixed;inset:0;z-index:220;background:rgba(15,23,42,0.72);backdrop-filter:blur(2px);padding:16px;box-sizing:border-box;">
-    <div style="position:fixed;top:calc(6px + env(safe-area-inset-top));right:10px;display:flex;flex-direction:column;align-items:flex-end;pointer-events:none;z-index:222;">
+    <div style="position:fixed;top:calc(4px + env(safe-area-inset-top));right:16px;display:flex;flex-direction:column;align-items:flex-end;pointer-events:none;z-index:222;">
       <svg width="84" height="84" viewBox="0 0 84 84" fill="none" style="filter:drop-shadow(0 3px 8px rgba(0,0,0,0.45));animation:addrSparkle 1.1s ease-in-out infinite;">
-        <path d="M16 68 L70 14" stroke="#ef4444" stroke-width="8" stroke-linecap="round"/>
-        <path d="M40 12 L72 12 L72 44" stroke="#ef4444" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M10 74 L64 8" stroke="#ef4444" stroke-width="8" stroke-linecap="round"/>
+        <path d="M35 11 L65 7 L68 38" stroke="#ef4444" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <div style="margin-top:2px;background:#ef4444;color:#fff;font-size:13px;font-weight:900;padding:5px 11px;border-radius:999px;box-shadow:0 4px 12px rgba(239,68,68,0.45);white-space:nowrap;">👆 오른쪽 위 ⋮ 버튼!</div>
     </div>
@@ -16695,6 +16695,32 @@
       </div>
       <div style="margin-top:11px;font-size:12.5px;font-weight:700;color:#475569;text-align:center;">주소창 없이 앱처럼 넓은 화면으로 바로 열려요.</div>
       <button type="button" id="chromeGuideCloseBtn" style="margin-top:14px;width:100%;padding:13px;border:none;border-radius:12px;background:#0f172a;color:#fff;font-size:15.5px;font-weight:900;cursor:pointer;">닫기</button>
+    </div>
+  </div>
+  <!-- 🍎 아이폰 사파리 공유(□↑) 위치 화살표 안내 오버레이 -->
+  <div id="iosGuideOverlay" style="display:none;position:fixed;inset:0;z-index:220;background:rgba(15,23,42,0.72);backdrop-filter:blur(2px);padding:16px;box-sizing:border-box;">
+    <div style="width:100%;max-width:430px;margin:80px auto 0;background:#fff;border-radius:18px;border:3px solid #2563eb;padding:20px 18px;box-shadow:0 18px 40px rgba(0,0,0,0.35);box-sizing:border-box;">
+      <div style="font-size:18px;font-weight:900;color:#0f172a;margin-bottom:12px;line-height:1.35;">🍎 아이폰 바로가기 설치 방법</div>
+      <div style="display:flex;flex-direction:column;gap:10px;font-size:15px;font-weight:800;color:#1e293b;line-height:1.5;">
+        <div style="background:#fefce8;border:1.5px solid #fde047;border-radius:12px;padding:11px 12px;">
+          <span style="color:#b45309;font-weight:900;">1.</span> 카톡에서 열었으면 먼저 <b style="color:#b45309;">사파리(나침반)</b>로 여세요.
+        </div>
+        <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:12px;padding:11px 12px;">
+          <span style="color:#1d4ed8;font-weight:900;">2.</span> 아래 가운데 <b style="color:#1d4ed8;">공유 버튼(□↑)</b>을 누르세요.
+        </div>
+        <div style="background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:12px;padding:11px 12px;">
+          <span style="color:#15803d;font-weight:900;">3.</span> <b style="color:#15803d;">「홈 화면에 추가」</b>를 눌러 설치하세요!
+        </div>
+      </div>
+      <div style="margin-top:11px;font-size:12.5px;font-weight:700;color:#475569;text-align:center;">바탕화면에 아이콘이 생기고 앱처럼 바로 열려요.</div>
+      <button type="button" id="iosGuideCloseBtn" style="margin-top:14px;width:100%;padding:13px;border:none;border-radius:12px;background:#0f172a;color:#fff;font-size:15.5px;font-weight:900;cursor:pointer;">닫기</button>
+    </div>
+    <div style="position:fixed;bottom:calc(8px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none;z-index:222;">
+      <div style="margin-bottom:2px;background:#ef4444;color:#fff;font-size:13px;font-weight:900;padding:5px 11px;border-radius:999px;box-shadow:0 4px 12px rgba(239,68,68,0.45);white-space:nowrap;">👇 아래 공유 버튼 (□↑)!</div>
+      <svg width="64" height="64" viewBox="0 0 64 64" fill="none" style="filter:drop-shadow(0 3px 8px rgba(0,0,0,0.45));animation:addrSparkle 1.1s ease-in-out infinite;">
+        <path d="M32 8 L32 54" stroke="#ef4444" stroke-width="8" stroke-linecap="round"/>
+        <path d="M14 38 L32 56 L50 38" stroke="#ef4444" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
     </div>
   </div>
   <script>
@@ -16726,30 +16752,53 @@
       if (chromeGuide) {
         chromeGuide.onclick = function (e) { if (e.target === chromeGuide) chromeGuide.style.display = "none"; };
       }
+      const iosGuide = document.getElementById("iosGuideOverlay");
+      const iosGuideCloseBtn = document.getElementById("iosGuideCloseBtn");
+      if (iosGuideCloseBtn && iosGuide) {
+        iosGuideCloseBtn.onclick = function () { iosGuide.style.display = "none"; };
+      }
+      if (iosGuide) {
+        iosGuide.onclick = function (e) { if (e.target === iosGuide) iosGuide.style.display = "none"; };
+      }
 
-      btn.onclick = async function () {
+      btn.onclick = function () {
         const ua = navigator.userAgent || "";
-        const isIOS = /iPhone|iPad|iPod/i.test(ua);
         const isKakao = /KAKAOTALK/i.test(ua);
+        actionsEl.innerHTML = "";
 
-        if (isIOS) {
-          actionsEl.innerHTML =
-            '<div style="padding:11px 12px;border-radius:11px;background:#eff6ff;border:1.5px solid #93c5fd;font-size:13px;line-height:1.6;color:#1e3a8a;font-weight:700;">' +
-            '1) 화면 아래(또는 위) <b>공유 버튼 (□↑)</b>을 누르세요.<br>' +
-            '2) <b>"홈 화면에 추가"</b>를 누르면 아이콘이 생겨요!' +
-            '</div>';
-          modal.classList.add("open");
-        } else if (deferredPrompt) {
-          try {
-            deferredPrompt.prompt();
-            await deferredPrompt.userChoice;
-            deferredPrompt = null;
-          } catch (_) {}
-        } else if (isKakao) {
-          location.href = "intent://wangyoungeun2036.github.io/as/order.html#Intent;scheme=https;package=com.android.chrome;end";
-        } else {
-          if (chromeGuide) chromeGuide.style.display = "block";
-        }
+        const iosBtn = document.createElement("button");
+        iosBtn.type = "button";
+        iosBtn.className = "btn";
+        iosBtn.style.cssText = "width:100%;padding:13px;font-size:15px;font-weight:900;background:#0f172a;color:#fff;border:none;border-radius:12px;";
+        iosBtn.textContent = "🍎 아이폰용 (사파리)";
+        iosBtn.onclick = function () {
+          closeModal();
+          if (iosGuide) iosGuide.style.display = "block";
+        };
+        actionsEl.appendChild(iosBtn);
+
+        const andBtn = document.createElement("button");
+        andBtn.type = "button";
+        andBtn.className = "btn btn-primary";
+        andBtn.style.cssText = "width:100%;padding:13px;font-size:15px;font-weight:900;border-radius:12px;";
+        andBtn.textContent = "🤖 안드로이드용 (크롬)";
+        andBtn.onclick = async function () {
+          closeModal();
+          if (deferredPrompt) {
+            try {
+              deferredPrompt.prompt();
+              await deferredPrompt.userChoice;
+              deferredPrompt = null;
+            } catch (_) {}
+          } else if (isKakao) {
+            location.href = "intent://wangyoungeun2036.github.io/as/order.html#Intent;scheme=https;package=com.android.chrome;end";
+          } else {
+            if (chromeGuide) chromeGuide.style.display = "block";
+          }
+        };
+        actionsEl.appendChild(andBtn);
+
+        modal.classList.add("open");
       };
     })();
   </script>
