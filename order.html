@@ -15079,6 +15079,7 @@
     // 🛒 주문하기 창에서 입력하던 4자리 PIN (창을 다시 그려도 남기고, 기기에는 저장하지 않습니다)
     let _orderPinDraft = "";
     let _guestOrderMode = false;
+    let _guestOrderStep = 1;
     let _guestOrderDraft = "";
 
     function renderOrderModalBody() {
@@ -15171,28 +15172,29 @@
           </div>
         </div>`;
 
-      document.getElementById("orderModalBody").innerHTML = `
-        <div style="font-size:13px;font-weight:900;color:#334155;margin:2px 0 4px;">🛒 장바구니 선택 목록 (${picked.length}종)</div>
-        <div style="max-height:240px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
-          ${rowsHtml || '<div style="padding:14px 0;text-align:center;color:#64748b;font-size:13px;">장바구니가 비었어요.</div>'}
+      const isGuestStep1 = _guestOrderMode && _guestOrderStep === 1;
+      const isGuestStep2 = _guestOrderMode && _guestOrderStep === 2;
+      const closeBtnEl = document.getElementById("closeOrderModalBtn");
+      const submitBtnEl = document.getElementById("submitOrderBtn");
+      if (closeBtnEl) closeBtnEl.textContent = isGuestStep2 ? "← 상품 다시 확인" : "← 이전";
+      if (submitBtnEl) submitBtnEl.textContent = isGuestStep1 ? "선택내역 맞음 · 다음 →" : "주문서 미리보기";
+
+      document.getElementById("orderModalBody").innerHTML = isGuestStep2 ? `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 10px;">
+          <button type="button" id="guestOrderToggleBtn" style="padding:7px 11px;border-radius:10px;border:1.5px solid #94a3b8;background:#f1f5f9;color:#334155;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">← 회원(배송지) 주문</button>
+          <div style="font-size:14.5px;font-weight:900;color:#0f172a;">선택 ${picked.length}종 · ${total.toLocaleString("ko-KR")}원</div>
         </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 12px;">
-          <button type="button" id="guestOrderToggleBtn" style="padding:7px 11px;border-radius:10px;border:1.5px solid ${_guestOrderMode ? '#94a3b8' : '#7c3aed'};background:${_guestOrderMode ? '#f1f5f9' : '#f5f3ff'};color:${_guestOrderMode ? '#334155' : '#6d28d9'};font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">${_guestOrderMode ? '← 회원(배송지) 주문' : '⚡ 비회원 주문하기'}</button>
-          <div style="font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
-        </div>
-        ${_guestOrderMode ? `
-          <div style="background:#faf5ff;border:1.5px solid #c4b5fd;border-radius:12px;padding:11px 12px;margin-bottom:10px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;flex-wrap:wrap;">
-              <div style="font-size:13.5px;font-weight:900;color:#5b21b6;">⚡ 비회원 주문 (PIN 없이 바로 접수)</div>
-              <button type="button" id="guestVoiceAddrBtn" class="mini-btn addr-sparkle" style="background:linear-gradient(135deg,#7c3aed 0%,#2563eb 100%);color:#fff;border:none;font-size:12px;font-weight:900;padding:6px 11px;border-radius:10px;box-shadow:0 3px 10px rgba(124,58,237,.32);">🎤 음성 주소받기</button>
-            </div>
-            <div style="font-size:12px;color:#6b21a8;margin-bottom:8px;line-height:1.45;">받는 분 · 전화번호 · 주소를 통으로 붙여넣거나 <b>🎤 음성 주소받기</b>로 불러 주세요. AI가 자동으로 나누고 우편번호를 확인합니다.</div>
-            <textarea id="guestBulkInput" rows="4" style="width:100%;box-sizing:border-box;border:1.5px solid #a78bfa;border-radius:10px;padding:9px 10px;font-size:13.5px;line-height:1.45;background:#fff;" placeholder="예시)
+        <div style="background:#faf5ff;border:1.5px solid #c4b5fd;border-radius:12px;padding:11px 12px;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;flex-wrap:wrap;">
+            <div style="font-size:13.5px;font-weight:900;color:#5b21b6;">⚡ 2단계 · 받는 분 주소 입력</div>
+            <button type="button" id="guestVoiceAddrBtn" class="mini-btn addr-sparkle" style="background:linear-gradient(135deg,#7c3aed 0%,#2563eb 100%);color:#fff;border:none;font-size:12px;font-weight:900;padding:6px 11px;border-radius:10px;box-shadow:0 3px 10px rgba(124,58,237,.32);">🎤 음성 주소받기</button>
+          </div>
+          <div style="font-size:12px;color:#6b21a8;margin-bottom:8px;line-height:1.45;">받는 분 · 전화번호 · 주소를 통으로 붙여넣거나 <b>🎤 음성 주소받기</b>로 불러 주세요. AI가 자동으로 나누고 우편번호를 확인합니다.</div>
+          <textarea id="guestBulkInput" rows="4" style="width:100%;box-sizing:border-box;border:1.5px solid #a78bfa;border-radius:10px;padding:9px 10px;font-size:13.5px;line-height:1.45;background:#fff;" placeholder="예시)
 김하나 010-1111-2222
 서울시 강서구 국회대로7길 126
 문앞에 놔주세요">${escapeHtml(_guestOrderDraft)}</textarea>
-          </div>
-        ` : addrHtml}
+        </div>
 
         <div class="field" style="margin-top:8px;">
           <label>비고 (배송 메모)</label>
@@ -15203,6 +15205,30 @@
           <button type="button" class="btn" data-deliv-type="택배" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '택배' ? '#1d4ed8' : '#cbd5e1'};background:${delivType === '택배' ? '#eff6ff' : '#fff'};color:${delivType === '택배' ? '#1d4ed8' : '#475569'};">📦 택배 (기본)</button>
           <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>
         </div>
+      ` : `
+        <div style="font-size:13px;font-weight:900;color:#334155;margin:2px 0 4px;">🛒 장바구니 선택 목록 (${picked.length}종)</div>
+        <div style="max-height:${isGuestStep1 ? '340px' : '240px'};overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
+          ${rowsHtml || '<div style="padding:14px 0;text-align:center;color:#64748b;font-size:13px;">장바구니가 비었어요.</div>'}
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 12px;">
+          <button type="button" id="guestOrderToggleBtn" style="padding:7px 11px;border-radius:10px;border:1.5px solid ${_guestOrderMode ? '#94a3b8' : '#7c3aed'};background:${_guestOrderMode ? '#f1f5f9' : '#f5f3ff'};color:${_guestOrderMode ? '#334155' : '#6d28d9'};font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">${_guestOrderMode ? '← 회원(배송지) 주문' : '⚡ 비회원 주문하기'}</button>
+          <div style="font-size:18px;font-weight:900;color:#0f172a;">합계: ${total.toLocaleString("ko-KR")}원</div>
+        </div>
+        ${isGuestStep1 ? `
+          <div style="background:#f5f3ff;border:1.5px solid #c4b5fd;border-radius:10px;padding:9px 11px;font-size:12.5px;font-weight:800;color:#5b21b6;text-align:center;">
+            👆 위 선택 내역과 수량이 맞는지 확인한 뒤 아래 <b>[선택내역 맞음 · 다음 →]</b>을 눌러 주소를 입력해 주세요.
+          </div>
+        ` : `
+          ${addrHtml}
+          <div class="field" style="margin-top:8px;">
+            <label>비고 (배송 메모)</label>
+            <input id="orderMemoInput" value="${escapeHtml(memoVal)}" placeholder="예: 카운터에 놔주세요, 2호점 먼저 발송..." />
+          </div>
+          <div style="display:flex;gap:8px;margin-top:10px;">
+            <button type="button" class="btn" data-deliv-type="택배" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '택배' ? '#1d4ed8' : '#cbd5e1'};background:${delivType === '택배' ? '#eff6ff' : '#fff'};color:${delivType === '택배' ? '#1d4ed8' : '#475569'};">📦 택배 (기본)</button>
+            <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>
+          </div>
+        `}
       `;
 
       // 📞 주문자 전화번호는 입력하는 대로 이 기기에 저장해 두어 다음 주문 때 자동으로 채웁니다
@@ -15211,6 +15237,7 @@
         const gEl = document.getElementById("guestBulkInput");
         if (gEl) _guestOrderDraft = gEl.value || "";
         _guestOrderMode = !_guestOrderMode;
+        _guestOrderStep = 1;
         renderOrderModalBody();
       };
       const guestBulkEl = document.getElementById("guestBulkInput");
@@ -15435,6 +15462,14 @@
     })();
 
     document.getElementById("closeOrderModalBtn").onclick = () => {
+      if (_guestOrderMode && _guestOrderStep === 2) {
+        const gEl = document.getElementById("guestBulkInput");
+        if (gEl) _guestOrderDraft = gEl.value || "";
+        _guestOrderStep = 1;
+        renderOrderModalBody();
+        return;
+      }
+      _guestOrderStep = 1;
       document.getElementById("orderModal").classList.remove("open");
     };
 
@@ -15649,6 +15684,15 @@
         return;
       }
       const picked = prods.filter(p => (cart[p.id] || 0) > 0 && !isPendingProd(p));
+      if (_guestOrderMode && _guestOrderStep === 1) {
+        if (!picked.length) {
+          showToast("장바구니가 비었어요 · 먼저 상품을 골라 주세요.");
+          return;
+        }
+        _guestOrderStep = 2;
+        renderOrderModalBody();
+        return;
+      }
       let selAddr = null;
       let ordererDigits = "";
       let guestMemoFromBulk = "";
