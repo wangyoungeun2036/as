@@ -1673,7 +1673,7 @@
             if (cCode) existCodeSet.add(cCode);
             const itemObj = {
               id: (c.manualLink ? "cl_" : "ca_") + (cCode || Date.now()) + "_" + i,
-              nick: String(c.nick || c.name || "거래처").trim(),
+              nick: String(c.name || c.nick || "거래처").trim(),
               name: String(c.name || c.nick || "거래처").trim(),
               phone: String(c.phone || displayPhone(p)).trim(),
               addr: cAddr,
@@ -10869,7 +10869,7 @@
                     candMap.set(cCode, {
                       code: cCode,
                       nick: String(c.d || "").trim() || String(c.l || "").trim() || String(c.n || "").trim() || "거래처",
-                      name: String(c.r || c.n || "거래처").trim(),
+                      name: String(c.n || c.l || "거래처").trim(),
                       phone: (Array.isArray(c.p) && c.p[0]) ? courierHyphenPhone(c.p[0]) : courierHyphenPhone(pNorm),
                       addr: String(c.a || "").trim()
                     });
@@ -13236,8 +13236,8 @@
           const code = String(c.c || "").trim();
           const cAddr = String(c.a || "").trim();
           if (!cAddr) { alert("해당 거래처에 등록된 주소가 없어요."); return; }
-          const cNick = String(c.n || c.l || "거래처").trim();
-          const cName = String(c.r || cNick).trim();
+          const cNick = String(c.d || "").trim() || String(c.l || "").trim() || String(c.n || "").trim() || "거래처";
+          const cName = String(c.n || c.l || cNick).trim();
           const cPh = (Array.isArray(c.p) && c.p[0]) ? courierHyphenPhone(c.p[0]) : courierHyphenPhone(ph);
           if (!confirm(`[${code}] ${cNick}\n${cAddr}\n이 주소를 손님 배송지에 연결할까요?`)) return;
           const bm = loadAddrBlockMap();
@@ -13299,7 +13299,7 @@
           resBox.innerHTML = hits.map(c => {
             const code = String(c.c || "").trim();
             const nick = String(c.d || "").trim() || String(c.l || "").trim() || String(c.n || "").trim() || "거래처";
-            const name = String(c.r || c.n || "거래처").trim();
+            const name = String(c.n || c.l || "거래처").trim();
             const phone = (Array.isArray(c.p) && c.p[0]) ? courierHyphenPhone(c.p[0]) : courierHyphenPhone(ph);
             const addr = String(c.a || "").trim();
             return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:4px 6px;font-size:11px;">
