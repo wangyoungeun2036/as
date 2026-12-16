@@ -1745,7 +1745,16 @@
         const metaBlockedCodes = fixedAddrs.filter(a => a && a.isMetaBlocked && a.clientCode).map(a => String(a.clientCode).trim());
         const tableLinks = await FS.getClientLinks(p, k);
         const tblBlocked = Array.isArray(tableLinks) ? tableLinks.filter(x => x && x.status === "unlinked").map(x => String(x.client_code || "").trim()) : [];
-        const tblLinked = Array.isArray(tableLinks) ? tableLinks.filter(x => x && x.status === "linked").map(x => String(x.client_code || "").trim()) : [];
+        const tblLinkedRows = Array.isArray(tableLinks) ? tableLinks.filter(x => x && x.status === "linked" && x.client_code) : [];
+        const tblLinked = tblLinkedRows.map(x => String(x.client_code || "").trim());
+        const tblManualCands = tblLinkedRows.filter(x => x.addr).map(x => ({
+          code: String(x.client_code || "").trim(),
+          nick: String(x.nick || x.name || "거래처").trim(),
+          name: String(x.name || x.nick || "거래처").trim(),
+          phone: String(x.c_phone || displayPhone(p)).trim(),
+          addr: String(x.addr || "").trim(),
+          manualLink: true
+        }));
         const blockedSet = new Set([].concat(blockedList, metaBlockedCodes, tblBlocked).map(x => String(x || "").trim()).filter(Boolean));
         tblLinked.forEach(c => blockedSet.delete(c));
         if (blockedSet.size) {
@@ -1759,7 +1768,9 @@
         const cmRes = await FS.getClientAddrsByPin(p, k, []);
         const linkMap = loadAddrLinkMap();
         const manualLinks = Array.isArray(linkMap[p]) ? linkMap[p] : [];
-        const candidates = [].concat(manualLinks, (cmRes && Array.isArray(cmRes.addrs)) ? cmRes.addrs : []);
+        const seenMan = new Set(tblManualCands.map(x => x.code));
+        const mergedManual = tblManualCands.concat(manualLinks.filter(x => x && !seenMan.has(String(x.code || "").trim())));
+        const candidates = [].concat(mergedManual, (cmRes && Array.isArray(cmRes.addrs)) ? cmRes.addrs : []);
         if (candidates.length && shipAddrs.length < MAX_ADDR) {
           const normAddrCmp = (s) => String(s || "")
             .replace(/\(\s*\d{5}\s*\)|\[\s*\d{5}\s*\]/g, "")
@@ -1795,8 +1806,8 @@
             if (!c.manualLink && cCode && blockedSet.has(cCode)) continue;
             if (cCode && existCodeSet.has(cCode)) continue;
             const key = normAddrCmp(cAddr);
-            if (!key || existSet.has(key)) continue;
-            existSet.add(key);
+            if (!c.manualLink && (!key || existSet.has(key))) continue;
+            if (key) existSet.add(key);
             if (cCode) existCodeSet.add(cCode);
             const itemObj = {
               id: (c.manualLink ? "cl_" : "ca_") + (cCode || Date.now()) + "_" + i,
