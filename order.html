@@ -173,7 +173,7 @@
       border-bottom-color: var(--primary);
       background: #f8fafc;
     }
-    .wrap { max-width: 760px; margin: 0 auto; padding: 12px; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 12px 12px 190px; }
     .search-box {
       display: flex;
       gap: 8px;
@@ -1006,7 +1006,7 @@
       </div>
     </div>
   </div>
-  <div id="shortcutFloatingWrap" style="display:block;position:fixed;left:12px;bottom:calc(130px + env(safe-area-inset-bottom));z-index:40;">
+  <div id="shortcutFloatingWrap" style="display:block;position:fixed;left:12px;bottom:calc(176px + env(safe-area-inset-bottom));z-index:40;">
     <button type="button" id="shortcutFloatingBtn" style="width:54px;height:54px;border-radius:50%;border:2px solid #93c5fd;background:rgba(15,23,42,0.92);color:#fff;font-size:10px;font-weight:900;line-height:1.15;box-shadow:0 4px 14px rgba(15,23,42,.35);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;backdrop-filter:blur(4px);">
       <span style="font-size:16px;line-height:1;">🏠</span>
       <span>바로가기</span>
@@ -16394,6 +16394,7 @@
       if (scWrap) {
         const isStandalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
         scWrap.style.display = (activeTab !== "admin" && !isStandalone) ? "block" : "none";
+        scWrap.style.bottom = (activeTab === "order") ? "calc(176px + env(safe-area-inset-bottom))" : "calc(20px + env(safe-area-inset-bottom))";
       }
       const upBtn = document.getElementById("upcomingCatTabBtn");
       if (upBtn) {
