@@ -644,6 +644,7 @@
           <option value="중형용">중형용</option>
           <option value="사물함">사물함</option>
           <option value="기타" selected>기타</option>
+          <option value="입고예정">📦 입고예정 (관리자만 보임)</option>
         </select>
       </div>
       <div class="field" style="margin-top:4px;background:#fff7ed;padding:8px 10px;border-radius:10px;border:1.5px solid #fdba74;">
@@ -686,6 +687,7 @@
       <button type="button" class="cat-tab-btn" data-prod-cat="중형용">중형용</button>
       <button type="button" class="cat-tab-btn" data-prod-cat="사물함">사물함</button>
       <button type="button" class="cat-tab-btn" data-prod-cat="기타">기타</button>
+      <button type="button" class="cat-tab-btn" id="upcomingCatTabBtn" data-prod-cat="입고예정" style="display:none;background:#f3e8ff;color:#6b21a8;border-color:#c084fc;">📦 입고예정</button>
     </div>
     <div style="display:flex;align-items:stretch;justify-content:space-between;gap:10px;">
       <div style="display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0;">
@@ -5513,7 +5515,10 @@
     function getProdConfig(id) {
       try { return JSON.parse(localStorage.getItem("ord_cfg_" + id) || "null"); } catch { return null; }
     }
-    const PROD_CATEGORIES = ["텀블러", "미니용", "중형용", "사물함", "기타"];
+    const PROD_CATEGORIES = ["텀블러", "미니용", "중형용", "사물함", "기타", "입고예정"];
+    function isUpcomingProd(p) {
+      return String((p && p.category) || "").trim() === "입고예정";
+    }
     function normalizeProdCategory(raw) {
       const s = String(raw || "").trim();
       if (s === "잡화") return "미니용";
@@ -6889,7 +6894,9 @@
           dTitle0 = dTitle0.replace(new RegExp("\\s*" + escSpec0 + "\\s*$", "i"), "").trim();
         }
         const hay0 = (dTitle0 + " " + (p.code || "") + " " + specStr0).toLowerCase();
-        const catOk0 = (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory);
+        const isUp = isUpcomingProd(p);
+        if (isUp && !(adminUnlocked && activeProdCategory === "입고예정")) return false;
+        const catOk0 = isUp ? (adminUnlocked && activeProdCategory === "입고예정") : ((activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
         return (!qTrim || hay0.includes(qTrim)) && catOk0;
       });
       const renderProds = matchedProds.slice(0, prodLimit);
@@ -6930,8 +6937,9 @@
             displayTitle = displayTitle.replace(new RegExp("\\s*" + escSpec + "\\s*$", "i"), "").trim();
           }
           const searchHay = (displayTitle + " " + (p.code || "") + " " + specStr).toLowerCase();
-          const catMatch = (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory);
-          const isMatch = focusedProd || ((!qTrim || searchHay.includes(qTrim)) && catMatch);
+          const isUp = isUpcomingProd(p);
+          const catMatch = isUp ? (adminUnlocked && activeProdCategory === "입고예정") : ((activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
+          const isMatch = (focusedProd && !isUp) || ((!isUp || (adminUnlocked && activeProdCategory === "입고예정")) && (!qTrim || searchHay.includes(qTrim)) && catMatch);
           const prodImgs = getProdImgs(p);
           const hasMultiImgs = prodImgs.length > 1;
           const curCat = (p.category && PROD_CATEGORIES.includes(String(p.category))) ? String(p.category) : "기타";
@@ -12109,7 +12117,8 @@
                   <option value="미니용" ${(p.category === "미니용") ? "selected" : ""}>미니용</option>
                   <option value="중형용" ${(p.category === "중형용") ? "selected" : ""}>중형용</option>
                   <option value="사물함" ${(p.category === "사물함") ? "selected" : ""}>사물함</option>
-                  <option value="기타" ${(p.category !== "텀블러" && p.category !== "미니용" && p.category !== "중형용" && p.category !== "사물함") ? "selected" : ""}>기타</option>
+                  <option value="기타" ${(p.category !== "텀블러" && p.category !== "미니용" && p.category !== "중형용" && p.category !== "사물함" && p.category !== "입고예정") ? "selected" : ""}>기타</option>
+                  <option value="입고예정" ${(p.category === "입고예정") ? "selected" : ""}>📦 입고예정 (관리자만 보임)</option>
                 </select>
               </div>
             </div>
@@ -16384,6 +16393,15 @@
         const isStandalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
         scWrap.style.display = (activeTab !== "admin" && !isStandalone) ? "block" : "none";
       }
+      const upBtn = document.getElementById("upcomingCatTabBtn");
+      if (upBtn) {
+        upBtn.style.display = adminUnlocked ? "" : "none";
+        if (!adminUnlocked && activeProdCategory === "입고예정") {
+          activeProdCategory = "전체";
+          try { sessionStorage.setItem("ord_prod_cat", "전체"); } catch (_) {}
+          if (typeof renderOrderTab === "function") renderOrderTab();
+        }
+      }
       // 🔧 AS안내·🧾 주문내역 따라다니는 버튼: 관리자 화면에서는 📦 미처리 버튼과 겹치지 않게 **둘 다 숨깁니다**
       const asWrap = document.getElementById("asFloatingWrap");
       const histWrap = document.getElementById("asHistoryFloatingWrap");
@@ -16834,7 +16852,9 @@
         total++;
         const hay = card.getAttribute("data-search") || "";
         const cat = card.getAttribute("data-cat") || "기타";
-        const catOk = inFocusView || (activeProdCategory === "전체") || (cat === activeProdCategory);
+        const catOk = (cat === "입고예정")
+          ? (adminUnlocked && activeProdCategory === "입고예정")
+          : (inFocusView || (activeProdCategory === "전체") || (cat === activeProdCategory));
         const ok = (!q || hay.includes(q)) && catOk;
         card.style.display = ok ? "" : "none";
         if (ok) shown++;
@@ -17420,7 +17440,7 @@
           if (fromVoice && voSessionActive) speakVo("상품코드를 다시 불러주세요", () => startVoListen());
           return;
         }
-        const prods = (typeof getMergedProducts === "function" ? getMergedProducts() : []).filter(p => typeof isProdSoldOut !== "function" || !isProdSoldOut(p));
+        const prods = (typeof getMergedProducts === "function" ? getMergedProducts() : []).filter(p => (typeof isUpcomingProd !== "function" || !isUpcomingProd(p)) && (typeof isProdSoldOut !== "function" || !isProdSoldOut(p)));
         const tokens = q.toLowerCase().split(/\s+/).filter(t => t.length >= 1);
         const compactQ = q.replace(/[\s\-\.,_]+/g, "").toLowerCase();
         const qDigitsOnly = q.replace(/\D/g, "");
