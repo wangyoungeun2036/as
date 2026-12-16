@@ -16481,6 +16481,32 @@
       try { window.pullOrderMeta(); } catch (_) {}
     }
 
+    // ❌ 주문 접수 실패 시 화면 중앙에 크게 빨간 안내창을 띄워 손님이 헷갈리지 않게 합니다
+    function showCenterOrderFailModal(reasonText, btnLabel) {
+      try {
+        const old = document.getElementById("centerOrderFailOverlay");
+        if (old) old.remove();
+        const ov = document.createElement("div");
+        ov.id = "centerOrderFailOverlay";
+        ov.style.cssText = "position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.52);padding:20px;";
+        ov.innerHTML = `<div id="centerFailCard" style="background:#fff;border:2.5px solid #dc2626;border-radius:22px;padding:24px 20px;text-align:center;box-shadow:0 22px 54px rgba(15,23,42,0.36);max-width:350px;width:100%;">
+          <div style="font-size:44px;line-height:1;">❌</div>
+          <div style="font-size:21px;font-weight:900;color:#b91c1c;margin-top:10px;letter-spacing:-0.3px;">주문 접수 실패</div>
+          <div style="margin-top:10px;padding:12px 10px;border-radius:12px;background:#fef2f2;border:1.5px solid #fecaca;font-size:13.5px;font-weight:800;color:#7f1d1d;line-height:1.55;word-break:keep-all;">${escapeHtml(String(reasonText || "주문이 접수되지 않았습니다. 다시 확인해 주세요."))}</div>
+          <button type="button" id="centerFailCloseBtn" style="margin-top:14px;width:100%;padding:12px 16px;border:none;border-radius:11px;background:#dc2626;color:#fff;font-size:15px;font-weight:900;cursor:pointer;">${escapeHtml(btnLabel || "확인")}</button>
+        </div>`;
+        const closeOv = () => { try { ov.remove(); } catch (_) {} };
+        document.body.appendChild(ov);
+        const cardEl = document.getElementById("centerFailCard");
+        if (cardEl) cardEl.onclick = e => e.stopPropagation();
+        ov.onclick = closeOv;
+        const clsBtn = document.getElementById("centerFailCloseBtn");
+        if (clsBtn) clsBtn.onclick = closeOv;
+      } catch (_) {
+        showToast("❌ 주문 접수 실패: " + String(reasonText || ""), 4500);
+      }
+    }
+
     // [✅ 최종 주문서 제출] : 여기서 처음으로 서버에 접수됩니다 (관리자 알림은 이 순간에만 울립니다)
     async function submitPendingOrder() {
       if (_receiptDone) { closeReceiptModal(); return; }
@@ -16528,19 +16554,20 @@
           // 서버 한도 초과 → 접수되지 않았습니다. 장바구니는 그대로 두고 다시 시도할 수 있게 합니다.
           if (btn) { btn.disabled = false; btn.style.opacity = ""; btn.textContent = "✅ 최종 주문서 제출"; }
           if (back) back.disabled = false;
-          showToast("서버 연결 한도 초과로 저장이 안 됐어요 · 잠시(5분) 뒤 [✅ 최종 주문서 제출]을 다시 눌러 주세요");
+          showCenterOrderFailModal("서버 연결이 잠시 몰려 저장되지 않았어요.\n잠시(5분) 뒤 [✅ 최종 주문서 제출]을 다시 눌러 주세요.", "확인");
           return;
         }
         if (err && err.userMessage) {
-          // 재고 부족 등 → 접수되지 않았습니다. 1단계 수량 수정 화면으로 돌려보내고 실제 사유를 그대로 띄웁니다.
+          // 재고 부족 등 → 접수되지 않았습니다. 1단계 수량 수정 화면으로 돌려보내고 중앙 실패 안내창을 띄웁니다.
           try { if (typeof syncFromRemote === "function") syncFromRemote(); } catch (_) {}
           backToEditFromReceipt(true, String(err.userMessage) + " · 수량 수정 후 다시 눌러 주세요");
+          showCenterOrderFailModal(String(err.userMessage) + "\n수량 수정 후 다시 주문해 주세요.", "수량 수정하기");
           return;
         }
         // 연결 실패 → 저장하지 않았으니 알림도 울리지 않았습니다. 장바구니는 그대로 두고 다시 시도할 수 있게 합니다.
         if (btn) { btn.disabled = false; btn.style.opacity = ""; btn.textContent = "✅ 최종 주문서 제출"; }
         if (back) back.disabled = false;
-        showToast("연결이 잠시 끊겼어요 · [✅ 최종 주문서 제출]을 다시 눌러 주세요");
+        showCenterOrderFailModal("인터넷 연결이 잠시 끊겨 주문이 접수되지 않았어요.\n[✅ 최종 주문서 제출]을 다시 눌러 주세요.", "확인");
         return;
       } finally {
         _orderSubmitting = false;
