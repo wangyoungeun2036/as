@@ -1,0 +1,16 @@
+{
+  "name": "상품 주문서",
+  "short_name": "상품주문서",
+  "start_url": "./order.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "https://wangyoungeun2036.github.io/as/prod-imgs/base_00.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

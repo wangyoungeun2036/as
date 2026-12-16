@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+  <link rel="manifest" href="manifest-order.webmanifest" />
   <title>상품 주문서</title>
   <script>
     (function () {
@@ -988,6 +989,13 @@
         <button type="button" class="btn" id="bizDetailClose" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 닫기</button>
       </div>
     </div>
+  </div>
+  <div id="shortcutFloatingWrap" style="position:fixed;left:12px;bottom:calc(130px + env(safe-area-inset-bottom));z-index:40;">
+    <button type="button" id="shortcutFloatingBtn" style="width:54px;height:54px;border-radius:50%;border:2px solid #93c5fd;background:rgba(15,23,42,0.92);color:#fff;font-size:10px;font-weight:900;line-height:1.15;box-shadow:0 4px 14px rgba(15,23,42,.35);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;backdrop-filter:blur(4px);">
+      <span style="font-size:16px;line-height:1;">🏠</span>
+      <span>바로가기</span>
+      <span style="color:#93c5fd;">추가</span>
+    </button>
   </div>
   <div id="pendingFloatingWrap" style="display:none;position:fixed;left:14px;bottom:calc(136px + env(safe-area-inset-bottom));z-index:40;flex-direction:column;align-items:flex-start;gap:6px;">
     <button type="button" id="todayOrderCountBadge" onclick="jumpToTodayOrders()" style="padding:7px 13px;border-radius:999px;border:2px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:13px;font-weight:900;box-shadow:0 4px 12px rgba(15,23,42,.16);cursor:pointer;backdrop-filter:blur(4px);white-space:nowrap;">📊 오늘 누적 0건</button>
@@ -15884,6 +15892,11 @@
       const btn = document.getElementById("pendingFloatingBtn");
       if (!wrap || !btn) return;
       const show = activeTab === "admin" && adminUnlocked;
+      const scWrap = document.getElementById("shortcutFloatingWrap");
+      if (scWrap) {
+        const isStandalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+        scWrap.style.display = (!show && !isStandalone) ? "block" : "none";
+      }
       // 🔧 AS안내·🧾 주문내역 따라다니는 버튼: 관리자 화면에서는 📦 미처리 버튼과 겹치지 않게 **둘 다 숨깁니다**
       const asWrap = document.getElementById("asFloatingWrap");
       const histWrap = document.getElementById("asHistoryFloatingWrap");
@@ -16527,6 +16540,111 @@
         setTimeout(pingLiveVisitor, 1500);
         setInterval(pingLiveVisitor, 120000);
       } catch (_) {}
+    })();
+  </script>
+  <!-- 📲 홈 화면 바로가기 추가 모달 -->
+  <div class="modal-bg" id="shortcutModal" style="z-index:106;">
+    <div class="modal-sheet" style="max-width:420px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h2 style="margin:0;font-size:16.5px;font-weight:900;color:#0f172a;">📲 홈 화면에 바로가기 추가</h2>
+        <button type="button" class="mini-btn" id="shortcutModalClose">닫기</button>
+      </div>
+      <div style="font-size:12.5px;color:#475569;line-height:1.5;margin-bottom:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
+        폰 바탕화면에 아이콘을 만들어 두면 카톡방에서 링크를 찾지 않고 바로 주문할 수 있어요.<br>
+        <span style="color:#1d4ed8;font-weight:800;">💡 기존 손님은 전화번호 + PIN 4자리만 넣으면 등록한 주소가 그대로 불러와져요!</span>
+      </div>
+      <div id="shortcutModalActions" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+  <script>
+    (function initShortcutHelper() {
+      const wrap = document.getElementById("shortcutFloatingWrap");
+      const btn = document.getElementById("shortcutFloatingBtn");
+      const modal = document.getElementById("shortcutModal");
+      const closeBtn = document.getElementById("shortcutModalClose");
+      const actionsEl = document.getElementById("shortcutModalActions");
+      if (!wrap || !btn || !modal || !actionsEl) return;
+
+      const isStandalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+      if (isStandalone) wrap.style.display = "none";
+
+      let deferredPrompt = null;
+      window.addEventListener("beforeinstallprompt", function (e) {
+        e.preventDefault();
+        deferredPrompt = e;
+      });
+
+      function closeModal() { modal.classList.remove("open"); }
+      if (closeBtn) closeBtn.onclick = closeModal;
+      modal.onclick = function (e) { if (e.target === modal) closeModal(); };
+
+      btn.onclick = function () {
+        const ua = navigator.userAgent || "";
+        const isIOS = /iPhone|iPad|iPod/i.test(ua);
+        const isKakao = /KAKAOTALK/i.test(ua);
+        const pageUrl = "https://wangyoungeun2036.github.io/as/order.html";
+        const iconUrl = "https://wangyoungeun2036.github.io/as/prod-imgs/base_00.jpg";
+
+        actionsEl.innerHTML = "";
+        if (isIOS) {
+          actionsEl.innerHTML =
+            '<div style="padding:11px 12px;border-radius:11px;background:#eff6ff;border:1.5px solid #93c5fd;font-size:13px;line-height:1.6;color:#1e3a8a;font-weight:700;">' +
+            '1) 화면 아래(또는 위) <b>공유 버튼 (□↑)</b>을 누르세요.<br>' +
+            '2) <b>"홈 화면에 추가"</b>를 누르면 아이콘이 생겨요!' +
+            '</div>';
+        } else {
+          // 1) 크롬 / 기본 브라우저 앱 설치 (주소창 없는 풀화면)
+          const chromeBtn = document.createElement("button");
+          chromeBtn.type = "button";
+          chromeBtn.className = "btn btn-primary";
+          chromeBtn.style.cssText = "width:100%;padding:12px;font-size:14px;font-weight:900;";
+          if (deferredPrompt) {
+            chromeBtn.textContent = "🌐 크롬으로 홈 화면에 바로 추가 (추천)";
+            chromeBtn.onclick = async function () {
+              try {
+                deferredPrompt.prompt();
+                await deferredPrompt.userChoice;
+                deferredPrompt = null;
+                closeModal();
+              } catch (_) {}
+            };
+          } else if (isKakao) {
+            chromeBtn.textContent = "🌐 크롬으로 열어 홈 화면에 추가";
+            chromeBtn.onclick = function () {
+              location.href = "intent://wangyoungeun2036.github.io/as/order.html#Intent;scheme=https;package=com.android.chrome;end";
+            };
+          } else {
+            chromeBtn.textContent = "🌐 크롬 메뉴(⋮) → '홈 화면에 추가' 안내";
+            chromeBtn.onclick = function () {
+              alert("오른쪽 위 크롬 메뉴(⋮)를 누른 뒤\n'홈 화면에 추가' 또는 '앱 설치'를 눌러 주세요!\n주소창 없이 앱처럼 깔끔하게 열려요.");
+            };
+          }
+          actionsEl.appendChild(chromeBtn);
+
+          // 2) 네이버앱 바로가기 추가
+          const naverBtn = document.createElement("button");
+          naverBtn.type = "button";
+          naverBtn.className = "btn";
+          naverBtn.style.cssText = "width:100%;padding:12px;font-size:14px;font-weight:900;background:#03c75a;color:#fff;border:none;";
+          naverBtn.textContent = "🟢 네이버앱으로 홈 화면 바로가기 추가";
+          naverBtn.onclick = function () {
+            const scheme = "naversearchapp://addshortcut?url=" + encodeURIComponent(pageUrl) +
+              "&icon=" + encodeURIComponent(iconUrl) +
+              "&title=" + encodeURIComponent("상품 주문서") +
+              "&serviceCode=nstore&version=7";
+            location.href = scheme;
+            setTimeout(function () {
+              if (document.visibilityState === "visible") {
+                if (confirm("네이버앱이 없거나 열리지 않았나요?\n네이버앱 설치 페이지로 이동할까요?")) {
+                  location.href = "https://play.google.com/store/apps/details?id=com.nhn.android.search";
+                }
+              }
+            }, 1400);
+          };
+          actionsEl.appendChild(naverBtn);
+        }
+        modal.classList.add("open");
+      };
     })();
   </script>
   <!-- 🎤 음성 주문 (상하 스크롤하며 보면서 주문하는 콤팩트 바) -->
