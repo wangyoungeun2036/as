@@ -16633,13 +16633,6 @@
               "&title=" + encodeURIComponent("상품 주문서") +
               "&serviceCode=nstore&version=7";
             location.href = scheme;
-            setTimeout(function () {
-              if (document.visibilityState === "visible") {
-                if (confirm("네이버앱이 없거나 열리지 않았나요?\n네이버앱 설치 페이지로 이동할까요?")) {
-                  location.href = "https://play.google.com/store/apps/details?id=com.nhn.android.search";
-                }
-              }
-            }, 1400);
           };
           actionsEl.appendChild(naverBtn);
         }
