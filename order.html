@@ -6823,8 +6823,20 @@
 
       document.querySelectorAll("[data-show-all-prods]").forEach(btn => {
         btn.onclick = () => {
+          const prevFocus = focusItemCode;
           focusItemCode = "";
-          try { history.replaceState(null, "", location.pathname); } catch (_) {}
+          if (prevFocus && typeof window.__ordNavPush === "function") {
+            window.__ordNavPush({
+              kind: "focusAll",
+              close: () => {
+                focusItemCode = prevFocus;
+                render();
+                window.scrollTo({ top: 0, behavior: "auto" });
+              }
+            });
+          } else {
+            try { history.replaceState(null, "", location.pathname); } catch (_) {}
+          }
           render();
         };
       });
