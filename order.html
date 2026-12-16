@@ -10801,6 +10801,56 @@
               <span style="margin-left:auto;font-size:11px;color:#64748b;white-space:nowrap;">배송지 ${r.addrs.length}개</span>
               <button type="button" class="mini-btn" data-ab-link-client="${escapeHtml(r.phone || r.phoneRaw)}" style="font-size:10.5px;padding:2px 7px;background:#eef2ff;color:#4338ca;border-color:#c7d2fe;font-weight:900;">➕ 거래처 연결</button>
             </div>
+            ${(() => {
+              const pNorm = normPhone(r.phone || r.phoneRaw);
+              const phSet = new Set([pNorm].filter(Boolean));
+              (r.addrs || []).forEach(a => {
+                const d = clientDigits(a && a.phone);
+                if (d.length >= 8) phSet.add(d);
+              });
+              const bMap = loadAddrBlockMap();
+              const blockedSet = new Set((Array.isArray(bMap[pNorm]) ? bMap[pNorm] : []).map(x => String(x || "").trim()));
+              const lMap = loadAddrLinkMap();
+              const linkedList = Array.isArray(lMap[pNorm]) ? lMap[pNorm] : [];
+              const linkedCodeSet = new Set(linkedList.map(x => String((x && x.code) || "").trim()).filter(Boolean));
+              const addrCodeSet = new Set((r.addrs || []).map(a => String((a && a.clientCode) || "").trim()).filter(Boolean));
+              const candMap = new Map();
+              if (typeof CLIENT_DB !== "undefined" && Array.isArray(CLIENT_DB.list)) {
+                for (let ci = 0; ci < CLIENT_DB.list.length && candMap.size < 12; ci++) {
+                  const c = CLIENT_DB.list[ci];
+                  const cCode = String((c && c.c) || "").trim();
+                  if (!cCode || !String((c && c.a) || "").trim()) continue;
+                  const cPhs = typeof clientPhones === "function" ? clientPhones(c) : [];
+                  if (cPhs.some(cp => phSet.has(cp)) || linkedCodeSet.has(cCode)) {
+                    candMap.set(cCode, {
+                      code: cCode,
+                      nick: String(c.n || c.l || "거래처").trim(),
+                      name: String(c.r || c.n || "거래처").trim(),
+                      phone: (Array.isArray(c.p) && c.p[0]) ? courierHyphenPhone(c.p[0]) : courierHyphenPhone(pNorm),
+                      addr: String(c.a || "").trim()
+                    });
+                  }
+                }
+              }
+              linkedList.forEach(x => {
+                const cCode = String((x && x.code) || "").trim();
+                if (cCode && !candMap.has(cCode)) candMap.set(cCode, x);
+              });
+              const cands = Array.from(candMap.values());
+              if (!cands.length) return "";
+              return `<div style="margin-top:6px;padding:6px 8px;border-radius:8px;background:#f8fafc;border:1px dashed #94a3b8;">
+                <div style="font-size:11px;font-weight:900;color:#334155;margin-bottom:4px;">🏢 거래처 후보군 (${cands.length}건 · 체크하면 연결 / 해제하면 매칭 끊기)</div>
+                <div style="display:flex;flex-direction:column;gap:4px;">
+                  ${cands.map(c => {
+                    const isChecked = !blockedSet.has(c.code) && (linkedCodeSet.has(c.code) || addrCodeSet.has(c.code) || !blockedSet.has(c.code));
+                    return `<label style="display:flex;align-items:flex-start;gap:6px;font-size:11.5px;line-height:1.35;color:#0f172a;cursor:pointer;background:#fff;padding:4px 6px;border-radius:6px;border:1px solid ${isChecked ? '#86efac' : '#e2e8f0'};">
+                      <input type="checkbox" data-ab-cand-chk="${escapeHtml(pNorm)}" data-cand-code="${escapeHtml(c.code)}" data-cand-nick="${escapeHtml(c.nick || '')}" data-cand-name="${escapeHtml(c.name || '')}" data-cand-phone="${escapeHtml(c.phone || '')}" data-cand-addr="${escapeHtml(c.addr || '')}" ${isChecked ? 'checked' : ''} style="margin-top:2px;width:15px;height:15px;flex:0 0 auto;accent-color:#16a34a;" />
+                      <span style="min-width:0;word-break:keep-all;"><b style="color:#1e40af;">[${escapeHtml(c.code)}] ${escapeHtml(c.nick)}</b> · ${escapeHtml(c.addr)}</span>
+                    </label>`;
+                  }).join("")}
+                </div>
+              </div>`;
+            })()}
             ${/* 배송지마다 따로 — 아래 배송지 목록 안에 각각 들어갑니다 */""}
         `;
         if (!r.addrs.length) {
@@ -13152,6 +13202,36 @@
             saveAddrLinkMap(lm);
           }
           showToast(`[${code}] ${cNick} 연결 완료! 손님이 로그인하면 배송지에 바로 뜹니다.`);
+          render();
+        };
+      });
+      document.querySelectorAll("[data-ab-cand-chk]").forEach(chk => {
+        chk.onchange = () => {
+          const ph = normPhone(chk.getAttribute("data-ab-cand-chk") || "");
+          const code = String(chk.getAttribute("data-cand-code") || "").trim();
+          const nick = String(chk.getAttribute("data-cand-nick") || "거래처").trim();
+          const name = String(chk.getAttribute("data-cand-name") || nick).trim();
+          const phone = String(chk.getAttribute("data-cand-phone") || courierHyphenPhone(ph)).trim();
+          const addr = String(chk.getAttribute("data-cand-addr") || "").trim();
+          if (!ph || !code) return;
+          const bm = loadAddrBlockMap();
+          const lm = loadAddrLinkMap();
+          if (chk.checked) {
+            if (Array.isArray(bm[ph])) { bm[ph] = bm[ph].filter(x => x !== code); saveAddrBlockMap(bm); }
+            const list = Array.isArray(lm[ph]) ? lm[ph].slice() : [];
+            if (!list.some(x => x && String(x.code || "") === code)) {
+              list.push({ code: code, nick: nick, name: name, phone: phone, addr: addr, manualLink: true });
+              lm[ph] = list;
+              saveAddrLinkMap(lm);
+            }
+            showToast(`✅ [${code}] ${nick} 연결했어요!`);
+          } else {
+            if (Array.isArray(lm[ph])) { lm[ph] = lm[ph].filter(x => String((x && x.code) || "") !== code); saveAddrLinkMap(lm); }
+            const barr = Array.isArray(bm[ph]) ? bm[ph].slice() : [];
+            if (!barr.includes(code)) { barr.push(code); bm[ph] = barr; saveAddrBlockMap(bm); }
+            showToast(`✂️ [${code}] ${nick} 매칭을 끊었어요!`);
+          }
+          render();
         };
       });
       document.querySelectorAll("[data-save-cc]").forEach(btn => {
