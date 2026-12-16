@@ -11813,11 +11813,29 @@
             <h2>🔒 관리자 · 파일 생성</h2>
             <div class="field">
               <label>관리자 비밀번호</label>
-              <input type="text" id="adminPwIn" autocomplete="off" placeholder="비밀번호 입력" style="-webkit-text-security:disc;" />
+              <div style="display:flex;gap:6px;align-items:center;">
+                <input type="text" id="adminPwIn" autocomplete="off" placeholder="비밀번호 입력" style="flex:1;min-width:0;-webkit-text-security:disc;" />
+                <button type="button" class="mini-btn" id="toggleAdminPwBtn" style="flex:0 0 auto;padding:8px 10px;font-size:12px;font-weight:800;white-space:nowrap;">👁️ 보기</button>
+              </div>
             </div>
             <button type="button" class="btn btn-primary" style="width:100%;" id="unlockAdminBtn">열기</button>
           </div>
         `;
+        const _admPwEl = document.getElementById("adminPwIn");
+        const _admEyeEl = document.getElementById("toggleAdminPwBtn");
+        if (_admEyeEl && _admPwEl) {
+          _admEyeEl.onclick = () => {
+            const hidden = _admPwEl.style.webkitTextSecurity !== "none";
+            _admPwEl.style.webkitTextSecurity = hidden ? "none" : "disc";
+            _admEyeEl.textContent = hidden ? "🙈 숨김" : "👁️ 보기";
+            try { _admPwEl.focus(); } catch (_) {}
+          };
+        }
+        if (_admPwEl) {
+          _admPwEl.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter") { ev.preventDefault(); document.getElementById("unlockAdminBtn").click(); }
+          });
+        }
         document.getElementById("unlockAdminBtn").onclick = async () => {
           const pw = document.getElementById("adminPwIn").value.trim();
           if (!pw) { showToast("비밀번호를 입력해 주세요."); return; }
