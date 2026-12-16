@@ -6928,7 +6928,8 @@
           const stockNum = hasStockLimit ? Math.max(0, Number(p.stock) || 0) : null;
           const isSoldOut = isProdSoldOut(p);
           const isPending = isPendingProd(p);
-          const noOrder = isSoldOut || isPending;
+          const isPriceInquiry = !(Number(p.price) > 0);
+          const noOrder = isSoldOut || isPending || isPriceInquiry;
           if (noOrder && cart[p.id]) delete cart[p.id];
           const specStr = (p.spec && String(p.spec).trim()) ? String(p.spec).trim() : "";
           let displayTitle = String(p.title || "");
@@ -7500,6 +7501,7 @@
           const delta = Number(btn.getAttribute("data-delta"));
           const prod = getMergedProducts().find(x => x.id === id);
           if (isPendingProd(prod)) { showToast("변환 대기중인 상품이에요 · 정식 등록되면 주문할 수 있어요"); return; }
+          if (!prod || !(Number(prod.price) > 0)) { showToast("가격 문의 상품은 주문할 수 없어요."); return; }
           const hasStockLimit = prod && (prod.stock !== null && prod.stock !== undefined && prod.stock !== "");
           const stockNum = hasStockLimit ? Math.max(0, Number(prod.stock) || 0) : null;
           if (hasStockLimit && stockNum <= 0) {
@@ -17440,7 +17442,7 @@
           if (fromVoice && voSessionActive) speakVo("상품코드를 다시 불러주세요", () => startVoListen());
           return;
         }
-        const prods = (typeof getMergedProducts === "function" ? getMergedProducts() : []).filter(p => (typeof isUpcomingProd !== "function" || !isUpcomingProd(p)) && (typeof isProdSoldOut !== "function" || !isProdSoldOut(p)));
+        const prods = (typeof getMergedProducts === "function" ? getMergedProducts() : []).filter(p => (typeof isUpcomingProd !== "function" || !isUpcomingProd(p)) && (typeof isProdSoldOut !== "function" || !isProdSoldOut(p)) && Number(p && p.price) > 0);
         const tokens = q.toLowerCase().split(/\s+/).filter(t => t.length >= 1);
         const compactQ = q.replace(/[\s\-\.,_]+/g, "").toLowerCase();
         const qDigitsOnly = q.replace(/\D/g, "");
