@@ -17174,6 +17174,8 @@
       let voStep = "code"; // "code" | "confirm_item" | "ask_more"
       let voPendingItem = null;
       let voSessionActive = false;
+      let voSpeaking = false;
+      let voRestartTimer = null;
       let rec = null;
       let listening = false;
 
@@ -17197,19 +17199,27 @@
       }
 
       function speakVo(text, onDone) {
+        clearTimeout(voRestartTimer);
+        voSpeaking = true;
         try {
-          if (!("speechSynthesis" in window)) { if (onDone) setTimeout(onDone, 250); return; }
+          if (!("speechSynthesis" in window)) { voSpeaking = false; if (onDone && voSessionActive) setTimeout(onDone, 250); return; }
           window.speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(String(text || ""));
           u.lang = "ko-KR";
           u.rate = 1.08;
           let finished = false;
-          const done = () => { if (finished) return; finished = true; if (onDone && voSessionActive) onDone(); };
+          const done = () => {
+            if (finished) return;
+            finished = true;
+            voSpeaking = false;
+            if (onDone && voSessionActive) onDone();
+          };
           u.onend = done;
           u.onerror = done;
           window.speechSynthesis.speak(u);
-          setTimeout(done, Math.max(1800, String(text || "").length * 145));
+          setTimeout(done, Math.max(1500, String(text || "").length * 145));
         } catch (_) {
+          voSpeaking = false;
           if (onDone && voSessionActive) setTimeout(onDone, 250);
         }
       }
@@ -17226,11 +17236,14 @@
 
       function stopVoSession() {
         voSessionActive = false;
+        voSpeaking = false;
+        clearTimeout(voRestartTimer);
         voStep = "code";
         voPendingItem = null;
         if (rec && listening) { try { rec.abort(); } catch (_) {} }
         listening = false;
         micBtn.textContent = "🎤 말하기";
+        micBtn.style.background = "linear-gradient(135deg,#7c3aed 0%,#2563eb 100%)";
         try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
       }
 
@@ -17321,16 +17334,20 @@
           }
           const pTitle = top.title || top.name || "";
           const unitPrice = Number(top.price) || 0;
+          const thumbSrc = (typeof getProdImgs === "function" ? getProdImgs(top)[0] : (top.img || (top.imgs && top.imgs[0]))) || "";
           voPendingItem = { p: top, qty: addQty };
           voStep = "confirm_item";
           statusEl.textContent = `❓ ${addQty}개 맞습니까? (예/오케이)`;
           resEl.style.display = "flex";
           resEl.innerHTML = `
-            <div style="border:2px solid #7c3aed;border-radius:12px;padding:10px 12px;background:#faf5ff;display:flex;flex-direction:column;gap:8px;">
-              <div>
-                <div style="font-size:11px;font-weight:800;color:#6d28d9;">코드 ${escVo(top.code)}</div>
-                <div style="font-size:14px;font-weight:900;color:#0f172a;">${escVo(pTitle)}</div>
-                <div style="font-size:13px;font-weight:900;color:#dc2626;margin-top:2px;">수량: ${addQty}개 (${unitPrice.toLocaleString()}원) — 맞습니까?</div>
+            <div style="border:2px solid #7c3aed;border-radius:12px;padding:10px 11px;background:#faf5ff;display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;align-items:center;gap:10px;">
+                ${thumbSrc ? `<img src="${escVo(thumbSrc)}" alt="" style="width:74px;height:74px;object-fit:cover;border-radius:10px;border:1px solid #cbd5e1;flex:0 0 auto;background:#fff;" />` : ""}
+                <div style="min-width:0;flex:1;">
+                  <div style="font-size:11px;font-weight:800;color:#6d28d9;">코드 ${escVo(top.code)}</div>
+                  <div style="font-size:14.5px;font-weight:900;color:#0f172a;word-break:break-word;line-height:1.3;">${escVo(pTitle)}</div>
+                  <div style="font-size:13.5px;font-weight:900;color:#dc2626;margin-top:3px;">수량: ${addQty}개 (${unitPrice.toLocaleString()}원)</div>
+                </div>
               </div>
               <div style="display:flex;gap:6px;">
                 <button type="button" id="voConfYesBtn" style="flex:1;padding:9px;border-radius:10px;border:none;background:#16a34a;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;">예 · 담기</button>
@@ -17348,7 +17365,7 @@
             statusEl.textContent = "다시 불러주세요";
             if (voSessionActive) speakVo("상품코드를 다시 불러주세요", () => startVoListen());
           };
-          speakVo(`${pTitle}, ${addQty}개 맞습니까?`, () => startVoListen());
+          speakVo("맞습니까?", () => startVoListen());
           return;
         }
 
@@ -17389,30 +17406,40 @@
         });
       }
 
-      function startVoListen() {
-        if (!voSessionActive) return;
+      function scheduleVoRelisten(delayMs = 260) {
+        clearTimeout(voRestartTimer);
+        if (!voSessionActive || voSpeaking || listening) return;
+        voRestartTimer = setTimeout(() => {
+          if (voSessionActive && !voSpeaking && !listening) startVoListen(true);
+        }, delayMs);
+      }
+
+      function startVoListen(silentBeep = false) {
+        if (!voSessionActive || voSpeaking) return;
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SR) {
           statusEl.textContent = "음성인식 미지원 브라우저예요";
           return;
         }
         if (rec && listening) { try { rec.abort(); } catch (_) {} }
-        playVoBeep(880, 0.15);
+        if (!silentBeep) playVoBeep(880, 0.15);
         rec = new SR();
         rec.lang = "ko-KR";
         rec.interimResults = false;
         rec.maxAlternatives = 1;
         listening = true;
-        micBtn.textContent = "⏹ 듣는 중...";
+        micBtn.textContent = "🔴 듣는 중";
+        micBtn.style.background = "linear-gradient(135deg,#dc2626 0%,#ea580c 100%)";
         if (voStep === "code") statusEl.textContent = "삐~ 말씀하세요 (예: 927563 기본)";
         else if (voStep === "confirm_item") statusEl.textContent = "삐~ 맞습니까? (예/오케이/아니요)";
         else if (voStep === "ask_more") statusEl.textContent = "삐~ 더 보시겠습니까? (예/아니요)";
 
+        let gotResult = false;
         rec.onresult = (ev) => {
+          gotResult = true;
           listening = false;
-          micBtn.textContent = "🎤 말하기";
           const t = ev.results && ev.results[0] && ev.results[0][0] ? String(ev.results[0][0].transcript || "").trim() : "";
-          if (!t) return;
+          if (!t) { scheduleVoRelisten(250); return; }
           inp.value = t;
           if (voStep === "confirm_item") {
             if (isVoYes(t)) {
@@ -17447,19 +17474,31 @@
             runVoiceOrderQuery(t, true);
           }
         };
-        rec.onerror = () => {
+        rec.onerror = (ev) => {
           listening = false;
-          micBtn.textContent = "🎤 말하기";
-          statusEl.textContent = "다시 말하기를 눌러 주세요";
+          const errCode = ev && ev.error ? String(ev.error) : "";
+          if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+            stopVoSession();
+            statusEl.textContent = "마이크 권한을 허용해 주세요";
+            return;
+          }
+          if (voSessionActive && !voSpeaking) scheduleVoRelisten(350);
         };
         rec.onend = () => {
           listening = false;
-          micBtn.textContent = "🎤 말하기";
+          if (!voSessionActive) {
+            micBtn.textContent = "🎤 말하기";
+            micBtn.style.background = "linear-gradient(135deg,#7c3aed 0%,#2563eb 100%)";
+            return;
+          }
+          if (!gotResult && !voSpeaking) {
+            scheduleVoRelisten(250);
+          }
         };
         setTimeout(() => {
-          if (!voSessionActive) return;
-          try { rec.start(); } catch (_) { listening = false; micBtn.textContent = "🎤 말하기"; }
-        }, 160);
+          if (!voSessionActive || voSpeaking) return;
+          try { rec.start(); } catch (_) { listening = false; if (voSessionActive && !voSpeaking) scheduleVoRelisten(400); }
+        }, 150);
       }
 
       fab.onclick = () => {
