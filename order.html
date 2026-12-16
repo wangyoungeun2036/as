@@ -6979,6 +6979,26 @@
             shareLink.download = (p.code || "product") + ".jpg";
             shareLink.style.display = "block";
             shareLink.textContent = isMobileDevice ? "📤 사진 공유" : "📋 사진 복사 (카톡에 Ctrl+V)";
+            const buildShareFile = async (imgUrl, code) => {
+              const fname = (code || "product") + ".jpg";
+              if (imgUrl.startsWith("data:")) {
+                const parts = imgUrl.split(",");
+                const mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/jpeg";
+                const bin = atob(parts[1]);
+                const arr = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+                return new File([arr], fname, { type: mime });
+              }
+              const resp = await fetch(imgUrl, { mode: "cors" });
+              if (!resp.ok) throw new Error("fetch");
+              const blob = await resp.blob();
+              const mime = (blob.type && blob.type.startsWith("image/")) ? blob.type : "image/jpeg";
+              return new File([blob], fname, { type: mime });
+            };
+            let preloadedShareFile = null;
+            if (isMobileDevice && !/KAKAOTALK/i.test(navigator.userAgent || "")) {
+              buildShareFile(p.img, p.code).then((f) => { preloadedShareFile = f; }).catch(() => {});
+            }
             shareLink.onclick = async (ev) => {
               if (!isMobileDevice && navigator.clipboard && window.ClipboardItem) {
                 ev.preventDefault();
@@ -7043,21 +7063,29 @@
                 location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(shareTargetUrl);
                 return;
               }
-              if (navigator.share && navigator.canShare && p.img.startsWith("data:")) {
-                try {
-                  const parts = p.img.split(",");
-                  const mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/jpeg";
-                  const bin = atob(parts[1]);
-                  const arr = new Uint8Array(bin.length);
-                  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-                  const file = new File([arr], (p.code || "product") + ".jpg", { type: mime });
-                  if (navigator.canShare({ files: [file] })) {
-                    ev.preventDefault();
-                    navigator.share({ files: [file] }).catch(() => {});
+              ev.preventDefault();
+              try {
+                const file = preloadedShareFile || await buildShareFile(p.img, p.code);
+                if (file && navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+                  try {
+                    await navigator.share({ files: [file] });
                     return;
+                  } catch (shareErr) {
+                    if (shareErr && shareErr.name === "AbortError") return;
                   }
-                } catch (_) {}
-              }
+                }
+                const objUrl = URL.createObjectURL(file);
+                const a = document.createElement("a");
+                a.href = objUrl;
+                a.download = (p.code || "product") + ".jpg";
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+                showToast("공유 창을 열 수 없어 사진을 저장했어요.");
+                return;
+              } catch (_) {}
+              window.open(p.img, "_blank", "noopener");
             };
           } else if (shareLink) {
             shareLink.style.display = "none";
