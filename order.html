@@ -5046,6 +5046,62 @@
       const s = String(ph || "").trim();
       return (!s || s === "010-0000-0000") ? "전화번호 미입력" : s;
     }
+    function isValidReceiverPhone(ph) {
+      const d = String(ph || "").replace(/\D/g, "");
+      if (!d || d === "01000000000" || /^0+$/.test(d)) return false;
+      if (d.length < 9 || d.length > 11) return false;
+      return /^0(1[016789]|2|[3-6][1-5]|70|80|50\d)/.test(d);
+    }
+    function formatKoreanPhoneDigits(raw) {
+      const kr = { "공":"0", "영":"0", "일":"1", "하나":"1", "이":"2", "둘":"2", "삼":"3", "셋":"3", "사":"4", "넷":"4", "오":"5", "육":"6", "륙":"6", "칠":"7", "팔":"8", "구":"9" };
+      let s = String(raw || "");
+      Object.keys(kr).forEach(function (k) { s = s.split(k).join(kr[k]); });
+      const d = s.replace(/\D/g, "");
+      if (!d) return "";
+      if (d.startsWith("02")) {
+        if (d.length <= 2) return d;
+        if (d.length <= 5) return d.slice(0, 2) + "-" + d.slice(2);
+        if (d.length <= 9) return d.slice(0, 2) + "-" + d.slice(2, 5) + "-" + d.slice(5);
+        return d.slice(0, 2) + "-" + d.slice(2, 6) + "-" + d.slice(6, 10);
+      }
+      if (d.length <= 3) return d;
+      if (d.length <= 6) return d.slice(0, 3) + "-" + d.slice(3);
+      if (d.length <= 10) return d.slice(0, 3) + "-" + d.slice(3, 6) + "-" + d.slice(6);
+      return d.slice(0, 3) + "-" + d.slice(3, 7) + "-" + d.slice(7, 11);
+    }
+    window.startPhoneVoiceInput = function (inputId, btnEl) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        alert("이 브라우저는 음성인식을 지원하지 않아요. 키보드 마이크 또는 직접 입력을 이용해 주세요.");
+        return;
+      }
+      const inp = document.getElementById(inputId);
+      const origTxt = btnEl ? btnEl.textContent : "";
+      try {
+        const rec = new SR();
+        rec.lang = "ko-KR";
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        if (btnEl) { btnEl.disabled = true; btnEl.textContent = "🔴 듣는 중..."; }
+        rec.onresult = function (ev) {
+          const t = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
+          const formatted = formatKoreanPhoneDigits(t);
+          if (inp && formatted) {
+            inp.value = formatted;
+            showToast("🎤 전화번호 입력됨: " + formatted);
+          } else {
+            showToast("🎤 숫자를 인식하지 못했어요. 다시 말씀해 주세요.");
+          }
+        };
+        rec.onerror = function () { showToast("🎤 음성인식이 취소되었거나 실패했어요."); };
+        rec.onend = function () {
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = origTxt || "🎤 음성"; }
+        };
+        rec.start();
+      } catch (_) {
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = origTxt || "🎤 음성"; }
+      }
+    };
 
     // === 📮 관리자에서 고친 배송지 → 손님 배송지 목록에도 반영 ===
     //  · 손님 배송지는 전화번호+PIN 으로만 열리기 때문에 관리자가 직접 고칠 수 없습니다.
@@ -8021,7 +8077,13 @@
             <div id="addrExtraFields" style="display:none;margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px;">
               <div class="field" id="fNickField" style="display:none;"><label>배송지 닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 김샛별 또는 1호점 홍대" /></div>
               <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
-              <div class="field"><label>연락처</label><input id="fPhone" placeholder="010-0000-0000" /></div>
+              <div class="field">
+                <label>연락처 (필수 · 주문 시 꼭 필요해요)</label>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <input id="fPhone" placeholder="010-1234-5678" style="flex:1;min-width:0;" />
+                  <button type="button" class="mini-btn" onclick="startPhoneVoiceInput('fPhone', this)" style="flex:0 0 auto;background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;font-weight:900;padding:8px 10px;">🎤 음성</button>
+                </div>
+              </div>
               <div class="field"><label>배송 주소 (상세주소 포함)</label><input id="fAddr" placeholder="서울시 ..." /></div>
               <div class="field">
                 <label>우편번호 (주소로 자동 인식 · 고칠 수 있어요)</label>
@@ -8409,7 +8471,15 @@
         if (!name) name = nick || addr.split(/\s+/).slice(0, 2).join(" ") || "배송지";
         if (!nick) nick = name;   // 닉네임은 받는 분과 같게
         if (!nick) nick = "배송지";
-        if (!phone) phone = "전화번호 미입력";
+        if (!isValidReceiverPhone(phone)) {
+          alert("받는 분 전화번호 형식이 없거나 올바르지 않아요!\n전화번호가 없으면 주문할 수 없어요.\n예: 010-1234-5678");
+          setAddrExtraOpen(true);
+          setTimeout(function () {
+            const pEl = document.getElementById("fPhone");
+            if (pEl) { pEl.focus(); pEl.scrollIntoView({ block: "center", behavior: "smooth" }); }
+          }, 80);
+          return;
+        }
 
         // 📮 등록 전 주소 확인: 우편번호로 주소가 맞는지 확인하고, 애매하면 손님에게 바로 묻는다
         if (!zip) zip = extractZipFromText(addr).zip;
@@ -14916,7 +14986,10 @@
       if (!addr) { showToast("주소를 입력해 주세요."); return null; }
       if (!name) name = nick || addr.split(/\s+/).slice(0, 2).join(" ") || "배송지";
       nick = name; // 신규 등록 시 닉네임은 받는 분 명칭과 일치
-      if (!phone) phone = "전화번호 미입력";
+      if (!isValidReceiverPhone(phone)) {
+        alert("받는 분 전화번호 형식이 없거나 올바르지 않아요!\n전화번호가 없으면 주문할 수 없어요.\n예: 010-1234-5678");
+        return null;
+      }
 
       // 📮 등록 전 주소 확인 (배송지 탭과 같은 로직)
       if (!zip) zip = extractZipFromText(addr).zip;
@@ -15439,6 +15512,24 @@
       if (!orderObj) {
         showToast("접수할 주문서가 없어요 · 장바구니에서 다시 [주문서 미리보기]를 눌러 주세요");
         return;
+      }
+      if (!isValidReceiverPhone(orderObj.addr && orderObj.addr.phone)) {
+        alert("받는 분 전화번호 형식이 없거나 올바르지 않아요!\n전화번호가 없으면 주문할 수 없어요.");
+        const entered = prompt("받는 분 전화번호를 입력해 주세요 (예: 010-1234-5678)", "");
+        if (!isValidReceiverPhone(entered)) {
+          alert("올바른 전화번호 형식이 아니어서 주문이 접수되지 않았습니다.");
+          return;
+        }
+        const formatted = formatKoreanPhoneDigits(entered) || String(entered).trim();
+        orderObj.addr.phone = formatted;
+        try {
+          const addrs = loadAddrs();
+          const idx = addrs.findIndex(function (a) { return String(a.id) === String(orderObj.addr.id || ""); });
+          if (idx >= 0) {
+            addrs[idx].phone = formatted;
+            saveAddrs(addrs);
+          }
+        } catch (_) {}
       }
       if (_orderSubmitting) return;
       _orderSubmitting = true;
