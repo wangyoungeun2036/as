@@ -11823,7 +11823,7 @@
             <div class="field">
               <label>관리자 비밀번호</label>
               <div style="display:flex;gap:6px;align-items:center;">
-                <input type="text" id="adminPwIn" autocomplete="new-password" placeholder="비밀번호 입력" style="flex:1;min-width:0;-webkit-text-security:disc;" />
+                <input type="password" id="adminPwIn" autocomplete="new-password" placeholder="비밀번호 입력" style="flex:1;min-width:0;" />
                 <button type="button" class="mini-btn" id="toggleAdminPwBtn" style="flex:0 0 auto;padding:8px 10px;font-size:12px;font-weight:800;white-space:nowrap;">👁️ 보기</button>
               </div>
             </div>
@@ -11834,9 +11834,9 @@
         const _admEyeEl = document.getElementById("toggleAdminPwBtn");
         if (_admEyeEl && _admPwEl) {
           _admEyeEl.onclick = () => {
-            const hidden = _admPwEl.style.webkitTextSecurity !== "none";
-            _admPwEl.style.webkitTextSecurity = hidden ? "none" : "disc";
-            _admEyeEl.textContent = hidden ? "🙈 숨김" : "👁️ 보기";
+            const isPw = _admPwEl.type === "password";
+            _admPwEl.type = isPw ? "text" : "password";
+            _admEyeEl.textContent = isPw ? "🙈 숨김" : "👁️ 보기";
             try { _admPwEl.focus(); } catch (_) {}
           };
         }
