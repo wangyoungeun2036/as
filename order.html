@@ -7958,13 +7958,8 @@
         const nick = String(chosenNick || f.name || "").trim() || "사업자등록증";
         if (nick && nick !== "사업자등록증") f.name = nick;
         const bizId = "biz_" + Date.now();
-        let finalBizImg = dataUrl;
-        if (window.__uploadToMediaStorage) {
-          bizSetStatus("☁️ 사진 저장 중...", "#1d4ed8");
-          const phNorm = String(auth.phone || "").replace(/\D/g, "").replace(/^0/, "");
-          const upUrl = await window.__uploadToMediaStorage(dataUrl, "biz", phNorm + "_" + bizId);
-          if (upUrl) finalBizImg = upUrl;
-        }
+        // 🔒 사업자등록증 사진은 공개 버킷(media/biz)에 올리지 않고 PIN·관리자 잠금된 addresses에만 저장
+        const finalBizImg = dataUrl;
         const item = { id: bizId, kind: "biz", nick: nick, name: nick, phone: formatAuthPhone(auth.phone), addr: "", zip: "", img: finalBizImg, at: formatKst24() };
         saveAddrs(loadAddrs().concat([item]));
         if (f.bizNo || f.name || f.ceo || f.addr || f.bizType || f.bizItem || f.email) {
