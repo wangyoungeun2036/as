@@ -16674,6 +16674,32 @@
       <div id="shortcutModalActions" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
+  <!-- 🌐 크롬 메뉴(⋮) 위치 화살표 안내 오버레이 -->
+  <div id="chromeGuideOverlay" style="display:none;position:fixed;inset:0;z-index:220;background:rgba(15,23,42,0.72);backdrop-filter:blur(2px);padding:16px;box-sizing:border-box;">
+    <div style="position:fixed;top:calc(6px + env(safe-area-inset-top));right:10px;display:flex;flex-direction:column;align-items:flex-end;pointer-events:none;z-index:222;">
+      <svg width="84" height="84" viewBox="0 0 84 84" fill="none" style="filter:drop-shadow(0 3px 8px rgba(0,0,0,0.45));animation:addrSparkle 1.1s ease-in-out infinite;">
+        <path d="M16 68 L70 14" stroke="#ef4444" stroke-width="8" stroke-linecap="round"/>
+        <path d="M40 12 L72 12 L72 44" stroke="#ef4444" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div style="margin-top:2px;background:#ef4444;color:#fff;font-size:13px;font-weight:900;padding:5px 11px;border-radius:999px;box-shadow:0 4px 12px rgba(239,68,68,0.45);white-space:nowrap;">👆 오른쪽 위 ⋮ 버튼!</div>
+    </div>
+    <div style="width:100%;max-width:430px;margin:112px auto 0;background:#fff;border-radius:18px;border:3px solid #ef4444;padding:20px 18px;box-shadow:0 18px 40px rgba(0,0,0,0.35);box-sizing:border-box;">
+      <div style="font-size:18px;font-weight:900;color:#0f172a;margin-bottom:12px;line-height:1.35;">🌐 크롬에서 바로가기 설치 방법</div>
+      <div style="display:flex;flex-direction:column;gap:10px;font-size:15px;font-weight:800;color:#1e293b;line-height:1.5;">
+        <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:12px;padding:11px 12px;">
+          <span style="color:#dc2626;font-weight:900;">1.</span> 먼저 아래 <b style="color:#dc2626;">[닫기]</b> 버튼을 누르세요.
+        </div>
+        <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:12px;padding:11px 12px;">
+          <span style="color:#1d4ed8;font-weight:900;">2.</span> 화살표가 가리키는 오른쪽 위 <b style="color:#1d4ed8;">크롬 메뉴(⋮)</b>를 누르세요.
+        </div>
+        <div style="background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:12px;padding:11px 12px;">
+          <span style="color:#15803d;font-weight:900;">3.</span> <b style="color:#15803d;">「설치 및 바로가기 만들기」</b>를 눌러 설치하세요!
+        </div>
+      </div>
+      <div style="margin-top:11px;font-size:12.5px;font-weight:700;color:#475569;text-align:center;">주소창 없이 앱처럼 넓은 화면으로 바로 열려요.</div>
+      <button type="button" id="chromeGuideCloseBtn" style="margin-top:14px;width:100%;padding:13px;border:none;border-radius:12px;background:#0f172a;color:#fff;font-size:15.5px;font-weight:900;cursor:pointer;">닫기</button>
+    </div>
+  </div>
   <script>
     (function initShortcutHelper() {
       const wrap = document.getElementById("shortcutFloatingWrap");
@@ -16695,6 +16721,14 @@
       function closeModal() { modal.classList.remove("open"); }
       if (closeBtn) closeBtn.onclick = closeModal;
       modal.onclick = function (e) { if (e.target === modal) closeModal(); };
+      const chromeGuide = document.getElementById("chromeGuideOverlay");
+      const chromeGuideCloseBtn = document.getElementById("chromeGuideCloseBtn");
+      if (chromeGuideCloseBtn && chromeGuide) {
+        chromeGuideCloseBtn.onclick = function () { chromeGuide.style.display = "none"; };
+      }
+      if (chromeGuide) {
+        chromeGuide.onclick = function (e) { if (e.target === chromeGuide) chromeGuide.style.display = "none"; };
+      }
 
       btn.onclick = function () {
         const ua = navigator.userAgent || "";
@@ -16732,27 +16766,14 @@
               location.href = "intent://wangyoungeun2036.github.io/as/order.html#Intent;scheme=https;package=com.android.chrome;end";
             };
           } else {
-            chromeBtn.textContent = "🌐 크롬 메뉴(⋮) → '홈 화면에 추가' 안내";
+            chromeBtn.textContent = "🌐 크롬 메뉴(⋮) → '설치 및 바로가기 만들기' 안내";
             chromeBtn.onclick = function () {
-              alert("오른쪽 위 크롬 메뉴(⋮)를 누른 뒤\n'홈 화면에 추가' 또는 '앱 설치'를 눌러 주세요!\n주소창 없이 앱처럼 깔끔하게 열려요.");
+              closeModal();
+              const guide = document.getElementById("chromeGuideOverlay");
+              if (guide) guide.style.display = "block";
             };
           }
           actionsEl.appendChild(chromeBtn);
-
-          // 2) 네이버앱 바로가기 추가
-          const naverBtn = document.createElement("button");
-          naverBtn.type = "button";
-          naverBtn.className = "btn";
-          naverBtn.style.cssText = "width:100%;padding:12px;font-size:14px;font-weight:900;background:#03c75a;color:#fff;border:none;";
-          naverBtn.textContent = "🟢 네이버앱으로 홈 화면 바로가기 추가";
-          naverBtn.onclick = function () {
-            const scheme = "naversearchapp://addshortcut?url=" + encodeURIComponent(pageUrl) +
-              "&icon=" + encodeURIComponent(iconUrl) +
-              "&title=" + encodeURIComponent("상품 주문서") +
-              "&serviceCode=nstore&version=7";
-            location.href = scheme;
-          };
-          actionsEl.appendChild(naverBtn);
         }
         modal.classList.add("open");
       };
