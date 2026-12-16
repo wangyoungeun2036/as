@@ -15175,22 +15175,26 @@
         </div>
         ${_guestOrderMode ? `
           <div style="background:#faf5ff;border:1.5px solid #c4b5fd;border-radius:12px;padding:11px 12px;margin-bottom:10px;">
-            <div style="font-size:13.5px;font-weight:900;color:#5b21b6;margin-bottom:4px;">⚡ 비회원 주문 (PIN 없이 바로 접수)</div>
-            <div style="font-size:12px;color:#6b21a8;margin-bottom:8px;line-height:1.45;">받는 분 · 전화번호 · 주소를 통으로 붙여넣거나 적어 주세요. AI가 자동으로 나누고 우편번호를 확인합니다.</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;flex-wrap:wrap;">
+              <div style="font-size:13.5px;font-weight:900;color:#5b21b6;">⚡ 비회원 주문 (PIN 없이 바로 접수)</div>
+              <button type="button" id="guestVoiceAddrBtn" class="mini-btn addr-sparkle" style="background:linear-gradient(135deg,#7c3aed 0%,#2563eb 100%);color:#fff;border:none;font-size:12px;font-weight:900;padding:6px 11px;border-radius:10px;box-shadow:0 3px 10px rgba(124,58,237,.32);">🎤 음성 주소받기</button>
+            </div>
+            <div style="font-size:12px;color:#6b21a8;margin-bottom:8px;line-height:1.45;">받는 분 · 전화번호 · 주소를 통으로 붙여넣거나 <b>🎤 음성 주소받기</b>로 불러 주세요. AI가 자동으로 나누고 우편번호를 확인합니다.</div>
             <textarea id="guestBulkInput" rows="4" style="width:100%;box-sizing:border-box;border:1.5px solid #a78bfa;border-radius:10px;padding:9px 10px;font-size:13.5px;line-height:1.45;background:#fff;" placeholder="예시)
 김하나 010-1111-2222
 서울시 강서구 국회대로7길 126
 문앞에 놔주세요">${escapeHtml(_guestOrderDraft)}</textarea>
           </div>
         ` : addrHtml}
-        <div style="display:flex;gap:8px;margin-bottom:10px;">
-          <button type="button" class="btn" data-deliv-type="택배" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '택배' ? '#1d4ed8' : '#cbd5e1'};background:${delivType === '택배' ? '#eff6ff' : '#fff'};color:${delivType === '택배' ? '#1d4ed8' : '#475569'};">📦 택배 (기본)</button>
-          <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>
-        </div>
 
         <div class="field" style="margin-top:8px;">
           <label>비고 (배송 메모)</label>
           <input id="orderMemoInput" value="${escapeHtml(memoVal)}" placeholder="예: 카운터에 놔주세요, 2호점 먼저 발송..." />
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <button type="button" class="btn" data-deliv-type="택배" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '택배' ? '#1d4ed8' : '#cbd5e1'};background:${delivType === '택배' ? '#eff6ff' : '#fff'};color:${delivType === '택배' ? '#1d4ed8' : '#475569'};">📦 택배 (기본)</button>
+          <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>
         </div>
       `;
 
@@ -15206,6 +15210,40 @@
       if (guestBulkEl) guestBulkEl.addEventListener("input", () => {
         _guestOrderDraft = guestBulkEl.value || "";
       });
+      const guestVoiceBtn = document.getElementById("guestVoiceAddrBtn");
+      if (guestVoiceBtn) guestVoiceBtn.onclick = () => {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          alert("이 브라우저는 음성인식을 지원하지 않아요. 키보드 마이크 또는 직접 입력을 이용해 주세요.");
+          return;
+        }
+        try {
+          const rec = new SR();
+          rec.lang = "ko-KR";
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          guestVoiceBtn.disabled = true;
+          guestVoiceBtn.textContent = "🔴 말씀하세요...";
+          rec.onresult = (ev) => {
+            const t = (ev.results && ev.results[0] && ev.results[0][0]) ? ev.results[0][0].transcript.trim() : "";
+            if (t && guestBulkEl) {
+              const cur = guestBulkEl.value.trim();
+              guestBulkEl.value = cur ? (cur + "\n" + t) : t;
+              _guestOrderDraft = guestBulkEl.value;
+              showToast("🎤 음성으로 주소가 입력되었어요!");
+            }
+          };
+          rec.onerror = () => { showToast("🎤 음성인식이 취소되었거나 실패했어요."); };
+          rec.onend = () => {
+            guestVoiceBtn.disabled = false;
+            guestVoiceBtn.textContent = "🎤 음성 주소받기";
+          };
+          rec.start();
+        } catch (_) {
+          guestVoiceBtn.disabled = false;
+          guestVoiceBtn.textContent = "🎤 음성 주소받기";
+        }
+      };
       const ordererPhoneEl = document.getElementById("ordererPhoneInput");
       if (ordererPhoneEl) ordererPhoneEl.addEventListener("input", () => {
         const d = String(ordererPhoneEl.value || "").replace(/\D/g, "");
@@ -15620,9 +15658,8 @@
         let gPhone = String(parsedG.phone || "").trim();
         let gAddr = spaceKoreanAddress(String(parsedG.addr || "").trim());
         guestMemoFromBulk = String(parsedG.memo || "").trim();
-        const gPhoneDigits = gPhone.replace(/\D/g, "");
-        if (gPhoneDigits.length < 9) {
-          showToast("받는 분 전화번호를 함께 적어 주세요.");
+        if (!isValidReceiverPhone(gPhone)) {
+          alert("받는 분 전화번호 형식이 없거나 올바르지 않아요!\n전화번호가 없으면 주문할 수 없어요.\n예: 010-1234-5678");
           const gEl = document.getElementById("guestBulkInput");
           if (gEl) { try { gEl.focus(); } catch (_) {} }
           return;
