@@ -1781,48 +1781,48 @@
         const seenMan = new Set(tblManualCands.map(x => x.code));
         const mergedManual = tblManualCands.concat(manualLinks.filter(x => x && !seenMan.has(String(x.code || "").trim())));
         const candidates = [].concat(mergedManual, (cmRes && Array.isArray(cmRes.addrs)) ? cmRes.addrs : []);
+        const normAddrCmp = (s) => String(s || "")
+          .replace(/\(\s*\d{5}\s*\)|\[\s*\d{5}\s*\]/g, "")
+          .replace(/서울특별시|서울시/g, "서울")
+          .replace(/인천광역시|인천시/g, "인천")
+          .replace(/부산광역시|부산시/g, "부산")
+          .replace(/대구광역시|대구시/g, "대구")
+          .replace(/대전광역시|대전시/g, "대전")
+          .replace(/광주광역시|광주시/g, "광주")
+          .replace(/울산광역시|울산시/g, "울산")
+          .replace(/세종특별자치시|세종시/g, "세종")
+          .replace(/경기도/g, "경기")
+          .replace(/강원특별자치도|강원도/g, "강원")
+          .replace(/충청북도/g, "충북")
+          .replace(/충청남도/g, "충남")
+          .replace(/전북특별자치도|전라북도/g, "전북")
+          .replace(/전라남도/g, "전남")
+          .replace(/경상북도/g, "경북")
+          .replace(/경상남도/g, "경남")
+          .replace(/제주특별자치도|제주도/g, "제주")
+          .replace(/[\s,]+/g, "")
+          .trim();
+        // 🧹 이름·전화·주소가 완전히 똑같은 쌍둥이 배송지가 있으면 1개만 남기고(코드 있는 쪽 우선) 정리합니다
+        const seenShipKeys = new Set();
+        const dedupedShip = [];
+        const sortedShip = shipAddrs.slice().sort((x, y) => (y && y.clientCode ? 1 : 0) - (x && x.clientCode ? 1 : 0));
+        sortedShip.forEach(a => {
+          if (!a) return;
+          const ak = normAddrCmp(a.addr || "");
+          const nm = String(a.nick || a.name || "").replace(/\s+/g, "").trim();
+          const ph = String(a.phone || "").replace(/\D/g, "");
+          const dupKey = (ak && nm) ? ("k:" + ak + "|" + nm + "|" + ph) : ("id:" + String(a.id || Math.random()));
+          if (seenShipKeys.has(dupKey)) { fixedChanged = true; return; }
+          seenShipKeys.add(dupKey);
+          dedupedShip.push(a);
+        });
+        if (dedupedShip.length !== shipAddrs.length) {
+          shipAddrs.length = 0;
+          dedupedShip.forEach(x => shipAddrs.push(x));
+          fixedAddrs = shipAddrs.concat(bizAddrs, metaBlocked);
+          fixedChanged = true;
+        }
         if (candidates.length && shipAddrs.length < MAX_ADDR) {
-          const normAddrCmp = (s) => String(s || "")
-            .replace(/\(\s*\d{5}\s*\)|\[\s*\d{5}\s*\]/g, "")
-            .replace(/서울특별시|서울시/g, "서울")
-            .replace(/인천광역시|인천시/g, "인천")
-            .replace(/부산광역시|부산시/g, "부산")
-            .replace(/대구광역시|대구시/g, "대구")
-            .replace(/대전광역시|대전시/g, "대전")
-            .replace(/광주광역시|광주시/g, "광주")
-            .replace(/울산광역시|울산시/g, "울산")
-            .replace(/세종특별자치시|세종시/g, "세종")
-            .replace(/경기도/g, "경기")
-            .replace(/강원특별자치도|강원도/g, "강원")
-            .replace(/충청북도/g, "충북")
-            .replace(/충청남도/g, "충남")
-            .replace(/전북특별자치도|전라북도/g, "전북")
-            .replace(/전라남도/g, "전남")
-            .replace(/경상북도/g, "경북")
-            .replace(/경상남도/g, "경남")
-            .replace(/제주특별자치도|제주도/g, "제주")
-            .replace(/[\s,]+/g, "")
-            .trim();
-          // 🧹 이름·전화·주소가 완전히 똑같은 쌍둥이 배송지가 있으면 1개만 남기고(코드 있는 쪽 우선) 정리합니다
-          const seenShipKeys = new Set();
-          const dedupedShip = [];
-          const sortedShip = shipAddrs.slice().sort((x, y) => (y && y.clientCode ? 1 : 0) - (x && x.clientCode ? 1 : 0));
-          sortedShip.forEach(a => {
-            if (!a) return;
-            const ak = normAddrCmp(a.addr || "");
-            const nm = String(a.nick || a.name || "").replace(/\s+/g, "").trim();
-            const ph = String(a.phone || "").replace(/\D/g, "");
-            const dupKey = (ak && nm) ? ("k:" + ak + "|" + nm + "|" + ph) : ("id:" + String(a.id || Math.random()));
-            if (seenShipKeys.has(dupKey)) { fixedChanged = true; return; }
-            seenShipKeys.add(dupKey);
-            dedupedShip.push(a);
-          });
-          if (dedupedShip.length !== shipAddrs.length) {
-            shipAddrs.length = 0;
-            dedupedShip.forEach(x => shipAddrs.push(x));
-            fixedAddrs = shipAddrs.concat(bizAddrs, metaBlocked);
-            fixedChanged = true;
-          }
           const existSet = new Set(shipAddrs.map(a => normAddrCmp(a && a.addr)).filter(Boolean));
           const existAddrNameSet = new Set(shipAddrs.map(a => {
             const ak = normAddrCmp(a && a.addr);
@@ -5672,7 +5672,19 @@
     window.refreshMyAddrsFromServer = refreshMyAddrsFromServer;
 
     function saveAddrs(list) {
-      const all = (Array.isArray(list) ? list : []).filter(Boolean);
+      const seenExact = new Set();
+      const all = (Array.isArray(list) ? list : []).filter(a => {
+        if (!a) return false;
+        if (a.isMetaBlocked || isBizAddr(a)) return true;
+        const ak = String(a.addr || "").replace(/\(\s*\d{5}\s*\)|\[\s*\d{5}\s*\]/g, "").replace(/[\s,]+/g, "").trim();
+        const nm = String(a.nick || a.name || "").replace(/\s+/g, "").trim();
+        const ph = String(a.phone || "").replace(/\D/g, "");
+        if (!ak || !nm) return true;
+        const k = ak + "|" + nm + "|" + ph;
+        if (seenExact.has(k)) return false;
+        seenExact.add(k);
+        return true;
+      });
       const prevMeta = (function () {
         try {
           const raw = JSON.parse(localStorage.getItem("ord_addrs") || "[]");
