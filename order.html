@@ -17096,12 +17096,12 @@
       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
         <div style="display:flex;align-items:center;gap:5px;min-width:0;">
           <span style="font-size:13.5px;font-weight:900;color:#4c1d95;white-space:nowrap;">🎤 상품코드를 불러주세요</span>
-          <span style="font-size:10.5px;font-weight:700;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">예) 927596 1박스</span>
+          <span style="font-size:10.5px;font-weight:700;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">예) 927563 기본*3</span>
         </div>
         <button type="button" id="voiceOrderCloseBtn" style="padding:4px 9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:11.5px;font-weight:800;cursor:pointer;flex:0 0 auto;">닫기</button>
       </div>
       <div style="display:flex;gap:5px;align-items:center;">
-        <input type="text" id="voiceOrderInput" placeholder="예: 927596 1박스" autocomplete="off" style="flex:1;min-width:0;padding:7px 10px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:13px;background:#fff;color:#0f172a;" />
+        <input type="text" id="voiceOrderInput" placeholder="예: 927563 기본*3" autocomplete="off" style="flex:1;min-width:0;padding:7px 10px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:13px;background:#fff;color:#0f172a;" />
         <button type="button" id="voiceOrderRunBtn" style="flex:0 0 auto;padding:7px 11px;border-radius:10px;border:none;background:#0f172a;color:#fff;font-size:12px;font-weight:900;cursor:pointer;">찾기</button>
         <button type="button" id="voiceOrderMicBtn" style="flex:0 0 auto;padding:7px 12px;border-radius:10px;border:none;background:linear-gradient(135deg,#7c3aed 0%,#2563eb 100%);color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;box-shadow:0 3px 10px rgba(124,58,237,.3);">🎤 말하기</button>
       </div>
@@ -17126,36 +17126,48 @@
       }
       function parseVoiceOrderText(raw) {
         let text = String(raw || "").trim();
-        const krNums = { "한":1, "하나":1, "일":1, "두":2, "둘":2, "이":2, "세":3, "셋":3, "삼":3, "네":4, "넷":4, "사":4, "다섯":5, "오":5, "여섯":6, "육":6, "일곱":7, "여덟":8, "아홉":9, "열":10 };
+        const krNums = { "한":1, "하나":1, "일":1, "두":2, "둘":2, "이":2, "세":3, "셋":3, "삼":3, "네":4, "넷":4, "사":4, "다섯":5, "오":5, "여섯":6, "육":6, "일곱":7, "칠":7, "여덟":8, "팔":8, "아홉":9, "구":9, "열":10, "십":10 };
         let qtyNum = 0;
         let isBox = false;
-        const boxM = text.match(/(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(박스|박|상자)/);
-        if (boxM) {
-          qtyNum = /^\d+$/.test(boxM[1]) ? parseInt(boxM[1], 10) : (krNums[boxM[1]] || 1);
-          isBox = true;
-          text = text.replace(boxM[0], " ");
+        let isBase = false;
+        const baseM = text.match(/기본(?:\s*(?:\*|x|×|곱하기|곱)?\s*(\d+|한|하나|일|두|둘|이|세|셋|삼|네|넷|사|다섯|오|여섯|육|일곱|칠|여덟|팔|아홉|구|열|십)\s*(?:번|배|개|단위)?)?/i);
+        if (baseM) {
+          isBase = true;
+          if (baseM[1]) {
+            qtyNum = /^\d+$/.test(baseM[1]) ? parseInt(baseM[1], 10) : (krNums[baseM[1]] || 1);
+          } else {
+            qtyNum = 1;
+          }
+          text = text.replace(baseM[0], " ");
         } else {
-          const eaM = text.match(/(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|ea|단위)/i);
-          if (eaM) {
-            qtyNum = /^\d+$/.test(eaM[1]) ? parseInt(eaM[1], 10) : (krNums[eaM[1]] || 1);
-            text = text.replace(eaM[0], " ");
+          const boxM = text.match(/(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(박스|박|상자)/);
+          if (boxM) {
+            qtyNum = /^\d+$/.test(boxM[1]) ? parseInt(boxM[1], 10) : (krNums[boxM[1]] || 1);
+            isBox = true;
+            text = text.replace(boxM[0], " ");
+          } else {
+            const eaM = text.match(/(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|ea|단위)/i);
+            if (eaM) {
+              qtyNum = /^\d+$/.test(eaM[1]) ? parseInt(eaM[1], 10) : (krNums[eaM[1]] || 1);
+              text = text.replace(eaM[0], " ");
+            }
           }
         }
         text = text.replace(/(담아줘|주문해줘|주문|담아|주세요|줘|추가)/g, " ").replace(/\s+/g, " ").trim();
-        return { query: text, qtyNum, isBox };
+        return { query: text, qtyNum, isBox, isBase };
       }
 
       function runVoiceOrderQuery(raw) {
         const parsed = parseVoiceOrderText(raw);
         const q = parsed.query;
         if (!q) {
-          statusEl.textContent = "상품코드를 불러주세요! (예: 927596 1박스)";
+          statusEl.textContent = "상품코드를 불러주세요! (예: 927563 기본*3)";
           return;
         }
         const prods = (typeof getMergedProducts === "function" ? getMergedProducts() : []).filter(p => typeof isProdSoldOut !== "function" || !isProdSoldOut(p));
         const tokens = q.toLowerCase().split(/\s+/).filter(t => t.length >= 1);
         const scored = prods.map(p => {
-          const hay = (String(p.code || "") + " " + String(p.name || "") + " " + String(p.spec || "")).toLowerCase();
+          const hay = (String(p.code || "") + " " + String(p.title || p.name || "") + " " + String(p.spec || "")).toLowerCase();
           let score = 0;
           if (String(p.code || "").toLowerCase() === q.toLowerCase()) score += 100;
           tokens.forEach(t => {
@@ -17175,7 +17187,9 @@
           const minQ = Number(p.minQty) || unitStep;
           const boxQ = Number(p.boxQty) || minQ;
           let addQty = minQ;
-          if (parsed.qtyNum > 0) {
+          if (parsed.isBase) {
+            addQty = (parsed.qtyNum > 0 ? parsed.qtyNum : 1) * minQ;
+          } else if (parsed.qtyNum > 0) {
             addQty = parsed.isBox ? (parsed.qtyNum * boxQ) : parsed.qtyNum;
           }
           const unitPrice = Number(p.price) || 0;
