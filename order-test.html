@@ -1803,16 +1803,16 @@
             .replace(/제주특별자치도|제주도/g, "제주")
             .replace(/[\s,]+/g, "")
             .trim();
-          // 🧹 이름·전화·주소가 완전히 똑같은 쌍둥이 배송지가 있으면 1개만 남기고 정리합니다
+          // 🧹 이름·전화·주소가 완전히 똑같은 쌍둥이 배송지가 있으면 1개만 남기고(코드 있는 쪽 우선) 정리합니다
           const seenShipKeys = new Set();
           const dedupedShip = [];
-          shipAddrs.forEach(a => {
+          const sortedShip = shipAddrs.slice().sort((x, y) => (y && y.clientCode ? 1 : 0) - (x && x.clientCode ? 1 : 0));
+          sortedShip.forEach(a => {
             if (!a) return;
             const ak = normAddrCmp(a.addr || "");
             const nm = String(a.nick || a.name || "").replace(/\s+/g, "").trim();
             const ph = String(a.phone || "").replace(/\D/g, "");
-            const cc = String(a.clientCode || "").trim();
-            const dupKey = (ak && nm) ? ("k:" + ak + "|" + nm + "|" + ph + "|" + cc) : ("id:" + String(a.id || Math.random()));
+            const dupKey = (ak && nm) ? ("k:" + ak + "|" + nm + "|" + ph) : ("id:" + String(a.id || Math.random()));
             if (seenShipKeys.has(dupKey)) { fixedChanged = true; return; }
             seenShipKeys.add(dupKey);
             dedupedShip.push(a);
@@ -1820,6 +1820,8 @@
           if (dedupedShip.length !== shipAddrs.length) {
             shipAddrs.length = 0;
             dedupedShip.forEach(x => shipAddrs.push(x));
+            fixedAddrs = shipAddrs.concat(bizAddrs, metaBlocked);
+            fixedChanged = true;
           }
           const existSet = new Set(shipAddrs.map(a => normAddrCmp(a && a.addr)).filter(Boolean));
           const existAddrNameSet = new Set(shipAddrs.map(a => {
