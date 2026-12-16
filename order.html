@@ -4,6 +4,27 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
   <title>상품 주문서</title>
+  <script>
+    (function () {
+      try {
+        const origScrollTo = window.scrollTo.bind(window);
+        window.scrollTo = function (a, b) {
+          try {
+            if (typeof a === "object" && a) {
+              if (document.body) document.body.scrollTo(a);
+            } else if (document.body) {
+              document.body.scrollTop = Number(b) || 0;
+            }
+          } catch (_) {}
+          return origScrollTo.apply(window, arguments);
+        };
+        Object.defineProperty(window, "scrollY", {
+          configurable: true,
+          get: function () { return (document.body && document.body.scrollTop) || window.pageYOffset || 0; }
+        });
+      } catch (_) {}
+    })();
+  </script>
   <style>
     /* 모든 버튼: 누르는 순간 바로 보이게 (눌림 표시 + 부드러운 변화) */
     button, .btn, a.btn, .mini-btn, .addr-chip, input[type="submit"] {
@@ -32,8 +53,16 @@
       --radius: 14px;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html {
+      height: 100%;
+      overflow: hidden;
+    }
     body {
       margin: 0;
+      height: 100%;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
       font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
       background: var(--bg);
       color: var(--text);
