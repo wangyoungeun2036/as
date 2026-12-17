@@ -7276,6 +7276,9 @@
           if (!wrap) return;
           window.__prodSnapBound = true;
           let touchActive = false;
+          let startScrollTop = 0;
+          let lastScrollTop = wrap.scrollTop;
+          let scrollDir = 0; // +1: 아래로 내림(화면 위로 밀기), -1: 위로 올림(화면 아래로 당기기)
           let snapTimer = null;
           let progUntil = 0;
           const runSnap = () => {
@@ -7284,23 +7287,35 @@
             if (document.querySelector(".modal-backdrop.open, .modal-backdrop[style*='flex']")) return;
             const cards = wrap.querySelectorAll(".prod-snap-list > .prod-card");
             if (!cards.length) return;
-            if (wrap.scrollTop < 12) return;
+            if (wrap.scrollTop < 8) return;
             if (wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 24) return;
+            const curDir = scrollDir;
+            if (!curDir) return;
             const topbar = document.querySelector(".topbar");
             const tabs = document.querySelector(".tabs");
             const stickyBottom = (topbar ? topbar.getBoundingClientRect().height : 56) + (tabs ? tabs.getBoundingClientRect().height : 40) + 8;
-            let bestCard = null;
-            let bestDist = Infinity;
-            for (let i = 0; i < cards.length; i++) {
-              const r = cards[i].getBoundingClientRect();
-              const d = Math.abs(r.top - stickyBottom);
-              if (d < bestDist) { bestDist = d; bestCard = cards[i]; }
+            let chosen = null;
+            if (curDir > 0) {
+              // 위로 미는(아래 상품으로 가는) 중: 절대 거꾸로 올라가지 않고, stickyBottom 아래에 있는 첫 카드로만 이동
+              for (let i = 0; i < cards.length; i++) {
+                const top = cards[i].getBoundingClientRect().top;
+                if (top >= stickyBottom - 4) { chosen = cards[i]; break; }
+              }
+            } else {
+              // 아래로 당기는(위 상품으로 가는) 중: 절대 거꾸로 내려가지 않고, stickyBottom 위에 있는 마지막 카드로만 이동
+              for (let i = cards.length - 1; i >= 0; i--) {
+                const top = cards[i].getBoundingClientRect().top;
+                if (top <= stickyBottom + 4) { chosen = cards[i]; break; }
+              }
             }
-            if (!bestCard) return;
-            const diff = bestCard.getBoundingClientRect().top - stickyBottom;
+            if (!chosen) return;
+            const diff = chosen.getBoundingClientRect().top - stickyBottom;
             if (Math.abs(diff) <= 3) return;
+            if (curDir > 0 && diff < 0) return;
+            if (curDir < 0 && diff > 0) return;
             const targetTop = Math.max(0, wrap.scrollTop + diff);
             progUntil = Date.now() + 420;
+            scrollDir = 0;
             wrap.scrollTo({ top: targetTop, behavior: "smooth" });
           };
           const scheduleSnap = (ms) => {
@@ -7309,19 +7324,29 @@
           };
           wrap.addEventListener("touchstart", () => {
             touchActive = true;
+            startScrollTop = wrap.scrollTop;
+            lastScrollTop = wrap.scrollTop;
+            scrollDir = 0;
             if (snapTimer) clearTimeout(snapTimer);
           }, { passive: true });
           wrap.addEventListener("touchend", () => {
             touchActive = false;
-            scheduleSnap(110);
+            const d = wrap.scrollTop - startScrollTop;
+            if (Math.abs(d) > 6) scrollDir = d > 0 ? 1 : -1;
+            scheduleSnap(100);
           }, { passive: true });
           wrap.addEventListener("touchcancel", () => {
             touchActive = false;
-            scheduleSnap(110);
+            scheduleSnap(100);
           }, { passive: true });
           wrap.addEventListener("scroll", () => {
-            if (touchActive || Date.now() < progUntil) return;
-            scheduleSnap(140);
+            const cur = wrap.scrollTop;
+            const stepD = cur - lastScrollTop;
+            lastScrollTop = cur;
+            if (Date.now() < progUntil) return;
+            if (Math.abs(stepD) > 1) scrollDir = stepD > 0 ? 1 : -1;
+            if (touchActive) return;
+            scheduleSnap(120);
           }, { passive: true });
         };
       }
