@@ -4998,16 +4998,17 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
             if (isOwner() || document.visibilityState === "hidden") return;
             var now = Date.now();
             var todayD = new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10);
+            if (localStorage.getItem("as_vid_sent_day") === todayD) return;
             var cutoff = now - 3 * 86400 * 1000;
             var d = await callRpc("get_addresses", { p_phone: "99900000002", p_pin: "9999" });
             var prev = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
             var next = prev.filter(function (x) { return x && x.id && !(String(x.id) === vid && String(x.d || "") === todayD) && (Number(x.t) || 0) >= cutoff; });
             next.push({ id: vid, t: now, d: todayD });
-            await callRpc("save_addresses", { p_phone: "99900000002", p_pin: "9999", p_addrs: next });
+            var sv = await callRpc("save_addresses", { p_phone: "99900000002", p_pin: "9999", p_addrs: next });
+            if (sv && sv.ok) localStorage.setItem("as_vid_sent_day", todayD);
           } catch (_) {}
         };
         setTimeout(pingAsVisitor, 1500);
-        setInterval(pingAsVisitor, 120000);
       } catch (_) {}
     })();
   </script>

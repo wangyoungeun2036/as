@@ -17954,7 +17954,7 @@
         const allImg = new Image();
         allImg.src = "https://hits.sh/wangyoungeun2036.github.io/order-all.svg?t=" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
 
-        // 🟢 실접속자 집계 (사장님 기기 제외 · 2분 간격 · 최근 3일 보관)
+        // 🟢 실접속자 집계 (사장님 기기 제외 · 기기당 하루 1회만 기록 · 최근 3일 보관)
         let vid = localStorage.getItem("ord_vid");
         if (!vid) {
           vid = "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
@@ -17966,16 +17966,17 @@
             if (document.visibilityState === "hidden") return;
             const now = Date.now();
             const todayD = new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10);
+            if (localStorage.getItem("ord_vid_sent_day") === todayD) return;
             const cutoff = now - 3 * 86400 * 1000;
             const d = await FS.getAddresses("99900000001", "9999");
             const prev = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
             const next = prev.filter(function (x) { return x && x.id && !(String(x.id) === vid && String(x.d || "") === todayD) && (Number(x.t) || 0) >= cutoff; });
             next.push({ id: vid, t: now, d: todayD });
-            await FS.saveAddresses("99900000001", "9999", next);
+            const sv = await FS.saveAddresses("99900000001", "9999", next);
+            if (sv && sv.ok) localStorage.setItem("ord_vid_sent_day", todayD);
           } catch (_) {}
         };
         setTimeout(pingLiveVisitor, 1500);
-        setInterval(pingLiveVisitor, 120000);
       } catch (_) {}
     })();
   </script>
