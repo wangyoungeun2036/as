@@ -1092,6 +1092,17 @@
     let pendingPermMode = false; // true = 🗑️ 영구삭제 확인창 (비밀번호 없이 바로 지움)
     let _lastZipFixAt = 0;       // 📮 우편번호 자동 교정 마지막 시각
     let myOrdSel = new Set(); // 🧾 손님 주문내역에서 체크한 주문 id (선택 삭제용)
+    function prodSearchMatch(hayRaw, qRaw) {
+      const q = String(qRaw || "").trim().toLowerCase();
+      if (!q) return true;
+      const hay = String(hayRaw || "").toLowerCase();
+      if (hay.includes(q)) return true;
+      const hayNoSp = hay.replace(/[\s_\-]+/g, "");
+      const qNoSp = q.replace(/[\s_\-]+/g, "");
+      if (qNoSp && hayNoSp.includes(qNoSp)) return true;
+      const tokens = q.split(/[\s_\-]+/).filter(Boolean);
+      return tokens.length > 0 && tokens.every(t => hay.includes(t) || hayNoSp.includes(t));
+    }
 
     // ===== ☁️ Supabase 연동 (Firestore 하루 읽기 한도(429) 문제 해결 · RLS/RPC 보안) =====
     // 손님·사장님 화면이 Supabase(yvzxpfmymtiartxdqgam)와 직접 주고받습니다.
@@ -7186,10 +7197,10 @@
             const escSpec = specStr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
             displayTitle = displayTitle.replace(new RegExp("\\s*" + escSpec + "\\s*$", "i"), "").trim();
           }
-          const searchHay = (displayTitle + " " + (p.code || "") + " " + specStr).toLowerCase();
+          const searchHay = (String(p.title || "") + " " + displayTitle + " " + (p.code || "") + " " + (p.id || "") + " " + specStr + " " + (p.category || "")).toLowerCase();
           const isUp = isUpcomingProd(p);
-          const catMatch = isUp ? (adminUnlocked && activeProdCategory === "입고예정") : ((activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
-          const isMatch = (focusedProd && !isUp) || ((!isUp || (adminUnlocked && activeProdCategory === "입고예정")) && (!qTrim || searchHay.includes(qTrim)) && catMatch);
+          const catMatch = isUp ? (adminUnlocked && activeProdCategory === "입고예정") : (!!qTrim || (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
+          const isMatch = (focusedProd && !isUp) || ((!isUp || (adminUnlocked && activeProdCategory === "입고예정")) && (!qTrim || prodSearchMatch(searchHay, qTrim)) && catMatch);
           const prodImgs = getProdImgs(p);
           const hasMultiImgs = prodImgs.length > 1;
           const curCat = (p.category && PROD_CATEGORIES.includes(String(p.category))) ? String(p.category) : "기타";
@@ -15701,7 +15712,7 @@
         let visibleCnt = 0;
         document.querySelectorAll(".admin-prod-card").forEach(el => {
           const hay = el.getAttribute("data-admin-psearch") || "";
-          const match = !q || hay.includes(q);
+          const match = !q || prodSearchMatch(hay, q);
           el.style.display = match ? "" : "none";
           if (match) visibleCnt++;
         });
@@ -17795,8 +17806,8 @@
         const cat = card.getAttribute("data-cat") || "기타";
         const catOk = (cat === "입고예정")
           ? (adminUnlocked && activeProdCategory === "입고예정")
-          : (inFocusView || (activeProdCategory === "전체") || (cat === activeProdCategory));
-        const ok = (!q || hay.includes(q)) && catOk;
+          : (inFocusView || !!q || (activeProdCategory === "전체") || (cat === activeProdCategory));
+        const ok = (!q || prodSearchMatch(hay, q)) && catOk;
         card.style.display = ok ? "" : "none";
         if (ok) shown++;
       });
