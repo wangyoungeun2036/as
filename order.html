@@ -12742,6 +12742,10 @@
                   <div style="font-size:10px;color:#64748b;margin-top:2px;">전날 23:59:59</div>
                 </div>
               </div>
+              <div style="margin-top:8px;background:#ffffff;border:1px solid #bbf7d0;border-radius:10px;padding:7px 10px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;">
+                <span style="font-weight:800;color:#15803d;">⏱️ 평균 머문 시간</span>
+                <span id="vOrdAvgStay" style="font-weight:900;color:#0f172a;">측정 중...</span>
+              </div>
             </div>
 
             <div style="background:#ecfeff;border:1.5px solid #67e8f9;border-radius:14px;padding:12px;margin-bottom:10px;">
@@ -12945,15 +12949,35 @@
           const liveSet = new Set();
           const todaySet = new Set();
           const yestSet = new Set();
+          let todayStaySum = 0, todayStayCnt = 0;
+          let yestStaySum = 0, yestStayCnt = 0;
           (Array.isArray(list) ? list : []).forEach(function (x) {
             if (!x || !x.id) return;
             const t = Number(x.t) || 0;
             const dd = String(x.d || "");
+            const st = Number(x.stay) || 0;
             if (now - t <= 3 * 60 * 1000) liveSet.add(String(x.id));
-            if (dd === todayD) todaySet.add(String(x.id));
-            else if (dd === yestD) yestSet.add(String(x.id));
+            if (dd === todayD) {
+              todaySet.add(String(x.id));
+              if (st > 0) { todayStaySum += st; todayStayCnt++; }
+            } else if (dd === yestD) {
+              yestSet.add(String(x.id));
+              if (st > 0) { yestStaySum += st; yestStayCnt++; }
+            }
           });
-          return { live: liveSet.size, today: todaySet.size, yest: yestSet.size };
+          const fmtStay = function (sum, cnt) {
+            if (!cnt) return "-";
+            const avg = Math.round(sum / cnt);
+            const m = Math.floor(avg / 60), s = avg % 60;
+            return (m > 0 ? m + "분 " : "") + s + "초 (" + cnt + "명)";
+          };
+          return {
+            live: liveSet.size,
+            today: todaySet.size,
+            yest: yestSet.size,
+            todayStayText: fmtStay(todayStaySum, todayStayCnt),
+            yestStayText: fmtStay(yestStaySum, yestStayCnt)
+          };
         };
         const refreshVisitorImgs = async function () {
           const now = Date.now();
@@ -12975,6 +12999,7 @@
             setTxt("vLiveNow", sOrd.live + " 명");
             setTxt("vTodayReal", sOrd.today + " 명");
             setTxt("vYesterdayReal", sOrd.yest + " 명");
+            setTxt("vOrdAvgStay", "오늘 " + sOrd.todayStayText + " · 어제 " + sOrd.yestStayText);
             setTxt("vAsLiveNow", sAs.live + " 명");
             setTxt("vAsTodayReal", sAs.today + " 명");
             setTxt("vAsYesterdayReal", sAs.yest + " 명");
@@ -17983,28 +18008,76 @@
         const allImg = new Image();
         allImg.src = "https://hits.sh/wangyoungeun2036.github.io/order-all.svg?t=" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
 
-        // 🟢 실접속자 집계 (사장님 기기 제외 · 기기당 하루 1회만 기록 · 최근 3일 보관)
+        // 🟢 실접속자 집계 (사장님 기기 제외 · 입장 시 하루 1회 + 퇴장 시 체류시간 최대 3회 기록 · 최근 3일 보관)
         let vid = localStorage.getItem("ord_vid");
         if (!vid) {
           vid = "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
           localStorage.setItem("ord_vid", vid);
         }
+        const isOwnerVisitor = function () {
+          return localStorage.getItem("ord_owner_device") === "1" || sessionStorage.getItem("ord_admin_unlocked") === "1" || !!sessionStorage.getItem("ord_admin_pw");
+        };
+        const getTodayKst = function (ms) { return new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 10); };
+        let _visitActiveStart = (document.visibilityState === "visible") ? Date.now() : 0;
+        let _visitAccumSec = 0;
+        let _lastSentStaySec = 0;
+        let _staySending = false;
         const pingLiveVisitor = async function () {
           try {
-            if (localStorage.getItem("ord_owner_device") === "1" || sessionStorage.getItem("ord_admin_unlocked") === "1" || sessionStorage.getItem("ord_admin_pw")) return;
+            if (isOwnerVisitor()) return;
             if (document.visibilityState === "hidden") return;
             const now = Date.now();
-            const todayD = new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10);
+            const todayD = getTodayKst(now);
             if (localStorage.getItem("ord_vid_sent_day") === todayD) return;
             const cutoff = now - 3 * 86400 * 1000;
             const d = await FS.getAddresses("99900000001", "9999");
             const prev = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
+            const prevMine = prev.find(function (x) { return x && String(x.id) === vid && String(x.d || "") === todayD; });
             const next = prev.filter(function (x) { return x && x.id && !(String(x.id) === vid && String(x.d || "") === todayD) && (Number(x.t) || 0) >= cutoff; });
-            next.push({ id: vid, t: now, d: todayD });
+            next.push({ id: vid, t: now, d: todayD, stay: (prevMine && Number(prevMine.stay)) || 0 });
             const sv = await FS.saveAddresses("99900000001", "9999", next);
             if (sv && sv.ok) localStorage.setItem("ord_vid_sent_day", todayD);
           } catch (_) {}
         };
+        const flushStayDuration = async function () {
+          try {
+            if (_staySending || isOwnerVisitor()) return;
+            const now = Date.now();
+            if (_visitActiveStart > 0) {
+              _visitAccumSec += Math.max(0, Math.round((now - _visitActiveStart) / 1000));
+              _visitActiveStart = 0;
+            }
+            const todayD = getTodayKst(now);
+            const prevTotal = Number(localStorage.getItem("ord_stay_total_" + todayD) || 0);
+            const totalStay = Math.max(prevTotal, _visitAccumSec);
+            localStorage.setItem("ord_stay_total_" + todayD, String(totalStay));
+            if (totalStay < 5 || (totalStay - _lastSentStaySec) < 10) return;
+            const sentCntKey = "ord_stay_cnt_" + todayD;
+            const sentCnt = Number(localStorage.getItem(sentCntKey) || 0);
+            if (sentCnt >= 3) return;
+            _staySending = true;
+            _lastSentStaySec = totalStay;
+            localStorage.setItem(sentCntKey, String(sentCnt + 1));
+            const cutoff = now - 3 * 86400 * 1000;
+            const d = await FS.getAddresses("99900000001", "9999");
+            const prev = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
+            const prevMine = prev.find(function (x) { return x && String(x.id) === vid && String(x.d || "") === todayD; });
+            const keepT = (prevMine && Number(prevMine.t)) ? Number(prevMine.t) : now;
+            const keepStay = Math.max((prevMine && Number(prevMine.stay)) || 0, totalStay);
+            const next = prev.filter(function (x) { return x && x.id && !(String(x.id) === vid && String(x.d || "") === todayD) && (Number(x.t) || 0) >= cutoff; });
+            next.push({ id: vid, t: keepT, d: todayD, stay: keepStay });
+            const sv = await FS.saveAddresses("99900000001", "9999", next);
+            if (sv && sv.ok) localStorage.setItem("ord_vid_sent_day", todayD);
+          } catch (_) {} finally { _staySending = false; }
+        };
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") {
+            _visitActiveStart = Date.now();
+          } else {
+            flushStayDuration();
+          }
+        });
+        window.addEventListener("pagehide", function () { flushStayDuration(); });
         setTimeout(pingLiveVisitor, 1500);
       } catch (_) {}
     })();
