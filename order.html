@@ -273,6 +273,22 @@
       border: 1px solid #cbd5e1;
     }
     .prod-list { display: flex; flex-direction: column; gap: 8px; }
+    .prod-list.prod-snap-list {
+      height: calc(100dvh - 236px);
+      min-height: 360px;
+      overflow-y: auto;
+      scroll-snap-type: y mandatory;
+      overscroll-behavior-y: contain;
+      padding-bottom: 4px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .prod-list.prod-snap-list .prod-card {
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      min-height: calc(50% - 4px);
+      flex: 0 0 auto;
+      box-sizing: border-box;
+    }
     .prod-card {
       background: var(--surface);
       border: 1.5px solid #94a3b8;
@@ -7263,7 +7279,8 @@
 
       const isAdminOrderSort = Boolean(sessionStorage.getItem("ord_admin_pw")) && !focusedProd;
       const visibleSortIds = prods.filter(x => !isProdSoldOut(x)).map(x => String(x.id));
-      let html = `<div class="prod-list">`;
+      const isSnapList = !isAdminOrderSort && !focusedProd;
+      let html = `<div class="prod-list${isSnapList ? ' prod-snap-list' : ''}">`;
       renderProds.forEach(p => {
         const q = cart[p.id] || 0;
         const step = p.stepQty || 1;
@@ -7373,8 +7390,11 @@
             </div>
           </div>`;
       });
+      if (hasMoreProds && isSnapList) {
+        html += `<div id="prodLoadMoreWrap" style="scroll-snap-align:start;margin:4px 0;text-align:center;flex:0 0 auto;"><button type="button" id="prodLoadMoreBtn" class="btn btn-ghost" style="width:100%;padding:12px;font-size:13.5px;font-weight:800;border-radius:12px;border:1.5px dashed #93c5fd;color:#1d4ed8;background:#eff6ff;">📦 상품 더 보기 (${renderProds.length} / ${matchedProds.length}개)</button></div>`;
+      }
       html += `</div>`;
-      if (hasMoreProds) {
+      if (hasMoreProds && !isSnapList) {
         html += `<div id="prodLoadMoreWrap" style="margin:12px 0 4px;text-align:center;"><button type="button" id="prodLoadMoreBtn" class="btn btn-ghost" style="width:100%;padding:12px;font-size:13.5px;font-weight:800;border-radius:12px;border:1.5px dashed #93c5fd;color:#1d4ed8;background:#eff6ff;">📦 상품 더 보기 (${renderProds.length} / ${matchedProds.length}개)</button></div>`;
       }
       if (focusedProd) {
@@ -7384,10 +7404,15 @@
       const moreBtn = document.getElementById("prodLoadMoreBtn");
       if (moreBtn) {
         const loadNextChunk = () => {
-          const sy = window.scrollY;
+          const snapEl = document.querySelector(".prod-snap-list");
+          const sy = snapEl ? snapEl.scrollTop : window.scrollY;
           window.__prodRenderLimit = (Number(window.__prodRenderLimit) || 40) + 40;
           renderOrderTab();
-          try { window.scrollTo(0, sy); } catch (_) {}
+          try {
+            const snapAfter = document.querySelector(".prod-snap-list");
+            if (snapAfter) snapAfter.scrollTop = sy;
+            else window.scrollTo(0, sy);
+          } catch (_) {}
         };
         moreBtn.onclick = loadNextChunk;
         if ("IntersectionObserver" in window) {
