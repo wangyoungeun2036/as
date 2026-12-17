@@ -1775,6 +1775,7 @@
         const shipAddrs = fixedAddrs.filter(a => !isBizAddr(a) && !(a && a.isMetaBlocked));
         const bizAddrs = fixedAddrs.filter(isBizAddr);
         const metaBlocked = fixedAddrs.filter(a => a && a.isMetaBlocked);
+        const blockedAddrSet = new Set([].concat(blockedList, metaBlocked.map(a => a && a.addrKey)).map(x => String(x || "").trim()).filter(Boolean));
         const cmRes = await FS.getClientAddrsByPin(p, k, []);
         const linkMap = loadAddrLinkMap();
         const manualLinks = Array.isArray(linkMap[p]) ? linkMap[p] : [];
@@ -1839,10 +1840,11 @@
             const cAddr = String(c.addr || "").trim();
             const cNm = String(c.name || c.nick || "거래처").replace(/\s+/g, "").trim();
             if (!cAddr) continue;
-            if (!c.manualLink && cCode && blockedSet.has(cCode)) continue;
-            if (cCode && existCodeSet.has(cCode)) continue;
             const key = normAddrCmp(cAddr);
             const keyNm = key ? (key + "|" + cNm) : "";
+            if (!c.manualLink && cCode && blockedSet.has(cCode)) continue;
+            if (!c.manualLink && key && (blockedAddrSet.has(key) || blockedSet.has("addr:" + key))) continue;
+            if (cCode && existCodeSet.has(cCode)) continue;
             if (!key) continue;
             if (c.manualLink ? existAddrNameSet.has(keyNm) : existSet.has(key)) continue;
             existSet.add(key);
@@ -1883,10 +1885,11 @@
       const p = normPhone(phone);
       const k = String(pin || "").trim();
       if (!p || k.length !== 4) return { ok: false, error: "전화번호와 4자리 PIN이 필요합니다." };
-      // 📄 사업자등록증 항목(kind:"biz")도 함께 보내되, 배송지 15개·사업자등록증 15개로 따로 제한합니다
+      // 📄 사업자등록증 항목(kind:"biz")과 차단 마커(isMetaBlocked)는 배송지 15개 한도에서 잘리지 않게 따로 보존합니다
       const allAddrs = (Array.isArray(addrs) ? addrs : []);
-      const list = allAddrs.filter(a => !isBizAddr(a)).slice(0, MAX_ADDR)
-        .concat(allAddrs.filter(isBizAddr).slice(0, MAX_BIZ));
+      const list = allAddrs.filter(a => !isBizAddr(a) && !(a && a.isMetaBlocked)).slice(0, MAX_ADDR)
+        .concat(allAddrs.filter(isBizAddr).slice(0, MAX_BIZ))
+        .concat(allAddrs.filter(a => a && a.isMetaBlocked));
       try {
         const d = await FS.saveAddresses(p, k, list);
         if (!d || d.ok !== true) return { ok: false, error: (d && d.error) || "기존 PIN 번호와 다릅니다." };
@@ -19040,7 +19043,7 @@
           <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow-y:auto;">
             ${cands.map((c, idx) => `
               <label style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;cursor:pointer;font-size:12.5px;line-height:1.4;">
-                <input type="checkbox" class="cac-chk" data-idx="${idx}" checked style="margin-top:3px;width:17px;height:17px;flex:0 0 auto;accent-color:#2563eb;" />
+                <input type="checkbox" class="cac-chk" data-idx="${idx}" style="margin-top:3px;width:17px;height:17px;flex:0 0 auto;accent-color:#2563eb;" />
                 <span style="min-width:0;word-break:keep-all;">
                   <b style="color:#1e40af;">${escapeHtml(c.nick || c.name || "거래처")}</b> · <span style="color:#475569;">${escapeHtml(c.phone || "")}</span><br/>
                   <span style="color:#0f172a;">${escapeHtml(c.addr || "")}</span>
@@ -19067,13 +19070,18 @@
           const item = cands[i];
           if (!item) return;
           const cCode = String(item.clientCode || "").trim();
+          const addrKey = String(item.addr || "").replace(/\(\s*\d{5}\s*\)|\[\s*\d{5}\s*\]/g, "").replace(/서울특별시|서울시/g, "서울").replace(/인천광역시|인천시/g, "인천").replace(/부산광역시|부산시/g, "부산").replace(/대구광역시|대구시/g, "대구").replace(/대전광역시|대전시/g, "대전").replace(/광주광역시|광주시/g, "광주").replace(/울산광역시|울산시/g, "울산").replace(/세종특별자치시|세종시/g, "세종").replace(/경기도/g, "경기").replace(/강원특별자치도|강원도/g, "강원").replace(/충청북도/g, "충북").replace(/충청남도/g, "충남").replace(/전북특별자치도|전라북도/g, "전북").replace(/전라남도/g, "전남").replace(/경상북도/g, "경북").replace(/경상남도/g, "경남").replace(/제주특별자치도|제주도/g, "제주").replace(/[\s,]+/g, "").trim();
           if (accept && chk.checked && shipCnt < MAX_ADDR) {
             curAll.push(item);
             shipCnt++;
             addedCnt++;
-          } else if (cCode) {
-            if (!bArr.includes(cCode)) bArr.push(cCode);
-            curAll.push({ id: "__blk_" + cCode, isMetaBlocked: true, clientCode: cCode });
+          } else {
+            if (cCode && !bArr.includes(cCode)) bArr.push(cCode);
+            if (addrKey && !bArr.includes("addr:" + addrKey)) bArr.push("addr:" + addrKey);
+            const blkId = "__blk_" + (cCode || ("addr_" + addrKey.slice(0, 24)));
+            if (!curAll.some(x => x && x.id === blkId)) {
+              curAll.push({ id: blkId, isMetaBlocked: true, clientCode: cCode, addrKey: addrKey });
+            }
           }
         });
         if (phoneKey) { bMap[phoneKey] = bArr; saveAddrBlockMap(bMap); }
