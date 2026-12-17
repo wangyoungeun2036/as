@@ -13052,6 +13052,29 @@
             const m = Math.floor(avg / 60), s = avg % 60;
             return (m > 0 ? m + "분 " : "") + s + "초 (" + cnt + "명)";
           };
+          const fmtViewHtml = function (yMap, tMap) {
+            const items = function (m) {
+              return Object.keys(m || {}).map(function (k) { return { k: k, c: m[k] }; })
+                .sort(function (a, b) { return b.c - a.c; }).slice(0, 5);
+            };
+            const yList = items(yMap), tList = items(tMap);
+            const renderList = function (list) {
+              return list.map(function (it, i) {
+                return '<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0;">' +
+                  '<span style="color:#64748b;font-weight:800;">' + (i + 1) + '.</span> ' +
+                  escapeHtml(it.k) + ' <span style="color:#15803d;font-weight:900;">(' + it.c + '명)</span></div>';
+              }).join("");
+            };
+            if (yList.length) {
+              return '<div style="font-size:11px;color:#15803d;font-weight:800;margin-bottom:2px;">어제 마감</div>' +
+                renderList(yList) +
+                (tList.length ? '<div style="font-size:11px;color:#0369a1;font-weight:800;margin-top:5px;margin-bottom:2px;">오늘 진행중</div>' + renderList(tList) : "");
+            }
+            if (tList.length) {
+              return '<div style="font-size:11px;color:#0369a1;font-weight:800;margin-bottom:2px;">오늘 진행중 (어제 없음)</div>' + renderList(tList);
+            }
+            return '집계 중 (방문자 퇴장 시 자동 기록)';
+          };
           return {
             live: liveSet.size,
             today: todaySet.size,
@@ -13061,7 +13084,7 @@
             peakText: peakText,
             peakChartHtml: peakChartHtml,
             topSearchText: fmtTop(yestSearchCounts, todaySearchCounts, "회"),
-            topViewText: fmtTop(yestViewCounts, todayViewCounts, "명")
+            topViewHtml: fmtViewHtml(yestViewCounts, todayViewCounts)
           };
         };
         const refreshVisitorImgs = async function () {
@@ -13089,7 +13112,8 @@
             const chartEl = document.getElementById("vOrdPeakChart");
             if (chartEl) chartEl.innerHTML = sOrd.peakChartHtml || "";
             setTxt("vOrdTopSearch", sOrd.topSearchText);
-            setTxt("vOrdTopView", sOrd.topViewText);
+            const viewEl = document.getElementById("vOrdTopView");
+            if (viewEl) viewEl.innerHTML = sOrd.topViewHtml || "";
             setTxt("vAsLiveNow", sAs.live + " 명");
             setTxt("vAsTodayReal", sAs.today + " 명");
             setTxt("vAsYesterdayReal", sAs.yest + " 명");
