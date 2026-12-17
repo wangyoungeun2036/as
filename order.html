@@ -71,10 +71,16 @@
       font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
       background: var(--bg);
       color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
     }
     #appScrollWrap {
-      position: fixed;
-      inset: 0;
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
       overflow-y: auto;
       overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
@@ -90,8 +96,8 @@
     body.admin-mode .tabs { background: #fffbeb; }
     body.admin-mode .tab-btn.active { background: #fef9c3; }
     .topbar {
-      position: sticky;
-      top: 0;
+      flex: 0 0 auto;
+      position: relative;
       z-index: 20;
       background: #0f172a;
       color: #fff;
@@ -143,15 +149,16 @@
       .history-top-btn, .as-top-btn { padding: 4px 6px; font-size: 10.5px; letter-spacing: -0.02em; }
       #voiceOrderFabBtn { padding: 4px 6px !important; font-size: 10.5px !important; gap: 2px !important; letter-spacing: -0.02em !important; }
       #voiceOrderFabBtn span { font-size: 8.5px !important; padding: 0 3px !important; }
-      .tabs { top: 48px; }
     }
     .tabs {
+      flex: 0 0 auto;
       display: flex;
       flex-wrap: nowrap;
       align-items: stretch;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      position: sticky;
+      position: relative;
+      z-index: 19;
       top: 52px;
       z-index: 19;
     }
@@ -273,7 +280,13 @@
       border: 1px solid #cbd5e1;
     }
     .prod-list { display: flex; flex-direction: column; gap: 8px; }
+    html.ord-snap-on #appScrollWrap {
+      scroll-snap-type: y mandatory;
+      scroll-padding-top: 8px;
+    }
     .prod-list.prod-snap-list .prod-card {
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
       min-height: clamp(195px, calc((100dvh - 236px) / 2), 255px);
       box-sizing: border-box;
     }
@@ -598,7 +611,6 @@
       <a id="openExternalBtn" href="#" style="display:none;margin-top:8px;padding:10px;border-radius:10px;background:#fee500;color:#191919;font-size:13px;font-weight:900;text-align:center;text-decoration:none;">🌐 외부 브라우저(크롬)로 열어 카톡방 선택하기</a>
     </div>
   </div>
-  <div id="appScrollWrap">
   <header class="topbar">
     <div>
       <h1>🛒 상품 주문서</h1>
@@ -617,6 +629,7 @@
     <button type="button" class="tab-btn tab-long" data-tab="biz" id="tabBiz" style="display:none;">📄 사업자등록증 (<span id="bizCountBadge">0</span>/15)</button>
     <button type="button" class="tab-btn tab-admin-stealth" data-tab="admin" id="tabAdmin">📋 관리자</button>
   </nav>
+  <div id="appScrollWrap">
 
   <div id="adminSubTabs" style="display:none;max-width:640px;margin:12px auto 0;padding:0 12px;"></div>
   <div id="adminUploadWrap" style="display:none;max-width:640px;margin:12px auto 0;padding:0 12px;">
@@ -7269,88 +7282,6 @@
       const visibleSortIds = prods.filter(x => !isProdSoldOut(x)).map(x => String(x.id));
       const isSnapList = !isAdminOrderSort && !focusedProd;
       try { document.documentElement.classList.toggle("ord-snap-on", isSnapList); } catch (_) {}
-      if (!window.__initProdScrollSnap) {
-        window.__initProdScrollSnap = function () {
-          if (window.__prodSnapBound) return;
-          const wrap = document.getElementById("appScrollWrap");
-          if (!wrap) return;
-          window.__prodSnapBound = true;
-          let touchActive = false;
-          let startScrollTop = 0;
-          let lastScrollTop = wrap.scrollTop;
-          let scrollDir = 0; // +1: 아래로 내림(화면 위로 밀기), -1: 위로 올림(화면 아래로 당기기)
-          let snapTimer = null;
-          let progUntil = 0;
-          const runSnap = () => {
-            if (touchActive || Date.now() < progUntil) return;
-            if (!document.documentElement.classList.contains("ord-snap-on")) return;
-            if (document.querySelector(".modal-backdrop.open, .modal-backdrop[style*='flex']")) return;
-            const cards = wrap.querySelectorAll(".prod-snap-list > .prod-card");
-            if (!cards.length) return;
-            if (wrap.scrollTop < 8) return;
-            if (wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 24) return;
-            const curDir = scrollDir;
-            if (!curDir) return;
-            const topbar = document.querySelector(".topbar");
-            const tabs = document.querySelector(".tabs");
-            const stickyBottom = (topbar ? topbar.getBoundingClientRect().height : 56) + (tabs ? tabs.getBoundingClientRect().height : 40) + 8;
-            let chosen = null;
-            if (curDir > 0) {
-              // 위로 미는(아래 상품으로 가는) 중: 절대 거꾸로 올라가지 않고, stickyBottom 아래에 있는 첫 카드로만 이동
-              for (let i = 0; i < cards.length; i++) {
-                const top = cards[i].getBoundingClientRect().top;
-                if (top >= stickyBottom - 4) { chosen = cards[i]; break; }
-              }
-            } else {
-              // 아래로 당기는(위 상품으로 가는) 중: 절대 거꾸로 내려가지 않고, stickyBottom 위에 있는 마지막 카드로만 이동
-              for (let i = cards.length - 1; i >= 0; i--) {
-                const top = cards[i].getBoundingClientRect().top;
-                if (top <= stickyBottom + 4) { chosen = cards[i]; break; }
-              }
-            }
-            if (!chosen) return;
-            const diff = chosen.getBoundingClientRect().top - stickyBottom;
-            if (Math.abs(diff) <= 3) return;
-            if (curDir > 0 && diff < 0) return;
-            if (curDir < 0 && diff > 0) return;
-            const targetTop = Math.max(0, wrap.scrollTop + diff);
-            progUntil = Date.now() + 420;
-            scrollDir = 0;
-            wrap.scrollTo({ top: targetTop, behavior: "smooth" });
-          };
-          const scheduleSnap = (ms) => {
-            if (snapTimer) clearTimeout(snapTimer);
-            snapTimer = setTimeout(runSnap, ms);
-          };
-          wrap.addEventListener("touchstart", () => {
-            touchActive = true;
-            startScrollTop = wrap.scrollTop;
-            lastScrollTop = wrap.scrollTop;
-            scrollDir = 0;
-            if (snapTimer) clearTimeout(snapTimer);
-          }, { passive: true });
-          wrap.addEventListener("touchend", () => {
-            touchActive = false;
-            const d = wrap.scrollTop - startScrollTop;
-            if (Math.abs(d) > 6) scrollDir = d > 0 ? 1 : -1;
-            scheduleSnap(100);
-          }, { passive: true });
-          wrap.addEventListener("touchcancel", () => {
-            touchActive = false;
-            scheduleSnap(100);
-          }, { passive: true });
-          wrap.addEventListener("scroll", () => {
-            const cur = wrap.scrollTop;
-            const stepD = cur - lastScrollTop;
-            lastScrollTop = cur;
-            if (Date.now() < progUntil) return;
-            if (Math.abs(stepD) > 1) scrollDir = stepD > 0 ? 1 : -1;
-            if (touchActive) return;
-            scheduleSnap(120);
-          }, { passive: true });
-        };
-      }
-      if (isSnapList) window.__initProdScrollSnap();
       let html = `<div class="prod-list${isSnapList ? ' prod-snap-list' : ''}">`;
       renderProds.forEach(p => {
         const q = cart[p.id] || 0;
