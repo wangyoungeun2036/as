@@ -7152,13 +7152,13 @@
           const escSpec0 = specStr0.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
           dTitle0 = dTitle0.replace(new RegExp("\\s*" + escSpec0 + "\\s*$", "i"), "").trim();
         }
-        const hay0 = (dTitle0 + " " + (p.code || "") + " " + specStr0).toLowerCase();
+        const hay0 = (String(p.title || "") + " " + dTitle0 + " " + (p.code || "") + " " + (p.id || "") + " " + specStr0 + " " + (p.category || "")).toLowerCase();
         const isUp = isUpcomingProd(p);
         if (isUp && !(adminUnlocked && activeProdCategory === "입고예정")) return false;
-        const catOk0 = isUp ? (adminUnlocked && activeProdCategory === "입고예정") : ((activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
-        return (!qTrim || hay0.includes(qTrim)) && catOk0;
+        const catOk0 = isUp ? (adminUnlocked && activeProdCategory === "입고예정") : (!!qTrim || (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
+        return (!qTrim || prodSearchMatch(hay0, qTrim)) && catOk0;
       });
-      const renderProds = matchedProds.slice(0, prodLimit);
+      const renderProds = qTrim ? matchedProds : matchedProds.slice(0, prodLimit);
       const hasMoreProds = matchedProds.length > renderProds.length;
 
       const isAdminOrderSort = Boolean(sessionStorage.getItem("ord_admin_pw")) && !focusedProd;
@@ -17798,6 +17798,11 @@
     }
     function applyOrderSearchFilter() {
       const q = String(searchQ || "").trim().toLowerCase();
+      if (q && document.getElementById("prodLoadMoreWrap") && !window.__expandingSearchRender) {
+        window.__expandingSearchRender = true;
+        try { if (typeof render === "function") render(); } finally { window.__expandingSearchRender = false; }
+        return applyOrderSearchFilter();
+      }
       let shown = 0, total = 0;
       const inFocusView = !!document.querySelector("[data-show-all-prods]");
       document.querySelectorAll(".prod-list .prod-card").forEach(card => {
