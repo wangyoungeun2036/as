@@ -743,9 +743,10 @@
     <div class="modal-sheet">
       <h2 style="margin:0 0 10px;font-size:17px;">📦 주문서 확인 (아직 접수 전)</h2>
       <div id="orderModalBody"></div>
-      <div style="display:flex;gap:8px;margin-top:12px;">
-        <button type="button" class="btn" style="flex:1;" id="closeOrderModalBtn">← 이전</button>
-        <button type="button" class="btn btn-accent" style="flex:2;" id="submitOrderBtn">주문서 미리보기</button>
+      <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;">
+        <button type="button" class="btn" style="flex:1 1 78px;" id="closeOrderModalBtn">← 이전</button>
+        <button type="button" class="btn" style="flex:1.4 1 130px;background:#eff6ff;color:#1d4ed8;border:1.5px solid #93c5fd;font-weight:900;white-space:nowrap;" id="holdCart30Btn">⏱️ 30분간 담아놓기</button>
+        <button type="button" class="btn btn-accent" style="flex:2 1 160px;" id="submitOrderBtn">주문서 미리보기</button>
       </div>
     </div>
   </div>
@@ -16915,6 +16916,15 @@
       }
       _guestOrderStep = 1;
       document.getElementById("orderModal").classList.remove("open");
+    };
+
+    const holdCart30Btn = document.getElementById("holdCart30Btn");
+    if (holdCart30Btn) holdCart30Btn.onclick = () => {
+      saveCartToStorage(true);
+      _guestOrderStep = 1;
+      document.getElementById("orderModal").classList.remove("open");
+      render();
+      showToast("⏱️ 30분 동안 장바구니에 담아뒀어요! 다른 상품 링크를 눌러도 같이 담겨요", 3200);
     };
 
     // ===== 주문서 2단계 =====
