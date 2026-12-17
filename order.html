@@ -1976,6 +1976,7 @@
         memo: (order && order.memo) || "",
         delivType: (order && order.deliveryType) || (order && order.delivType) || "택배",
         deliveryType: (order && order.deliveryType) || (order && order.delivType) || "택배",
+        taxInvoice: (order && order.taxInvoice) || null,
         total: total,
         date: createdAt,
         dateStr: createdAt,
@@ -6546,6 +6547,13 @@
       const receiptZip = confirmedZipOfOrder(orderObj);
       const addrLines = wrapLines("주소: " + (receiptZip ? "[" + receiptZip + "] " : "") + (orderObj.addr.addr || ""), innerW, "bold 24px 'Pretendard', sans-serif");
       const memoLines = orderObj.memo ? wrapLines("비고: " + orderObj.memo, innerW, "18px 'Pretendard', sans-serif") : [];
+      const taxInfo = (orderObj.taxInvoice && orderObj.taxInvoice.want) ? orderObj.taxInvoice : null;
+      const taxText = taxInfo
+        ? ("🧾 세금계산서: " + (taxInfo.bizName || taxInfo.label || "발행 요청")
+            + (taxInfo.bizNo ? (" · " + taxInfo.bizNo) : "")
+            + (taxInfo.email ? (" · " + taxInfo.email) : ""))
+        : "";
+      const taxLines = taxText ? wrapLines(taxText, innerW, "bold 17px 'Pretendard', sans-serif") : [];
       // 거래처코드: 저장된 코드 → 전화번호 1건 자동매칭 순 (❌ 끊기면 빈칸 = 미등록)
       const clientCode = effectiveClientCode(orderObj);
       // 거래처코드는 한 줄에 코드만 적고, 약칭은 바로 아랫줄에 이름만(접두어 없이) 적습니다.
@@ -6608,7 +6616,7 @@
       H += 16 + codeLines.length * 32 + aliasLines.length * 32 + clientBarBlockH + (ordererPhone ? 32 : 0) + (isGuestOrder ? 54 : 0); // 구분선 · 거래처코드 · 약칭(줄바꿈 포함) · 거래처코드 바코드 · 주문자 전화번호
       H += 16;                                            // 구분선
       H += 34 + 34 + (isQuick ? 88 : 0);                  // (퀵: 1.5배 배송방법) · 받는분 · 연락처
-      H += addrLines.length * 32 + memoLines.length * 24; // 주소 · 비고
+      H += addrLines.length * 32 + memoLines.length * 24 + taxLines.length * 23; // 주소 · 비고 · 세금계산서
       H += 10 + 16 + 30 + 16;                             // 여백 · 구분선 · 상품 헤더 · 구분선
       itemBlocks.forEach((b, bIdx) => {
         H += b.nameLines.length * itemNameLineH + (b.specLines ? b.specLines.length * itemSpecLineH : 0) + itemPriceLineH;
@@ -6768,6 +6776,12 @@
         ctx.font = "18px 'Pretendard', sans-serif";
         ctx.fillStyle = "#334155";
         memoLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 24; });
+        ctx.fillStyle = "#111827";
+      }
+      if (taxLines.length) {
+        ctx.font = "bold 17px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#047857";
+        taxLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 23; });
         ctx.fillStyle = "#111827";
       }
       y += 10;
@@ -10105,7 +10119,43 @@
         ${(m.manual || m.auto)
           ? `<button type="button" class="mini-btn" data-cc-unlink="${escapeHtml(oid)}" title="이 주문만 전화번호 자동매칭을 끊습니다 (다른 주문은 그대로)" style="background:#fff;color:#b91c1c;border-color:#fca5a5;">❌ 끊기</button>`
           : (m.unlinked ? `<button type="button" class="mini-btn" data-cc-relink="${escapeHtml(oid)}" title="전화번호 자동매칭을 다시 켭니다" style="background:#fff;color:#64748b;border-color:#cbd5e1;">🔄 자동매칭 다시</button>` : "")}
+        ${(!m.manual && !m.auto)
+          ? `<button type="button" class="mini-btn" data-cc-add-open="${escapeHtml(oid)}" title="DB에 없는 새 거래처를 바로 등록하고 이 주문에 연결합니다" style="background:#ecfdf5;color:#065f46;border-color:#6ee7b7;font-weight:900;">➕ 거래처 추가</button>`
+          : ""}
       </div>
+      ${(!m.manual && !m.auto) ? (() => {
+        const oa = (o && o.addr) || {};
+        const defName = String(oa.nick || oa.name || "").trim();
+        const defRep = String(oa.name || "").trim();
+        const defPhone = String(oa.phone || (o && o.ordererPhone) || "").trim();
+        const defZip = String(confirmedZipOfOrder(o) || zipOfAddr(oa) || "").trim();
+        const defAddr = String(oa.addr || "").trim();
+        const defBiz = String((o && o.taxInvoice && o.taxInvoice.bizNo) || oa.bizNo || "").trim();
+        return `
+        <div data-cc-add-panel="${escapeHtml(oid)}" style="display:none;margin-top:7px;padding:8px 9px;background:#ecfdf5;border:1.5px solid #6ee7b7;border-radius:8px;">
+          <div style="font-size:12px;font-weight:900;color:#065f46;margin-bottom:6px;">➕ DB에 없는 거래처 추가 (저장 후 이 주문에 바로 연결)</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;">
+            <input type="text" data-cc-add-c="${escapeHtml(oid)}" placeholder="거래처코드 * (예: 006820)" style="min-width:0;box-sizing:border-box;padding:6px 7px;border:1.5px solid #34d399;border-radius:6px;font-size:12px;font-weight:800;background:#fff;" />
+            <input type="text" data-cc-add-n="${escapeHtml(oid)}" value="${escapeHtml(defName)}" placeholder="상호명 *" style="min-width:0;box-sizing:border-box;padding:6px 7px;border:1px solid #a7f3d0;border-radius:6px;font-size:12px;background:#fff;" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;">
+            <input type="text" data-cc-add-l="${escapeHtml(oid)}" value="${escapeHtml(defName)}" placeholder="약칭 (비워도 됨)" style="min-width:0;box-sizing:border-box;padding:6px 7px;border:1px solid #a7f3d0;border-radius:6px;font-size:12px;background:#fff;" />
+            <input type="text" data-cc-add-r="${escapeHtml(oid)}" value="${escapeHtml(defRep)}" placeholder="대표자 (선택)" style="min-width:0;box-sizing:border-box;padding:6px 7px;border:1px solid #a7f3d0;border-radius:6px;font-size:12px;background:#fff;" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;">
+            <input type="text" data-cc-add-p="${escapeHtml(oid)}" value="${escapeHtml(defPhone)}" placeholder="전화번호" style="min-width:0;box-sizing:border-box;padding:6px 7px;border:1px solid #a7f3d0;border-radius:6px;font-size:12px;background:#fff;" />
+            <input type="text" data-cc-add-b="${escapeHtml(oid)}" value="${escapeHtml(defBiz)}" placeholder="사업자번호 (선택)" style="min-width:0;box-sizing:border-box;padding:6px 7px;border:1px solid #a7f3d0;border-radius:6px;font-size:12px;background:#fff;" />
+          </div>
+          <div style="display:flex;gap:5px;margin-bottom:6px;">
+            <input type="text" data-cc-add-z="${escapeHtml(oid)}" value="${escapeHtml(defZip)}" placeholder="우편번호" style="width:82px;flex:0 0 auto;box-sizing:border-box;padding:6px 7px;border:1px solid #a7f3d0;border-radius:6px;font-size:12px;background:#fff;" />
+            <input type="text" data-cc-add-a="${escapeHtml(oid)}" value="${escapeHtml(defAddr)}" placeholder="주소" style="flex:1;min-width:0;box-sizing:border-box;padding:6px 7px;border:1px solid #a7f3d0;border-radius:6px;font-size:12px;background:#fff;" />
+          </div>
+          <div style="display:flex;gap:6px;justify-content:flex-end;">
+            <button type="button" class="mini-btn" data-cc-add-cancel="${escapeHtml(oid)}" style="background:#fff;color:#475569;border-color:#cbd5e1;">취소</button>
+            <button type="button" class="mini-btn" data-cc-add-save="${escapeHtml(oid)}" style="background:#059669;color:#fff;border-color:#059669;font-weight:900;">💾 DB 저장 + 연결</button>
+          </div>
+        </div>`;
+      })() : ""}
       <div data-cc-panel="${escapeHtml(oid)}" style="display:none;margin-top:6px;">
         <div style="display:flex;gap:5px;align-items:center;">
           <input type="text" data-cc-q="${escapeHtml(oid)}" placeholder="거래처명 · 약칭 · 코드로 검색" enterkeyhint="search" autocomplete="off" style="flex:1;min-width:0;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
@@ -10316,6 +10366,69 @@
           ccRunCardSearch(inp.getAttribute("data-cc-q"), inp.value);
         });
       });
+      Array.prototype.forEach.call(scope.querySelectorAll("[data-cc-add-open]"), function (btn) {
+        if (btn.__ccBound) return;
+        btn.__ccBound = 1;
+        btn.onclick = function () {
+          const oid = btn.getAttribute("data-cc-add-open");
+          const panel = qsData("data-cc-add-panel", oid);
+          if (!panel) return;
+          const show = panel.style.display === "none";
+          panel.style.display = show ? "block" : "none";
+          if (show) {
+            const topInp = qsData("data-cc-input", oid);
+            const cInp = qsData("data-cc-add-c", oid);
+            if (cInp) {
+              const tv = topInp ? String(topInp.value || "").trim() : "";
+              if (tv && /^[A-Za-z0-9_-]{2,}$/.test(tv) && !cInp.value) cInp.value = tv;
+              try { cInp.focus(); } catch (_) {}
+            }
+          }
+        };
+      });
+      Array.prototype.forEach.call(scope.querySelectorAll("[data-cc-add-cancel]"), function (btn) {
+        if (btn.__ccBound) return;
+        btn.__ccBound = 1;
+        btn.onclick = function () {
+          const oid = btn.getAttribute("data-cc-add-cancel");
+          const panel = qsData("data-cc-add-panel", oid);
+          if (panel) panel.style.display = "none";
+        };
+      });
+      Array.prototype.forEach.call(scope.querySelectorAll("[data-cc-add-save]"), function (btn) {
+        if (btn.__ccBound) return;
+        btn.__ccBound = 1;
+        btn.onclick = async function () {
+          const oid = btn.getAttribute("data-cc-add-save");
+          const c = String(qsData("data-cc-add-c", oid)?.value || "").trim();
+          const n = String(qsData("data-cc-add-n", oid)?.value || "").trim();
+          const l = String(qsData("data-cc-add-l", oid)?.value || "").trim();
+          const r = String(qsData("data-cc-add-r", oid)?.value || "").trim();
+          const p = String(qsData("data-cc-add-p", oid)?.value || "").trim();
+          const b = String(qsData("data-cc-add-b", oid)?.value || "").trim();
+          const z = String(qsData("data-cc-add-z", oid)?.value || "").trim();
+          const a = String(qsData("data-cc-add-a", oid)?.value || "").trim();
+          if (!c) { showToast("거래처코드를 입력해 주세요."); qsData("data-cc-add-c", oid)?.focus(); return; }
+          if (!n) { showToast("상호명을 입력해 주세요."); qsData("data-cc-add-n", oid)?.focus(); return; }
+          if (CLIENT_DB.byCode[c]) {
+            const ex = CLIENT_DB.byCode[c];
+            alert(`이미 DB에 있는 거래처코드예요!\n[${c}] ${clientDisplay(ex)}\n기존 코드 연결은 위 칸에 코드를 넣고 [코드 저장]을 눌러 주세요.`);
+            return;
+          }
+          const origTxt = btn.textContent;
+          btn.disabled = true; btn.textContent = "저장 중...";
+          try {
+            await saveClientToFirestore({ c, n, l, r, p, b, z, a });
+            applyClientCodeToOrder(oid, c);
+            showToast(`✅ [${c}] ${l || n} DB 저장 및 연결 완료!`);
+            render();
+          } catch (e) {
+            showToast("⚠️ 거래처 저장 실패: " + ((e && (e.userMessage || e.message)) || "오류"));
+          } finally {
+            btn.disabled = false; btn.textContent = origTxt;
+          }
+        };
+      });
       Array.prototype.forEach.call(scope.querySelectorAll("[data-cc-reload]"), function (btn) {
         if (btn.__ccBound) return;
         btn.__ccBound = 1;
@@ -10379,6 +10492,7 @@
       const next = {
         c: code,
         n: String((rec && rec.n) || "").trim(),
+        l: String((rec && rec.l) || "").trim(),
         r: String((rec && rec.r) || "").trim(),
         b: normalizeBizNo(rec && rec.b),
         z: String((rec && rec.z) || "").trim(),
@@ -12461,6 +12575,12 @@
                   </div>
                 `;
               })()}
+              ${(o.taxInvoice && o.taxInvoice.want) ? (() => {
+                const ti = o.taxInvoice;
+                const tiTitle = ti.bizName || ti.label || "발행 요청";
+                const tiSub = [ti.bizNo ? ("사업자번호 " + ti.bizNo) : "", ti.email || "", ti.addr || ""].filter(Boolean).join(" · ");
+                return `<div style="margin-top:6px;padding:6px 9px;background:#ecfdf5;border:1.5px solid #6ee7b7;border-radius:8px;font-size:12px;color:#065f46;line-height:1.45;"><b>🧾 세금계산서 발행 요청</b> · <b>${escapeHtml(tiTitle)}</b>${tiSub ? `<div style="font-size:11.5px;color:#047857;margin-top:2px;">${escapeHtml(tiSub)}</div>` : ""}</div>`;
+              })() : ""}
               <div id="ordEditBox_${escapeHtml(o.id)}" style="display:none;margin-top:8px;padding:8px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;">
                 <div class="grid-2" style="margin-bottom:4px;">
                   <input type="text" id="oeNick_${escapeHtml(o.id)}" value="${escapeHtml(o.addr.nick)}" placeholder="닉네임" style="width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
@@ -16376,6 +16496,56 @@
           <button type="button" class="btn" data-deliv-type="택배" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '택배' ? '#1d4ed8' : '#cbd5e1'};background:${delivType === '택배' ? '#eff6ff' : '#fff'};color:${delivType === '택배' ? '#1d4ed8' : '#475569'};">📦 택배 (기본)</button>
           <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>
         </div>
+
+        ${(() => {
+          const taxMode = window.__taxMode || "none";
+          const taxWant = (taxMode === "addr" || taxMode === "manual");
+          const hasAddrs = !_guestOrderMode && Array.isArray(addrs) && addrs.length > 0;
+          const activeTaxMode = taxWant ? ((taxMode === "addr" && hasAddrs) ? "addr" : "manual") : "none";
+          if (taxWant && activeTaxMode === "addr" && (!window.__taxAddrId || !addrs.some(x => x && x.id === window.__taxAddrId))) {
+            window.__taxAddrId = selAddr ? selAddr.id : (addrs[0] ? addrs[0].id : "");
+          }
+          const taxMan = window.__taxManual || { bizName: "", bizNo: "", email: "" };
+          const taxAddrChips = hasAddrs ? addrs.map(a => {
+            const isSel = (window.__taxAddrId === a.id);
+            const sub = a.bizNo ? (" · " + a.bizNo) : (a.name && a.name !== a.nick ? (" · " + a.name) : "");
+            return `<button type="button" data-tax-addr="${escapeHtml(a.id)}" style="padding:7px 9px;border-radius:8px;border:2px solid ${isSel ? '#059669' : '#cbd5e1'};background:${isSel ? '#ecfdf5' : '#fff'};color:${isSel ? '#065f46' : '#334155'};font-size:12px;font-weight:800;cursor:pointer;text-align:left;line-height:1.3;">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.bizName || a.nick || a.name || "사업자")}${escapeHtml(sub)}</button>`;
+          }).join("") : "";
+          const chosenTaxAddr = hasAddrs ? addrs.find(a => a && a.id === window.__taxAddrId) : null;
+          return `
+            <div style="margin-top:10px;padding:9px 10px;border:1.5px solid ${taxWant ? '#6ee7b7' : '#e2e8f0'};border-radius:11px;background:${taxWant ? '#f0fdf4' : '#f8fafc'};">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:7px;flex-wrap:wrap;">
+                <span style="font-size:12.5px;font-weight:900;color:#0f172a;">🧾 세금계산서 발행</span>
+                <span style="font-size:11px;font-weight:700;color:#64748b;">선택사항 · 안 골라도 주문 저장</span>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" data-tax-toggle="none" style="flex:1;padding:8px 6px;border-radius:8px;border:2px solid ${!taxWant ? '#334155' : '#cbd5e1'};background:${!taxWant ? '#fff' : '#f8fafc'};color:${!taxWant ? '#0f172a' : '#64748b'};font-size:12.5px;font-weight:900;cursor:pointer;">선택 안 함</button>
+                <button type="button" data-tax-toggle="want" style="flex:1.25;padding:8px 6px;border-radius:8px;border:2px solid ${taxWant ? '#059669' : '#cbd5e1'};background:${taxWant ? '#ecfdf5' : '#fff'};color:${taxWant ? '#065f46' : '#334155'};font-size:12.5px;font-weight:900;cursor:pointer;">🧾 세금계산서 발행</button>
+              </div>
+              ${taxWant ? `
+                <div style="margin-top:8px;">
+                  ${hasAddrs ? `
+                    <div style="font-size:11.5px;font-weight:800;color:#065f46;margin-bottom:5px;">발행할 사업자를 선택하세요 (다중 주소·사업자 선택 가능)</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                      ${taxAddrChips}
+                      <button type="button" data-tax-toggle="manual" style="padding:7px 9px;border-radius:8px;border:2px solid ${activeTaxMode === 'manual' ? '#059669' : '#cbd5e1'};background:${activeTaxMode === 'manual' ? '#ecfdf5' : '#fff'};color:${activeTaxMode === 'manual' ? '#065f46' : '#475569'};font-size:12px;font-weight:800;cursor:pointer;">✏️ 직접 입력</button>
+                    </div>
+                    ${activeTaxMode === "addr" && chosenTaxAddr ? `<div style="margin-top:6px;padding:6px 8px;background:#fff;border:1px solid #a7f3d0;border-radius:7px;font-size:11.5px;color:#065f46;line-height:1.45;"><b>선택된 사업자:</b> ${escapeHtml(chosenTaxAddr.bizName || chosenTaxAddr.nick || chosenTaxAddr.name || "")}${chosenTaxAddr.bizNo ? ` · ${escapeHtml(chosenTaxAddr.bizNo)}` : ""}<br/><span style="color:#475569;">${escapeHtml(chosenTaxAddr.addr || "")}</span></div>` : ""}
+                  ` : ""}
+                  ${activeTaxMode === "manual" ? `
+                    <div style="display:flex;flex-direction:column;gap:5px;margin-top:${hasAddrs ? '7px' : '0'};">
+                      <input type="text" id="taxManualBizName" value="${escapeHtml(taxMan.bizName || "")}" placeholder="상호명 (선택 · 비워둬도 저장)" style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #a7f3d0;border-radius:7px;font-size:12.5px;background:#fff;" />
+                      <div style="display:flex;gap:5px;">
+                        <input type="text" id="taxManualBizNo" value="${escapeHtml(taxMan.bizNo || "")}" placeholder="사업자번호 (선택)" style="flex:1;min-width:0;box-sizing:border-box;padding:7px 9px;border:1px solid #a7f3d0;border-radius:7px;font-size:12.5px;background:#fff;" />
+                        <input type="email" id="taxManualEmail" value="${escapeHtml(taxMan.email || "")}" placeholder="이메일 (선택)" style="flex:1;min-width:0;box-sizing:border-box;padding:7px 9px;border:1px solid #a7f3d0;border-radius:7px;font-size:12.5px;background:#fff;" />
+                      </div>
+                    </div>
+                  ` : ""}
+                </div>
+              ` : ""}
+            </div>
+          `;
+        })()}
       ` : `
         <div style="font-size:13px;font-weight:900;color:#334155;margin:2px 0 4px;">🛒 장바구니 선택 목록 (${picked.length}종)</div>
         <div style="max-height:340px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
@@ -16536,6 +16706,37 @@
           window.__selectedDeliveryType = btn.getAttribute("data-deliv-type") || "택배";
           renderOrderModalBody();
         };
+      });
+      document.querySelectorAll("[data-tax-toggle]").forEach(btn => {
+        btn.onclick = () => {
+          const act = btn.getAttribute("data-tax-toggle");
+          if (act === "none") window.__taxMode = "none";
+          else if (act === "manual") window.__taxMode = "manual";
+          else {
+            const hasA = !_guestOrderMode && Array.isArray(loadAddrs()) && loadAddrs().length > 0;
+            window.__taxMode = hasA ? "addr" : "manual";
+            if (hasA && !window.__taxAddrId) window.__taxAddrId = getSelectedAddrId() || (loadAddrs()[0] && loadAddrs()[0].id) || "";
+          }
+          renderOrderModalBody();
+        };
+      });
+      document.querySelectorAll("[data-tax-addr]").forEach(btn => {
+        btn.onclick = () => {
+          window.__taxMode = "addr";
+          window.__taxAddrId = btn.getAttribute("data-tax-addr") || "";
+          renderOrderModalBody();
+        };
+      });
+      const syncTaxManual = () => {
+        window.__taxManual = {
+          bizName: (document.getElementById("taxManualBizName")?.value || "").trim(),
+          bizNo: (document.getElementById("taxManualBizNo")?.value || "").trim(),
+          email: (document.getElementById("taxManualEmail")?.value || "").trim()
+        };
+      };
+      ["taxManualBizName", "taxManualBizNo", "taxManualEmail"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener("input", syncTaxManual);
       });
     }
 
@@ -17020,12 +17221,46 @@
       if (ordererPhone) { try { localStorage.setItem("ord_orderer_phone", ordererPhone); } catch (_) {} }
       const dateStr = formatKst24();
 
+      let taxInvoice = null;
+      const tMode = window.__taxMode || "none";
+      if (tMode === "addr") {
+        const tList = loadAddrs();
+        const tAddr = tList.find(a => a && a.id === window.__taxAddrId) || selAddr || null;
+        taxInvoice = {
+          want: true,
+          mode: "addr",
+          addrId: tAddr ? (tAddr.id || "") : "",
+          label: tAddr ? (tAddr.nick || tAddr.name || "등록 사업자") : "등록 사업자",
+          bizName: tAddr ? (tAddr.bizName || tAddr.nick || tAddr.name || "") : "",
+          bizNo: tAddr ? (tAddr.bizNo || "") : "",
+          ceo: tAddr ? (tAddr.ceo || "") : "",
+          email: tAddr ? (tAddr.email || "") : "",
+          addr: tAddr ? (tAddr.addr || "") : ""
+        };
+      } else if (tMode === "manual") {
+        const tm = window.__taxManual || {};
+        const bn = (document.getElementById("taxManualBizName")?.value || tm.bizName || "").trim();
+        const bno = (document.getElementById("taxManualBizNo")?.value || tm.bizNo || "").trim();
+        const em = (document.getElementById("taxManualEmail")?.value || tm.email || "").trim();
+        taxInvoice = {
+          want: true,
+          mode: "manual",
+          addrId: "",
+          label: bn || "직접 입력",
+          bizName: bn,
+          bizNo: bno,
+          ceo: "",
+          email: em,
+          addr: ""
+        };
+      }
       const orderObj = {
         id: "o_" + Date.now(),
         isGuest: !!_guestOrderMode,
         date: dateStr,
         addr: selAddr,
         deliveryType: window.__selectedDeliveryType || "택배",
+        taxInvoice,
         ordererPhone,
         memo,
         items: picked.map(p => {
@@ -17320,6 +17555,7 @@
                 <span style="font-size:14px;font-weight:900;color:#1d4ed8;">합계: ${total.toLocaleString("ko-KR")}원</span>
                 ${!o.canceled && myOrdBankDigits ? `<button type="button" class="mini-btn" data-myord-copy-bank="1" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#eff6ff;color:#1d4ed8;border:1.5px solid #93c5fd;border-radius:8px;white-space:nowrap;">📋 계좌번호 복사</button>` : ""}
               </div>
+              ${(o.taxInvoice && o.taxInvoice.want) ? `<div style="margin-top:5px;padding:5px 8px;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:7px;font-size:11.5px;font-weight:800;color:#065f46;">🧾 세금계산서: ${escapeHtml(o.taxInvoice.bizName || o.taxInvoice.label || "발행 요청")}${o.taxInvoice.bizNo ? ` (${escapeHtml(o.taxInvoice.bizNo)})` : ""}</div>` : ""}
               <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" data-cust-receipt="${escapeHtml(o.id)}" style="${viewBtnStyle}">${viewBtnLabel}</button>
               </div>
