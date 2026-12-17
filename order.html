@@ -5664,7 +5664,15 @@
       try {
         const data = await remoteLoadAddrs(auth.phone, auth.pin);
         if (!data || !data.ok || !Array.isArray(data.addrs)) return false;
-        saveAddrs(data.addrs);
+        const phKey = "ord_had_server_addrs_" + String(auth.phone || "").replace(/\D/g, "");
+        if (data.addrs.length > 0) {
+          try { localStorage.setItem(phKey, "1"); } catch (_) {}
+          saveAddrs(data.addrs);
+        } else {
+          // 서버에 1건이라도 있었던 손님이 관리자 삭제로 빈 경우에만 폰 목록도 비움
+          const hadBefore = (function () { try { return localStorage.getItem(phKey) === "1"; } catch (_) { return false; } })();
+          if (hadBefore || loadAddrs().length === 0) saveAddrs([]);
+        }
         return true;
       } catch (_) { return false; }
     }
