@@ -273,9 +273,9 @@
       border: 1px solid #cbd5e1;
     }
     .prod-list { display: flex; flex-direction: column; gap: 8px; }
-    html.ord-snap-on {
+    html.ord-snap-on #appScrollWrap {
       scroll-snap-type: y mandatory;
-      scroll-padding-top: 102px;
+      scroll-padding-top: 108px;
     }
     .prod-list.prod-snap-list .prod-card {
       scroll-snap-align: start;
@@ -7399,10 +7399,15 @@
       const moreBtn = document.getElementById("prodLoadMoreBtn");
       if (moreBtn) {
         const loadNextChunk = () => {
-          const sy = window.scrollY;
+          const wrapEl = document.getElementById("appScrollWrap");
+          const sy = wrapEl ? wrapEl.scrollTop : window.scrollY;
           window.__prodRenderLimit = (Number(window.__prodRenderLimit) || 40) + 40;
           renderOrderTab();
-          try { window.scrollTo(0, sy); } catch (_) {}
+          try {
+            const wrapAfter = document.getElementById("appScrollWrap");
+            if (wrapAfter) wrapAfter.scrollTop = sy;
+            else window.scrollTo(0, sy);
+          } catch (_) {}
         };
         moreBtn.onclick = loadNextChunk;
         if ("IntersectionObserver" in window) {
