@@ -12961,10 +12961,6 @@
             const t = Number(x.t) || 0;
             const dd = String(x.d || "");
             const st = Number(x.stay) || 0;
-            if (t > 0) {
-              const kh = new Date(t + 9 * 3600 * 1000).getUTCHours();
-              hourCounts[kh] = (hourCounts[kh] || 0) + 1;
-            }
             if (now - t <= 3 * 60 * 1000) liveSet.add(String(x.id));
             if (dd === todayD) {
               todaySet.add(String(x.id));
@@ -12972,6 +12968,10 @@
             } else if (dd === yestD) {
               yestSet.add(String(x.id));
               if (st > 0) { yestStaySum += st; yestStayCnt++; }
+              if (t > 0) {
+                const kh = new Date(t + 9 * 3600 * 1000).getUTCHours();
+                hourCounts[kh] = (hourCounts[kh] || 0) + 1;
+              }
             }
           });
           const peakList = Object.keys(hourCounts).map(function (h) {
@@ -13016,7 +13016,7 @@
             setTxt("vTodayReal", sOrd.today + " 명");
             setTxt("vYesterdayReal", sOrd.yest + " 명");
             setTxt("vOrdAvgStay", "오늘 " + sOrd.todayStayText + " · 어제 " + sOrd.yestStayText);
-            setTxt("vOrdPeakHours", "최근 3일: " + sOrd.peakText);
+            setTxt("vOrdPeakHours", "어제 기준: " + sOrd.peakText);
             setTxt("vAsLiveNow", sAs.live + " 명");
             setTxt("vAsTodayReal", sAs.today + " 명");
             setTxt("vAsYesterdayReal", sAs.yest + " 명");
