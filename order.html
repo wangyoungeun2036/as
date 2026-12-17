@@ -17817,7 +17817,7 @@
               <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" data-cust-receipt="${escapeHtml(o.id)}" style="${viewBtnStyle}">${viewBtnLabel}</button>
                 ${(!o.canceled && !o.done) ? (printCountOf(o) === 0
-                  ? `<button type="button" data-cust-cancel="${escapeHtml(o.id)}" style="flex:1 1 100%;display:block;width:100%;padding:10px 14px;border-radius:11px;font-size:14px;font-weight:900;border:1.5px solid #fca5a5;background:#fff1f2;color:#b91c1c;cursor:pointer;">❌ 주문취소하기</button><div style="flex:1 1 100%;text-align:center;font-size:11px;font-weight:700;color:#64748b;margin-top:2px;">관리자 확인전 주문서에 한해서 취소가능합니다</div>`
+                  ? `<div style="flex:1 1 100%;display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:2px;"><button type="button" data-cust-cancel="${escapeHtml(o.id)}" style="width:50%;min-width:140px;padding:6px 10px;border-radius:9px;font-size:12.5px;font-weight:900;border:1.5px solid #fca5a5;background:#fff1f2;color:#b91c1c;cursor:pointer;">❌ 주문취소하기</button><div style="text-align:center;font-size:11px;font-weight:700;color:#64748b;">관리자 확인전 주문서에 한해서 취소가능합니다</div></div>`
                   : `<div style="flex:1 1 100%;text-align:center;font-size:11.5px;font-weight:800;color:#64748b;padding:5px 8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">🖨️ 인쇄가 진행돼 취소할 수 없어요 (매장에 문의해 주세요)</div>`) : ""}
               </div>
             </div>
