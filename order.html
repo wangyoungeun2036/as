@@ -273,14 +273,8 @@
       border: 1px solid #cbd5e1;
     }
     .prod-list { display: flex; flex-direction: column; gap: 8px; }
-    html.ord-snap-on #appScrollWrap {
-      scroll-snap-type: y mandatory;
-      scroll-padding-top: 108px;
-    }
     .prod-list.prod-snap-list .prod-card {
-      scroll-snap-align: start;
-      scroll-snap-stop: always;
-      min-height: clamp(205px, calc((100dvh - 252px) / 2), 265px);
+      min-height: clamp(195px, calc((100dvh - 236px) / 2), 255px);
       box-sizing: border-box;
     }
     .prod-card {
@@ -7275,6 +7269,63 @@
       const visibleSortIds = prods.filter(x => !isProdSoldOut(x)).map(x => String(x.id));
       const isSnapList = !isAdminOrderSort && !focusedProd;
       try { document.documentElement.classList.toggle("ord-snap-on", isSnapList); } catch (_) {}
+      if (!window.__initProdScrollSnap) {
+        window.__initProdScrollSnap = function () {
+          if (window.__prodSnapBound) return;
+          const wrap = document.getElementById("appScrollWrap");
+          if (!wrap) return;
+          window.__prodSnapBound = true;
+          let touchActive = false;
+          let snapTimer = null;
+          let progUntil = 0;
+          const runSnap = () => {
+            if (touchActive || Date.now() < progUntil) return;
+            if (!document.documentElement.classList.contains("ord-snap-on")) return;
+            if (document.querySelector(".modal-backdrop.open, .modal-backdrop[style*='flex']")) return;
+            const cards = wrap.querySelectorAll(".prod-snap-list > .prod-card");
+            if (!cards.length) return;
+            if (wrap.scrollTop < 12) return;
+            if (wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 24) return;
+            const topbar = document.querySelector(".topbar");
+            const tabs = document.querySelector(".tabs");
+            const stickyBottom = (topbar ? topbar.getBoundingClientRect().height : 56) + (tabs ? tabs.getBoundingClientRect().height : 40) + 8;
+            let bestCard = null;
+            let bestDist = Infinity;
+            for (let i = 0; i < cards.length; i++) {
+              const r = cards[i].getBoundingClientRect();
+              const d = Math.abs(r.top - stickyBottom);
+              if (d < bestDist) { bestDist = d; bestCard = cards[i]; }
+            }
+            if (!bestCard) return;
+            const diff = bestCard.getBoundingClientRect().top - stickyBottom;
+            if (Math.abs(diff) <= 3) return;
+            const targetTop = Math.max(0, wrap.scrollTop + diff);
+            progUntil = Date.now() + 420;
+            wrap.scrollTo({ top: targetTop, behavior: "smooth" });
+          };
+          const scheduleSnap = (ms) => {
+            if (snapTimer) clearTimeout(snapTimer);
+            snapTimer = setTimeout(runSnap, ms);
+          };
+          wrap.addEventListener("touchstart", () => {
+            touchActive = true;
+            if (snapTimer) clearTimeout(snapTimer);
+          }, { passive: true });
+          wrap.addEventListener("touchend", () => {
+            touchActive = false;
+            scheduleSnap(110);
+          }, { passive: true });
+          wrap.addEventListener("touchcancel", () => {
+            touchActive = false;
+            scheduleSnap(110);
+          }, { passive: true });
+          wrap.addEventListener("scroll", () => {
+            if (touchActive || Date.now() < progUntil) return;
+            scheduleSnap(140);
+          }, { passive: true });
+        };
+      }
+      if (isSnapList) window.__initProdScrollSnap();
       let html = `<div class="prod-list${isSnapList ? ' prod-snap-list' : ''}">`;
       renderProds.forEach(p => {
         const q = cart[p.id] || 0;
