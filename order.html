@@ -12384,6 +12384,27 @@
           </div>
           ${canceledOrders.length ? `<div style="margin-top:6px;font-size:12px;color:#475569;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;line-height:1.5;">🚫 취소된 주문 <b>${canceledOrders.length}건</b>은 이 파일에 들어가지 않습니다.</div>` : ""}
         </div>
+        <div class="card-box" id="taxBizExportBox" style="border-color:#6ee7b7;background:#ecfdf5;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            <h2 style="margin:0;color:#065f46;">🧾 세금계산서 · 주문별 사업자 변환</h2>
+            <button type="button" class="mini-btn" id="dlTaxBizCsvBtn" style="padding:6px 12px;background:#059669;color:#fff;border-color:#047857;font-weight:900;">📥 엑셀(CSV) 변환</button>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;align-items:center;">
+            <button type="button" class="mini-btn tax-exp-preset" data-preset="today" style="padding:4px 9px;font-weight:800;background:#d1fae5;color:#065f46;border-color:#34d399;">오늘</button>
+            <button type="button" class="mini-btn tax-exp-preset" data-preset="7d" style="padding:4px 9px;font-weight:800;">최근 7일</button>
+            <button type="button" class="mini-btn tax-exp-preset" data-preset="month" style="padding:4px 9px;font-weight:800;">이번 달</button>
+            <button type="button" class="mini-btn tax-exp-preset" data-preset="all" style="padding:4px 9px;font-weight:800;">전체</button>
+            <label style="margin-left:auto;display:flex;align-items:center;gap:4px;font-size:12px;font-weight:900;color:#065f46;cursor:pointer;">
+              <input type="checkbox" id="taxExpOnlyWant" style="width:15px;height:15px;" /> 요청건만
+            </label>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:5px;align-items:center;margin-bottom:6px;">
+            <input type="date" id="taxExpStart" style="padding:6px;border:1px solid #a7f3d0;border-radius:8px;font-size:12px;background:#fff;min-width:0;width:100%;box-sizing:border-box;" />
+            <span style="font-size:12px;font-weight:900;color:#065f46;">~</span>
+            <input type="date" id="taxExpEnd" style="padding:6px;border:1px solid #a7f3d0;border-radius:8px;font-size:12px;background:#fff;min-width:0;width:100%;box-sizing:border-box;" />
+          </div>
+          <div id="taxExpStats" style="font-size:12px;font-weight:800;color:#047857;"></div>
+        </div>
         <div class="card-box" id="prodOutSummaryBox" style="border-color:#c4b5fd;background:#faf5ff;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
             <h2 style="margin:0;color:#5b21b6;">📊 기간별 · 상품별 출고 합계표</h2>
@@ -13700,6 +13721,124 @@
           showToast("상품별 출고 합계 CSV를 저장했어요!");
         };
         renderProdSummary();
+      }
+      {
+        const tStartEl = document.getElementById("taxExpStart");
+        const tEndEl = document.getElementById("taxExpEnd");
+        const tOnlyEl = document.getElementById("taxExpOnlyWant");
+        const tStatsEl = document.getElementById("taxExpStats");
+        const tDlBtn = document.getElementById("dlTaxBizCsvBtn");
+        const kstD = (ms) => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
+        const tToday = formatKstDate();
+        if (tStartEl && !tStartEl.value) tStartEl.value = tToday;
+        if (tEndEl && !tEndEl.value) tEndEl.value = tToday;
+
+        const filterTaxOrders = () => {
+          const sDate = (tStartEl && tStartEl.value) || "";
+          const eDate = (tEndEl && tEndEl.value) || "";
+          const onlyWant = !!(tOnlyEl && tOnlyEl.checked);
+          return orders.filter((o) => {
+            if (!o) return false;
+            const dStr = orderKstDateKey(o);
+            if (sDate && (!dStr || dStr < sDate)) return false;
+            if (eDate && (!dStr || dStr > eDate)) return false;
+            if (onlyWant && !(o.taxInvoice && o.taxInvoice.want)) return false;
+            return true;
+          });
+        };
+
+        const updateTaxStats = () => {
+          const list = filterTaxOrders();
+          const wantN = list.filter(o => o && o.taxInvoice && o.taxInvoice.want && !o.canceled).length;
+          const activeN = list.filter(o => o && !o.canceled).length;
+          if (tStatsEl) tStatsEl.textContent = `선택 기간 주문 ${list.length}건 (정상 ${activeN}건 · 세금계산서 요청 ${wantN}건)`;
+        };
+
+        document.querySelectorAll(".tax-exp-preset").forEach((btn) => {
+          btn.onclick = () => {
+            document.querySelectorAll(".tax-exp-preset").forEach((b) => {
+              b.style.background = "";
+              b.style.color = "";
+              b.style.borderColor = "";
+            });
+            btn.style.background = "#d1fae5";
+            btn.style.color = "#065f46";
+            btn.style.borderColor = "#34d399";
+            const p = btn.getAttribute("data-preset");
+            if (p === "today") {
+              if (tStartEl) tStartEl.value = tToday;
+              if (tEndEl) tEndEl.value = tToday;
+            } else if (p === "7d") {
+              if (tStartEl) tStartEl.value = kstD(Date.now() - 6 * 86400000);
+              if (tEndEl) tEndEl.value = tToday;
+            } else if (p === "month") {
+              if (tStartEl) tStartEl.value = tToday.slice(0, 8) + "01";
+              if (tEndEl) tEndEl.value = tToday;
+            } else {
+              if (tStartEl) tStartEl.value = "";
+              if (tEndEl) tEndEl.value = "";
+            }
+            updateTaxStats();
+          };
+        });
+        if (tStartEl) tStartEl.onchange = updateTaxStats;
+        if (tEndEl) tEndEl.onchange = updateTaxStats;
+        if (tOnlyEl) tOnlyEl.onchange = updateTaxStats;
+        updateTaxStats();
+
+        if (tDlBtn) tDlBtn.onclick = () => {
+          const list = filterTaxOrders();
+          if (!list.length) return showToast("선택한 기간에 내보낼 주문이 없어요.");
+          const header = [
+            "주문일시", "주문번호", "상태", "세금계산서요청",
+            "주문자연락처", "받는분", "배송지주소",
+            "매칭사업자_코드", "매칭사업자_상호", "매칭사업자_사업자번호", "매칭사업자_대표자", "매칭사업자_주소",
+            "요청사업자_구분", "요청사업자_상호", "요청사업자_사업자번호", "요청사업자_대표자", "요청사업자_이메일", "요청사업자_주소",
+            "주문상품", "공급가액", "부가세", "합계금액(원)", "비고"
+          ];
+          const rows = [header];
+          list.forEach((o) => {
+            const m = resolveClientMatch(o);
+            const mCode = m && m.code ? String(m.code) : "";
+            const mRec = (mCode && typeof CLIENT_DB !== "undefined" && CLIENT_DB.byCode) ? CLIENT_DB.byCode[mCode] : null;
+            const ti = (o.taxInvoice && typeof o.taxInvoice === "object") ? o.taxInvoice : {};
+            const want = ti.want === true;
+            const stTxt = o.canceled ? "취소" : (o.done ? "처리완료" : (o.shipped ? "발송완료" : "미처리"));
+            const total = Number(o.total || 0);
+            const supply = total > 0 ? Math.round(total / 1.1) : 0;
+            const vat = total - supply;
+            const itemsTxt = (o.items || []).map(it => `[${it.code || it.id || ""}] ${it.title || ""} x${it.qty || 0}`).join(" / ");
+            rows.push([
+              displayKst24(o.date),
+              o.orderSeqNo || "",
+              stTxt,
+              want ? "발행요청" : "미요청",
+              displayPhone(o.ordererPhone || (o.addr && o.addr.phone) || ""),
+              (o.addr && o.addr.nick) || "",
+              (o.addr && o.addr.addr) || "",
+              mCode,
+              (mRec && mRec.n) || "",
+              (mRec && mRec.b) || "",
+              (mRec && mRec.r) || "",
+              (mRec && mRec.a) || "",
+              want ? (ti.mode === "manual" ? "직접입력" : "등록주소선택") : "",
+              want ? (ti.bizName || ti.label || "") : "",
+              want ? (ti.bizNo || "") : "",
+              want ? (ti.ceo || "") : "",
+              want ? (ti.email || "") : "",
+              want ? (ti.addr || "") : "",
+              itemsTxt,
+              supply,
+              vat,
+              total,
+              o.memo || ""
+            ]);
+          });
+          const sLabel = (tStartEl && tStartEl.value) || "전체";
+          const eLabel = (tEndEl && tEndEl.value) || tToday;
+          downloadCsv(`세금계산서_주문사업자_${sLabel}_${eLabel}.csv`, rows);
+          showToast(`세금계산서·사업자 CSV 저장 완료 (${list.length}건)`);
+        };
       }
       const dlInvoiceEl = document.getElementById("dlInvoiceBtn");
       if (dlInvoiceEl) dlInvoiceEl.onclick = async () => {
