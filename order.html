@@ -7139,24 +7139,16 @@
         .sort((a, b) => (a.out - b.out) || (a.i - b.i))
         .map(x => x.p);
       const qTrim = searchQ.trim().toLowerCase();
-      const filterKey = qTrim + "||" + activeProdCategory + "||" + (focusedProd ? focusedProd.id : "");
+      const filterKey = activeProdCategory + "||" + (focusedProd ? focusedProd.id : "");
       if (window.__prodFilterKey !== filterKey) {
         window.__prodFilterKey = filterKey;
         window.__prodRenderLimit = 40;
       }
       const prodLimit = Math.max(40, Number(window.__prodRenderLimit) || 40);
       const matchedProds = focusedProd ? [focusedProd] : prods.filter(p => {
-        const specStr0 = (p.spec && String(p.spec).trim()) ? String(p.spec).trim() : "";
-        let dTitle0 = String(p.title || "");
-        if (specStr0) {
-          const escSpec0 = specStr0.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          dTitle0 = dTitle0.replace(new RegExp("\\s*" + escSpec0 + "\\s*$", "i"), "").trim();
-        }
-        const hay0 = (String(p.title || "") + " " + dTitle0 + " " + (p.code || "") + " " + (p.id || "") + " " + specStr0 + " " + (p.category || "")).toLowerCase();
         const isUp = isUpcomingProd(p);
         if (isUp && !(adminUnlocked && activeProdCategory === "입고예정")) return false;
-        const catOk0 = isUp ? (adminUnlocked && activeProdCategory === "입고예정") : (!!qTrim || (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
-        return (!qTrim || prodSearchMatch(hay0, qTrim)) && catOk0;
+        return isUp ? (adminUnlocked && activeProdCategory === "입고예정") : (!!qTrim || (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
       });
       const renderProds = qTrim ? matchedProds : matchedProds.slice(0, prodLimit);
       const hasMoreProds = matchedProds.length > renderProds.length;
@@ -17806,9 +17798,10 @@
       let shown = 0, total = 0;
       const inFocusView = !!document.querySelector("[data-show-all-prods]");
       document.querySelectorAll(".prod-list .prod-card").forEach(card => {
-        total++;
         const hay = card.getAttribute("data-search") || "";
         const cat = card.getAttribute("data-cat") || "기타";
+        const isHiddenUp = (cat === "입고예정") && !(adminUnlocked && activeProdCategory === "입고예정");
+        if (!isHiddenUp) total++;
         const catOk = (cat === "입고예정")
           ? (adminUnlocked && activeProdCategory === "입고예정")
           : (inFocusView || !!q || (activeProdCategory === "전체") || (cat === activeProdCategory));
@@ -17834,9 +17827,13 @@
       }
       const cnt = document.getElementById("searchBarCount");
       if (cnt) {
-        cnt.textContent = q
-          ? ("🔍 \"" + String(searchQ).trim() + "\" — " + shown + "개 찾음 / 전체 " + total + "개")
-          : (total ? "상품 이름 또는 코드를 입력하면 목록이 바로 걸러져요" : "");
+        if (total === 0 && q) {
+          cnt.textContent = "⏳ 상품 목록을 불러오는 중이에요...";
+        } else {
+          cnt.textContent = q
+            ? ("🔍 \"" + String(searchQ).trim() + "\" — " + shown + "개 찾음 / 전체 " + total + "개")
+            : (total ? "상품 이름 또는 코드를 입력하면 목록이 바로 걸러져요" : "");
+        }
       }
       return { shown: shown, total: total };
     }
