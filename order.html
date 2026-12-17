@@ -1457,6 +1457,17 @@
         return r.json;
       }
 
+      // 손님 주문 취소 — 관리자가 인쇄하기 전(print_count = 0, 미처리)일 때만 서버에서 취소·재고 복구
+      async function customerCancelOrder(id, phone, canceledAt) {
+        const r = await rpc("customer_cancel_order", {
+          p_id: String(id || ""),
+          p_phone: String(phone || ""),
+          p_canceled_at: String(canceledAt || "")
+        });
+        if (!(r.json && typeof r.json === "object")) throw new Error(errorText(r));
+        return r.json;
+      }
+
       // 주문 1건 수정 (처리완료·인쇄횟수·배송지 등)
       async function patchOrder(id, patch) {
         const pw = adminPw();
@@ -1559,6 +1570,7 @@
         adminGetOrders: adminGetOrders,
         orderFromRow: orderFromRow,
         submitOrder: submitOrder,
+        customerCancelOrder: customerCancelOrder,
         patchOrder: patchOrder,
         getClients: getClients,
         importClients: importClients,
@@ -17665,6 +17677,9 @@
               ${(o.taxInvoice && o.taxInvoice.want) ? `<div style="margin-top:5px;padding:5px 8px;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:7px;font-size:11.5px;font-weight:800;color:#065f46;">🧾 세금계산서: ${escapeHtml(o.taxInvoice.bizName || o.taxInvoice.label || "발행 요청")}${o.taxInvoice.bizNo ? ` (${escapeHtml(o.taxInvoice.bizNo)})` : ""}</div>` : ""}
               <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" data-cust-receipt="${escapeHtml(o.id)}" style="${viewBtnStyle}">${viewBtnLabel}</button>
+                ${(!o.canceled && !o.done) ? (printCountOf(o) === 0
+                  ? `<button type="button" data-cust-cancel="${escapeHtml(o.id)}" style="flex:1 1 100%;display:block;width:100%;padding:10px 14px;border-radius:11px;font-size:14px;font-weight:900;border:1.5px solid #fca5a5;background:#fff1f2;color:#b91c1c;cursor:pointer;">❌ 주문취소하기</button>`
+                  : `<div style="flex:1 1 100%;text-align:center;font-size:11.5px;font-weight:800;color:#64748b;padding:5px 8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">🖨️ 인쇄가 진행돼 취소할 수 없어요 (매장에 문의해 주세요)</div>`) : ""}
               </div>
             </div>
           `;
@@ -17675,6 +17690,40 @@
 
       const histBackBtn = document.getElementById("historyBackBtn");
       if (histBackBtn) histBackBtn.onclick = () => { switchTab("order"); window.scrollTo({ top: 0, behavior: "smooth" }); };
+
+      document.querySelectorAll("[data-cust-cancel]").forEach(btn => {
+        btn.onclick = async () => {
+          const oid = String(btn.getAttribute("data-cust-cancel") || "").trim();
+          const target = myOrders.find(x => x && String(x.id) === oid);
+          if (!target) return;
+          if (!confirm("이 주문을 취소할까요?\n(취소하면 되돌릴 수 없어요)")) return;
+          const prevTxt = btn.textContent;
+          btn.disabled = true;
+          btn.textContent = "취소하는 중...";
+          try {
+            const ph = String(target.ordererPhone || (target.addr && target.addr.phone) || getOrdererPhone() || "").trim();
+            const at = formatKst24();
+            const res = await FS.customerCancelOrder(oid, ph, at);
+            if (!res || res.ok !== true) {
+              showToast((res && res.error) || "주문을 취소할 수 없어요", 3000);
+              try { await refreshMyOrdersFromServer(true); } catch (_) {}
+              render();
+              return;
+            }
+            const list = loadOrders();
+            const row = list.find(x => x && String(x.id) === oid);
+            if (row) { row.canceled = true; row.canceledAt = at; saveOrders(list); }
+            try { await refreshMyOrdersFromServer(true); } catch (_) {}
+            try { if (typeof refreshHistoryFab === "function") refreshHistoryFab(); } catch (_) {}
+            render();
+            showToast("✅ 주문이 취소되었어요");
+          } catch (e) {
+            btn.disabled = false;
+            btn.textContent = prevTxt;
+            showToast((e && e.userMessage) || "취소 중 오류가 났어요 · 잠시 후 다시 시도해 주세요");
+          }
+        };
+      });
 
       const selAll = document.getElementById("myOrdSelectAll");
       if (selAll) selAll.onchange = () => {
