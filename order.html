@@ -7097,6 +7097,7 @@
       try { renderReceiptBank(viewOnly, orderObj); } catch (_) {}
       renderReceiptImage(orderObj, viewOnly);
       document.getElementById("receiptModal").classList.add("open");
+      if (!viewOnly && typeof window.__trackOrdStep === "function") window.__trackOrdStep("주문미리보기");
     }
 
     // 영수증 그림 + 저장 링크만 다시 그립니다 (제출 후 확정된 주문번호로 새로 그릴 때 사용)
@@ -13030,6 +13031,10 @@
                 <div style="font-weight:800;color:#7c3aed;margin-bottom:3px;">👀 많이 본 상품 (전날 마감)</div>
                 <div id="vOrdTopView" style="font-weight:800;color:#0f172a;line-height:1.45;">집계 중...</div>
               </div>
+              <div style="margin-top:6px;background:#ffffff;border:1px solid #bbf7d0;border-radius:10px;padding:7px 10px;font-size:12px;">
+                <div style="font-weight:800;color:#c2410c;margin-bottom:3px;">🚪 손님 이동 · 이탈 단계 (전날 마감)</div>
+                <div id="vOrdFlowStats" style="font-weight:800;color:#0f172a;line-height:1.5;">집계 중...</div>
+              </div>
             </div>
 
             <div style="background:#ecfeff;border:1.5px solid #67e8f9;border-radius:14px;padding:12px;margin-bottom:10px;">
@@ -13239,17 +13244,24 @@
           const hourCounts = {};
           const yestSearchCounts = {}, todaySearchCounts = {};
           const yestViewCounts = {}, todayViewCounts = {};
+          const yestLastCounts = {}, todayLastCounts = {};
+          const yestFlowCounts = {}, todayFlowCounts = {};
           (Array.isArray(list) ? list : []).forEach(function (x) {
             if (!x || !x.id) return;
             const t = Number(x.t) || 0;
             const dd = t > 0 ? kstFmt(t) : String(x.d || "");
             const st = Number(x.stay) || 0;
+            const steps = Array.isArray(x.st) ? x.st.filter(Boolean) : [];
+            const lastStep = String(x.last || (steps.length ? steps[steps.length - 1] : "") || "").trim();
+            const flowKey = steps.length ? steps.join(" → ") : "";
             if (now - t <= 3 * 60 * 1000) liveSet.add(String(x.id));
             if (dd === todayD) {
               todaySet.add(String(x.id));
               if (st > 0) { todayStaySum += st; todayStayCnt++; }
               if (Array.isArray(x.qs)) x.qs.forEach(function (q) { if (q) todaySearchCounts[q] = (todaySearchCounts[q] || 0) + 1; });
               if (Array.isArray(x.vs)) x.vs.forEach(function (v) { if (v) todayViewCounts[v] = (todayViewCounts[v] || 0) + 1; });
+              if (lastStep) todayLastCounts[lastStep] = (todayLastCounts[lastStep] || 0) + 1;
+              if (flowKey) todayFlowCounts[flowKey] = (todayFlowCounts[flowKey] || 0) + 1;
             } else if (dd === yestD) {
               yestSet.add(String(x.id));
               if (st > 0) { yestStaySum += st; yestStayCnt++; }
@@ -13259,6 +13271,8 @@
               }
               if (Array.isArray(x.qs)) x.qs.forEach(function (q) { if (q) yestSearchCounts[q] = (yestSearchCounts[q] || 0) + 1; });
               if (Array.isArray(x.vs)) x.vs.forEach(function (v) { if (v) yestViewCounts[v] = (yestViewCounts[v] || 0) + 1; });
+              if (lastStep) yestLastCounts[lastStep] = (yestLastCounts[lastStep] || 0) + 1;
+              if (flowKey) yestFlowCounts[flowKey] = (yestFlowCounts[flowKey] || 0) + 1;
             }
           });
           const peakList = Object.keys(hourCounts).map(function (h) {
@@ -13316,6 +13330,32 @@
             }
             return '집계 중 (방문자 퇴장 시 자동 기록)';
           };
+          const fmtFlowHtml = function (yLast, tLast, yFlow, tFlow) {
+            const sortEntries = function (m, lim) {
+              return Object.keys(m || {}).map(function (k) { return { k: k, c: m[k] }; })
+                .sort(function (a, b) { return b.c - a.c; }).slice(0, lim);
+            };
+            const renderBlock = function (lMap, fMap, label, color) {
+              const lList = sortEntries(lMap, 6);
+              const fList = sortEntries(fMap, 4);
+              if (!lList.length && !fList.length) return "";
+              const lTxt = lList.map(function (it) {
+                return escapeHtml(it.k) + '(' + it.c + '명)';
+              }).join(" · ");
+              const fTxt = fList.map(function (it, i) {
+                return '<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0;">' +
+                  '<span style="color:#64748b;font-weight:800;">' + (i + 1) + '.</span> ' +
+                  escapeHtml(it.k) + ' <span style="color:#c2410c;font-weight:900;">(' + it.c + '명)</span></div>';
+              }).join("");
+              return '<div style="font-size:11px;color:' + color + ';font-weight:800;margin-bottom:2px;">' + label + '</div>' +
+                (lTxt ? '<div style="margin-bottom:4px;color:#334155;">마지막 화면: ' + lTxt + '</div>' : '') + fTxt;
+            };
+            const yHtml = renderBlock(yLast, yFlow, "어제 마감", "#15803d");
+            const tHtml = renderBlock(tLast, tFlow, yHtml ? "오늘 진행중" : "오늘 진행중 (어제 없음)", "#0369a1");
+            if (yHtml) return yHtml + (tHtml ? '<div style="margin-top:6px;">' + tHtml + '</div>' : "");
+            if (tHtml) return tHtml;
+            return '집계 중 (새 방문자 이동 시 자동 기록)';
+          };
           return {
             live: liveSet.size,
             today: todaySet.size,
@@ -13325,7 +13365,8 @@
             peakText: peakText,
             peakChartHtml: peakChartHtml,
             topSearchText: fmtTop(yestSearchCounts, todaySearchCounts, "회"),
-            topViewHtml: fmtViewHtml(yestViewCounts, todayViewCounts)
+            topViewHtml: fmtViewHtml(yestViewCounts, todayViewCounts),
+            flowHtml: fmtFlowHtml(yestLastCounts, todayLastCounts, yestFlowCounts, todayFlowCounts)
           };
         };
         const refreshVisitorImgs = async function () {
@@ -13355,6 +13396,8 @@
             setTxt("vOrdTopSearch", sOrd.topSearchText);
             const viewEl = document.getElementById("vOrdTopView");
             if (viewEl) viewEl.innerHTML = sOrd.topViewHtml || "";
+            const flowEl = document.getElementById("vOrdFlowStats");
+            if (flowEl) flowEl.innerHTML = sOrd.flowHtml || "";
             setTxt("vAsLiveNow", sAs.live + " 명");
             setTxt("vAsTodayReal", sAs.today + " 명");
             setTxt("vAsYesterdayReal", sAs.yest + " 명");
@@ -16344,6 +16387,9 @@
       const _noHist = !!(opts && opts.noHistory);
       const _prevTab = activeTab;
       activeTab = tab;
+      if (tab === "order" && typeof window.__trackOrdStep === "function") window.__trackOrdStep("상품목록");
+      else if (tab === "addr" && typeof window.__trackOrdStep === "function") window.__trackOrdStep("배송지");
+      else if (tab === "history" && typeof window.__trackOrdStep === "function") window.__trackOrdStep("주문내역");
       // 📋 관리자 탭을 열면 상품 사진 글자 인식(Tesseract)을 미리 준비해 둡니다 (웹)
       if (tab === "admin") { try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} }
       // 📍 배송지 탭을 열면 서버의 최신 배송지를 조용히 받아 옵니다 (관리자 수정·다른 기기 변경 반영)
@@ -17024,6 +17070,7 @@
       window.__selectedDeliveryType = "택배";
       renderOrderModalBody();
       document.getElementById("orderModal").classList.add("open");
+      if (typeof window.__trackOrdStep === "function") window.__trackOrdStep("장바구니");
     }
     window.openOrderModalNow = openOrderModalNow;
 
@@ -17346,6 +17393,7 @@
       } finally {
         _orderSubmitting = false;
       }
+      if (typeof window.__trackOrdStep === "function") window.__trackOrdStep("주문완료");
       finishSubmittedOrder(orderObj, res);
     }
 
@@ -18677,6 +18725,8 @@
         let _hasNewTrack = false;
         const _sessQueries = [];
         const _sessViews = [];
+        const _sessSteps = ["상품목록"];
+        let _lastStep = "상품목록";
         window.__trackOrdSearch = function (q) {
           try {
             if (isOwnerVisitor()) return;
@@ -18691,6 +18741,18 @@
             const s = String(label || "").trim().slice(0, 40);
             if (!s || _sessViews.includes(s)) return;
             if (_sessViews.length < 10) { _sessViews.push(s); _hasNewTrack = true; }
+          } catch (_) {}
+        };
+        window.__trackOrdStep = function (step) {
+          try {
+            if (isOwnerVisitor()) return;
+            const s = String(step || "").trim().slice(0, 16);
+            if (!s) return;
+            _lastStep = s;
+            if (_sessSteps[_sessSteps.length - 1] !== s && _sessSteps.length < 8) {
+              _sessSteps.push(s);
+              _hasNewTrack = true;
+            }
           } catch (_) {}
         };
         const mergeUniq = function (a, b) {
@@ -18745,8 +18807,13 @@
             const keepStay = Math.max((prevMine && Number(prevMine.stay)) || 0, totalStay);
             const keepQs = mergeUniq(prevMine && prevMine.qs, _sessQueries);
             const keepVs = mergeUniq(prevMine && prevMine.vs, _sessViews);
+            const prevSt = Array.isArray(prevMine && prevMine.st) ? prevMine.st : [];
+            const keepSt = prevSt.slice();
+            _sessSteps.forEach(function (s) {
+              if (s && keepSt[keepSt.length - 1] !== s && keepSt.length < 8) keepSt.push(s);
+            });
             const next = prev.filter(function (x) { return x && x.id && !(String(x.id) === vid && (Number(x.t) ? getTodayKst(Number(x.t)) : String(x.d || "")) === todayD) && (Number(x.t) || 0) >= cutoff; });
-            next.push({ id: vid, t: keepT, d: todayD, stay: keepStay, qs: keepQs, vs: keepVs });
+            next.push({ id: vid, t: keepT, d: todayD, stay: keepStay, qs: keepQs, vs: keepVs, st: keepSt, last: _lastStep });
             const sv = await FS.saveAddresses("99900000001", "9999", next);
             if (sv && sv.ok) localStorage.setItem("ord_vid_sent_day", todayD);
           } catch (_) {} finally { _staySending = false; }
