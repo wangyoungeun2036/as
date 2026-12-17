@@ -12746,6 +12746,10 @@
                 <span style="font-weight:800;color:#15803d;">⏱️ 평균 머문 시간</span>
                 <span id="vOrdAvgStay" style="font-weight:900;color:#0f172a;">측정 중...</span>
               </div>
+              <div style="margin-top:6px;background:#ffffff;border:1px solid #bbf7d0;border-radius:10px;padding:7px 10px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;">
+                <span style="font-weight:800;color:#c2410c;">🔥 접속 많은 시간대</span>
+                <span id="vOrdPeakHours" style="font-weight:900;color:#0f172a;">집계 중...</span>
+              </div>
             </div>
 
             <div style="background:#ecfeff;border:1.5px solid #67e8f9;border-radius:14px;padding:12px;margin-bottom:10px;">
@@ -12951,11 +12955,16 @@
           const yestSet = new Set();
           let todayStaySum = 0, todayStayCnt = 0;
           let yestStaySum = 0, yestStayCnt = 0;
+          const hourCounts = {};
           (Array.isArray(list) ? list : []).forEach(function (x) {
             if (!x || !x.id) return;
             const t = Number(x.t) || 0;
             const dd = String(x.d || "");
             const st = Number(x.stay) || 0;
+            if (t > 0) {
+              const kh = new Date(t + 9 * 3600 * 1000).getUTCHours();
+              hourCounts[kh] = (hourCounts[kh] || 0) + 1;
+            }
             if (now - t <= 3 * 60 * 1000) liveSet.add(String(x.id));
             if (dd === todayD) {
               todaySet.add(String(x.id));
@@ -12965,6 +12974,12 @@
               if (st > 0) { yestStaySum += st; yestStayCnt++; }
             }
           });
+          const peakList = Object.keys(hourCounts).map(function (h) {
+            return { h: Number(h), c: hourCounts[h] };
+          }).sort(function (a, b) { return b.c - a.c || a.h - b.h; }).slice(0, 3);
+          const peakText = peakList.length
+            ? peakList.map(function (p) { return p.h + "~" + (p.h + 1) + "시(" + p.c + "명)"; }).join(" · ")
+            : "-";
           const fmtStay = function (sum, cnt) {
             if (!cnt) return "-";
             const avg = Math.round(sum / cnt);
@@ -12976,7 +12991,8 @@
             today: todaySet.size,
             yest: yestSet.size,
             todayStayText: fmtStay(todayStaySum, todayStayCnt),
-            yestStayText: fmtStay(yestStaySum, yestStayCnt)
+            yestStayText: fmtStay(yestStaySum, yestStayCnt),
+            peakText: peakText
           };
         };
         const refreshVisitorImgs = async function () {
@@ -13000,6 +13016,7 @@
             setTxt("vTodayReal", sOrd.today + " 명");
             setTxt("vYesterdayReal", sOrd.yest + " 명");
             setTxt("vOrdAvgStay", "오늘 " + sOrd.todayStayText + " · 어제 " + sOrd.yestStayText);
+            setTxt("vOrdPeakHours", "최근 3일: " + sOrd.peakText);
             setTxt("vAsLiveNow", sAs.live + " 명");
             setTxt("vAsTodayReal", sAs.today + " 명");
             setTxt("vAsYesterdayReal", sAs.yest + " 명");
