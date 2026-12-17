@@ -17083,6 +17083,7 @@
     }
     function openOrderModalNow() {
       _guestOrderStep = 1;
+      window.__startedAsGuestFirstOrder = false;
       window.__selectedDeliveryType = "택배";
       renderOrderModalBody();
       document.getElementById("orderModal").classList.add("open");
@@ -17410,6 +17411,7 @@
         _orderSubmitting = false;
       }
       if (typeof window.__trackOrdStep === "function") window.__trackOrdStep("주문완료");
+      window.__startedAsGuestFirstOrder = false;
       finishSubmittedOrder(orderObj, res);
     }
 
@@ -17578,7 +17580,7 @@
       }
       const orderObj = {
         id: "o_" + Date.now(),
-        isGuest: !!_guestOrderMode,
+        isGuest: !!(_guestOrderMode || window.__startedAsGuestFirstOrder),
         date: dateStr,
         addr: selAddr,
         deliveryType: window.__selectedDeliveryType || "택배",
@@ -19811,6 +19813,9 @@
               const auth2 = (typeof loadCustomerAuth === "function" ? loadCustomerAuth() : {}) || {};
               if (auth2.phone && String(auth2.pin || "").length === 4 && typeof FS !== "undefined" && FS.saveAddresses) {
                 try { await FS.saveAddresses(auth2.phone, auth2.pin, list); } catch (_) {}
+              }
+              if (_guestOrderMode && list.length === 1) {
+                window.__startedAsGuestFirstOrder = true;
               }
               _guestOrderMode = false;
               _guestOrderStep = 2;
