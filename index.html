@@ -1443,7 +1443,6 @@
       <h1 id="storeTitle">AS 안내</h1>
       <div style="display:flex;gap:6px;flex-shrink:0;">
         <button type="button" class="settings-btn" id="openSettingsBtn" style="display:none;">매장 설정</button>
-        <button type="button" class="settings-btn" id="headerCopyLinkBtn" onclick="(function(btn){if(typeof copyShareLink==='function'){copyShareLink(currentView,currentCat,currentId);}else{var u=location.href;if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).catch(function(){});}if(typeof showToast==='function')showToast('🔗 이 화면 링크를 복사했어요!');}btn.textContent='복사완료';setTimeout(function(){btn.textContent='링크복사';},1500);})(this)">링크복사</button>
         <button type="button" class="settings-btn" id="adminToggleBtn">🔒 관리자</button>
       </div>
     </header>
