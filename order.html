@@ -1040,8 +1040,8 @@
       </div>
     </div>
   </div>
-  <!-- 🔍 상품 검색: 위에서 내려오는 검색바 -->
-  <div id="searchBar" style="display:none;position:fixed;left:0;right:0;top:0;z-index:95;background:#fff;border-bottom:2px solid #93c5fd;box-shadow:0 6px 18px rgba(15,23,42,.18);padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top));">
+  <!-- 🔍 상품 검색: 하단 바 바로 위에서 뜨는 검색바 -->
+  <div id="searchBar" style="display:none;position:fixed;left:8px;right:8px;bottom:calc(154px + env(safe-area-inset-bottom));z-index:95;background:#fff;border:2px solid #2563eb;border-radius:16px;box-shadow:0 8px 24px rgba(15,23,42,.24);padding:10px 12px;">
     <div style="display:flex;gap:8px;align-items:center;max-width:760px;margin:0 auto;">
       <input type="search" id="searchBarInput" placeholder="상품 이름 또는 코드 검색 (예: 927414, 키티...)" autocomplete="off" style="flex:1;min-width:0;padding:11px 12px;border:2px solid #2563eb;border-radius:12px;font-size:14px;background:#fff;color:#0f172a;animation:cartBtnSparkle 1.2s ease-in-out infinite;" />
       <button type="button" id="searchBarCloseBtn" style="flex:0 0 auto;padding:11px 14px;border-radius:12px;border:1.5px solid #cbd5e1;background:#f1f5f9;color:#0f172a;font-size:13.5px;font-weight:900;cursor:pointer;">닫기</button>
@@ -17859,6 +17859,11 @@
       const bar = document.getElementById("searchBar");
       const inp = document.getElementById("searchBarInput");
       if (!bar) return;
+      try {
+        const cb = document.getElementById("cartBar");
+        const cbH = (cb && cb.offsetHeight) ? cb.offsetHeight : 146;
+        bar.style.bottom = (cbH + 8) + "px";
+      } catch (_) {}
       bar.style.display = "block";
       if (inp) {
         inp.value = searchQ || "";
