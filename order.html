@@ -11180,8 +11180,8 @@
         const phone = String(rec.phone || "");
         const d = normPhone(phone);
         const all = Array.isArray(rec.addrs) ? rec.addrs : [];
-        // 📄 사업자등록증(kind:"biz")은 배송지와 따로 모아 썸네일로 보여 줍니다
-        const addrs = all.filter(x => !isBizAddr(x));
+        // 📄 사업자등록증(kind:"biz")과 추천 차단 마커(isMetaBlocked)는 배송지 목록에서 뺍니다
+        const addrs = all.filter(x => x && !isBizAddr(x) && !x.isMetaBlocked);
         const recAt = addrTimeMs(null, rec);
         const times = addrs.map(a => addrTimeMs(a, rec));
         return {
