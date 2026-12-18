@@ -17238,27 +17238,12 @@
       if (closeBtnEl) closeBtnEl.textContent = isStep2 ? "← 상품 다시 확인" : "← 이전";
       if (submitBtnEl) submitBtnEl.textContent = isStep1 ? "선택내역 맞음 · 다음 →" : "주문서 미리보기";
 
+      _guestOrderMode = false;
       document.getElementById("orderModalBody").innerHTML = isStep2 ? `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 10px;flex-wrap:wrap;">
-          <div style="display:flex;gap:6px;flex:1;min-width:210px;">
-            <button type="button" id="memberOrderModeBtn" style="flex:1;padding:8px 10px;border-radius:10px;border:2px solid ${!_guestOrderMode ? '#1d4ed8' : '#cbd5e1'};background:${!_guestOrderMode ? '#eff6ff' : '#fff'};color:${!_guestOrderMode ? '#1d4ed8' : '#475569'};font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;">👤 회원 주문</button>
-            <button type="button" id="guestOrderModeBtn" style="flex:1;padding:8px 10px;border-radius:10px;border:2px solid ${_guestOrderMode ? '#7c3aed' : '#cbd5e1'};background:${_guestOrderMode ? '#f5f3ff' : '#fff'};color:${_guestOrderMode ? '#6d28d9' : '#475569'};font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;">⚡ 비회원 주문</button>
-          </div>
+        <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:2px 0 10px;">
           <div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-left:auto;">선택 ${picked.length}종 · ${total.toLocaleString("ko-KR")}원</div>
         </div>
-        ${_guestOrderMode ? `
-          <div style="background:#faf5ff;border:1.5px solid #c4b5fd;border-radius:12px;padding:11px 12px;margin-bottom:10px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;flex-wrap:wrap;">
-              <div style="font-size:13.5px;font-weight:900;color:#5b21b6;">⚡ 2단계 · 받는 분 주소 입력</div>
-              <button type="button" id="guestVoiceAddrBtn" class="mini-btn addr-sparkle" style="background:linear-gradient(135deg,#7c3aed 0%,#2563eb 100%);color:#fff;border:none;font-size:12px;font-weight:900;padding:6px 11px;border-radius:10px;box-shadow:0 3px 10px rgba(124,58,237,.32);">🎤 음성 주소받기</button>
-            </div>
-            <div style="font-size:12px;color:#6b21a8;margin-bottom:8px;line-height:1.45;">받는 분 · 전화번호 · 주소를 통으로 붙여넣거나 <b>🎤 음성 주소받기</b>로 불러 주세요. AI가 자동으로 나누고 우편번호를 확인합니다.</div>
-            <textarea id="guestBulkInput" rows="4" style="width:100%;box-sizing:border-box;border:1.5px solid #a78bfa;border-radius:10px;padding:9px 10px;font-size:13.5px;line-height:1.45;background:#fff;" placeholder="예시)
-김하나 010-1111-2222
-서울시 강서구 국회대로7길 126
-문앞에 놔주세요">${escapeHtml(_guestOrderDraft)}</textarea>
-          </div>
-        ` : addrHtml}
+        ${addrHtml}
 
         <div class="field" style="margin-top:8px;">
           <label>비고 (배송 메모)</label>
