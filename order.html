@@ -9895,7 +9895,7 @@
             const cc = String((c && c.c) || "").trim();
             const nm = clientShortName(c);
             const ad = String((c && c.a) || "").trim();
-            return `<button type="button" class="mini-btn" data-ab-client-pick="${k}" data-ab-client-code="${escapeHtml(cc)}" title="${escapeHtml(ad)}" style="background:#fff7ed;color:#9a3412;border:1.5px solid #fdba74;font-size:11.5px;font-weight:900;padding:4px 8px;border-radius:7px;text-align:left;line-height:1.3;">${escapeHtml(cc)} · ${escapeHtml(nm)}</button>`;
+            return `<button type="button" class="mini-btn" data-ab-pick-direct="${k}" data-ab-code="${escapeHtml(cc)}" title="${escapeHtml(ad)}" style="background:#fff7ed;color:#9a3412;border:1.5px solid #fdba74;font-size:11.5px;font-weight:900;padding:4px 8px;border-radius:7px;text-align:left;line-height:1.3;">${escapeHtml(cc)} · ${escapeHtml(nm)}</button>`;
           }).join("") +
           `</div>`;
       } else {
@@ -10069,12 +10069,12 @@
           } finally { btn.__busy = 0; }
         };
       });
-      Array.prototype.forEach.call((root || document).querySelectorAll("[data-ab-client-pick]"), function (btn) {
-        if (btn.__abPickBound) return;
-        btn.__abPickBound = 1;
+      Array.prototype.forEach.call((root || document).querySelectorAll("[data-ab-pick-direct]"), function (btn) {
+        if (btn.__abDirectPickBound) return;
+        btn.__abDirectPickBound = 1;
         btn.onclick = async function () {
-          const key = btn.getAttribute("data-ab-client-pick");
-          const code = btn.getAttribute("data-ab-client-code") || "";
+          const key = btn.getAttribute("data-ab-pick-direct");
+          const code = btn.getAttribute("data-ab-code") || "";
           if (!code || btn.__busy) return;
           btn.__busy = 1;
           try {
