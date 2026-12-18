@@ -1149,6 +1149,8 @@
     let soldoutHoldPreviewPid = "";
     let soldoutReleaseHoldPid = "";
     let orderFilter = "all"; // all | pending | done
+    let _ledgerCcFilter = "todo"; // todo(미매칭+확인필요) | miss | dup | matched | all
+    const _ledgerBulkCands = {};
     let _adminOrderLimit = 50;
     let adminSubTab = "orders"; // upload | orders | ledger | trash | addrbook | bizcert | settings
     try {
@@ -10268,6 +10270,13 @@
     }
 
     function ledgerMatchRowHtml(o, m) {
+      const bulkCands = (!m.code && _ledgerBulkCands[o.id]) ? _ledgerBulkCands[o.id] : [];
+      const bulkHtml = bulkCands.length
+        ? `<div style="margin-top:5px;padding:6px 8px;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;">
+            <div style="font-size:11px;font-weight:900;color:#92400e;margin-bottom:4px;">🔍 전화번호·상호 후보 ${bulkCands.length}건 (누르면 코드칸에 입력됩니다)</div>
+            ${bulkCands.map(function (c) { return clientPickRowHtml(c, o.id); }).join("")}
+          </div>`
+        : (_ledgerBulkCands[o.id] ? `<div style="margin-top:4px;font-size:11px;color:#94a3b8;">🔍 일치하는 거래처 후보를 못 찾았어요 (아래 🔍 찾기로 직접 검색해 보세요)</div>` : "");
       return `<div style="border-top:1px solid #e2e8f0;padding:7px 0;">
         <div style="font-size:12.5px;font-weight:800;color:#0f172a;line-height:1.45;">
           ${escapeHtml((o.addr && o.addr.nick) || "")}
@@ -10275,6 +10284,7 @@
           <span style="font-weight:600;color:#94a3b8;">${escapeHtml(displayKst24(o.date))}</span>
         </div>
         ${clientMatchBlockHtml(o)}
+        ${bulkHtml}
       </div>`;
     }
 
@@ -12869,24 +12879,42 @@
       let ccAuto = 0, ccManual = 0, ccDup = 0, ccNone = 0, ccUnlinked = 0;
       const ccRows = activeOrders.map(function (o) {
         const m = resolveClientMatch(o);
-        if (m.manual) ccManual++;
-        else if (m.auto) ccAuto++;
-        else if (m.unlinked) ccUnlinked++;
-        else if (m.needPick) ccDup++;
-        else ccNone++;
-        return { o: o, m: m };
+        let kind = "miss";
+        if (m.manual) { ccManual++; kind = "matched"; }
+        else if (m.auto) { ccAuto++; kind = "matched"; }
+        else if (m.unlinked) { ccUnlinked++; kind = "unlinked"; }
+        else if (m.needPick) { ccDup++; kind = "dup"; }
+        else { ccNone++; kind = "miss"; }
+        return { o: o, m: m, kind: kind };
       });
+      const ccTodoCount = ccNone + ccDup;
+      const effCcFilter = (_ledgerCcFilter === "todo" && ccTodoCount === 0) ? "all" : _ledgerCcFilter;
+      const ccFilteredRows = ccRows.filter(function (r) {
+        if (effCcFilter === "todo") return r.kind === "miss" || r.kind === "dup";
+        if (effCcFilter === "miss") return r.kind === "miss";
+        if (effCcFilter === "dup") return r.kind === "dup";
+        if (effCcFilter === "matched") return r.kind === "matched";
+        return true;
+      });
+      const ccFilterBtn = function (key, label, activeBg) {
+        const on = effCcFilter === key;
+        return `<button type="button" class="mini-btn" data-cc-filter="${key}" style="padding:4px 8px;font-size:11px;font-weight:900;${on ? `background:${activeBg};color:#fff;border-color:${activeBg};` : 'background:#fff;color:#475569;border-color:#cbd5e1;'}">${label}</button>`;
+      };
       ledgerHtml += `
         <div class="card-box" style="border-color:#bfdbfe;background:#f8fbff;">
-          <h2 style="margin-top:0;color:#1e3a8a;">📒 거래처 자동 매칭 (${activeOrders.length}건)</h2>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;font-size:11.5px;font-weight:900;margin-bottom:6px;">
-            <span style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;border-radius:6px;padding:2px 7px;">✅ 자동매칭 ${ccAuto}</span>
-            <span style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:6px;padding:2px 7px;">📌 저장된 코드 ${ccManual}</span>
-            <span style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;border-radius:6px;padding:2px 7px;">⚠️ 확인 필요 ${ccDup}</span>
-            <span style="background:#f8fafc;color:#64748b;border:1px solid #e2e8f0;border-radius:6px;padding:2px 7px;">❓ 미매칭 ${ccNone}</span>
-            ${ccUnlinked ? `<span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:6px;padding:2px 7px;">🚫 끊김 ${ccUnlinked}</span>` : ""}
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+            <h2 style="margin:0;color:#1e3a8a;">📒 거래처 자동 매칭 (${activeOrders.length}건)</h2>
+            ${ccNone > 0 ? `<button type="button" class="mini-btn" id="bulkFindClientCandsBtn" style="background:#4338ca;color:#fff;border-color:#4338ca;font-weight:900;padding:5px 10px;">🔍 미매칭 후보 일괄 찾기 (${ccNone}건)</button>` : ""}
           </div>
-          ${activeOrders.length ? ccRows.map(function (r) { return ledgerMatchRowHtml(r.o, r.m); }).join("") : `<div style="font-size:12px;color:#64748b;">접수된 주문이 없어요.</div>`}
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;">
+            ${ccFilterBtn("todo", `미매칭·확인필요 (${ccTodoCount})`, "#c2410c")}
+            ${ccFilterBtn("miss", `❓ 미매칭 (${ccNone})`, "#475569")}
+            ${ccFilterBtn("dup", `⚠️ 확인필요 (${ccDup})`, "#ea580c")}
+            ${ccFilterBtn("matched", `✅ 매칭완료 (${ccAuto + ccManual})`, "#047857")}
+            ${ccFilterBtn("all", `전체 (${activeOrders.length})`, "#1d4ed8")}
+          </div>
+          ${ccUnlinked ? `<div style="font-size:11px;color:#b91c1c;font-weight:800;margin-bottom:4px;">🚫 매칭 끊김 ${ccUnlinked}건 (전체에서 확인 가능)</div>` : ""}
+          ${ccFilteredRows.length ? ccFilteredRows.map(function (r) { return ledgerMatchRowHtml(r.o, r.m); }).join("") : `<div style="font-size:12px;color:#64748b;padding:6px 0;">이 조건에 해당하는 주문이 없어요.</div>`}
         </div>`;
 
       // 📒 거래처 DB (한곳에서 검색·추가·수정 → settings/clients 에 바로 저장)
@@ -13490,6 +13518,65 @@
           if (out) out.textContent = "⚠️ 연결 실패: " + ((e && e.message) || e);
         }
       };
+
+      Array.prototype.forEach.call(document.querySelectorAll("[data-cc-filter]"), function (btn) {
+        btn.onclick = function () {
+          _ledgerCcFilter = btn.getAttribute("data-cc-filter") || "todo";
+          render();
+        };
+      });
+      const bulkFindClientCandsBtn = document.getElementById("bulkFindClientCandsBtn");
+      if (bulkFindClientCandsBtn) {
+        bulkFindClientCandsBtn.onclick = async function () {
+          if (!CLIENT_DB.loaded && typeof loadClientDb === "function") {
+            bulkFindClientCandsBtn.disabled = true;
+            bulkFindClientCandsBtn.textContent = "⏳ 거래처 DB 불러오는 중...";
+            try { await loadClientDb(); } catch (_) {}
+          }
+          const list = CLIENT_DB.list || [];
+          const missOrders = loadVisibleOrders().filter(function (o) {
+            if (!o || o.canceled) return false;
+            const m = resolveClientMatch(o);
+            return !m.manual && !m.auto && !m.unlinked && !m.needPick;
+          });
+          let foundCnt = 0;
+          missOrders.forEach(function (o) {
+            const addr = o.addr || {};
+            const phs = [addr.phone, o.ordererPhone, o.phone].map(function (p) { return clientDigits(p); }).filter(function (d) { return d.length >= 4; });
+            const last4s = phs.map(function (d) { return d.slice(-4); });
+            const names = [addr.nick, addr.name].map(function (s) { return String(s || "").trim().toLowerCase(); }).filter(function (s) { return s.length >= 2; });
+            const scored = [];
+            for (let i = 0; i < list.length; i++) {
+              const c = list[i];
+              const cPhs = clientPhones(c);
+              let score = 0;
+              for (let j = 0; j < phs.length; j++) {
+                const pd = phs[j];
+                if (cPhs.some(function (cp) { return cp === pd || (pd.length >= 8 && cp.endsWith(pd.slice(-8))); })) { score += 100; break; }
+              }
+              if (score === 0) {
+                for (let j = 0; j < last4s.length; j++) {
+                  const l4 = last4s[j];
+                  if (cPhs.some(function (cp) { return cp.endsWith(l4); })) { score += 40; break; }
+                }
+              }
+              if (clientAddrSame(addr.addr || "", c.a)) score += 60;
+              const hay = [c.n, c.l, c.d, c.r].join(" ").toLowerCase();
+              for (let j = 0; j < names.length; j++) {
+                if (hay.indexOf(names[j]) >= 0) { score += 30; break; }
+              }
+              if (score >= 40) scored.push({ c: c, score: score });
+            }
+            scored.sort(function (a, b) { return b.score - a.score; });
+            const top = scored.slice(0, 3).map(function (x) { return x.c; });
+            _ledgerBulkCands[o.id] = top;
+            if (top.length) foundCnt++;
+          });
+          _ledgerCcFilter = "miss";
+          showToast(`🔍 미매칭 ${missOrders.length}건 중 ${foundCnt}건의 후보를 찾았어요 · 확인 후 눌러 저장해 주세요!`, 4500);
+          render();
+        };
+      }
 
       const saveBankEl = document.getElementById("saveBankBtn");
       if (saveBankEl) saveBankEl.onclick = () => {
