@@ -11745,9 +11745,12 @@
                 if (cCode && !candMap.has(cCode)) candMap.set(cCode, x);
               });
               const cands = Array.from(candMap.values());
-              return `<div style="margin-top:6px;padding:6px 8px;border-radius:8px;background:#f8fafc;border:1px dashed #94a3b8;">
-                <div style="font-size:11px;font-weight:900;color:#334155;margin-bottom:4px;">🏢 거래처 후보군 (${cands.length}건 · 체크하면 연결 / 해제하면 매칭 끊기)</div>
-                ${cands.length ? `<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:5px;">
+              return `<div style="margin-top:6px;padding:5px 8px;border-radius:8px;background:#f8fafc;border:1px dashed #94a3b8;">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span style="font-size:11px;font-weight:900;color:#334155;white-space:nowrap;flex:0 0 auto;">🏢 후보군 (${cands.length})</span>
+                  <input type="text" class="ab-cand-add-inp" data-ab-cand-search="${escapeHtml(pNorm)}" placeholder="🔍 상호·코드·전화 검색" style="flex:1 1 auto;min-width:0;font-size:11.5px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;" />
+                </div>
+                ${cands.length ? `<div style="display:flex;flex-direction:column;gap:4px;margin-top:5px;">
                   ${cands.map(c => {
                     const isChecked = !blockedSet.has(c.code) && (linkedCodeSet.has(c.code) || addrCodeSet.has(c.code) || !blockedSet.has(c.code));
                     return `<label style="display:flex;align-items:flex-start;gap:6px;font-size:11.5px;line-height:1.35;color:#0f172a;cursor:pointer;background:#fff;padding:4px 6px;border-radius:6px;border:1px solid ${isChecked ? '#86efac' : '#e2e8f0'};">
@@ -11755,11 +11758,8 @@
                       <span style="min-width:0;word-break:keep-all;"><b style="color:#1e40af;">[${escapeHtml(c.code)}] ${escapeHtml(c.nick)}</b> · ${escapeHtml(c.addr)}</span>
                     </label>`;
                   }).join("")}
-                </div>` : `<div style="font-size:11px;color:#64748b;margin-bottom:5px;">전화번호가 일치하는 후보가 없어요. 아래에서 거래처를 직접 추가할 수 있어요.</div>`}
-                <div style="display:flex;gap:4px;align-items:center;">
-                  <input type="text" class="ab-cand-add-inp" data-ab-cand-search="${escapeHtml(pNorm)}" placeholder="🔍 다른 거래처 추가 (상호·코드·전화)" style="flex:1 1 auto;min-width:0;font-size:11.5px;padding:4px 7px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;" />
-                </div>
-                <div class="ab-cand-add-res" data-ab-cand-res="${escapeHtml(pNorm)}" style="margin-top:4px;display:flex;flex-direction:column;gap:3px;"></div>
+                </div>` : ``}
+                <div class="ab-cand-add-res" data-ab-cand-res="${escapeHtml(pNorm)}" style="display:flex;flex-direction:column;gap:3px;"></div>
               </div>`;
             })()}
             ${/* 배송지마다 따로 — 아래 배송지 목록 안에 각각 들어갑니다 */""}
