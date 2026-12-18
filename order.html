@@ -17064,14 +17064,16 @@
         if (!zip) zipMiss = true;
       }
 
-      // ✅ 등록 전 최종 확인 (배송지 탭과 같은 확인 창)
-      const previewOk = await openAddrPreview({ nick, name, phone, addr, inputAddr: (v && v.inputAddr) || addr, memo, zip, zipSrc: v && v.zipSrc, zipStd: v && v.zipStd });
-      if (!previewOk || !previewOk.ok) {
-        if (previewOk && previewOk.edit) { setAddrExtraOpen(true); showToast("직접 입력칸에서 고친 뒤 배송지 등록을 눌러 주세요."); return null; }
-        if (!(previewOk && previewOk.cancel)) showToast("내용을 고친 뒤 다시 등록을 눌러 주세요.");
-        return null;
+      // ✅ 등록 전 최종 확인 (배송지 탭과 같은 확인 창 — 신규 주문 시에는 생략 가능)
+      if (!o.skipPreview) {
+        const previewOk = await openAddrPreview({ nick, name, phone, addr, inputAddr: (v && v.inputAddr) || addr, memo, zip, zipSrc: v && v.zipSrc, zipStd: v && v.zipStd });
+        if (!previewOk || !previewOk.ok) {
+          if (previewOk && previewOk.edit) { setAddrExtraOpen(true); showToast("직접 입력칸에서 고친 뒤 배송지 등록을 눌러 주세요."); return null; }
+          if (!(previewOk && previewOk.cancel)) showToast("내용을 고친 뒤 다시 등록을 눌러 주세요.");
+          return null;
+        }
+        if (previewOk.zip) zip = previewOk.zip;
       }
-      if (previewOk.zip) zip = previewOk.zip;
 
       const rec = { id: "a_" + Date.now(), nick, name, phone, addr, memo, zip, isDefault: !list.some(a => a && a.isDefault) };
       // 같은 배송지가 이미 있으면 새로 쌓지 않고 그걸 선택합니다
@@ -18102,7 +18104,7 @@
               if (!gotS) return;
             }
             const fullAddr = detail ? `${base} ${detail}` : base;
-            const rec = await registerAddressInline({ nick: nameVal, name: nameVal, phone: phoneVal, addr: fullAddr, zip });
+            const rec = await registerAddressInline({ nick: nameVal, name: nameVal, phone: phoneVal, addr: fullAddr, zip, skipPreview: true });
             if (!rec) return;
             window.__modalPickedAddr = null;
             window.__modalForceNewAddr = false;
@@ -18117,7 +18119,7 @@
               const gotB = await openFirstAuthModal(guessPhone);
               if (!gotB) return;
             }
-            const rec = await registerAddressInline({ bulkRaw: bulkRawIn });
+            const rec = await registerAddressInline({ bulkRaw: bulkRawIn, skipPreview: true });
             if (!rec) return;
             window.__modalForceNewAddr = false;
             selAddr = rec;
