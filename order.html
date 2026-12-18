@@ -11809,9 +11809,14 @@
                 const cCode = String((x && x.code) || "").trim();
                 if (cCode && !candMap.has(cCode)) candMap.set(cCode, x);
               });
-              // ✅ 정확한 기준: 이미 아래 배송지에 매칭완료된 거래처코드(addrCodeSet)는 빼고, 아직 연결 안 된 추가 후보가 있을 때만 '추가후보'를 띄웁니다
+              // ✅ 정확한 기준: 이미 매칭완료된 거래처코드는 자동 추가후보에서도 제외합니다
+              const allMatchedCodes = new Set();
+              (rows || []).forEach(rr => (rr.addrs || []).forEach(aa => {
+                const mc = String(addrClientCodeFor(aa) || (aa && aa.clientCode) || "").trim();
+                if (mc) allMatchedCodes.add(mc);
+              }));
               const allCands = Array.from(candMap.values());
-              const cands = allCands.filter(c => !addrCodeSet.has(c.code));
+              const cands = allCands.filter(c => !addrCodeSet.has(c.code) && !allMatchedCodes.has(c.code));
               return `<div style="margin-top:6px;padding:4px 6px;border-radius:8px;background:#f8fafc;border:1px dashed #cbd5e1;">
                 <div style="display:flex;align-items:center;gap:6px;">
                   ${cands.length ? `<span style="font-size:11px;font-weight:900;color:#334155;white-space:nowrap;flex:0 0 auto;">🏢 추가후보 (${cands.length})</span>` : ``}
@@ -14739,10 +14744,20 @@
           if (!resBox) return;
           const q = String(inp.value || "").trim().toLowerCase();
           if (!q || typeof CLIENT_DB === "undefined" || !Array.isArray(CLIENT_DB.list)) { resBox.innerHTML = ""; return; }
+          const matchedCodeSet = new Set();
+          (ADDR_BOOK.list || []).forEach(rec => {
+            (Array.isArray(rec && rec.addrs) ? rec.addrs : []).forEach(aa => {
+              if (!aa || isBizAddr(aa) || aa.isMetaBlocked) return;
+              const mc = String(addrClientCodeFor(aa) || aa.clientCode || "").trim();
+              if (mc) matchedCodeSet.add(mc);
+            });
+          });
           const hits = [];
           for (let i = 0; i < CLIENT_DB.list.length && hits.length < 12; i++) {
             const c = CLIENT_DB.list[i];
             if (!c) continue;
+            const cCode = String(c.c || "").trim();
+            if (cCode && matchedCodeSet.has(cCode)) continue;
             const text = [c.c, c.n, c.l, c.d, c.r, c.a, ...(Array.isArray(c.p) ? c.p : [])].join(" ").toLowerCase();
             if (text.includes(q)) hits.push(c);
           }
