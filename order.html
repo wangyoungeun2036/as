@@ -7594,22 +7594,22 @@
         if (trackLabel && typeof window.__trackOrdView === "function") window.__trackOrdView(trackLabel);
         focusItemCode = String(prod.code || prod.id);
         window.__fromListSingleProd = true;
-        if (typeof window.__ordNavPush === "function") {
-          window.__ordNavPush({
-            kind: "singleProd",
-            close: () => {
-              focusItemCode = "";
-              window.__fromListSingleProd = false;
-              render();
-              setTimeout(() => {
-                try {
-                  if (scWrapEl) scWrapEl.scrollTo(0, savedY);
-                  else window.scrollTo(0, savedY);
-                } catch (_) {}
-              }, 30);
-            }
-          });
-        }
+        window.__singleProdSavedY = savedY;
+        window.__singleProdNavLayer = (typeof window.__ordNavPush === "function") ? window.__ordNavPush({
+          kind: "singleProd",
+          close: () => {
+            focusItemCode = "";
+            window.__fromListSingleProd = false;
+            window.__singleProdNavLayer = null;
+            render();
+            setTimeout(() => {
+              try {
+                if (scWrapEl) scWrapEl.scrollTo(0, savedY);
+                else window.scrollTo(0, savedY);
+              } catch (_) {}
+            }, 30);
+          }
+        }) : null;
         render();
         setTimeout(() => {
           try {
@@ -7621,8 +7621,21 @@
 
       document.querySelectorAll("[data-show-all-prods]").forEach(btn => {
         btn.onclick = () => {
-          if (window.__fromListSingleProd && typeof window.__ordNavConsume === "function") {
-            window.__ordNavConsume("singleProd");
+          if (window.__fromListSingleProd) {
+            const savedY = Number(window.__singleProdSavedY) || 0;
+            const lyr = window.__singleProdNavLayer;
+            window.__singleProdNavLayer = null;
+            window.__fromListSingleProd = false;
+            if (lyr && typeof window.__ordNavConsume === "function") window.__ordNavConsume(lyr);
+            focusItemCode = "";
+            render();
+            setTimeout(() => {
+              try {
+                const scWrapEl = document.getElementById("appScrollWrap");
+                if (scWrapEl) scWrapEl.scrollTo(0, savedY);
+                else window.scrollTo(0, savedY);
+              } catch (_) {}
+            }, 30);
             return;
           }
           const prevFocus = focusItemCode;
