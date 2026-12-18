@@ -11722,7 +11722,8 @@
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;padding:6px 8px;border-radius:9px;background:#fef2f2;border:1px solid #fecaca;">
             <button type="button" class="mini-btn" id="abSelAllBtn" style="font-size:11.5px;padding:4px 8px;background:#fff;color:#334155;border-color:#cbd5e1;font-weight:800;">☑️ 전체선택</button>
             <button type="button" class="mini-btn" id="abSelClearBtn" style="font-size:11.5px;padding:4px 8px;background:#fff;color:#64748b;border-color:#cbd5e1;font-weight:800;">선택해제</button>
-            <button type="button" class="mini-btn" id="abBulkZipSaveBtn" style="margin-left:auto;font-size:12px;padding:5px 10px;background:#4338ca;color:#fff;border-color:#4338ca;font-weight:900;">📮 우편번호 저장 (${((ADDR_BOOK.selected && ADDR_BOOK.selected.size) || 0) + ((ADDR_BOOK.selectedAddrs && ADDR_BOOK.selectedAddrs.size) || 0)}건)</button>
+            <button type="button" class="mini-btn" id="abMergeBtn" style="margin-left:auto;font-size:12px;padding:5px 10px;background:#0f766e;color:#fff;border-color:#0f766e;font-weight:900;">🔗 주소 합치기 (${(ADDR_BOOK.selectedAddrs && ADDR_BOOK.selectedAddrs.size) || 0}건)</button>
+            <button type="button" class="mini-btn" id="abBulkZipSaveBtn" style="font-size:12px;padding:5px 10px;background:#4338ca;color:#fff;border-color:#4338ca;font-weight:900;">📮 우편번호 저장 (${((ADDR_BOOK.selected && ADDR_BOOK.selected.size) || 0) + ((ADDR_BOOK.selectedAddrs && ADDR_BOOK.selectedAddrs.size) || 0)}건)</button>
             <button type="button" class="mini-btn" id="abBulkDelBtn" style="font-size:12px;padding:5px 10px;background:#dc2626;color:#fff;border-color:#dc2626;font-weight:900;">🗑️ 선택 삭제 (${((ADDR_BOOK.selected && ADDR_BOOK.selected.size) || 0) + ((ADDR_BOOK.selectedAddrs && ADDR_BOOK.selectedAddrs.size) || 0)}건)</button>
           </div>
       `;
@@ -14929,6 +14930,8 @@
         if (b) b.textContent = `🗑️ 선택 삭제 (${cnt}건)`;
         const zb = document.getElementById("abBulkZipSaveBtn");
         if (zb) zb.textContent = `📮 우편번호 저장 (${cnt}건)`;
+        const mb = document.getElementById("abMergeBtn");
+        if (mb) mb.textContent = `🔗 주소 합치기 (${ADDR_BOOK.selectedAddrs.size}건)`;
       };
       document.querySelectorAll(".ab-sel-chk").forEach(chk => {
         chk.onchange = () => {
@@ -14969,6 +14972,121 @@
         ADDR_BOOK.selectedAddrs.clear();
         document.querySelectorAll(".ab-sel-chk, .ab-addr-chk").forEach(chk => { chk.checked = false; });
         refreshBulkDelBtn();
+      };
+      const abMergeBtn = document.getElementById("abMergeBtn");
+      if (abMergeBtn) abMergeBtn.onclick = () => {
+        const keys = Array.from(ADDR_BOOK.selectedAddrs || []);
+        if (keys.length < 2) { showToast("같은 번호 안에서 합칠 배송지 2개 이상을 ✓ 체크해 주세요."); return; }
+        const phones = new Set(keys.map(k => normPhone(k.split("|")[0] || "")).filter(Boolean));
+        if (phones.size !== 1) { showToast("같은 전화번호 카드 안의 배송지만 합칠 수 있어요."); return; }
+        const targetPhone = Array.from(phones)[0];
+        const recs = (ADDR_BOOK.list || []).filter(x => normPhone(x && x.phone) === targetPhone);
+        const flatAddrs = [];
+        recs.forEach(rec => {
+          (Array.isArray(rec.addrs) ? rec.addrs : []).forEach((a, rawIdx) => {
+            if (!a || isBizAddr(a) || a.isMetaBlocked) return;
+            const dk = addrDedupeKey(a);
+            if (!flatAddrs.some(x => addrDedupeKey(x.a) === dk)) {
+              flatAddrs.push({ rec: rec, rawIdx: rawIdx, a: a });
+            }
+          });
+        });
+        const picked = [];
+        keys.forEach(k => {
+          const idx = Number(k.split("|")[1]);
+          if (Number.isInteger(idx) && flatAddrs[idx]) picked.push(flatAddrs[idx]);
+        });
+        if (picked.length < 2) { showToast("합칠 배송지를 다시 선택해 주세요."); return; }
+        let defIdx = picked.findIndex(x => (addrClientCodeFor(x.a) || x.a.clientCode) && confirmedZipOfAddr(targetPhone, x.a));
+        if (defIdx < 0) defIdx = picked.findIndex(x => addrClientCodeFor(x.a) || x.a.clientCode);
+        if (defIdx < 0) defIdx = 0;
+        const oldModal = document.getElementById("abMergeModal");
+        if (oldModal) oldModal.remove();
+        const ov = document.createElement("div");
+        ov.id = "abMergeModal";
+        ov.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;";
+        ov.innerHTML = `
+          <div style="width:100%;max-width:440px;max-height:84vh;overflow-y:auto;background:#fff;border-radius:16px;padding:18px 16px;box-shadow:0 20px 50px rgba(15,23,42,0.28);">
+            <div style="font-size:16.5px;font-weight:900;color:#0f172a;">🔗 대표 주소 선택 (${picked.length}개 → 1개로 합치기)</div>
+            <div style="margin-top:4px;font-size:12.5px;color:#475569;line-height:1.4;">남길 <b>대표 주소</b> 1개를 골라 주세요. 나머지 중복 주소는 삭제되고, 대표에 비어 있는 거래처코드·우편번호가 있으면 자동으로 이어받습니다.</div>
+            <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto;">
+              ${picked.map((p, i) => {
+                const a = p.a;
+                const cc = String(addrClientCodeFor(a) || a.clientCode || "").trim();
+                const zp = String(confirmedZipOfAddr(targetPhone, a) || a.zip || "").trim();
+                return `<label style="display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border:1.5px solid ${i === defIdx ? '#0f766e' : '#cbd5e1'};border-radius:10px;background:${i === defIdx ? '#f0fdfa' : '#f8fafc'};cursor:pointer;font-size:12.5px;line-height:1.4;">
+                  <input type="radio" name="abMergeRep" value="${i}" ${i === defIdx ? 'checked' : ''} style="margin-top:3px;width:17px;height:17px;flex:0 0 auto;accent-color:#0f766e;" />
+                  <span style="min-width:0;word-break:keep-all;">
+                    <b style="color:#0f172a;">${escapeHtml(a.nick || a.name || "배송지")}</b> · <span style="color:#475569;">${escapeHtml(a.phone || "")}</span>
+                    ${cc ? ` <span style="background:#dbeafe;color:#1d4ed8;border-radius:5px;padding:1px 5px;font-size:10.5px;font-weight:900;">코드 ${escapeHtml(cc)}</span>` : ``}
+                    ${zp ? ` <span style="background:#dcfce7;color:#15803d;border-radius:5px;padding:1px 5px;font-size:10.5px;font-weight:900;">우편 ${escapeHtml(zp)}</span>` : ``}
+                    <br/><span style="color:#334155;">${escapeHtml(a.addr || "")}</span>
+                    ${a.memo ? `<br/><span style="color:#0369a1;font-size:11.5px;">비고: ${escapeHtml(a.memo)}</span>` : ``}
+                  </span>
+                </label>`;
+              }).join("")}
+            </div>
+            <div style="margin-top:14px;display:flex;gap:8px;">
+              <button type="button" id="abMergeCancelBtn" style="flex:1;padding:11px;border-radius:10px;border:1px solid #cbd5e1;background:#f1f5f9;color:#475569;font-size:13.5px;font-weight:800;cursor:pointer;">취소</button>
+              <button type="button" id="abMergeSaveBtn" style="flex:1.4;padding:11px;border-radius:10px;border:0;background:#0f766e;color:#fff;font-size:14px;font-weight:900;cursor:pointer;">✅ 대표로 저장하기</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(ov);
+        ov.querySelector("#abMergeCancelBtn").onclick = () => ov.remove();
+        ov.querySelector("#abMergeSaveBtn").onclick = async () => {
+          const sel = ov.querySelector('input[name="abMergeRep"]:checked');
+          const repIdx = sel ? Number(sel.value) : 0;
+          const repItem = picked[repIdx] || picked[0];
+          const others = picked.filter((_, i) => i !== repIdx);
+          const pw = adminPw() || prompt("저장하려면 관리자 비밀번호를 입력해 주세요:");
+          if (!pw) return;
+          const saveBtn = ov.querySelector("#abMergeSaveBtn");
+          saveBtn.disabled = true;
+          saveBtn.textContent = "저장 중...";
+          try {
+            const repAddr = Object.assign({}, repItem.a);
+            others.forEach(o => {
+              const oa = o.a || {};
+              if (!repAddr.clientCode && (addrClientCodeFor(oa) || oa.clientCode)) {
+                repAddr.clientCode = String(addrClientCodeFor(oa) || oa.clientCode || "").trim();
+                if (oa.clientName) repAddr.clientName = oa.clientName;
+              }
+              if (!repAddr.zip && oa.zip) repAddr.zip = oa.zip;
+              if (!repAddr.zipStd && oa.zipStd) repAddr.zipStd = oa.zipStd;
+              if (!repAddr.memo && oa.memo) repAddr.memo = oa.memo;
+            });
+            delete repAddr.autoClient;
+            const otherKeys = new Set(others.map(o => addrDedupeKey(o.a)));
+            for (let ri = 0; ri < recs.length; ri++) {
+              const rec = recs[ri];
+              const orig = Array.isArray(rec.addrs) ? rec.addrs : [];
+              let next = orig.map(a => {
+                if (!a || isBizAddr(a) || a.isMetaBlocked) return a;
+                if (rec === repItem.rec && addrDedupeKey(a) === addrDedupeKey(repItem.a)) return repAddr;
+                if (otherKeys.has(addrDedupeKey(a))) return null;
+                return a;
+              }).filter(Boolean);
+              if (next.length !== orig.length || rec === repItem.rec) {
+                if (next.length === 0) {
+                  await FS.adminDeleteCustomerAddrs(rec.phone, pw);
+                  ADDR_BOOK.list = (ADDR_BOOK.list || []).filter(x => x !== rec);
+                } else {
+                  await FS.adminUpdateCustomerAddrs(rec.phone, next, pw);
+                  rec.addrs = next;
+                }
+              }
+            }
+            ADDR_BOOK.selectedAddrs.clear();
+            ov.remove();
+            showToast(`✅ ${picked.length}개 주소를 대표 1개로 합쳤어요!`);
+            render();
+          } catch (e) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = "✅ 대표로 저장하기";
+            showToast(`❌ ${(e && (e.userMessage || e.message)) || "합치기 실패"}`);
+          }
+        };
       };
       const abBulkZipSaveBtn = document.getElementById("abBulkZipSaveBtn");
       if (abBulkZipSaveBtn) abBulkZipSaveBtn.onclick = async () => {
