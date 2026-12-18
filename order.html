@@ -1582,6 +1582,19 @@
         if (!(r.json && r.json.ok)) throw rpcError(r, (r.json && r.json.error) || "거래처를 삭제하지 못했어요");
         return r.json;
       }
+      async function logVisitItem(bucket, item) {
+        try {
+          const r = await rpc("log_visit_item", { p_bucket: String(bucket || ""), p_item: item || {} });
+          return (r && r.json) ? r.json : { ok: false };
+        } catch (_) { return { ok: false }; }
+      }
+      async function adminGetVisits() {
+        const pw = adminPw();
+        if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
+        const r = await rpc("admin_get_visits", { p_pw: pw });
+        if (!(r.json && r.json.ok)) throw rpcError(r, "방문자 통계를 불러오지 못했어요");
+        return r.json;
+      }
 
       // 📍 등록 주소 — 손님이 전화번호+PIN으로 등록한 배송지 전체 (관리자 비밀번호로만)
       async function adminGetAddresses() {
@@ -1646,6 +1659,8 @@
         getClients: getClients,
         importClients: importClients,
         deleteClient: deleteClient,
+        logVisitItem: logVisitItem,
+        adminGetVisits: adminGetVisits,
         adminGetAddresses: adminGetAddresses,
         adminDeleteCustomerAddrs: adminDeleteCustomerAddrs,
         adminUpdateCustomerAddrs: adminUpdateCustomerAddrs,
@@ -13914,14 +13929,10 @@
           const now = Date.now();
           const elTime = document.getElementById("visitorsUpdatedAt");
           try {
-            const [dOrd, dAs, dSc] = await Promise.all([
-              FS.getAddresses("99900000001", "9999").catch(function () { return null; }),
-              FS.getAddresses("99900000002", "9999").catch(function () { return null; }),
-              FS.getAddresses("99900000003", "9999").catch(function () { return null; })
-            ]);
-            const sOrd = calcStats((dOrd && dOrd.ok) ? dOrd.addrs : [], now);
-            const sAs = calcStats((dAs && dAs.ok) ? dAs.addrs : [], now);
-            const scList = Array.isArray(dSc && dSc.ok ? dSc.addrs : null) ? dSc.addrs : [];
+            const vRes = await FS.adminGetVisits().catch(function () { return null; });
+            const sOrd = calcStats((vRes && vRes.ok && Array.isArray(vRes.ord)) ? vRes.ord : [], now);
+            const sAs = calcStats((vRes && vRes.ok && Array.isArray(vRes.as)) ? vRes.as : [], now);
+            const scList = (vRes && vRes.ok && Array.isArray(vRes.pwa)) ? vRes.pwa : [];
             const kstToday = new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10);
             const scInstalled = scList.filter(function (x) { return x && x.installed; }).length;
             const scToday = scList.filter(function (x) { return x && x.installed && String(x.d || "") === kstToday; }).length;
@@ -19782,13 +19793,7 @@
             const now = Date.now();
             const todayD = getTodayKst(now);
             if (localStorage.getItem("ord_vid_sent_day") === todayD) return;
-            const cutoff = now - 3 * 86400 * 1000;
-            const d = await FS.getAddresses("99900000001", "9999");
-            const prev = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
-            const prevMine = prev.find(function (x) { return x && String(x.id) === vid && String(x.d || "") === todayD; });
-            const next = prev.filter(function (x) { return x && x.id && !(String(x.id) === vid && String(x.d || "") === todayD) && (Number(x.t) || 0) >= cutoff; });
-            next.push({ id: vid, t: now, d: todayD, stay: (prevMine && Number(prevMine.stay)) || 0 });
-            const sv = await FS.saveAddresses("99900000001", "9999", next);
+            const sv = await FS.logVisitItem("ord", { id: vid, t: now, d: todayD, stay: 0 });
             if (sv && sv.ok) localStorage.setItem("ord_vid_sent_day", todayD);
           } catch (_) {}
         };
@@ -19812,22 +19817,11 @@
             _lastSentStaySec = totalStay;
             _hasNewTrack = false;
             localStorage.setItem(sentCntKey, String(sentCnt + 1));
-            const cutoff = now - 3 * 86400 * 1000;
-            const d = await FS.getAddresses("99900000001", "9999");
-            const prev = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
-            const prevMine = prev.find(function (x) { return x && String(x.id) === vid && (Number(x.t) ? getTodayKst(Number(x.t)) : String(x.d || "")) === todayD; });
-            const keepT = (prevMine && Number(prevMine.t)) ? Number(prevMine.t) : now;
-            const keepStay = Math.max((prevMine && Number(prevMine.stay)) || 0, totalStay);
-            const keepQs = mergeUniq(prevMine && prevMine.qs, _sessQueries);
-            const keepVs = mergeUniq(prevMine && prevMine.vs, _sessViews);
-            const prevSt = Array.isArray(prevMine && prevMine.st) ? prevMine.st : [];
-            const keepSt = prevSt.slice();
-            _sessSteps.forEach(function (s) {
-              if (s && keepSt[keepSt.length - 1] !== s && keepSt.length < 8) keepSt.push(s);
+            const sv = await FS.logVisitItem("ord", {
+              id: vid, t: now, d: todayD, stay: totalStay,
+              qs: _sessQueries.slice(), vs: _sessViews.slice(),
+              st: _sessSteps.slice(-8), last: _lastStep
             });
-            const next = prev.filter(function (x) { return x && x.id && !(String(x.id) === vid && (Number(x.t) ? getTodayKst(Number(x.t)) : String(x.d || "")) === todayD) && (Number(x.t) || 0) >= cutoff; });
-            next.push({ id: vid, t: keepT, d: todayD, stay: keepStay, qs: keepQs, vs: keepVs, st: keepSt, last: _lastStep });
-            const sv = await FS.saveAddresses("99900000001", "9999", next);
             if (sv && sv.ok) localStorage.setItem("ord_vid_sent_day", todayD);
           } catch (_) {} finally { _staySending = false; }
         };
@@ -19926,29 +19920,16 @@
           const todayD = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
           if (kind === "installed" && sessionStorage.getItem("ord_sc_inst_sent") === todayD) return;
           if (kind === "tap" && sessionStorage.getItem("ord_sc_tap_sent") === "1") return;
-          const d = await FS.getAddresses("99900000003", "9999");
-          const prev = (d && d.ok && Array.isArray(d.addrs)) ? d.addrs : [];
-          let found = null;
-          const next = [];
-          for (let i = 0; i < prev.length; i++) {
-            const x = prev[i];
-            if (!x || !x.id) continue;
-            if (String(x.id) === vid) found = Object.assign({}, x);
-            else next.push(x);
-          }
-          const item = found || { id: vid, t: Date.now() };
+          const item = { id: vid, t: Date.now() };
           if (kind === "installed") {
             item.installed = true;
             item.d = todayD;
-            item.t = Date.now();
             sessionStorage.setItem("ord_sc_inst_sent", todayD);
           } else if (kind === "tap") {
             item.tapped = true;
-            item.t = Date.now();
             sessionStorage.setItem("ord_sc_tap_sent", "1");
           }
-          next.push(item);
-          await FS.saveAddresses("99900000003", "9999", next);
+          await FS.logVisitItem("pwa", item);
         } catch (_) {}
       }
       if (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true) {
