@@ -11776,13 +11776,13 @@
               const lMap = loadAddrLinkMap();
               const linkedList = Array.isArray(lMap[pNorm]) ? lMap[pNorm] : [];
               const linkedCodeSet = new Set(linkedList.map(x => String((x && x.code) || "").trim()).filter(Boolean));
-              const addrCodeSet = new Set((r.addrs || []).map(a => String((a && a.clientCode) || "").trim()).filter(Boolean));
+              const addrCodeSet = new Set((r.addrs || []).map(a => String(addrClientCodeFor(a) || (a && a.clientCode) || "").trim()).filter(Boolean));
               const candMap = new Map();
               if (typeof CLIENT_DB !== "undefined" && Array.isArray(CLIENT_DB.list)) {
                 for (let ci = 0; ci < CLIENT_DB.list.length && candMap.size < 12; ci++) {
                   const c = CLIENT_DB.list[ci];
                   const cCode = String((c && c.c) || "").trim();
-                  if (!cCode || !String((c && c.a) || "").trim()) continue;
+                  if (!cCode) continue;
                   const cPhs = typeof clientPhones === "function" ? clientPhones(c) : [];
                   if (cPhs.some(cp => phSet.has(cp)) || linkedCodeSet.has(cCode)) {
                     candMap.set(cCode, {
@@ -11799,18 +11799,20 @@
                 const cCode = String((x && x.code) || "").trim();
                 if (cCode && !candMap.has(cCode)) candMap.set(cCode, x);
               });
-              const cands = Array.from(candMap.values());
+              // ✅ 정확한 기준: 아래 배송지에 이미 매칭완료된 거래처코드(addrCodeSet)는 위쪽 후보군에 중복 노출하지 않고, 아직 매칭되지 않은 남은 후보만 띄웁니다
+              const allCands = Array.from(candMap.values());
+              const cands = allCands.filter(c => !addrCodeSet.has(c.code));
               return `<div style="margin-top:6px;padding:5px 8px;border-radius:8px;background:#f8fafc;border:1px dashed #94a3b8;">
                 <div style="display:flex;align-items:center;gap:6px;">
-                  <span style="font-size:11px;font-weight:900;color:#334155;white-space:nowrap;flex:0 0 auto;">🏢 후보군 (${cands.length})</span>
+                  <span style="font-size:11px;font-weight:900;color:#334155;white-space:nowrap;flex:0 0 auto;">🏢 추가후보 (${cands.length})</span>
                   <input type="text" class="ab-cand-add-inp" data-ab-cand-search="${escapeHtml(pNorm)}" placeholder="🔍 상호·코드·전화 검색" style="flex:1 1 auto;min-width:0;font-size:11.5px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;" />
                 </div>
                 ${cands.length ? `<div style="display:flex;flex-direction:column;gap:4px;margin-top:5px;">
                   ${cands.map(c => {
-                    const isChecked = !blockedSet.has(c.code) && (linkedCodeSet.has(c.code) || addrCodeSet.has(c.code) || !blockedSet.has(c.code));
+                    const isChecked = !blockedSet.has(c.code) && linkedCodeSet.has(c.code);
                     return `<label style="display:flex;align-items:flex-start;gap:6px;font-size:11.5px;line-height:1.35;color:#0f172a;cursor:pointer;background:#fff;padding:4px 6px;border-radius:6px;border:1px solid ${isChecked ? '#86efac' : '#e2e8f0'};">
                       <input type="checkbox" data-ab-cand-chk="${escapeHtml(pNorm)}" data-cand-code="${escapeHtml(c.code)}" data-cand-nick="${escapeHtml(c.nick || '')}" data-cand-name="${escapeHtml(c.name || '')}" data-cand-phone="${escapeHtml(c.phone || '')}" data-cand-addr="${escapeHtml(c.addr || '')}" ${isChecked ? 'checked' : ''} style="margin-top:2px;width:15px;height:15px;flex:0 0 auto;accent-color:#16a34a;" />
-                      <span style="min-width:0;word-break:keep-all;"><b style="color:#1e40af;">[${escapeHtml(c.code)}] ${escapeHtml(c.nick)}</b> · ${escapeHtml(c.addr)}</span>
+                      <span style="min-width:0;word-break:keep-all;"><b style="color:#1e40af;">[${escapeHtml(c.code)}] ${escapeHtml(c.nick)}</b>${c.addr ? ` · ${escapeHtml(c.addr)}` : ``}</span>
                     </label>`;
                   }).join("")}
                 </div>` : ``}
