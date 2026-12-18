@@ -8786,20 +8786,25 @@
           document.addEventListener("pointerdown", markTouch, true);
           document.addEventListener("touchstart", markTouch, true);
         }
-        const scrollFieldIntoViewTop = (el) => {
+        const scrollFieldIntoViewTop = (el, smooth) => {
           try {
             const scroller = document.getElementById("appScrollWrap");
             const anchor = (el && el.id === "fAddrDetail")
               ? (document.getElementById("fAddr")?.closest(".field") || document.getElementById("fAddr") || el)
               : (el ? (el.closest(".field") || el) : null);
             if (scroller && anchor) {
-              const sRect = scroller.getBoundingClientRect();
+              const tabsEl = document.querySelector(".tabs");
+              const topbarEl = document.querySelector(".topbar");
+              const stickyBottom = Math.max(
+                tabsEl ? tabsEl.getBoundingClientRect().bottom : 0,
+                topbarEl ? topbarEl.getBoundingClientRect().bottom : 0,
+                scroller.getBoundingClientRect().top + 96
+              );
               const eRect = anchor.getBoundingClientRect();
-              const topPad = (el && el.id === "fAddrDetail") ? 10 : 28;
-              const targetTop = scroller.scrollTop + (eRect.top - sRect.top) - topPad;
-              scroller.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+              const targetTop = scroller.scrollTop + (eRect.top - stickyBottom) - 10;
+              scroller.scrollTo({ top: Math.max(0, targetTop), behavior: smooth ? "smooth" : "auto" });
             } else if (anchor) {
-              anchor.scrollIntoView({ behavior: "smooth", block: "start" });
+              anchor.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
             }
           } catch (_) {}
         };
@@ -8814,9 +8819,23 @@
           if (doFocus) {
             setTimeout(() => {
               try {
-                scrollFieldIntoViewTop(target);
+                scrollFieldIntoViewTop(target, false);
                 target.focus({ preventScroll: true });
-                setTimeout(() => { scrollFieldIntoViewTop(target); }, 360);
+                const keepTop = () => {
+                  if (document.activeElement === target) scrollFieldIntoViewTop(target, false);
+                };
+                setTimeout(keepTop, 80);
+                setTimeout(keepTop, 280);
+                setTimeout(keepTop, 520);
+                if (window.visualViewport && !window.__searchGuideVpHooked) {
+                  window.__searchGuideVpHooked = true;
+                  window.visualViewport.addEventListener("resize", () => {
+                    const ae = document.activeElement;
+                    if (ae && ae.id === "fAddrDetail") {
+                      setTimeout(() => { scrollFieldIntoViewTop(ae, false); }, 30);
+                    }
+                  });
+                }
               } catch (_) {
                 try { target.focus(); } catch (_2) {}
               }
