@@ -731,7 +731,7 @@
       <button type="button" class="cat-tab-btn" id="upcomingCatTabBtn" data-prod-cat="입고예정" style="display:none;background:#f3e8ff;color:#6b21a8;border-color:#c084fc;">📦 입고예정</button>
     </div>
     <div style="display:flex;align-items:stretch;justify-content:space-between;gap:10px;">
-      <div style="display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0;">
+      <div style="display:flex;flex-direction:column;justify-content:center;gap:6px;flex:0 0 auto;min-width:0;">
         <div class="cart-sum" id="cartSummary">담긴 상품 0개 · <strong>0원</strong></div>
         <div style="display:flex;align-items:center;gap:6px;">
           <div id="searchFabWrap" style="display:flex;align-items:center;gap:4px;">
@@ -740,9 +740,9 @@
           </div>
         </div>
       </div>
-      <div style="display:flex;flex-direction:column;align-items:stretch;gap:4px;flex:0 0 auto;">
-        <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});" style="justify-content:center;padding:4px 10px;font-size:11.5px;font-weight:900;">🧾 영수증. 계좌</button>
-        <button type="button" class="btn btn-primary" id="openOrderModalBtn" style="min-height:50px;padding:10px 16px;font-size:15px;display:flex;align-items:center;justify-content:center;border:2px solid #93c5fd;animation:cartBtnSparkle 1.2s ease-in-out infinite;">🛒 장바구니 · 주문</button>
+      <div style="display:flex;flex-direction:column;align-items:stretch;gap:4px;flex:1 1 auto;min-width:0;">
+        <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});" style="justify-content:center;padding:4px 10px;font-size:11.5px;font-weight:900;width:100%;">🧾 영수증. 계좌</button>
+        <button type="button" class="btn btn-primary" id="openOrderModalBtn" style="width:100%;min-height:52px;padding:10px 14px;font-size:16px;display:flex;align-items:center;justify-content:center;border:2px solid #93c5fd;animation:cartBtnSparkle 1.2s ease-in-out infinite;">🛒 장바구니 · 주문</button>
       </div>
     </div>
   </div>
