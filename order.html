@@ -17478,6 +17478,19 @@
       if (pickOtherBtn) {
         pickOtherBtn.onclick = () => {
           window.__modalForceNewAddr = true;
+          if (!window.__ordForceNewAddrLayer && typeof window.__ordNavPush === "function") {
+            const l = {
+              kind: "orderForceNewAddr",
+              close: () => {
+                window.__modalForceNewAddr = false;
+                window.__modalPickedAddr = null;
+                window.__ordForceNewAddrLayer = null;
+                renderOrderModalBody();
+              }
+            };
+            window.__ordForceNewAddrLayer = l;
+            window.__ordNavPush(l);
+          }
           renderOrderModalBody();
         };
       }
@@ -17486,6 +17499,11 @@
         backSavedBtn.onclick = () => {
           window.__modalForceNewAddr = false;
           window.__modalPickedAddr = null;
+          if (window.__ordForceNewAddrLayer && typeof window.__ordNavConsume === "function") {
+            const l = window.__ordForceNewAddrLayer;
+            window.__ordForceNewAddrLayer = null;
+            window.__ordNavConsume(l);
+          }
           renderOrderModalBody();
         };
       }
@@ -17613,11 +17631,40 @@
       openOrderModalNow();
     };
 
+    function pushOrderStep2Nav() {
+      if (window.__ordStep2Layer || typeof window.__ordNavPush !== "function") return;
+      const l = {
+        kind: "orderStep2",
+        close: () => {
+          window.__ordStep2Layer = null;
+          if (window.__ordForceNewAddrLayer && typeof window.__ordNavDrop === "function") {
+            window.__ordNavDrop(window.__ordForceNewAddrLayer);
+            window.__ordForceNewAddrLayer = null;
+          }
+          window.__modalForceNewAddr = false;
+          _guestOrderStep = 1;
+          renderOrderModalBody();
+        }
+      };
+      window.__ordStep2Layer = l;
+      window.__ordNavPush(l);
+    }
+
     document.getElementById("closeOrderModalBtn").onclick = () => {
       if (_guestOrderStep === 2) {
         const gEl = document.getElementById("guestBulkInput");
         if (gEl) _guestOrderDraft = gEl.value || "";
+        if (window.__ordForceNewAddrLayer && typeof window.__ordNavDrop === "function") {
+          window.__ordNavDrop(window.__ordForceNewAddrLayer);
+          window.__ordForceNewAddrLayer = null;
+        }
+        window.__modalForceNewAddr = false;
         _guestOrderStep = 1;
+        if (window.__ordStep2Layer && typeof window.__ordNavConsume === "function") {
+          const l = window.__ordStep2Layer;
+          window.__ordStep2Layer = null;
+          window.__ordNavConsume(l);
+        }
         renderOrderModalBody();
         return;
       }
@@ -17913,6 +17960,7 @@
           return;
         }
         _guestOrderStep = 2;
+        pushOrderStep2Nav();
         renderOrderModalBody();
         return;
       }
