@@ -7592,6 +7592,7 @@
         const savedY = scWrapEl ? scWrapEl.scrollTop : window.scrollY;
         const trackLabel = (prod.code ? ("[" + prod.code + "] " + prod.title) : prod.title) || "";
         if (trackLabel && typeof window.__trackOrdView === "function") window.__trackOrdView(trackLabel);
+        if (typeof window.__trackOrdZoom === "function") window.__trackOrdZoom();
         focusItemCode = String(prod.code || prod.id);
         window.__fromListSingleProd = true;
         window.__singleProdSavedY = savedY;
@@ -7983,6 +7984,7 @@
           const title = img.getAttribute("data-zoom-title") || "";
           const trackLabel = (prod && prod.code) ? ("[" + prod.code + "] " + prod.title) : (prod ? prod.title : title);
           if (trackLabel && typeof window.__trackOrdView === "function") window.__trackOrdView(trackLabel);
+          if (typeof window.__trackOrdZoom === "function") window.__trackOrdZoom();
           if (typeof window.openImgZoom === "function") {
             window.openImgZoom(imgs.length ? imgs : [zoomSrc], idx, title);
           } else {
@@ -8013,6 +8015,7 @@
           const title = zb.getAttribute("data-ztitle") || "";
           const trackLabel = (prod && prod.code) ? ("[" + prod.code + "] " + prod.title) : (prod ? prod.title : title);
           if (trackLabel && typeof window.__trackOrdView === "function") window.__trackOrdView(trackLabel);
+          if (typeof window.__trackOrdZoom === "function") window.__trackOrdZoom();
           if (typeof window.openImgZoom === "function") {
             window.openImgZoom(imgs.length ? imgs : [zsrc], idx, title);
           } else {
@@ -13634,6 +13637,10 @@
                 <span style="font-weight:800;color:#15803d;">⏱️ 평균 머문 시간</span>
                 <span id="vOrdAvgStay" style="font-weight:900;color:#0f172a;">측정 중...</span>
               </div>
+              <div style="margin-top:6px;background:#ffffff;border:1px solid #bbf7d0;border-radius:10px;padding:7px 10px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;">
+                <span style="font-weight:800;color:#0369a1;">🔍 사진 확대 클릭</span>
+                <span id="vOrdZoomClicks" style="font-weight:900;color:#0f172a;">집계 중...</span>
+              </div>
               <div style="margin-top:6px;background:#ffffff;border:1px solid #bbf7d0;border-radius:10px;padding:7px 10px;font-size:12px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
                   <span style="font-weight:800;color:#c2410c;">🔥 접속 많은 시간대 (어제)</span>
@@ -13912,6 +13919,8 @@
           const yestSet = new Set();
           let todayStaySum = 0, todayStayCnt = 0;
           let yestStaySum = 0, yestStayCnt = 0;
+          let todayZoomSum = 0, todayZoomUsers = 0;
+          let yestZoomSum = 0, yestZoomUsers = 0;
           const hourCounts = {};
           const yestSearchCounts = {}, todaySearchCounts = {};
           const yestViewCounts = {}, todayViewCounts = {};
@@ -13925,23 +13934,34 @@
             const steps = Array.isArray(x.st) ? x.st.filter(Boolean) : [];
             const lastStep = String(x.last || (steps.length ? steps[steps.length - 1] : "") || "").trim();
             const flowKey = steps.length ? steps.join(" → ") : "";
+            let rowZoomMax = 0;
+            if (Array.isArray(x.vs)) {
+              x.vs.forEach(function (v) {
+                if (typeof v === "string" && v.indexOf("__zc:") === 0) {
+                  const n = Number(v.slice(5)) || 0;
+                  if (n > rowZoomMax) rowZoomMax = n;
+                }
+              });
+            }
             if (now - t <= 3 * 60 * 1000) liveSet.add(String(x.id));
             if (dd === todayD) {
               todaySet.add(String(x.id));
               if (st > 0) { todayStaySum += st; todayStayCnt++; }
+              if (rowZoomMax > 0) { todayZoomSum += rowZoomMax; todayZoomUsers++; }
               if (Array.isArray(x.qs)) x.qs.forEach(function (q) { if (q) todaySearchCounts[q] = (todaySearchCounts[q] || 0) + 1; });
-              if (Array.isArray(x.vs)) x.vs.forEach(function (v) { if (v) todayViewCounts[v] = (todayViewCounts[v] || 0) + 1; });
+              if (Array.isArray(x.vs)) x.vs.forEach(function (v) { if (v && String(v).indexOf("__zc:") !== 0) todayViewCounts[v] = (todayViewCounts[v] || 0) + 1; });
               if (lastStep) todayLastCounts[lastStep] = (todayLastCounts[lastStep] || 0) + 1;
               if (flowKey) todayFlowCounts[flowKey] = (todayFlowCounts[flowKey] || 0) + 1;
             } else if (dd === yestD) {
               yestSet.add(String(x.id));
               if (st > 0) { yestStaySum += st; yestStayCnt++; }
+              if (rowZoomMax > 0) { yestZoomSum += rowZoomMax; yestZoomUsers++; }
               if (t > 0) {
                 const kh = new Date(t + 9 * 3600 * 1000).getUTCHours();
                 hourCounts[kh] = (hourCounts[kh] || 0) + 1;
               }
               if (Array.isArray(x.qs)) x.qs.forEach(function (q) { if (q) yestSearchCounts[q] = (yestSearchCounts[q] || 0) + 1; });
-              if (Array.isArray(x.vs)) x.vs.forEach(function (v) { if (v) yestViewCounts[v] = (yestViewCounts[v] || 0) + 1; });
+              if (Array.isArray(x.vs)) x.vs.forEach(function (v) { if (v && String(v).indexOf("__zc:") !== 0) yestViewCounts[v] = (yestViewCounts[v] || 0) + 1; });
               if (lastStep) yestLastCounts[lastStep] = (yestLastCounts[lastStep] || 0) + 1;
               if (flowKey) yestFlowCounts[flowKey] = (yestFlowCounts[flowKey] || 0) + 1;
             }
@@ -14033,6 +14053,7 @@
             yest: yestSet.size,
             todayStayText: fmtStay(todayStaySum, todayStayCnt),
             yestStayText: fmtStay(yestStaySum, yestStayCnt),
+            zoomText: "오늘 " + todayZoomSum + "회 (" + todayZoomUsers + "명) · 어제 " + yestZoomSum + "회 (" + yestZoomUsers + "명)",
             peakText: peakText,
             peakChartHtml: peakChartHtml,
             topSearchText: fmtTop(yestSearchCounts, todaySearchCounts, "회"),
@@ -14057,6 +14078,7 @@
             setTxt("vTodayReal", sOrd.today + " 명");
             setTxt("vYesterdayReal", sOrd.yest + " 명");
             setTxt("vOrdAvgStay", "오늘 " + sOrd.todayStayText + " · 어제 " + sOrd.yestStayText);
+            setTxt("vOrdZoomClicks", sOrd.zoomText || "-");
             setTxt("vOrdPeakSummary", sOrd.peakText);
             const chartEl = document.getElementById("vOrdPeakChart");
             if (chartEl) chartEl.innerHTML = sOrd.peakChartHtml || "";
@@ -19880,6 +19902,36 @@
             const s = String(label || "").trim().slice(0, 40);
             if (!s || _sessViews.includes(s)) return;
             if (_sessViews.length < 10) { _sessViews.push(s); _hasNewTrack = true; }
+          } catch (_) {}
+        };
+        let _zoomFlushTimer = null;
+        window.__trackOrdZoom = function () {
+          try {
+            if (isOwnerVisitor()) return;
+            const now = Date.now();
+            const todayD = getTodayKst(now);
+            const zKey = "ord_zoom_total_" + todayD;
+            const nextZoom = Number(localStorage.getItem(zKey) || 0) + 1;
+            localStorage.setItem(zKey, String(nextZoom));
+            for (let i = _sessViews.length - 1; i >= 0; i--) {
+              if (typeof _sessViews[i] === "string" && _sessViews[i].indexOf("__zc:") === 0) _sessViews.splice(i, 1);
+            }
+            _sessViews.push("__zc:" + nextZoom);
+            _hasNewTrack = true;
+            if (_zoomFlushTimer) clearTimeout(_zoomFlushTimer);
+            _zoomFlushTimer = setTimeout(async function () {
+              try {
+                const now2 = Date.now();
+                const d2 = getTodayKst(now2);
+                const prevStay = Number(localStorage.getItem("ord_stay_total_" + d2) || 0);
+                const sv = await FS.logVisitItem("ord", {
+                  id: vid, t: now2, d: d2, stay: prevStay,
+                  qs: _sessQueries.slice(), vs: _sessViews.slice(),
+                  st: _sessSteps.slice(-8), last: _lastStep
+                });
+                if (sv && sv.ok) localStorage.setItem("ord_vid_sent_day", d2);
+              } catch (_) {}
+            }, 2500);
           } catch (_) {}
         };
         window.__trackOrdStep = function (step) {
