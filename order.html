@@ -4230,19 +4230,26 @@
     //  · 보통 0.1~0.3초에 답해 Nominatim(1.1초 간격 제한)보다 훨씬 빠르고 전국 주소를 정확히 잡습니다.
     //  · 통신이 막힌 화면(앱 안)이나 열쇠가 막히면(401·403·429) 이 화면에서는 더 시도하지 않고
     //    기존 조회(백엔드·Nominatim)로 넘어갑니다.
-    const KAKAO_REST_KEY = "4004a226bda78c8843cb25c1f3aaba79";
-    const KAKAO_SEARCH_BASE = "https://dapi.kakao.com/v2/local/search/";
+    //  · 카카오 REST API 키는 Supabase 서버(kakao_local_search RPC) 안에만 보관해 웹 소스에 노출하지 않습니다.
     let _kakaoState = "";        // "" 시도 전 · "ok" 됨 · "off" 이 화면에서는 못 씀
     const _kakaoRoadZip = {};    // 도로명주소 → 후보 (같은 단지의 여러 검색 결과에서 재사용)
 
-    // 카카오 검색 한 번 — { ok, docs } (ok=false 는 '카카오에 못 닿음·열쇠 막힘')
+    // 카카오 검색 한 번 — Supabase 서버 프록시 경유 { ok, docs }
     async function kakaoSearchDocs(kind, q, timeoutMs) {
       const ms = timeoutMs || 4000;
       const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
       const timer = setTimeout(() => { try { if (ctrl) ctrl.abort(); } catch (_) {} }, ms);
       try {
-        const url = KAKAO_SEARCH_BASE + kind + ".json?query=" + encodeURIComponent(q) + "&size=10";
-        const opt = { headers: { Authorization: "KakaoAK " + KAKAO_REST_KEY } };
+        const url = SUPABASE_CONFIG.url + "/rest/v1/rpc/kakao_local_search";
+        const opt = {
+          method: "POST",
+          headers: {
+            "apikey": SUPABASE_CONFIG.key,
+            "Authorization": "Bearer " + SUPABASE_CONFIG.key,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ p_kind: kind === "keyword" ? "keyword" : "address", p_query: encodeURIComponent(String(q || "")) })
+        };
         if (ctrl) opt.signal = ctrl.signal;
         const res = await Promise.race([
           fetch(url, opt),
@@ -4250,7 +4257,7 @@
         ]);
         if (!res || !res.ok) return { ok: false, docs: [] };
         const data = await res.json();
-        return { ok: true, docs: (data && Array.isArray(data.documents)) ? data.documents : [] };
+        return { ok: !!(data && data.ok), docs: (data && Array.isArray(data.documents)) ? data.documents : [] };
       } catch (_) {
         return { ok: false, docs: [] };
       } finally {
