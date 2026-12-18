@@ -7464,8 +7464,6 @@
                     `).join("")}
                   </div>
                   ${hasMultiImgs ? `
-                    <button type="button" class="prod-slide-arrow prev" data-slide-dir="-1" data-slide-prod="${escapeHtml(p.id)}" aria-label="이전 사진" style="z-index:6;backdrop-filter:blur(6px);background:rgba(15,23,42,0.52);">‹</button>
-                    <button type="button" class="prod-slide-arrow next" data-slide-dir="1" data-slide-prod="${escapeHtml(p.id)}" aria-label="다음 사진" style="z-index:6;backdrop-filter:blur(6px);background:rgba(15,23,42,0.52);">›</button>
                     <span class="prod-slide-badge" data-slide-badge="${escapeHtml(p.id)}" style="z-index:6;top:12px;right:12px;bottom:auto;background:rgba(15,23,42,0.62);backdrop-filter:blur(8px);padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;border:1px solid rgba(255,255,255,0.18);">1/${prodImgs.length}</span>
                   ` : ""}
                 ` : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:13px;">등록된 사진이 없어요</div>`}
