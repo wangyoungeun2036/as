@@ -583,6 +583,14 @@
     .prod-slide-badge { position: absolute; right: 5px; bottom: 5px; z-index: 4; padding: 2px 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.68); color: #fff; font-size: 10px; font-weight: 900; pointer-events: none; letter-spacing: 0.02em; }
     .tab-btn.tab-admin-stealth, .tab-btn.active.tab-admin-stealth { color: transparent !important; background: transparent !important; border-color: transparent !important; border-bottom-color: transparent !important; box-shadow: none !important; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
     #bulkAddrInput::placeholder, #ordBulkAddrInput::placeholder { color: #cbd5e1; opacity: 1; }
+    @keyframes searchStepGlow {
+      0%, 100% { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.32); background: #ecfdf5; }
+      50% { border-color: #2563eb; box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.36); background: #eff6ff; }
+    }
+    .search-step-sparkle {
+      animation: searchStepGlow 1s ease-in-out infinite !important;
+      border-width: 2px !important;
+    }
   </style>
 </head>
 <body>
@@ -8563,13 +8571,17 @@
             </div>
             <div id="addrExtraFields" style="display:none;margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px;">
               <div class="field" id="fNickField" style="display:none;"><label>배송지 닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 김샛별 또는 1호점 홍대" /></div>
-              <div class="field"><label>받는 분</label><input id="fName" placeholder="홍길동" /></div>
+              <div class="field"><label>상호 · 받는 분</label><input id="fName" placeholder="예: 토이즈팝 홍대점 / 홍길동" /></div>
               <div class="field">
                 <label>연락처 (필수 · 주문 시 꼭 필요해요)</label>
                 <div style="display:flex;gap:6px;align-items:center;">
                   <input id="fPhone" placeholder="010-1234-5678" style="flex:1;min-width:0;" />
                   <button type="button" class="mini-btn" onclick="startPhoneVoiceInput('fPhone', this)" style="flex:0 0 auto;background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;font-weight:900;padding:8px 10px;">🎤 음성</button>
                 </div>
+              </div>
+              <div class="field" id="fSearchPinWrap" style="display:none;">
+                <label>🔑 4자리 PIN (주문·주소록 확인용)</label>
+                <input id="fSearchPin" type="tel" inputmode="numeric" maxlength="4" placeholder="숫자 4자리 (예: 1234)" autocomplete="off" style="-webkit-text-security:disc;" />
               </div>
               <div class="field">
                 <label>배송 주소 (기본주소 · 상세주소 포함)</label>
@@ -8717,6 +8729,77 @@
           }
         });
       };
+      const setupSearchAddrGuide = (needPin) => {
+        const orderIds = needPin
+          ? ["fAddrDetail", "fName", "fPhone", "fSearchPin", "saveAddrBtn"]
+          : ["fAddrDetail", "fName", "fPhone", "saveAddrBtn"];
+        const setSparkle = (targetId, doFocus) => {
+          ["fAddrDetail", "fName", "fPhone", "fSearchPin", "saveAddrBtn", "fMemo"].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.remove("search-step-sparkle");
+          });
+          const target = document.getElementById(targetId);
+          if (!target) return;
+          target.classList.add("search-step-sparkle");
+          if (doFocus) {
+            setTimeout(() => {
+              try {
+                target.focus();
+                target.scrollIntoView({ behavior: "smooth", block: "center" });
+              } catch (_) {}
+            }, 40);
+          }
+        };
+        const nextIdAfter = (id) => {
+          const idx = orderIds.indexOf(id);
+          return (idx >= 0 && idx + 1 < orderIds.length) ? orderIds[idx + 1] : "saveAddrBtn";
+        };
+        const advanceFrom = (id, forceFocus) => {
+          const nxt = nextIdAfter(id);
+          setSparkle(nxt, forceFocus);
+        };
+        orderIds.forEach(id => {
+          if (id === "saveAddrBtn") return;
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.onfocus = () => { setSparkle(id, false); };
+          el.onkeydown = (e) => {
+            if (e && e.key === "Enter") {
+              e.preventDefault();
+              advanceFrom(id, true);
+            }
+          };
+          el.onblur = () => {
+            setTimeout(() => {
+              const modalOpen = document.getElementById("daumAddrSearchModal")?.classList.contains("open");
+              if (modalOpen) return;
+              const ae = document.activeElement;
+              const aeId = ae ? ae.id : "";
+              // 다른 입력칸을 직접 터치한 경우엔 그 칸의 포커스/반짝임을 유지
+              if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA") && aeId && aeId !== id) {
+                return;
+              }
+              // 바깥 빈 곳 어딘가를 터치해 포커스가 빠진 경우 다음 단계로 자동 안내 + 반짝반짝
+              // (상세주소는 비어 있어도 무조건 다음 단계인 상호로 넘어감)
+              if (aeId !== "saveAddrBtn") {
+                advanceFrom(id, true);
+              }
+            }, 60);
+          };
+          if (id === "fSearchPin") {
+            el.oninput = () => {
+              const v = String(el.value || "").replace(/\D/g, "").slice(0, 4);
+              if (el.value !== v) el.value = v;
+              if (v.length === 4) {
+                advanceFrom("fSearchPin", false);
+                const sb = document.getElementById("saveAddrBtn");
+                if (sb) { try { sb.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {} }
+              }
+            };
+          }
+        });
+        setSparkle("fAddrDetail", true);
+      };
       const applyPickedSearchAddr = (picked) => {
         const fBox = document.getElementById("addrTabFormBox");
         if (fBox) fBox.style.display = "block";
@@ -8736,12 +8819,11 @@
         }
         const detailWrap = document.getElementById("fAddrDetailWrap");
         if (detailWrap) detailWrap.style.display = "block";
-        const detailEl = document.getElementById("fAddrDetail");
-        setTimeout(() => {
-          if (detailEl) {
-            try { detailEl.focus(); detailEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
-          }
-        }, 80);
+        const curAuth = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : { phone: "", pin: "" };
+        const needPin = !(curAuth && curAuth.phone && String(curAuth.pin || "").length === 4);
+        const pinWrap = document.getElementById("fSearchPinWrap");
+        if (pinWrap) pinWrap.style.display = needPin ? "block" : "none";
+        setupSearchAddrGuide(needPin);
       };
       const searchAddrRegOpenBtn = document.getElementById("searchAddrRegOpenBtn");
       if (searchAddrRegOpenBtn) searchAddrRegOpenBtn.onclick = () => {
@@ -9060,6 +9142,17 @@
             if (pEl) { pEl.focus(); pEl.scrollIntoView({ block: "center", behavior: "smooth" }); }
           }, 80);
           return;
+        }
+        const searchPinWrapEl = document.getElementById("fSearchPinWrap");
+        const searchPinInputEl = document.getElementById("fSearchPin");
+        if (searchPinWrapEl && searchPinWrapEl.style.display !== "none" && searchPinInputEl) {
+          const sp = String(searchPinInputEl.value || "").replace(/\D/g, "").slice(0, 4);
+          if (sp.length > 0 && sp.length < 4) {
+            showToast("4자리 PIN을 숫자 4자리로 입력해 주세요.");
+            try { searchPinInputEl.focus(); searchPinInputEl.classList.add("search-step-sparkle"); } catch (_) {}
+            return;
+          }
+          if (sp.length === 4) window.__voiceAddrPin = sp;
         }
 
         // 📮 등록 전 주소 확인: 우편번호로 주소가 맞는지 확인하고, 애매하면 손님에게 바로 묻는다
