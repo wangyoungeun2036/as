@@ -9901,9 +9901,11 @@
       } else {
         badge = `<span style="font-size:11.5px;font-weight:800;color:#64748b;">❓ 거래처 미매칭</span>`;
       }
-      const unlinkBtn = (m.code || m.unlinked)
+      const unlinkBtn = m.code
         ? `<button type="button" class="mini-btn" data-ab-client-unlink="${k}" style="flex:0 0 auto;background:#fff;color:#b91c1c;border-color:#fca5a5;margin-left:auto;">✕ 끊기</button>`
-        : "";
+        : (m.unlinked
+          ? `<button type="button" class="mini-btn" data-ab-client-relink="${k}" style="flex:0 0 auto;background:#fff;color:#1d4ed8;border-color:#93c5fd;margin-left:auto;">🔄 다시 찾기</button>`
+          : "");
       return `<div data-ab-client-block="${k}" style="margin-top:6px;padding:6px 8px;border:1px dashed #cbd5e1;border-radius:8px;background:#fcfdff;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           ${badge}
           ${unlinkBtn}
@@ -10096,6 +10098,36 @@
             const n = await saveAddrClientCode(key, "");
             showToast(`✕ 이 배송지의 매칭을 끊었어요${n ? " · 주문 " + n + "건" : ""}`, 3000);
             ADDR_BOOK.filter = "miss";
+            render();
+          } finally { btn.__busy = 0; }
+        };
+      });
+      Array.prototype.forEach.call((root || document).querySelectorAll("[data-ab-client-relink]"), function (btn) {
+        if (btn.__abRelinkBound) return;
+        btn.__abRelinkBound = 1;
+        btn.onclick = async function () {
+          const key = btn.getAttribute("data-ab-client-relink");
+          const ent = addrEntryByKey(key);
+          const a = ent && ent.a;
+          if (!a || btn.__busy) return;
+          btn.__busy = 1;
+          try {
+            delete a.clientUnlinked;
+            delete a.clientCode;
+            delete a.clientName;
+            try {
+              const localList = loadAddrs();
+              const hit = localList.find(x => x && String(x.id || "") === String(a.id || ""));
+              if (hit) { delete hit.clientUnlinked; delete hit.clientCode; delete hit.clientName; saveAddrs(localList); }
+            } catch (_) {}
+            const auth = loadCustomerAuth();
+            if (auth.phone && String(auth.pin || "").length === 4 && phoneMapKey(auth.phone) === phoneMapKey(ent.phone)) {
+              try { await remoteSaveAddrs(auth.phone, auth.pin, loadAddrs()); } catch (_) {}
+            }
+            if (adminUnlocked && ent.rec && ent.rec.phone) {
+              try { await FS.adminUpdateCustomerAddrs(ent.rec.phone, ent.rec.addrs); } catch (_) {}
+            }
+            showToast("🔄 매칭 끊김을 풀고 다시 후보를 찾았어요", 2600);
             render();
           } finally { btn.__busy = 0; }
         };
