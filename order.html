@@ -8639,6 +8639,7 @@
           </div>
         </div>
         <div class="card-box">
+          ${addrs.length ? `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
             <h2 style="margin:0;">저장된 배송지 목록</h2>
             <button type="button" class="mini-btn" id="addrTabAddMoreBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(5~15)</button>
@@ -8647,10 +8648,9 @@
             ${slotBtns.join("")}
           </div>
           ${addrs.some(a => !zipOfAddr(a)) ? `<button type="button" class="mini-btn" id="zipFillAllBtn" style="width:100%;margin-bottom:8px;padding:8px;background:#ecfeff;color:#0e7490;border-color:#a5f3fc;font-weight:800;">📮 우편번호 자동 채우기 (${addrs.filter(a => !zipOfAddr(a)).length}개)</button>` : ""}
+          ` : ""}
       `;
-      if (!addrs.length) {
-        html += `<div style="font-size:13px;color:#64748b;">아직 등록된 배송지가 없어요.</div>`;
-      } else {
+      if (addrs.length) {
         addrs.forEach(a => {
           html += `
             <div class="addr-item ${a.id === selId ? 'active' : ''}">
