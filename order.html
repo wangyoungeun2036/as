@@ -9929,22 +9929,23 @@
       const fList = (fallback && Array.isArray(fallback.addrs)) ? fallback.addrs.filter(function (a) { return a && !isBizAddr(a); }) : [];
       return { rec: fallback, phone: clientDigits(phone), idx: idx, a: fList[idx] || null };
     }
-    // 1번 후보군 연결 시 배송지·기존 주문에 거래처코드를 자동 반영합니다 (주소 일치 우선, 미매칭 1건이면 바로 연결)
+    // 1번 후보군 연결 시 배송지·기존 주문에 거래처코드를 자동 반영합니다 (관리자가 고른 거래처 기준 · 주소 달라도 미매칭 배송지·주문에 연결)
     async function autoAttachClientCodeToAddrs(bph, code, addrText) {
       const rec = (ADDR_BOOK.list || []).find(x => normPhone(x.phone || x.phoneRaw) === bph);
       if (!rec || !Array.isArray(rec.addrs)) return 0;
+      const cleanList = rec.addrs.filter(a => a && !isBizAddr(a));
       const unlinkedIndices = [];
       let matched = 0;
-      for (let i = 0; i < rec.addrs.length; i++) {
-        const a = rec.addrs[i];
-        if (!a || isBizAddr(a) || addrClientCodeFor(a)) continue;
+      for (let i = 0; i < cleanList.length; i++) {
+        const a = cleanList[i];
+        if (!a || addrClientCodeFor(a)) continue;
         unlinkedIndices.push(i);
         if (addrText && typeof clientAddrSame === "function" && clientAddrSame(a.addr, addrText)) {
           await saveAddrClientCode(`${rec.phone}|${i}`, code);
           matched++;
         }
       }
-      if (!matched && unlinkedIndices.length === 1) {
+      if (!matched && unlinkedIndices.length >= 1) {
         await saveAddrClientCode(`${rec.phone}|${unlinkedIndices[0]}`, code);
         matched++;
       }
@@ -9979,13 +9980,21 @@
       const obj = Object.assign({}, a);
       if (!obj.phone) obj.phone = ent.phone;
       try { saveClientCodeForAddr(obj, clean); } catch (_) {}
-      // ③ 같은 주소로 들어온 주문들만 반영 (다른 배송지 주문은 손대지 않음)
+      // ③ 같은 주소의 주문 + (코드 확정 시) 같은 전화번호의 아직 미매칭된 주문도 관리자가 고른 거래처로 함께 잡습니다
       const list = loadOrders();
       const jobs = [];
       const targetKey = addrDedupeKey(a);
+      const entPhoneKey = phoneMapKey(ent.phone || (a && a.phone) || "");
       list.forEach(function (o) {
         if (!o || !o.id || !o.addr) return;
-        if (addrDedupeKey(o.addr) !== targetKey) return;
+        const sameAddr = addrDedupeKey(o.addr) === targetKey;
+        const samePhone = !!(clean && entPhoneKey && (
+          phoneMapKey(o.ordererPhone || "") === entPhoneKey ||
+          phoneMapKey((o.addr && o.addr.phone) || "") === entPhoneKey
+        ));
+        const ordHasCode = !!(String((o.addr && o.addr.clientCode) || "").trim());
+        const ordUnlinked = !!(o.addr && o.addr.clientUnlinked);
+        if (!sameAddr && !(samePhone && !ordHasCode && !ordUnlinked)) return;
         const next = Object.assign({}, o.addr, { clientCode: clean, clientName: nm });
         if (clean) delete next.clientUnlinked; else next.clientUnlinked = true;
         if (JSON.stringify(next) === JSON.stringify(o.addr)) return;
@@ -14635,7 +14644,8 @@
             lm[ph] = list;
             saveAddrLinkMap(lm);
           }
-          showToast(`[${code}] ${cNick} 연결 완료! 손님이 로그인하면 배송지에 바로 뜹니다.`);
+          if (typeof autoAttachClientCodeToAddrs === "function") { try { await autoAttachClientCodeToAddrs(ph, code, cAddr); } catch (_) {} }
+          showToast(`[${code}] ${cNick} 연결 및 매칭완료! 주문·배송지에 반영했어요.`);
           render();
         };
       });
