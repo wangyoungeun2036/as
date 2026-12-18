@@ -2037,10 +2037,14 @@
             fixedAddrs = shipAddrs.concat(bizAddrs, metaBlocked);
             fixedChanged = true;
           }
-          if (pendingAutoCands.length && typeof window.__openClientAddrConfirmModal === "function") {
+          // ✅ 처음 주문(등록된 배송지 0개)에는 묻지 않고, 2번째 주문(배송지 1개 이상)부터 최대 5번까지만 물어봅니다
+          const askCntKey = "ord_cand_ask_cnt_" + p;
+          const askCnt = (function () { try { return Number(localStorage.getItem(askCntKey) || "0") || 0; } catch (_) { return 0; } })();
+          if (shipAddrs.length >= 1 && askCnt < 5 && pendingAutoCands.length && typeof window.__openClientAddrConfirmModal === "function") {
             window.__lastPendingClientCands = { cands: pendingAutoCands, phone: p };
             const skippedSess = (function () { try { return sessionStorage.getItem("ord_cand_skipped_" + p) === "1"; } catch (_) { return false; } })();
             if (!skippedSess) {
+              try { localStorage.setItem(askCntKey, String(askCnt + 1)); } catch (_) {}
               setTimeout(() => { window.__openClientAddrConfirmModal(pendingAutoCands, p); }, 280);
             }
           } else {
@@ -20761,14 +20765,16 @@
         <div style="width:100%;max-width:440px;max-height:84vh;overflow-y:auto;background:#fff;border-radius:16px;padding:18px 16px;box-shadow:0 20px 50px rgba(15,23,42,0.28);">
           <div style="font-size:17px;font-weight:900;color:#0f172a;line-height:1.35;">🏢 거래처 주소 ${cands.length}곳을 찾았어요!</div>
           <div style="margin-top:6px;font-size:13px;font-weight:700;color:#334155;line-height:1.45;">
-            나머지 배송지(2~15번)로 자동 등록하시겠습니까?<br/>
-            <span style="font-size:12px;color:#1d4ed8;font-weight:800;">한번에 등록하시면 다음 주문 때 바로 선택하시면 쉽습니다.</span><br/>
-            <span style="font-size:11.5px;color:#64748b;">원하시는 주소만 체크(✓)해 주세요.</span>
+            <span style="color:#dc2626;font-weight:900;">고객님 거래처가 아닌 곳은 ✓ 체크 해제하세요.</span><br/>
+            <span style="font-size:12px;color:#1d4ed8;font-weight:800;">등록해 두시면 다음 주문 때 바로 선택하실 수 있습니다.</span>
           </div>
-          <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow-y:auto;">
+          <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+            <button type="button" id="cacToggleAllBtn" style="padding:5px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:12px;font-weight:800;cursor:pointer;">☐ 전체 해제</button>
+          </div>
+          <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow-y:auto;">
             ${cands.map((c, idx) => `
-              <label style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;cursor:pointer;font-size:12.5px;line-height:1.4;">
-                <input type="checkbox" class="cac-chk" data-idx="${idx}" style="margin-top:3px;width:17px;height:17px;flex:0 0 auto;accent-color:#2563eb;" />
+              <label style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid #93c5fd;border-radius:10px;background:#eff6ff;cursor:pointer;font-size:12.5px;line-height:1.4;">
+                <input type="checkbox" class="cac-chk" data-idx="${idx}" checked style="margin-top:3px;width:17px;height:17px;flex:0 0 auto;accent-color:#2563eb;" />
                 <span style="min-width:0;word-break:keep-all;">
                   <b style="color:#1e40af;">${escapeHtml(c.nick || c.name || "거래처")}</b> · <span style="color:#475569;">${escapeHtml(c.phone || "")}</span><br/>
                   <span style="color:#0f172a;">${escapeHtml(c.addr || "")}</span>
@@ -20777,12 +20783,28 @@
             `).join("")}
           </div>
           <div style="margin-top:14px;display:flex;gap:8px;">
-            <button type="button" id="cacSkipBtn" style="flex:1;padding:11px 10px;border-radius:10px;border:1px solid #cbd5e1;background:#f1f5f9;color:#475569;font-size:13.5px;font-weight:800;cursor:pointer;">아니요 · 건너뛰기</button>
-            <button type="button" id="cacOkBtn" style="flex:1.4;padding:11px 10px;border-radius:10px;border:0;background:#2563eb;color:#fff;font-size:14px;font-weight:900;cursor:pointer;">✅ 예 · 자동 등록</button>
+            <button type="button" id="cacSkipBtn" style="flex:1;padding:11px 10px;border-radius:10px;border:1px solid #cbd5e1;background:#f1f5f9;color:#475569;font-size:13.5px;font-weight:800;cursor:pointer;">빠져나오기</button>
+            <button type="button" id="cacOkBtn" style="flex:1.4;padding:11px 10px;border-radius:10px;border:0;background:#2563eb;color:#fff;font-size:14px;font-weight:900;cursor:pointer;">✅ ${cands.length}곳 등록하기</button>
           </div>
         </div>
       `;
       document.body.appendChild(overlay);
+      const refreshCacBtns = () => {
+        const chks = Array.from(overlay.querySelectorAll(".cac-chk"));
+        const checkedCnt = chks.filter(x => x.checked).length;
+        const okBtn = overlay.querySelector("#cacOkBtn");
+        const togBtn = overlay.querySelector("#cacToggleAllBtn");
+        if (okBtn) okBtn.textContent = checkedCnt > 0 ? `✅ ${checkedCnt}곳 등록하기` : "체크된 주소 없음";
+        if (togBtn) togBtn.textContent = checkedCnt > 0 ? "☐ 전체 해제" : "☑️ 전체 선택";
+      };
+      overlay.querySelectorAll(".cac-chk").forEach(chk => { chk.onchange = refreshCacBtns; });
+      const togBtn = overlay.querySelector("#cacToggleAllBtn");
+      if (togBtn) togBtn.onclick = () => {
+        const chks = Array.from(overlay.querySelectorAll(".cac-chk"));
+        const anyChecked = chks.some(x => x.checked);
+        chks.forEach(x => { x.checked = !anyChecked; });
+        refreshCacBtns();
+      };
       const applySelection = async (accept) => {
         const chks = Array.from(overlay.querySelectorAll(".cac-chk"));
         const curRaw = (function () { try { return JSON.parse(localStorage.getItem("ord_addrs") || "[]"); } catch (_) { return []; } })();
