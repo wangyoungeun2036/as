@@ -8571,6 +8571,17 @@
             </div>
             <div id="addrExtraFields" style="display:none;margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px;">
               <div class="field" id="fNickField" style="display:none;"><label>배송지 닉네임 (고르기 쉬운 이름)</label><input id="fNick" placeholder="예: 김샛별 또는 1호점 홍대" /></div>
+              <div class="field">
+                <label>배송 주소 (기본주소 · 상세주소 포함)</label>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <input id="fAddr" placeholder="서울시 ..." style="flex:1;min-width:0;" />
+                  ${adminUnlocked ? `<button type="button" class="mini-btn" id="fAddrSearchBtn" style="flex:0 0 auto;background:#ecfdf5;border-color:#6ee7b7;color:#047857;font-weight:900;padding:8px 10px;">🔍 주소 검색</button>` : ""}
+                </div>
+              </div>
+              <div class="field" id="fAddrDetailWrap" style="display:none;">
+                <label>상세주소 (동·호수·층·매장명 · 없어도 다음으로 넘어가요)</label>
+                <input id="fAddrDetail" placeholder="예: 1층 101호 / 상가 2층 토이즈팝" />
+              </div>
               <div class="field"><label>상호 · 받는 분</label><input id="fName" placeholder="예: 토이즈팝 홍대점 / 홍길동" /></div>
               <div class="field">
                 <label>연락처 (필수 · 주문 시 꼭 필요해요)</label>
@@ -8582,17 +8593,6 @@
               <div class="field" id="fSearchPinWrap" style="display:none;">
                 <label>🔑 4자리 PIN (주문·주소록 확인용)</label>
                 <input id="fSearchPin" type="tel" inputmode="numeric" maxlength="4" placeholder="숫자 4자리 (예: 1234)" autocomplete="off" style="-webkit-text-security:disc;" />
-              </div>
-              <div class="field">
-                <label>배송 주소 (기본주소 · 상세주소 포함)</label>
-                <div style="display:flex;gap:6px;align-items:center;">
-                  <input id="fAddr" placeholder="서울시 ..." style="flex:1;min-width:0;" />
-                  ${adminUnlocked ? `<button type="button" class="mini-btn" id="fAddrSearchBtn" style="flex:0 0 auto;background:#ecfdf5;border-color:#6ee7b7;color:#047857;font-weight:900;padding:8px 10px;">🔍 주소 검색</button>` : ""}
-                </div>
-              </div>
-              <div class="field" id="fAddrDetailWrap" style="display:none;">
-                <label>상세주소 (동·호수·층·매장명)</label>
-                <input id="fAddrDetail" placeholder="예: 1층 101호 / 상가 2층 토이즈팝" />
               </div>
               <div class="field">
                 <label>우편번호 (주소로 자동 인식 · 고칠 수 있어요)</label>
@@ -8733,7 +8733,31 @@
         const orderIds = needPin
           ? ["fAddrDetail", "fName", "fPhone", "fSearchPin", "saveAddrBtn"]
           : ["fAddrDetail", "fName", "fPhone", "saveAddrBtn"];
-        const setSparkle = (targetId, doFocus) => {
+        const guideArmedAt = Date.now() + 500;
+        let lastUserTouchAt = 0;
+        if (!window.__searchGuideTouchHooked) {
+          window.__searchGuideTouchHooked = true;
+          const markTouch = (e) => {
+            window.__searchGuideLastTouchAt = Date.now();
+            window.__searchGuideLastTouchTag = e && e.target ? String(e.target.tagName || "") : "";
+          };
+          document.addEventListener("pointerdown", markTouch, true);
+          document.addEventListener("touchstart", markTouch, true);
+        }
+        const scrollFieldIntoViewTop = (el) => {
+          try {
+            const scroller = document.getElementById("appScrollWrap");
+            if (scroller && el) {
+              const sRect = scroller.getBoundingClientRect();
+              const eRect = el.getBoundingClientRect();
+              const targetTop = scroller.scrollTop + (eRect.top - sRect.top) - 96;
+              scroller.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+            } else if (el) {
+              el.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+          } catch (_) {}
+        };
+        const setSparkle = (targetId, doFocus, focusDelayMs) => {
           ["fAddrDetail", "fName", "fPhone", "fSearchPin", "saveAddrBtn", "fMemo"].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.classList.remove("search-step-sparkle");
@@ -8744,10 +8768,12 @@
           if (doFocus) {
             setTimeout(() => {
               try {
-                target.focus();
-                target.scrollIntoView({ behavior: "smooth", block: "center" });
-              } catch (_) {}
-            }, 40);
+                scrollFieldIntoViewTop(target);
+                target.focus({ preventScroll: true });
+              } catch (_) {
+                try { target.focus(); } catch (_2) {}
+              }
+            }, focusDelayMs || 40);
           }
         };
         const nextIdAfter = (id) => {
@@ -8756,7 +8782,7 @@
         };
         const advanceFrom = (id, forceFocus) => {
           const nxt = nextIdAfter(id);
-          setSparkle(nxt, forceFocus);
+          setSparkle(nxt, forceFocus, 40);
         };
         orderIds.forEach(id => {
           if (id === "saveAddrBtn") return;
@@ -8771,20 +8797,20 @@
           };
           el.onblur = () => {
             setTimeout(() => {
+              if (Date.now() < guideArmedAt) return;
               const modalOpen = document.getElementById("daumAddrSearchModal")?.classList.contains("open");
               if (modalOpen) return;
               const ae = document.activeElement;
               const aeId = ae ? ae.id : "";
-              // 다른 입력칸을 직접 터치한 경우엔 그 칸의 포커스/반짝임을 유지
               if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA") && aeId && aeId !== id) {
                 return;
               }
-              // 바깥 빈 곳 어딘가를 터치해 포커스가 빠진 경우 다음 단계로 자동 안내 + 반짝반짝
-              // (상세주소는 비어 있어도 무조건 다음 단계인 상호로 넘어감)
+              const touchedRecently = (Date.now() - Number(window.__searchGuideLastTouchAt || 0)) < 600;
+              if (!touchedRecently) return;
               if (aeId !== "saveAddrBtn") {
                 advanceFrom(id, true);
               }
-            }, 60);
+            }, 80);
           };
           if (id === "fSearchPin") {
             el.oninput = () => {
@@ -8793,12 +8819,12 @@
               if (v.length === 4) {
                 advanceFrom("fSearchPin", false);
                 const sb = document.getElementById("saveAddrBtn");
-                if (sb) { try { sb.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {} }
+                if (sb) scrollFieldIntoViewTop(sb);
               }
             };
           }
         });
-        setSparkle("fAddrDetail", true);
+        setSparkle("fAddrDetail", true, 220);
       };
       const applyPickedSearchAddr = (picked) => {
         const fBox = document.getElementById("addrTabFormBox");
