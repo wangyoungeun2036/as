@@ -8592,13 +8592,9 @@
             <h2 style="margin:0;">✨ 배송지 등록 · 선택 (${addrs.length}/15)</h2>
             <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
               ${adminUnlocked ? `<button type="button" class="mini-btn" id="addrCopyDirectLinkBtn" style="padding:4px 8px;font-size:11.5px;font-weight:900;background:#ecfdf5;color:#047857;border:1.5px solid #6ee7b7;border-radius:8px;white-space:nowrap;">🔗 전용링크</button>` : ""}
-              <button type="button" class="mini-btn" id="addrTabAddMoreBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(5~15)</button>
             </div>
           </div>
-          <div class="chip-row" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:${showForm ? "12px" : "2px"};">
-            ${slotBtns.join("")}
-          </div>
-          <div style="margin-bottom:8px;"><button type="button" class="va-addr-sparkle-btn" onclick="window.__openVoiceAddrModal && window.__openVoiceAddrModal()" style="width:100%;padding:11px 12px;border-radius:12px;border:2px solid #8b5cf6;background:linear-gradient(135deg,#ede9fe 0%,#dbeafe 100%);color:#4c1d95;font-size:14px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">🎤 말로 주소 등록하기</button>
+          <div style="margin-bottom:${showForm ? "10px" : "2px"};"><button type="button" class="va-addr-sparkle-btn" onclick="window.__openVoiceAddrModal && window.__openVoiceAddrModal()" style="width:100%;padding:11px 12px;border-radius:12px;border:2px solid #8b5cf6;background:linear-gradient(135deg,#ede9fe 0%,#dbeafe 100%);color:#4c1d95;font-size:14px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">🎤 말로 주소 등록하기</button>
             <button type="button" id="textAutoAddrOpenBtn" style="width:100%;margin-top:6px;padding:10px 12px;border-radius:12px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:13.5px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">📋 자동변환 등록 (카톡주문처럼 주소 입력하세요)</button>
             ${adminUnlocked ? `<button type="button" id="searchAddrRegOpenBtn" style="width:100%;margin-top:6px;padding:10px 12px;border-radius:12px;border:1.5px solid #34d399;background:#ecfdf5;color:#047857;font-size:13.5px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">🔍 주소 검색으로 등록 <span style="font-size:11px;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">테스트</span></button>` : ""}
           </div>
@@ -8653,7 +8649,13 @@
           </div>
         </div>
         <div class="card-box">
-          <h2>저장된 배송지 목록</h2>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
+            <h2 style="margin:0;">저장된 배송지 목록</h2>
+            <button type="button" class="mini-btn" id="addrTabAddMoreBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(5~15)</button>
+          </div>
+          <div class="chip-row" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:10px;">
+            ${slotBtns.join("")}
+          </div>
           ${addrs.some(a => !zipOfAddr(a)) ? `<button type="button" class="mini-btn" id="zipFillAllBtn" style="width:100%;margin-bottom:8px;padding:8px;background:#ecfeff;color:#0e7490;border-color:#a5f3fc;font-weight:800;">📮 우편번호 자동 채우기 (${addrs.filter(a => !zipOfAddr(a)).length}개)</button>` : ""}
       `;
       if (!addrs.length) {
