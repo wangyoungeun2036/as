@@ -17098,27 +17098,34 @@
       const selAddr = addrs.find(a => a.id === selId) || null;
 
       let addrHtml = "";
-      const slotTotal = Math.max(4, addrs.length);
-      const slotBtns = [];
-      for (let si = 0; si < slotTotal; si++) {
-        const a = addrs[si];
-        if (a) {
-          slotBtns.push(`<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-modal-addr="${escapeHtml(a.id)}" style="font-size:11.5px;padding:7px 4px;white-space:nowrap;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`);
-        } else {
-          slotBtns.push(`<button type="button" class="addr-chip" data-modal-add-addr="${si + 1}" style="border:1.5px dashed #93c5fd;background:#f8fbff;color:#1d4ed8;font-weight:800;font-size:11.5px;padding:7px 2px;white-space:nowrap;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;">+${si + 1}번 등록</button>`);
-        }
+      if (addrs.length) {
+        const sortedAddrs = addrs.slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
+        const addrCardsHtml = sortedAddrs.map(a => {
+          const zip = zipOfAddr(a);
+          const isSel = (a.id === selId);
+          const badge = isSel
+            ? `<span style="flex:0 0 auto;font-size:11px;font-weight:900;color:#1d4ed8;background:#dbeafe;border:1px solid #93c5fd;border-radius:999px;padding:2px 8px;">선택됨</span>`
+            : (a.isDefault
+              ? `<span style="flex:0 0 auto;font-size:11px;font-weight:900;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;border-radius:999px;padding:2px 8px;">기본</span>`
+              : "");
+          return `<button type="button" data-modal-addr="${escapeHtml(a.id)}" style="display:block;width:100%;text-align:left;padding:10px 12px;border-radius:12px;border:2px solid ${isSel ? "#2563eb" : (a.isDefault ? "#fcd34d" : "#cbd5e1")};background:${isSel ? "#eff6ff" : (a.isDefault ? "#fffbeb" : "#fff")};cursor:pointer;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span style="font-size:15px;font-weight:900;color:#0f172a;min-width:0;word-break:keep-all;">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick || "배송지")}</span>
+                ${badge}
+              </div>
+              <div style="margin-top:2px;font-size:12.5px;color:#475569;line-height:1.45;">${escapeHtml(a.name || "")} · ${escapeHtml(displayPhone(a.phone))}</div>
+              <div style="margin-top:2px;font-size:12.5px;color:#1e293b;line-height:1.45;word-break:keep-all;">${zip ? `📮 [${zip}] ` : ""}${escapeHtml(a.addr || "")}</div>
+            </button>`;
+        }).join("");
+        addrHtml = `
+          <div style="margin-bottom:10px;">
+            <div style="font-size:13.5px;font-weight:900;color:#0f172a;margin-bottom:6px;">📍 어디로 보낼까요? <span style="font-size:12px;font-weight:700;color:#64748b;">(${addrs.length}개)</span></div>
+            <div style="display:flex;flex-direction:column;gap:7px;max-height:240px;overflow-y:auto;">
+              ${addrCardsHtml}
+            </div>
+            <button type="button" id="modalPickOtherAddrBtn" style="width:100%;margin-top:8px;padding:10px 12px;border-radius:10px;border:1.5px dashed #2563eb;background:#f8fbff;color:#1d4ed8;font-size:13px;font-weight:900;cursor:pointer;">📍 다른 주소 선택</button>
+          </div>`;
       }
-      addrHtml = `
-        <div class="addr-strip addr-highlight" style="margin-bottom:10px;">
-          <div class="addr-strip-head" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <span>✨ 받을 배송지 선택 (${addrs.length}/15)</span>
-            <button type="button" class="mini-btn" id="modalGoAddrBtn" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#fff;color:#1d4ed8;border:1.5px solid #1d4ed8;border-radius:8px;white-space:nowrap;">➕ 추가(5~15)</button>
-          </div>
-          <div class="chip-row" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;">
-            ${slotBtns.join("")}
-          </div>
-          ${selAddr ? `<div class="selected-addr-detail"><b>${escapeHtml(selAddr.nick)}</b> · ${escapeHtml(selAddr.name)} (${escapeHtml(selAddr.phone)})<br/>${zipOfAddr(selAddr) ? `<b style="color:#0e7490;">📮 [${zipOfAddr(selAddr)}]</b> ` : ""}${escapeHtml(selAddr.addr)}</div>` : ""}
-        </div>`;
 
       let total = 0;
       let rowsHtml = "";
@@ -17353,7 +17360,7 @@
         };
       });
 
-      const goAddr = document.getElementById("modalGoAddrBtn");
+      const goAddr = document.getElementById("modalPickOtherAddrBtn") || document.getElementById("modalGoAddrBtn");
       const openAddrTabFromModal = () => {
         _addrFromOrderModal = true;
         document.getElementById("orderModal").classList.remove("open");
