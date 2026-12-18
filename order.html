@@ -8634,22 +8634,15 @@
               <div class="field"><label>상호 · 받는 분</label><input id="fName" placeholder="예: 토이즈팝 홍대점 / 홍길동" /></div>
               <div class="field">
                 <label>연락처 (필수 · 주문 시 꼭 필요해요)</label>
-                <div style="display:flex;gap:6px;align-items:center;">
-                  <input id="fPhone" placeholder="010-1234-5678" style="flex:1;min-width:0;" />
-                  <button type="button" class="mini-btn" onclick="startPhoneVoiceInput('fPhone', this)" style="flex:0 0 auto;background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;font-weight:900;padding:8px 10px;">🎤 음성</button>
-                </div>
+                <input id="fPhone" placeholder="010-1234-5678" />
               </div>
               <div class="field" id="fSearchPinWrap" style="display:none;">
                 <label>🔑 4자리 PIN (주문·주소록 확인용)</label>
                 <input id="fSearchPin" type="tel" inputmode="numeric" maxlength="4" placeholder="숫자 4자리 (예: 1234)" autocomplete="off" style="-webkit-text-security:disc;" />
               </div>
               <div class="field">
-                <label>우편번호 (주소로 자동 인식 · 고칠 수 있어요)</label>
-                <div style="display:flex;gap:6px;">
-                  <input id="fZip" inputmode="numeric" maxlength="5" placeholder="예: 07782" style="flex:1;min-width:0;" />
-                  <button type="button" class="mini-btn" id="zipLookupBtn" style="flex:0 0 auto;padding:8px 10px;background:#ecfeff;color:#0e7490;border-color:#a5f3fc;">🔎 주소로 찾기</button>
-                </div>
-                <div style="font-size:11px;color:#64748b;margin-top:4px;" id="fZipGuide">주소를 넣고 <b>🔎 주소로 찾기</b>를 누르면 자동으로 채워집니다. 송장등록용 CSV에 이 번호가 들어가요.</div>
+                <label>우편번호 (자동 입력)</label>
+                <input id="fZip" readonly tabindex="-1" placeholder="주소 선택 시 자동 입력" style="background:#f8fafc;color:#475569;cursor:default;" />
                 <div id="fZipAi" style="display:none;margin-top:4px;font-size:11.5px;font-weight:800;line-height:1.45;"></div>
               </div>
               <div class="field"><label>비고 (배송 메모)</label><input id="fMemo" placeholder="예: 카운터에 놔주세요" /></div>
@@ -8894,9 +8887,8 @@
         const fZipEl = document.getElementById("fZip");
         if (fZipEl) fZipEl.value = picked.zip || "";
         window.__searchAddrZipStd = picked.base || "";
-        if (typeof showAddrAiZip === "function" && picked.zip) {
-          showAddrAiZip({ zip: picked.zip, std: picked.base || "" });
-        }
+        const fZipAiEl = document.getElementById("fZipAi");
+        if (fZipAiEl) fZipAiEl.style.display = "none";
         const detailWrap = document.getElementById("fAddrDetailWrap");
         if (detailWrap) detailWrap.style.display = "block";
         const curAuth = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : { phone: "", pin: "" };
