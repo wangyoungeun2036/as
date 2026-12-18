@@ -1443,7 +1443,7 @@
       <h1 id="storeTitle">AS 안내</h1>
       <div style="display:flex;gap:6px;flex-shrink:0;align-items:center;">
         <button type="button" class="settings-btn" id="openSettingsBtn" style="display:none;">매장 설정</button>
-        <button type="button" class="settings-btn" id="copyTopLinkBtn">🔗 링크 복사</button>
+        <button type="button" class="settings-btn" id="copyTopLinkBtn">🔗 메인 링크</button>
         <button type="button" class="settings-btn" id="adminToggleBtn">🔒 관리자</button>
       </div>
     </header>
@@ -3265,7 +3265,7 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
         const catItems = getOrderedCatItems(currentCat, all);
         const catLabel = getCatName(currentCat);
         root.innerHTML = `
-          <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backHomeBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="copyListLinkBtn" style="position:static;margin:0 0 0 auto;background:#0f172a;">🔗 링크 복사</button></div>
+          <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backHomeBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="copyListLinkBtn" style="position:static;margin:0 0 0 auto;background:#0f172a;">🔗 현재창 링크</button></div>
           <div class="section-head">
             <h2 class="section-title">${escapeHtml(catLabel)}</h2>
             ${isAdmin ? `<div style="display:flex;gap:6px;"><button type="button" class="add-btn" id="editCatHereBtn">이름 수정</button><button type="button" class="add-btn" id="openAddHereBtn">+ 추가</button></div>` : ""}
@@ -3502,7 +3502,7 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
         `;
       });
       root.innerHTML = `
-        <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backListBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="detailHomeBtn" style="position:static;margin:0;background:#4f46e5;">🏠 대분류</button><button type="button" class="back-btn" id="copyDetailLinkBtn" style="position:static;margin:0 0 0 auto;background:#0f172a;">🔗 링크 복사</button></div>
+        <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backListBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="detailHomeBtn" style="position:static;margin:0;background:#4f46e5;">🏠 대분류</button><button type="button" class="back-btn" id="copyDetailLinkBtn" style="position:static;margin:0 0 0 auto;background:#0f172a;">🔗 현재창 링크</button></div>
         <div class="detail-box">
           <div class="detail-head">
             <div class="detail-title-wrap">
@@ -3696,7 +3696,7 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
 
     // Top Link Copy
     const copyTopLinkBtn = document.getElementById("copyTopLinkBtn");
-    if (copyTopLinkBtn) copyTopLinkBtn.onclick = () => copyShareLink(currentView, currentCat, currentId);
+    if (copyTopLinkBtn) copyTopLinkBtn.onclick = () => copyShareLink("home", "", "");
 
     // Admin Modal
     const adminModal = document.getElementById("adminModal");
