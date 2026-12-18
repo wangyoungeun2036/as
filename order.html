@@ -13821,7 +13821,7 @@
         };
         renderProdSummary();
       }
-      {
+      if (adminSubTab === "ledger" && document.getElementById("taxBizExportBox")) {
         const tStartEl = document.getElementById("taxExpStart");
         const tEndEl = document.getElementById("taxExpEnd");
         const tOnlyEl = document.getElementById("taxExpOnlyWant");
@@ -13838,7 +13838,7 @@
           const onlyWant = !!(tOnlyEl && tOnlyEl.checked);
           return orders.filter((o) => {
             if (!o) return false;
-            const dStr = orderKstDateKey(o);
+            const dStr = String(displayKst24(o.date) || "").slice(0, 10);
             if (sDate && (!dStr || dStr < sDate)) return false;
             if (eDate && (!dStr || dStr > eDate)) return false;
             if (onlyWant && !(o.taxInvoice && o.taxInvoice.want)) return false;
