@@ -17558,64 +17558,19 @@
       }
       box.style.display = "block";
       const delivType = (orderObj.deliveryType || window.__selectedDeliveryType || "택배");
-      const addrs = loadAddrs();
-      const selAddr = orderObj.addr || null;
-      const taxMode = window.__taxMode || "none";
-      const taxWant = (taxMode === "addr" || taxMode === "manual");
-      const hasAddrs = !orderObj.isGuest && Array.isArray(addrs) && addrs.length > 0;
-      const activeTaxMode = taxWant ? ((taxMode === "addr" && hasAddrs) ? "addr" : "manual") : "none";
-      if (taxWant && activeTaxMode === "addr" && (!window.__taxAddrId || !addrs.some(x => x && x.id === window.__taxAddrId))) {
-        window.__taxAddrId = (selAddr && selAddr.id) ? selAddr.id : (addrs[0] ? addrs[0].id : "");
-      }
-      const taxMan = window.__taxManual || { bizName: "", bizNo: "", email: "" };
-      const taxAddrChips = hasAddrs ? addrs.map(a => {
-        const isSel = (window.__taxAddrId === a.id);
-        const sub = a.bizNo ? (" · " + a.bizNo) : (a.name && a.name !== a.nick ? (" · " + a.name) : "");
-        return `<button type="button" data-tax-addr="${escapeHtml(a.id)}" style="padding:7px 9px;border-radius:8px;border:2px solid ${isSel ? '#059669' : '#cbd5e1'};background:${isSel ? '#ecfdf5' : '#fff'};color:${isSel ? '#065f46' : '#334155'};font-size:12px;font-weight:800;cursor:pointer;text-align:left;line-height:1.3;">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.bizName || a.nick || a.name || "사업자")}${escapeHtml(sub)}</button>`;
-      }).join("") : "";
-      const chosenTaxAddr = hasAddrs ? addrs.find(a => a && a.id === window.__taxAddrId) : null;
+      window.__taxMode = "none";
+      orderObj.taxInvoice = null;
 
       box.innerHTML = `
         <div style="display:flex;gap:8px;">
           <button type="button" class="btn" data-deliv-type="택배" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '택배' ? '#1d4ed8' : '#cbd5e1'};background:${delivType === '택배' ? '#eff6ff' : '#fff'};color:${delivType === '택배' ? '#1d4ed8' : '#475569'};">📦 택배 (기본)</button>
           <button type="button" class="btn" data-deliv-type="퀵" style="flex:1;padding:9px;font-size:13.5px;border:2px solid ${delivType === '퀵' ? '#dc2626' : '#cbd5e1'};background:${delivType === '퀵' ? '#fef2f2' : '#fff'};color:${delivType === '퀵' ? '#dc2626' : '#475569'};">🏍️ 퀵 요청</button>
         </div>
-        <div style="margin-top:8px;padding:9px 10px;border:1.5px solid ${taxWant ? '#6ee7b7' : '#e2e8f0'};border-radius:11px;background:${taxWant ? '#f0fdf4' : '#f8fafc'};">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:7px;flex-wrap:wrap;">
-            <span style="font-size:12.5px;font-weight:900;color:#0f172a;">🧾 세금계산서 발행</span>
-            <span style="font-size:11px;font-weight:700;color:#64748b;">선택사항 · 안 골라도 주문 저장</span>
-          </div>
-          <div style="display:flex;gap:6px;">
-            <button type="button" data-tax-toggle="none" style="flex:1;padding:8px 6px;border-radius:8px;border:2px solid ${!taxWant ? '#334155' : '#cbd5e1'};background:${!taxWant ? '#fff' : '#f8fafc'};color:${!taxWant ? '#0f172a' : '#64748b'};font-size:12.5px;font-weight:900;cursor:pointer;">선택 안 함</button>
-            <button type="button" data-tax-toggle="want" style="flex:1.25;padding:8px 6px;border-radius:8px;border:2px solid ${taxWant ? '#059669' : '#cbd5e1'};background:${taxWant ? '#ecfdf5' : '#fff'};color:${taxWant ? '#065f46' : '#334155'};font-size:12.5px;font-weight:900;cursor:pointer;">🧾 세금계산서 발행</button>
-          </div>
-          ${taxWant ? `
-            <div style="margin-top:8px;">
-              ${hasAddrs ? `
-                <div style="font-size:11.5px;font-weight:800;color:#065f46;margin-bottom:5px;">발행할 사업자를 선택하세요 (다중 주소·사업자 선택 가능)</div>
-                <div style="display:flex;flex-wrap:wrap;gap:5px;">
-                  ${taxAddrChips}
-                  <button type="button" data-tax-toggle="manual" style="padding:7px 9px;border-radius:8px;border:2px solid ${activeTaxMode === 'manual' ? '#059669' : '#cbd5e1'};background:${activeTaxMode === 'manual' ? '#ecfdf5' : '#fff'};color:${activeTaxMode === 'manual' ? '#065f46' : '#475569'};font-size:12px;font-weight:800;cursor:pointer;">✏️ 직접 입력</button>
-                </div>
-                ${activeTaxMode === "addr" && chosenTaxAddr ? `<div style="margin-top:6px;padding:6px 8px;background:#fff;border:1px solid #a7f3d0;border-radius:7px;font-size:11.5px;color:#065f46;line-height:1.45;"><b>선택된 사업자:</b> ${escapeHtml(chosenTaxAddr.bizName || chosenTaxAddr.nick || chosenTaxAddr.name || "")}${chosenTaxAddr.bizNo ? ` · ${escapeHtml(chosenTaxAddr.bizNo)}` : ""}<br/><span style="color:#475569;">${escapeHtml(chosenTaxAddr.addr || "")}</span></div>` : ""}
-              ` : ""}
-              ${activeTaxMode === "manual" ? `
-                <div style="display:flex;flex-direction:column;gap:5px;margin-top:${hasAddrs ? '7px' : '0'};">
-                  <input type="text" id="taxManualBizName" value="${escapeHtml(taxMan.bizName || "")}" placeholder="상호명 (선택 · 비워둬도 저장)" style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #a7f3d0;border-radius:7px;font-size:12.5px;background:#fff;" />
-                  <div style="display:flex;gap:5px;">
-                    <input type="text" id="taxManualBizNo" value="${escapeHtml(taxMan.bizNo || "")}" placeholder="사업자번호 (선택)" style="flex:1;min-width:0;box-sizing:border-box;padding:7px 9px;border:1px solid #a7f3d0;border-radius:7px;font-size:12.5px;background:#fff;" />
-                    <input type="email" id="taxManualEmail" value="${escapeHtml(taxMan.email || "")}" placeholder="이메일 (선택)" style="flex:1;min-width:0;box-sizing:border-box;padding:7px 9px;border:1px solid #a7f3d0;border-radius:7px;font-size:12.5px;background:#fff;" />
-                  </div>
-                </div>
-              ` : ""}
-            </div>
-          ` : ""}
-        </div>
       `;
 
       const refreshPreview = () => {
         orderObj.deliveryType = window.__selectedDeliveryType || "택배";
-        orderObj.taxInvoice = buildCurrentTaxInvoice(selAddr);
+        orderObj.taxInvoice = null;
         try { renderReceiptImage(orderObj, false); } catch (_) {}
       };
       box.querySelectorAll("[data-deliv-type]").forEach(btn => {
@@ -17624,40 +17579,6 @@
           refreshPreview();
           renderReceiptExtraOptions(orderObj, false);
         };
-      });
-      box.querySelectorAll("[data-tax-toggle]").forEach(btn => {
-        btn.onclick = () => {
-          const act = btn.getAttribute("data-tax-toggle");
-          if (act === "none") window.__taxMode = "none";
-          else if (act === "manual") window.__taxMode = "manual";
-          else {
-            const hasA = !orderObj.isGuest && Array.isArray(loadAddrs()) && loadAddrs().length > 0;
-            window.__taxMode = hasA ? "addr" : "manual";
-            if (hasA && !window.__taxAddrId) window.__taxAddrId = (selAddr && selAddr.id) || getSelectedAddrId() || (loadAddrs()[0] && loadAddrs()[0].id) || "";
-          }
-          refreshPreview();
-          renderReceiptExtraOptions(orderObj, false);
-        };
-      });
-      box.querySelectorAll("[data-tax-addr]").forEach(btn => {
-        btn.onclick = () => {
-          window.__taxMode = "addr";
-          window.__taxAddrId = btn.getAttribute("data-tax-addr") || "";
-          refreshPreview();
-          renderReceiptExtraOptions(orderObj, false);
-        };
-      });
-      const syncTaxManual = () => {
-        window.__taxManual = {
-          bizName: (document.getElementById("taxManualBizName")?.value || "").trim(),
-          bizNo: (document.getElementById("taxManualBizNo")?.value || "").trim(),
-          email: (document.getElementById("taxManualEmail")?.value || "").trim()
-        };
-        orderObj.taxInvoice = buildCurrentTaxInvoice(selAddr);
-      };
-      ["taxManualBizName", "taxManualBizNo", "taxManualEmail"].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.addEventListener("input", syncTaxManual);
       });
     }
 
