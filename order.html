@@ -368,28 +368,32 @@
       z-index: 30;
       background: #0f172a;
       color: #fff;
-      padding: 8px 14px calc(10px + env(safe-area-inset-bottom));
+      padding: 6px 12px calc(8px + env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
       align-items: stretch;
-      gap: 8px;
+      gap: 5px;
       box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.2);
     }
     .cat-tabs {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 4px;
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 3px;
     }
     .cat-tab-btn {
+      flex: 1 1 0;
+      min-width: 0;
       border: 1px solid rgba(148, 163, 184, 0.45);
       background: rgba(255, 255, 255, 0.08);
       color: #e2e8f0;
-      border-radius: 9px;
-      padding: 7px 1px;
-      font-size: 11.5px;
+      border-radius: 8px;
+      padding: 6px 1px;
+      font-size: 11px;
       font-weight: 800;
       cursor: pointer;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       text-align: center;
     }
     .cat-tab-btn.active {
@@ -703,9 +707,9 @@
           <button type="button" onclick="this.innerHTML='⏳ 새로고침 중'; this.disabled=true; try{sessionStorage.setItem('ord_force_sync','1');}catch(_){} setTimeout(function(){location.reload();}, 60);" style="padding:5px 11px;border-radius:999px;border:1.5px solid #eab308;background:#facc15;color:#111827;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;">↻ 새로고침</button>
         </div>
       </div>
-      <div style="display:flex;flex-direction:column;align-items:stretch;gap:6px;flex:0 0 auto;">
-        <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});" style="justify-content:center;padding:5px 10px;font-size:12px;font-weight:900;">🧾 영수증. 계좌</button>
-        <button type="button" class="btn btn-primary" id="openOrderModalBtn" style="min-height:60px;padding:12px 18px;font-size:15.5px;display:flex;align-items:center;justify-content:center;border:2px solid #93c5fd;animation:cartBtnSparkle 1.2s ease-in-out infinite;">🛒 장바구니 · 주문</button>
+      <div style="display:flex;flex-direction:column;align-items:stretch;gap:4px;flex:0 0 auto;">
+        <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});" style="justify-content:center;padding:4px 10px;font-size:11.5px;font-weight:900;">🧾 영수증. 계좌</button>
+        <button type="button" class="btn btn-primary" id="openOrderModalBtn" style="min-height:50px;padding:10px 16px;font-size:15px;display:flex;align-items:center;justify-content:center;border:2px solid #93c5fd;animation:cartBtnSparkle 1.2s ease-in-out infinite;">🛒 장바구니 · 주문</button>
       </div>
     </div>
   </div>
