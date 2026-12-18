@@ -8709,7 +8709,13 @@
         _addrFromOrderModal = false;
         _addrFormOpen = false;
         switchTab("order", { noHistory: true });
-        setTimeout(() => { openOrderModalNow(); }, 60);
+        setTimeout(() => {
+          openOrderModalNow();
+          if (loadAddrs().some(a => !isBizAddr(a))) {
+            _guestOrderStep = 2;
+            renderOrderModalBody();
+          }
+        }, 60);
       };
       const openAddrFormInTab = () => {
         editingAddrId = null;
@@ -17860,6 +17866,13 @@
       if (_guestOrderStep === 1) {
         if (!picked.length) {
           showToast("장바구니가 비었어요 · 먼저 상품을 골라 주세요.");
+          return;
+        }
+        const hasSavedAddr = loadAddrs().some(a => !isBizAddr(a));
+        if (!hasSavedAddr && !_guestOrderMode) {
+          _addrFromOrderModal = true;
+          document.getElementById("orderModal").classList.remove("open");
+          switchTab("address");
           return;
         }
         _guestOrderStep = 2;
