@@ -767,6 +767,17 @@
     </div>
   </div>
 
+  <div class="modal-bg" id="daumAddrSearchModal" style="z-index:101;">
+    <div class="modal-sheet" style="max-width:480px;padding:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <h2 style="margin:0;font-size:16px;font-weight:900;color:#0f766e;">🔍 주소 검색 (도로명·지번·건물명)</h2>
+        <button type="button" class="mini-btn" id="daumAddrSearchCloseBtn" style="padding:5px 10px;background:#f1f5f9;color:#334155;border-color:#cbd5e1;font-weight:800;">✕ 닫기</button>
+      </div>
+      <div style="font-size:12px;color:#475569;margin-bottom:8px;">주소를 검색해서 선택하면 기본주소와 우편번호가 자동으로 들어가고, 상세주소만 이어서 입력하시면 됩니다.</div>
+      <div id="daumAddrSearchHost" style="width:100%;height:420px;border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;background:#fff;"></div>
+    </div>
+  </div>
+
   <div class="modal-bg modal-keyboard" id="firstAuthModal" style="z-index:99;">
     <div class="modal-sheet" style="max-width:440px;">
       <h2 style="margin:0 0 6px;font-size:17px;font-weight:900;color:#1e3a8a;">🔑 첫 등록 안내</h2>
@@ -8531,13 +8542,14 @@
           </div>
           <div style="margin-bottom:8px;"><button type="button" class="va-addr-sparkle-btn" onclick="window.__openVoiceAddrModal && window.__openVoiceAddrModal()" style="width:100%;padding:11px 12px;border-radius:12px;border:2px solid #8b5cf6;background:linear-gradient(135deg,#ede9fe 0%,#dbeafe 100%);color:#4c1d95;font-size:14px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">🎤 말로 주소 등록하기</button>
             <button type="button" id="textAutoAddrOpenBtn" style="width:100%;margin-top:6px;padding:10px 12px;border-radius:12px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:13.5px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">📋 자동변환 텍스트 등록</button>
+            ${adminUnlocked ? `<button type="button" id="searchAddrRegOpenBtn" style="width:100%;margin-top:6px;padding:10px 12px;border-radius:12px;border:1.5px solid #34d399;background:#ecfdf5;color:#047857;font-size:13.5px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">🔍 주소 검색으로 등록 <span style="font-size:11px;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">테스트</span></button>` : ""}
           </div>
           <div id="addrTabFormBox" style="display:${showForm ? "block" : "none"};${showForm ? "border-top:1px dashed #cbd5e1;padding-top:12px;" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
               <span style="font-size:13px;font-weight:900;color:#0f172a;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">${editingAddrId ? "✏️ 배송지 수정" : "➕ 새 배송지 등록"}${!editingAddrId && _activeAddrSlotNo ? `<span style="padding:2px 9px;border-radius:999px;background:#dbeafe;color:#1d4ed8;border:1.5px solid #93c5fd;font-size:12px;font-weight:900;">📍 ${_activeAddrSlotNo}번 주소 등록 중</span>` : ""}</span>
               <button type="button" class="mini-btn" id="addrFormCloseBtn" style="padding:3px 8px;font-size:11.5px;color:#64748b;">✕ 닫기</button>
             </div>
-            <div class="field" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
+            <div class="field" id="bulkAddrFieldBox" style="background:#f8fafc;padding:10px;border-radius:10px;border:1px dashed #94a3b8;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
                 <label style="margin:0;">📋 주소+연락처 통째로 붙여넣기 <span style="font-size:15px;font-weight:900;color:#1d4ed8;">🤖 AI 자동 분리</span></label>
                 <button type="button" class="mini-btn" id="toggleAddrExtraBtn" style="flex-shrink:0;padding:5px 10px;font-size:12px;background:#fff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">✏️ 직접 입력</button>
@@ -8558,7 +8570,17 @@
                   <button type="button" class="mini-btn" onclick="startPhoneVoiceInput('fPhone', this)" style="flex:0 0 auto;background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;font-weight:900;padding:8px 10px;">🎤 음성</button>
                 </div>
               </div>
-              <div class="field"><label>배송 주소 (상세주소 포함)</label><input id="fAddr" placeholder="서울시 ..." /></div>
+              <div class="field">
+                <label>배송 주소 (기본주소 · 상세주소 포함)</label>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <input id="fAddr" placeholder="서울시 ..." style="flex:1;min-width:0;" />
+                  ${adminUnlocked ? `<button type="button" class="mini-btn" id="fAddrSearchBtn" style="flex:0 0 auto;background:#ecfdf5;border-color:#6ee7b7;color:#047857;font-weight:900;padding:8px 10px;">🔍 주소 검색</button>` : ""}
+                </div>
+              </div>
+              <div class="field" id="fAddrDetailWrap" style="display:none;">
+                <label>상세주소 (동·호수·층·매장명)</label>
+                <input id="fAddrDetail" placeholder="예: 1층 101호 / 상가 2층 토이즈팝" />
+              </div>
               <div class="field">
                 <label>우편번호 (주소로 자동 인식 · 고칠 수 있어요)</label>
                 <div style="display:flex;gap:6px;">
@@ -8657,6 +8679,82 @@
       if (textAutoBtn) textAutoBtn.onclick = () => {
         _activeAddrSlotNo = (loadAddrs().length || 0) + 1;
         openAddrFormInTab();
+      };
+      const openDaumAddrSearchModal = (onPicked) => {
+        const modal = document.getElementById("daumAddrSearchModal");
+        const host = document.getElementById("daumAddrSearchHost");
+        const closeBtn = document.getElementById("daumAddrSearchCloseBtn");
+        if (!modal || !host) { showToast("주소 검색창을 열 수 없어요."); return; }
+        const closeModal = () => { modal.classList.remove("open"); host.innerHTML = ""; };
+        if (closeBtn) closeBtn.onclick = closeModal;
+        modal.onclick = (e) => { if (e && e.target === modal) closeModal(); };
+        modal.classList.add("open");
+        host.innerHTML = `<div style="padding:40px 14px;text-align:center;color:#64748b;font-size:13px;">🔍 주소 검색창을 불러오는 중...</div>`;
+        loadDaumPostcodeScript((ok) => {
+          if (!ok || !window.daum || !window.daum.Postcode) {
+            closeModal();
+            showToast("주소 검색창을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
+            return;
+          }
+          host.innerHTML = "";
+          try {
+            new window.daum.Postcode({
+              width: "100%",
+              height: "100%",
+              oncomplete: (data) => {
+                const zip = normalizeZip(data.zonecode);
+                let base = String(data.roadAddress || data.jibunAddress || data.address || "").trim();
+                const bname = String(data.buildingName || "").trim();
+                if (base && bname && base.indexOf(bname) === -1) base += ` (${bname})`;
+                closeModal();
+                if (typeof onPicked === "function") onPicked({ zip, base, data });
+              }
+            }).embed(host);
+          } catch (_) {
+            closeModal();
+            showToast("주소 검색창을 열지 못했어요.");
+          }
+        });
+      };
+      const applyPickedSearchAddr = (picked) => {
+        const fBox = document.getElementById("addrTabFormBox");
+        if (fBox) fBox.style.display = "block";
+        const bulkBox = document.getElementById("bulkAddrFieldBox");
+        if (bulkBox) bulkBox.style.display = "none";
+        const extra = document.getElementById("addrExtraFields");
+        if (extra) extra.style.display = "block";
+        const tbtn = document.getElementById("toggleAddrExtraBtn");
+        if (tbtn) tbtn.textContent = "🔼 접기";
+        const fAddrEl = document.getElementById("fAddr");
+        if (fAddrEl) fAddrEl.value = picked.base || "";
+        const fZipEl = document.getElementById("fZip");
+        if (fZipEl) fZipEl.value = picked.zip || "";
+        window.__searchAddrZipStd = picked.base || "";
+        if (typeof showAddrAiZip === "function" && picked.zip) {
+          showAddrAiZip({ zip: picked.zip, std: picked.base || "" });
+        }
+        const detailWrap = document.getElementById("fAddrDetailWrap");
+        if (detailWrap) detailWrap.style.display = "block";
+        const detailEl = document.getElementById("fAddrDetail");
+        setTimeout(() => {
+          if (detailEl) {
+            try { detailEl.focus(); detailEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
+          }
+        }, 80);
+      };
+      const searchAddrRegOpenBtn = document.getElementById("searchAddrRegOpenBtn");
+      if (searchAddrRegOpenBtn) searchAddrRegOpenBtn.onclick = () => {
+        openDaumAddrSearchModal((picked) => {
+          _activeAddrSlotNo = (loadAddrs().length || 0) + 1;
+          editingAddrId = null;
+          _addrFormOpen = true;
+          render();
+          setTimeout(() => { applyPickedSearchAddr(picked); }, 40);
+        });
+      };
+      const fAddrSearchBtn = document.getElementById("fAddrSearchBtn");
+      if (fAddrSearchBtn) fAddrSearchBtn.onclick = () => {
+        openDaumAddrSearchModal((picked) => { applyPickedSearchAddr(picked); });
       };
       const addrLinkBtn = document.getElementById("addrCopyDirectLinkBtn");
       if (addrLinkBtn) addrLinkBtn.onclick = () => {
@@ -8920,11 +9018,14 @@
         let name = document.getElementById("fName").value.trim();
         let phone = document.getElementById("fPhone").value.trim();
         let addr = document.getElementById("fAddr").value.trim();
+        const addrDetail = (document.getElementById("fAddrDetail")?.value || "").trim();
+        if (addr && addrDetail) addr = (addr + " " + addrDetail).trim();
         let memo = document.getElementById("fMemo").value.trim();
         const zipEl = document.getElementById("fZip");
         let zip = normalizeZip(zipEl ? zipEl.value : "");
-        let zipSrc = zip ? "manual" : "";   // 손님이 직접 넣은 번호
-        let zipStd = "";
+        let zipSrc = zip ? (window.__searchAddrZipStd ? "search" : "manual") : "";   // 손님이 직접 넣은 번호 또는 주소 검색
+        let zipStd = window.__searchAddrZipStd || "";
+        window.__searchAddrZipStd = "";
         const bulkRaw = (document.getElementById("bulkAddrInput")?.value || "").trim();
         let parsedBulk = false;
         if (!addr && bulkRaw) {
@@ -9030,7 +9131,7 @@
         if (!previewOk || !previewOk.ok) {
           // 🗑️ 삭제(취소): 아무것도 등록하지 않고, 입력한 내용도 비웁니다
           if (previewOk && previewOk.cancel) {
-            ["fNick", "fName", "fPhone", "fAddr", "fMemo", "fZip"].forEach(function (id) {
+            ["fNick", "fName", "fPhone", "fAddr", "fAddrDetail", "fMemo", "fZip"].forEach(function (id) {
               const el = document.getElementById(id); if (el) el.value = "";
             });
             const bulkEl = document.getElementById("bulkAddrInput");
