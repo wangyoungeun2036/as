@@ -17598,8 +17598,7 @@
         showToast(pendingPicked.length ? "변환 대기중인 상품은 주문할 수 없어요" : "먼저 주문할 상품을 담아 주세요.");
         return;
       }
-      // 📍 저장된 배송지가 2개 이상이면 “어디로 보낼까요?”를 먼저 띄웁니다
-      if (loadAddrs().length >= 2 && openAddrPickModal()) return;
+      // 주문 시작 시 바로 상품 확인(1단계)부터 진행합니다 (어디로 보낼까요 창은 앞단에서 띄우지 않음)
       openOrderModalNow();
     };
     (function setupAddrPickModal() {
