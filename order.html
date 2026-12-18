@@ -17150,23 +17150,18 @@
               <button type="button" id="modalSearchAddrRegBtn" style="width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #10b981;background:#ecfdf5;color:#047857;font-size:13.5px;font-weight:900;cursor:pointer;">🔍 주소 검색으로 등록</button>
             </div>
             <div id="modalBulkAddrWrap" style="display:none;margin-top:10px;border:1.5px dashed #60a5fa;border-radius:11px;padding:10px;background:#f8fbff;">
-              <div style="font-size:12.5px;font-weight:900;color:#1d4ed8;margin-bottom:6px;">📋 주소+연락처를 통째로 붙여넣으면 바로 등록돼요</div>
+              <div style="font-size:12.5px;font-weight:900;color:#1d4ed8;margin-bottom:6px;">📋 주소+연락처를 통째로 붙여넣고 아래 [주문서 미리보기]를 누르세요</div>
               <textarea id="ordBulkAddrInput" rows="4" placeholder="예시)
 김하나 01011112222
 서울시 강서구 국회대로7길 126
 문앞에 놔주세요" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #93c5fd;border-radius:9px;font-size:13px;background:#fff;resize:vertical;"></textarea>
-              <div style="text-align:center;margin-top:8px;">
-                <button type="button" class="btn btn-primary" id="ordInlineAddrSaveBtn" style="width:65%;min-width:170px;margin:0 auto;padding:10px;font-size:13.5px;border-radius:12px;">⚡ 주소 확인 · 등록하기</button>
-              </div>
             </div>
             <div id="modalSearchAddrWrap" style="display:${pickedModalAddr ? "block" : "none"};margin-top:10px;border:1.5px solid #10b981;border-radius:11px;padding:10px;background:#f0fdf4;">
               <div style="font-size:12.5px;font-weight:900;color:#065f46;margin-bottom:6px;">📍 선택한 주소 <span id="mSearchZipBadge" style="color:#047857;">${pickedModalAddr && pickedModalAddr.zip ? `[${escapeHtml(pickedModalAddr.zip)}]` : ""}</span></div>
               <div id="mSearchBaseAddr" style="font-size:13px;font-weight:800;color:#0f172a;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;margin-bottom:8px;">${pickedModalAddr ? escapeHtml(pickedModalAddr.base || "") : ""}</div>
               <div class="field" style="margin-bottom:7px;"><label>상세주소 (없으면 비워두세요)</label><input id="mAddrDetail" placeholder="예: 101호, 2층 (없으면 그냥 넘어가세요)" /></div>
               <div class="field" style="margin-bottom:7px;"><label>상호 · 받는 분</label><input id="mAddrName" placeholder="예: 토이즈팝 게임장 / 홍길동" /></div>
-              <div class="field" style="margin-bottom:7px;"><label>연락처 (전화번호)</label><input id="mAddrPhone" type="tel" inputmode="numeric" placeholder="01012345678" /></div>
-              ${needPinM ? `<div class="field" style="margin-bottom:7px;"><label>🔑 내 4자리 PIN 번호 (다음 주문 자동 기억)</label><input id="mAddrPin" type="tel" inputmode="numeric" maxlength="4" placeholder="숫자 4자리" autocomplete="off" style="-webkit-text-security:disc;" /></div>` : ""}
-              <button type="button" class="btn btn-primary" id="modalSearchAddrSaveBtn" style="width:100%;padding:11px;font-size:14px;border-radius:10px;">⚡ 이 주소로 등록하기</button>
+              <div class="field" style="margin-bottom:0;"><label>연락처 (전화번호)</label><input id="mAddrPhone" type="tel" inputmode="numeric" placeholder="01012345678" /></div>
             </div>
           </div>`;
       }
@@ -18086,8 +18081,47 @@
         const addrs = loadAddrs();
         selAddr = addrs.find(a => a.id === getSelectedAddrId()) || addrs[0];
         if (!selAddr) {
-          showToast("먼저 받을 배송지를 등록해 주세요.");
-          return;
+          const searchWrapOpen = document.getElementById("modalSearchAddrWrap")?.style.display !== "none" && (window.__modalPickedAddr || (document.getElementById("mSearchBaseAddr")?.textContent || "").trim());
+          const bulkRawIn = (document.getElementById("ordBulkAddrInput")?.value || "").trim();
+          if (searchWrapOpen) {
+            const picked = window.__modalPickedAddr;
+            const base = picked && picked.base ? String(picked.base).trim() : (document.getElementById("mSearchBaseAddr")?.textContent || "").trim();
+            const zip = picked && picked.zip ? String(picked.zip).trim() : "";
+            const detail = (document.getElementById("mAddrDetail")?.value || "").trim();
+            const nameVal = (document.getElementById("mAddrName")?.value || "").trim();
+            const phoneVal = (document.getElementById("mAddrPhone")?.value || "").trim();
+            if (!base) { showToast("먼저 🔍 주소 검색으로 주소를 선택해 주세요."); return; }
+            if (!nameVal) { showToast("상호 · 받는 분을 입력해 주세요."); document.getElementById("mAddrName")?.focus(); return; }
+            if (!isValidReceiverPhone(phoneVal)) { showToast("올바른 연락처를 입력해 주세요."); document.getElementById("mAddrPhone")?.focus(); return; }
+            const authNowS = loadCustomerAuth();
+            if (!(authNowS.phone && String(authNowS.pin || "").length === 4)) {
+              const gotS = await openFirstAuthModal(String(phoneVal || "").replace(/\D/g, ""));
+              if (!gotS) return;
+            }
+            const fullAddr = detail ? `${base} ${detail}` : base;
+            const rec = await registerAddressInline({ nick: nameVal, name: nameVal, phone: phoneVal, addr: fullAddr, zip });
+            if (!rec) return;
+            window.__modalPickedAddr = null;
+            selAddr = rec;
+            renderOrderModalBody();
+            render();
+          } else if (bulkRawIn) {
+            const authNowB = loadCustomerAuth();
+            if (!(authNowB.phone && String(authNowB.pin || "").length === 4)) {
+              let guessPhone = "";
+              try { guessPhone = String(parseBulkAddress(bulkRawIn).phone || "").replace(/\D/g, ""); } catch (_) { guessPhone = ""; }
+              const gotB = await openFirstAuthModal(guessPhone);
+              if (!gotB) return;
+            }
+            const rec = await registerAddressInline({ bulkRaw: bulkRawIn });
+            if (!rec) return;
+            selAddr = rec;
+            renderOrderModalBody();
+            render();
+          } else {
+            showToast("먼저 받을 배송지를 등록해 주세요.");
+            return;
+          }
         }
         const authNow = loadCustomerAuth();
         if (!(authNow.phone && String(authNow.pin || "").length === 4)) {
