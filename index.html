@@ -2738,23 +2738,25 @@
     window.__asUserNavigated = false;
 
     function applyInitUrlParams() {
-      if (_initUrlId) {
-        const targetItem = getAllItems().find(it => String(it.id) === String(_initUrlId));
-        if (targetItem) {
-          currentCat = targetItem.category;
-          currentId = targetItem.id;
-          currentView = "detail";
-          return true;
+      try {
+        if (_initUrlId) {
+          const targetItem = getAllItems().find(it => String(it.id) === String(_initUrlId));
+          if (targetItem) {
+            currentCat = targetItem.category;
+            currentId = targetItem.id;
+            currentView = "detail";
+            return true;
+          }
+        } else if (_initUrlCat) {
+          const cats = typeof getOrderedCategories === "function" ? getOrderedCategories() : [];
+          if (cats.includes(_initUrlCat) || getAllItems().some(it => it.category === _initUrlCat)) {
+            currentCat = _initUrlCat;
+            currentId = "";
+            currentView = "list";
+            return true;
+          }
         }
-      } else if (_initUrlCat) {
-        const cats = getCategories();
-        if (cats.includes(_initUrlCat)) {
-          currentCat = _initUrlCat;
-          currentId = "";
-          currentView = "list";
-          return true;
-        }
-      }
+      } catch (_) {}
       return false;
     }
     window.__asApplyInitUrl = applyInitUrlParams;
