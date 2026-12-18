@@ -7273,11 +7273,16 @@
         ? Math.max(1, Math.ceil((CART_TTL_MS - (Date.now() - __cartUpdatedAt)) / 60000))
         : 0;
       sumEl.innerHTML = `담긴 상품 ${totalQty}개 · <strong>${totalAmt.toLocaleString("ko-KR")}원</strong>${hasUnpriced ? ' <span style="font-size:11px;color:#cbd5e1;">(미입력 단가 포함)</span>' : ''}${remMin ? ` <span style="font-size:11px;color:#93c5fd;">· ⏱️ ${remMin}분 유지</span>` : ''}`;
+      const showCartBar = activeTab === "order" || (activeTab === "addr" && (totalQty > 0 || _addrFromOrderModal));
       const _cbEl = document.getElementById("cartBar");
-      _cbEl.style.display = activeTab === "order" ? "flex" : "none";
+      _cbEl.style.display = showCartBar ? "flex" : "none";
+      const _pctEl = document.getElementById("prodCatTabs");
+      if (_pctEl) _pctEl.style.display = activeTab === "order" ? "" : "none";
+      const _sfWrap = document.getElementById("searchFabWrap");
+      if (_sfWrap) _sfWrap.style.display = activeTab === "order" ? "flex" : "none";
       const _frWrap = document.getElementById("floatingRefreshWrap");
-      if (_frWrap) _frWrap.style.display = activeTab === "order" ? "none" : "block";
-      const _cbH = activeTab === "order" ? (_cbEl.offsetHeight || 110) : 0;
+      if (_frWrap) _frWrap.style.display = "none";
+      const _cbH = showCartBar ? (_cbEl.offsetHeight || 110) : 0;
       const _bLow = (_cbH > 0 ? (_cbH + 10) : 20) + "px";
       const _bHigh = (_cbH > 0 ? (_cbH + 56) : 66) + "px";
       ["asFloatingWrap", "pendingFloatingWrap"].forEach(function (fid) {
