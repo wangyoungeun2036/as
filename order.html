@@ -14620,7 +14620,7 @@
         };
       });
       document.querySelectorAll("[data-ab-link-client]").forEach(btn => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const ph = normPhone(btn.getAttribute("data-ab-link-client") || "");
           if (!ph) return;
           const q = prompt("이 손님 배송지에 연결할 거래처 코드 또는 상호를 입력해 주세요:", "");
