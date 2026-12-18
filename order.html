@@ -17110,7 +17110,7 @@
       const selAddr = addrs.find(a => a.id === selId) || null;
 
       let addrHtml = "";
-      if (addrs.length) {
+      if (addrs.length && !window.__modalForceNewAddr) {
         const sortedAddrs = addrs.slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
         const addrCardsHtml = sortedAddrs.map(a => {
           const zip = zipOfAddr(a);
@@ -17143,7 +17143,10 @@
         const needPinM = !(authM.phone && String(authM.pin || "").length === 4);
         addrHtml = `
           <div style="margin-bottom:10px;border:1.5px solid #cbd5e1;border-radius:12px;padding:11px;background:#fff;">
-            <div style="font-size:13.5px;font-weight:900;color:#0f172a;margin-bottom:8px;">📍 배송지를 먼저 등록해 주세요</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <div style="font-size:13.5px;font-weight:900;color:#0f172a;">${addrs.length ? "📍 새 배송지 등록" : "📍 배송지를 먼저 등록해 주세요"}</div>
+              ${addrs.length ? `<button type="button" id="modalBackToSavedAddrsBtn" style="border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:11.5px;font-weight:800;padding:4px 8px;border-radius:8px;cursor:pointer;">← 저장된 주소 (${addrs.length})</button>` : ""}
+            </div>
             <div style="display:flex;flex-direction:column;gap:8px;">
               <button type="button" id="modalVoiceAddrRegBtn" style="width:100%;padding:11px 12px;border-radius:12px;border:2px solid #8b5cf6;background:linear-gradient(135deg,#f5f3ff 0%,#eff6ff 100%);color:#4c1d95;font-size:14.5px;font-weight:900;cursor:pointer;">🎤 말로 주소 등록하기</button>
               <button type="button" id="modalBulkAddrRegBtn" style="width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:13.5px;font-weight:900;cursor:pointer;">📋 자동변환 등록 (카톡주문처럼 주소 입력하세요)</button>
@@ -17469,7 +17472,22 @@
         };
       });
 
-      const goAddr = document.getElementById("modalPickOtherAddrBtn") || document.getElementById("modalGoAddrBtn");
+      const pickOtherBtn = document.getElementById("modalPickOtherAddrBtn");
+      if (pickOtherBtn) {
+        pickOtherBtn.onclick = () => {
+          window.__modalForceNewAddr = true;
+          renderOrderModalBody();
+        };
+      }
+      const backSavedBtn = document.getElementById("modalBackToSavedAddrsBtn");
+      if (backSavedBtn) {
+        backSavedBtn.onclick = () => {
+          window.__modalForceNewAddr = false;
+          window.__modalPickedAddr = null;
+          renderOrderModalBody();
+        };
+      }
+      const goAddr = document.getElementById("modalGoAddrBtn");
       const openAddrTabFromModal = () => {
         _addrFromOrderModal = true;
         document.getElementById("orderModal").classList.remove("open");
@@ -18065,7 +18083,7 @@
       } else {
         const addrs = loadAddrs();
         selAddr = addrs.find(a => a.id === getSelectedAddrId()) || addrs[0];
-        if (!selAddr) {
+        if (!selAddr || window.__modalForceNewAddr) {
           const searchWrapOpen = document.getElementById("modalSearchAddrWrap")?.style.display !== "none" && (window.__modalPickedAddr || (document.getElementById("mSearchBaseAddr")?.textContent || "").trim());
           const bulkRawIn = (document.getElementById("ordBulkAddrInput")?.value || "").trim();
           if (searchWrapOpen) {
@@ -18087,6 +18105,7 @@
             const rec = await registerAddressInline({ nick: nameVal, name: nameVal, phone: phoneVal, addr: fullAddr, zip });
             if (!rec) return;
             window.__modalPickedAddr = null;
+            window.__modalForceNewAddr = false;
             selAddr = rec;
             renderOrderModalBody();
             render();
@@ -18100,6 +18119,7 @@
             }
             const rec = await registerAddressInline({ bulkRaw: bulkRawIn });
             if (!rec) return;
+            window.__modalForceNewAddr = false;
             selAddr = rec;
             renderOrderModalBody();
             render();
