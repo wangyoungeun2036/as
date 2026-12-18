@@ -7330,11 +7330,11 @@
       const showCartBar = activeTab === "order" || (isAddrTab && (totalQty > 0 || _addrFromOrderModal));
       const _cbEl = document.getElementById("cartBar");
       _cbEl.style.display = showCartBar ? "flex" : "none";
-      const isSingleAdminFocus = (activeTab === "order" && !!focusItemCode && adminUnlocked);
+      const isSingleFocus = (activeTab === "order" && !!focusItemCode);
       const _pctEl = document.getElementById("prodCatTabs");
-      if (_pctEl) _pctEl.style.display = (activeTab === "order" && !isSingleAdminFocus) ? "" : "none";
+      if (_pctEl) _pctEl.style.display = (activeTab === "order" && !isSingleFocus) ? "" : "none";
       const _sfqEl = document.getElementById("singleFocusQtyBar");
-      if (_sfqEl) _sfqEl.style.display = isSingleAdminFocus ? "grid" : "none";
+      if (_sfqEl) _sfqEl.style.display = isSingleFocus ? "grid" : "none";
       const _sfWrap = document.getElementById("searchFabWrap");
       if (_sfWrap) _sfWrap.style.display = activeTab === "order" ? "flex" : "none";
       const _prevBtn = document.getElementById("addrCartPrevBtn");
@@ -7435,7 +7435,7 @@
           const prodImgs = getProdImgs(p);
           const hasMultiImgs = prodImgs.length > 1;
           const curCat = (p.category && PROD_CATEGORIES.includes(String(p.category))) ? String(p.category) : "기타";
-          if (focusedProd && adminUnlocked) {
+          if (focusedProd) {
             const _sfqBar = document.getElementById("singleFocusQtyBar");
             if (_sfqBar) {
               _sfqBar.innerHTML = `
@@ -7473,10 +7473,7 @@
                 ${isPending ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;"><span style="background:rgba(15,23,42,0.85);color:#fff;font-size:13px;font-weight:900;padding:8px 12px;border-radius:10px;text-align:center;">⏳ 변환 대기중 · 주문 불가</span></div>` : ''}
               </div>
               <div style="position:absolute;top:0;left:0;right:0;z-index:5;padding:12px 14px;pointer-events:none;">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;">
-                  <span style="background:rgba(254,240,138,0.95);color:#713f12;border-radius:999px;padding:3px 9px;font-size:10.5px;font-weight:900;box-shadow:0 2px 6px rgba(0,0,0,0.2);">🧪 테스트중 · 관리자전용</span>
-                  ${p.code ? `<span style="background:rgba(15,23,42,0.68);backdrop-filter:blur(6px);color:#f8fafc;border-radius:999px;padding:3px 9px;font-size:10.5px;font-weight:800;border:1px solid rgba(255,255,255,0.16);">코드 ${escapeHtml(p.code)}</span>` : ""}
-                </div>
+                ${p.code ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;"><span style="background:rgba(15,23,42,0.68);backdrop-filter:blur(6px);color:#f8fafc;border-radius:999px;padding:3px 9px;font-size:10.5px;font-weight:800;border:1px solid rgba(255,255,255,0.16);">상품코드 ${escapeHtml(p.code)}</span></div>` : ""}
                 <div style="color:#fff;font-size:15.5px;font-weight:900;line-height:1.3;letter-spacing:-0.02em;text-shadow:0 1px 6px rgba(0,0,0,0.88),0 0 2px rgba(0,0,0,0.95);">${escapeHtml(displayTitle)}</div>
                 <div style="color:#fde047;font-size:16px;font-weight:900;margin-top:3px;letter-spacing:-0.02em;text-shadow:0 1px 6px rgba(0,0,0,0.88),0 0 2px rgba(0,0,0,0.9);">${isPriceInquiry ? '💬 가격 문의' : `${Number(p.price || 0).toLocaleString()}원`}${specStr ? ` <span style="color:#e2e8f0;font-size:11.5px;font-weight:700;">(${escapeHtml(specStr)})</span>` : ""}</div>
               </div>
@@ -7591,8 +7588,45 @@
         }
       }
 
+      const openSingleProdView = (prod) => {
+        if (!prod) return;
+        const scWrapEl = document.getElementById("appScrollWrap");
+        const savedY = scWrapEl ? scWrapEl.scrollTop : window.scrollY;
+        const trackLabel = (prod.code ? ("[" + prod.code + "] " + prod.title) : prod.title) || "";
+        if (trackLabel && typeof window.__trackOrdView === "function") window.__trackOrdView(trackLabel);
+        focusItemCode = String(prod.code || prod.id);
+        window.__fromListSingleProd = true;
+        if (typeof window.__ordNavPush === "function") {
+          window.__ordNavPush({
+            kind: "singleProd",
+            close: () => {
+              focusItemCode = "";
+              window.__fromListSingleProd = false;
+              render();
+              setTimeout(() => {
+                try {
+                  if (scWrapEl) scWrapEl.scrollTo(0, savedY);
+                  else window.scrollTo(0, savedY);
+                } catch (_) {}
+              }, 30);
+            }
+          });
+        }
+        render();
+        setTimeout(() => {
+          try {
+            if (scWrapEl) scWrapEl.scrollTo(0, 0);
+            else window.scrollTo(0, 0);
+          } catch (_) {}
+        }, 20);
+      };
+
       document.querySelectorAll("[data-show-all-prods]").forEach(btn => {
         btn.onclick = () => {
+          if (window.__fromListSingleProd && typeof window.__ordNavConsume === "function") {
+            window.__ordNavConsume("singleProd");
+            return;
+          }
           const prevFocus = focusItemCode;
           focusItemCode = "";
           if (prevFocus && typeof window.__ordNavPush === "function") {
@@ -7929,6 +7963,10 @@
           if (!zoomSrc) return;
           const pid = img.getAttribute("data-prod-id");
           const prod = getMergedProducts().find(x => x.id === pid);
+          if (!focusedProd && prod) {
+            openSingleProdView(prod);
+            return;
+          }
           const imgs = prod ? getProdImgs(prod) : [zoomSrc];
           const idx = Math.max(0, Number(img.getAttribute("data-zoom-idx")) || 0);
           const title = img.getAttribute("data-zoom-title") || "";
@@ -7954,6 +7992,10 @@
           if (!zsrc) return;
           const pid = zb.getAttribute("data-zprod-id");
           const prod = pid ? getMergedProducts().find(x => x.id === pid) : null;
+          if (!focusedProd && prod) {
+            openSingleProdView(prod);
+            return;
+          }
           const imgs = prod ? getProdImgs(prod) : [zsrc];
           const track = pid ? document.querySelector(`[data-track-prod="${pid}"]`) : null;
           const idx = track ? (Number(track.getAttribute("data-active-idx")) || 0) : 0;
@@ -19138,7 +19180,7 @@
       const scWrap = document.getElementById("shortcutFloatingWrap");
       if (scWrap) {
         const isStandalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-        scWrap.style.display = (activeTab !== "admin" && !isStandalone && !(focusItemCode && adminUnlocked)) ? "block" : "none";
+        scWrap.style.display = (activeTab !== "admin" && !isStandalone && !focusItemCode) ? "block" : "none";
         scWrap.style.bottom = (activeTab === "order") ? "calc(176px + env(safe-area-inset-bottom))" : "calc(20px + env(safe-area-inset-bottom))";
       }
       const upBtn = document.getElementById("upcomingCatTabBtn");
