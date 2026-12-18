@@ -4420,8 +4420,9 @@
       return { ok: _kakaoState === "ok", candidates: out };
     }
 
-    // 무료 지도(Nominatim)에 주소 하나를 물어본다. ok=false 는 '서비스에 못 닿음'
+    // 🌐 해외 OpenStreetMap(Nominatim) 주소 전송 차단 — 개인정보 보호를 위해 국내 카카오 서버 프록시만 사용합니다
     async function nominatimQuery(q, timeoutMs) {
+      return { ok: false, items: [] };
       const wait = 1100 - (Date.now() - _zipLastCallAt);
       if (wait > 0) await new Promise(r => setTimeout(r, wait));
       _zipLastCallAt = Date.now();
@@ -4475,8 +4476,9 @@
       }
     }
 
-    // 좌표 → 그 자리의 주소. 우편번호 태그가 없는 장소(단지·건물)의 우편번호를 얻는 마지막 수단입니다
+    // 🌐 해외 OpenStreetMap(Nominatim) 좌표 역조회 차단
     async function nominatimReverseQuery(lat, lon, timeoutMs) {
+      return null;
       const wait = 1100 - (Date.now() - _zipLastCallAt);
       if (wait > 0) await new Promise(r => setTimeout(r, wait));
       _zipLastCallAt = Date.now();
@@ -13436,7 +13438,7 @@
               ${deletedRows.map(r => `
                 <div style="display:flex;align-items:center;gap:6px;min-width:0;background:#fff;border:1px solid #93c5fd;border-radius:9px;padding:4px 6px;">
                   <input type="checkbox" data-trash-sel="${escapeHtml(r.id)}" ${selectedTrashIds.has(r.id) ? "checked" : ""} title="선택" style="width:18px;height:18px;flex:0 0 auto;accent-color:#dc2626;cursor:pointer;" />
-                  <button type="button" class="mini-btn" data-restore-ord="${escapeHtml(r.id)}" style="flex:1 1 auto;min-width:0;text-align:left;background:#fff;color:#1d4ed8;border-color:#bfdbfe;font-size:12px;font-weight:800;padding:6px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">↩️ ${r.label}</button>
+                  <button type="button" class="mini-btn" data-restore-ord="${escapeHtml(r.id)}" style="flex:1 1 auto;min-width:0;text-align:left;background:#fff;color:#1d4ed8;border-color:#bfdbfe;font-size:12px;font-weight:800;padding:6px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">↩️ ${escapeHtml(r.label)}</button>
                   <button type="button" class="mini-btn" data-perm-del-ord="${escapeHtml(r.id)}" title="영구삭제 (복구 불가)" style="flex:0 0 auto;background:#fee2e2;color:#b91c1c;border-color:#fca5a5;font-size:12px;font-weight:900;padding:6px 9px;">🗑️</button>
                 </div>`).join("")}
             </div>
