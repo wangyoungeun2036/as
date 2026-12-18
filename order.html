@@ -8555,6 +8555,42 @@
         };
       });
     }
+    window.openDaumAddrSearchModal = (onPicked) => {
+      const modal = document.getElementById("daumAddrSearchModal");
+      const host = document.getElementById("daumAddrSearchHost");
+      const closeBtn = document.getElementById("daumAddrSearchCloseBtn");
+      if (!modal || !host) { showToast("주소 검색창을 열 수 없어요."); return; }
+      const closeModal = () => { modal.classList.remove("open"); host.innerHTML = ""; };
+      if (closeBtn) closeBtn.onclick = closeModal;
+      modal.onclick = (e) => { if (e && e.target === modal) closeModal(); };
+      modal.classList.add("open");
+      host.innerHTML = `<div style="padding:40px 14px;text-align:center;color:#64748b;font-size:13px;">🔍 주소 검색창을 불러오는 중...</div>`;
+      loadDaumPostcodeScript((ok) => {
+        if (!ok || !window.daum || !window.daum.Postcode) {
+          closeModal();
+          showToast("주소 검색창을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
+          return;
+        }
+        host.innerHTML = "";
+        try {
+          new window.daum.Postcode({
+            width: "100%",
+            height: "100%",
+            oncomplete: (data) => {
+              const zip = normalizeZip(data.zonecode);
+              let base = String(data.roadAddress || data.jibunAddress || data.address || "").trim();
+              const bname = String(data.buildingName || "").trim();
+              if (base && bname && base.indexOf(bname) === -1) base += ` (${bname})`;
+              closeModal();
+              if (typeof onPicked === "function") onPicked({ zip, base, data });
+            }
+          }).embed(host);
+        } catch (_) {
+          closeModal();
+          showToast("주소 검색창을 열지 못했어요.");
+        }
+      });
+    };
     let _addrFromOrderModal = false;
     let _activeAddrSlotNo = 0; // 📦 주문서 확인 창에서 배송지 추가하러 왔는지 여부
     let _addrFormOpen = false;       // 📍 배송지 탭에서 입력창 열림 여부
@@ -8738,42 +8774,6 @@
       if (textAutoBtn) textAutoBtn.onclick = () => {
         _activeAddrSlotNo = (loadAddrs().length || 0) + 1;
         openAddrFormInTab();
-      };
-      window.openDaumAddrSearchModal = (onPicked) => {
-        const modal = document.getElementById("daumAddrSearchModal");
-        const host = document.getElementById("daumAddrSearchHost");
-        const closeBtn = document.getElementById("daumAddrSearchCloseBtn");
-        if (!modal || !host) { showToast("주소 검색창을 열 수 없어요."); return; }
-        const closeModal = () => { modal.classList.remove("open"); host.innerHTML = ""; };
-        if (closeBtn) closeBtn.onclick = closeModal;
-        modal.onclick = (e) => { if (e && e.target === modal) closeModal(); };
-        modal.classList.add("open");
-        host.innerHTML = `<div style="padding:40px 14px;text-align:center;color:#64748b;font-size:13px;">🔍 주소 검색창을 불러오는 중...</div>`;
-        loadDaumPostcodeScript((ok) => {
-          if (!ok || !window.daum || !window.daum.Postcode) {
-            closeModal();
-            showToast("주소 검색창을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
-            return;
-          }
-          host.innerHTML = "";
-          try {
-            new window.daum.Postcode({
-              width: "100%",
-              height: "100%",
-              oncomplete: (data) => {
-                const zip = normalizeZip(data.zonecode);
-                let base = String(data.roadAddress || data.jibunAddress || data.address || "").trim();
-                const bname = String(data.buildingName || "").trim();
-                if (base && bname && base.indexOf(bname) === -1) base += ` (${bname})`;
-                closeModal();
-                if (typeof onPicked === "function") onPicked({ zip, base, data });
-              }
-            }).embed(host);
-          } catch (_) {
-            closeModal();
-            showToast("주소 검색창을 열지 못했어요.");
-          }
-        });
       };
       const setupSearchAddrGuide = (needPin) => {
         const orderIds = needPin
