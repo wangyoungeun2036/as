@@ -1009,6 +1009,22 @@
     </div>
   </div>
 
+  <div class="modal-bg" id="custCancelPinModal" style="z-index:106;">
+    <div class="modal-sheet" style="max-width:380px;">
+      <h2 style="margin:0 0 6px;font-size:17px;font-weight:900;color:#b91c1c;">🔑 주문 취소 확인</h2>
+      <div style="font-size:13px;color:#475569;line-height:1.5;margin-bottom:10px;">이 주문을 취소하려면 <b>본인 4자리 PIN 번호</b>를 입력해 주세요.<br/><span style="color:#dc2626;font-weight:700;">취소하면 되돌릴 수 없어요.</span></div>
+      <div class="field" style="margin-bottom:10px;">
+        <label>4자리 PIN 번호</label>
+        <input id="custCancelPinIn" type="tel" inputmode="numeric" maxlength="4" placeholder="숫자 4자리" autocomplete="off" style="-webkit-text-security:disc;font-size:18px;letter-spacing:4px;text-align:center;font-weight:900;" />
+      </div>
+      <div id="custCancelPinErr" style="display:none;margin-bottom:8px;font-size:12.5px;font-weight:800;color:#dc2626;"></div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn" id="custCancelPinBackBtn" style="flex:1;background:#f8fafc;color:#334155;border:1px solid #cbd5e1;">← 돌아가기</button>
+        <button type="button" class="btn" id="custCancelPinOkBtn" style="flex:1.4;background:#dc2626;color:#fff;font-weight:900;">❌ 취소하기</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ❌ 관리자 전용: 주문 취소 확인 -->
   <div class="modal-bg" id="ordCancelModal" style="z-index:100;">
     <div class="modal-sheet" style="max-width:460px;">
@@ -16784,6 +16800,7 @@
               if (el.id === "firstAuthModal") closeFirstAuth(null);
               else if (el.id === "addrPreviewModal") closeAddrPreview({ ok: false, cancel: true });
               else if (el.id === "addrConfirmModal") closeAddrConfirm({ action: "cancel" });
+              else if (el.id === "custCancelPinModal" && typeof window.__custCancelPinCancel === "function") window.__custCancelPinCancel();
             } catch (_) {}
           });
         });
@@ -18470,17 +18487,85 @@
       const histBackBtn = document.getElementById("historyBackBtn");
       if (histBackBtn) histBackBtn.onclick = () => { switchTab("order"); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
+      function askCustCancelPin(phoneStr) {
+        return new Promise((resolve) => {
+          const m = document.getElementById("custCancelPinModal");
+          const inp = document.getElementById("custCancelPinIn");
+          const err = document.getElementById("custCancelPinErr");
+          const ok = document.getElementById("custCancelPinOkBtn");
+          const back = document.getElementById("custCancelPinBackBtn");
+          if (!m || !inp || !ok || !back) { resolve(null); return; }
+          inp.value = "";
+          if (err) { err.style.display = "none"; err.textContent = ""; }
+          ok.disabled = false;
+          ok.textContent = "❌ 취소하기";
+          let settled = false;
+          const finish = (val) => {
+            if (settled) return;
+            settled = true;
+            window.__custCancelPinCancel = null;
+            m.classList.remove("open");
+            ok.onclick = null;
+            back.onclick = null;
+            inp.onkeydown = null;
+            resolve(val);
+          };
+          window.__custCancelPinCancel = () => finish(null);
+          back.onclick = () => finish(null);
+          ok.onclick = async () => {
+            const pin = String(inp.value || "").replace(/\D/g, "");
+            if (pin.length !== 4) {
+              if (err) { err.textContent = "PIN 번호 4자리를 입력해 주세요."; err.style.display = "block"; }
+              inp.focus();
+              return;
+            }
+            ok.disabled = true;
+            ok.textContent = "확인 중...";
+            if (err) err.style.display = "none";
+            try {
+              const auth = loadCustomerAuth();
+              const normPh = String(phoneStr || "").replace(/\D/g, "");
+              const authPh = String(auth.phone || "").replace(/\D/g, "");
+              let pinOk = false;
+              if (normPh) {
+                const chk = await FS.getMyOrders(normPh, pin);
+                pinOk = !!(chk && chk.ok === true);
+              } else if (authPh && String(auth.pin || "") === pin) {
+                pinOk = true;
+              }
+              if (!pinOk) {
+                if (err) { err.textContent = "PIN 번호가 일치하지 않습니다."; err.style.display = "block"; }
+                ok.disabled = false;
+                ok.textContent = "❌ 취소하기";
+                inp.select();
+                inp.focus();
+                return;
+              }
+              finish(pin);
+            } catch (e) {
+              if (err) { err.textContent = "확인 중 오류가 났어요. 다시 시도해 주세요."; err.style.display = "block"; }
+              ok.disabled = false;
+              ok.textContent = "❌ 취소하기";
+            }
+          };
+          inp.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); ok.click(); } };
+          m.classList.add("open");
+          setTimeout(() => { try { inp.focus(); } catch (_) {} }, 120);
+        });
+      }
+
       document.querySelectorAll("[data-cust-cancel]").forEach(btn => {
         btn.onclick = async () => {
           const oid = String(btn.getAttribute("data-cust-cancel") || "").trim();
           const target = myOrders.find(x => x && String(x.id) === oid);
           if (!target) return;
-          if (!confirm("이 주문을 취소할까요?\n(취소하면 되돌릴 수 없어요)")) return;
+          const ph = String(target.ordererPhone || (target.addr && target.addr.phone) || getOrdererPhone() || "").trim();
+          const verifiedPin = await askCustCancelPin(ph);
+          if (!verifiedPin) return;
           const prevTxt = btn.textContent;
           btn.disabled = true;
           btn.textContent = "취소하는 중...";
           try {
-            const ph = String(target.ordererPhone || (target.addr && target.addr.phone) || getOrdererPhone() || "").trim();
             const at = formatKst24();
             const res = await FS.customerCancelOrder(oid, ph, at);
             if (!res || res.ok !== true) {
