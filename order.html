@@ -1573,6 +1573,15 @@
         }
         return { ok: true };
       }
+      async function deleteClient(code) {
+        const pw = adminPw();
+        if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
+        const c = String(code || "").trim();
+        if (!c) throw new Error("거래처 코드가 비어 있어요");
+        const r = await rpc("admin_delete_client", { p_pw: pw, p_code: c });
+        if (!(r.json && r.json.ok)) throw rpcError(r, (r.json && r.json.error) || "거래처를 삭제하지 못했어요");
+        return r.json;
+      }
 
       // 📍 등록 주소 — 손님이 전화번호+PIN으로 등록한 배송지 전체 (관리자 비밀번호로만)
       async function adminGetAddresses() {
@@ -1636,6 +1645,7 @@
         patchOrder: patchOrder,
         getClients: getClients,
         importClients: importClients,
+        deleteClient: deleteClient,
         adminGetAddresses: adminGetAddresses,
         adminDeleteCustomerAddrs: adminDeleteCustomerAddrs,
         adminUpdateCustomerAddrs: adminUpdateCustomerAddrs,
@@ -14755,6 +14765,7 @@
               <input type="checkbox" class="ab-cand-pick-chk" data-ph="${escapeHtml(ph)}" data-code="${escapeHtml(code)}" data-nick="${escapeHtml(nick)}" data-name="${escapeHtml(name)}" data-phone="${escapeHtml(phone)}" data-addr="${escapeHtml(addr)}" style="width:16px;height:16px;flex:0 0 auto;accent-color:#1d4ed8;cursor:pointer;" />
               <span style="flex:1 1 auto;min-width:0;word-break:keep-all;"><b style="color:#1e40af;">[${escapeHtml(code)}] ${escapeHtml(nick)}</b> · ${escapeHtml(addr)}</span>
               <button type="button" class="mini-btn ab-cand-add-btn" data-ph="${escapeHtml(ph)}" data-code="${escapeHtml(code)}" data-nick="${escapeHtml(nick)}" data-name="${escapeHtml(name)}" data-phone="${escapeHtml(phone)}" data-addr="${escapeHtml(addr)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 7px;background:#16a34a;color:#fff;border-color:#16a34a;font-weight:900;">+ 추가</button>
+              <button type="button" class="mini-btn ab-cand-db-del-btn" data-code="${escapeHtml(code)}" data-nick="${escapeHtml(nick)}" style="flex:0 0 auto;font-size:10.5px;padding:2px 6px;background:#fef2f2;color:#dc2626;border-color:#fca5a5;font-weight:900;">🗑️ DB삭제</button>
             </label>`;
           }).join("");
           const refreshMultiBtn = () => {
@@ -14826,6 +14837,67 @@
               if (typeof autoAttachClientCodeToAddrs === "function") { try { await autoAttachClientCodeToAddrs(bph, code, addr); } catch (_) {} }
               showToast(`✅ [${code}] ${nick} 후보군에 추가 연결했어요!`);
               render();
+            };
+          });
+          resBox.querySelectorAll(".ab-cand-db-del-btn").forEach(btn => {
+            btn.onclick = async (ev) => {
+              if (ev && ev.preventDefault) ev.preventDefault();
+              if (ev && ev.stopPropagation) ev.stopPropagation();
+              const code = String(btn.getAttribute("data-code") || "").trim();
+              const nick = String(btn.getAttribute("data-nick") || "거래처").trim();
+              if (!code) return;
+              if (!confirm(`[${code}] ${nick}\n\n이 거래처를 고객 DB에서 기록 없이 완전히 영구 삭제할까요?\n(개인정보 보호: 삭제 후 복구할 수 없습니다)`)) return;
+              btn.disabled = true;
+              const prevTxt = btn.textContent;
+              btn.textContent = "삭제중…";
+              try {
+                await FS.deleteClient(code);
+                if (typeof CLIENT_DB !== "undefined" && Array.isArray(CLIENT_DB.list)) {
+                  CLIENT_DB.list = CLIENT_DB.list.filter(c => String((c && c.c) || "").trim() !== code);
+                }
+                try {
+                  const lm = loadAddrLinkMap();
+                  let lmChanged = false;
+                  Object.keys(lm).forEach(k => {
+                    if (Array.isArray(lm[k])) {
+                      const next = lm[k].filter(x => String((x && x.code) || "").trim() !== code);
+                      if (next.length !== lm[k].length) { lm[k] = next; lmChanged = true; }
+                    }
+                  });
+                  if (lmChanged) saveAddrLinkMap(lm);
+                } catch (_) {}
+                try {
+                  const bm = loadAddrBlockMap();
+                  let bmChanged = false;
+                  Object.keys(bm).forEach(k => {
+                    if (Array.isArray(bm[k])) {
+                      const next = bm[k].filter(x => String(x || "").trim() !== code);
+                      if (next.length !== bm[k].length) { bm[k] = next; bmChanged = true; }
+                    }
+                  });
+                  if (bmChanged) saveAddrBlockMap(bm);
+                } catch (_) {}
+                try {
+                  const oc = JSON.parse(localStorage.getItem("ord_client_codes") || "{}") || {};
+                  let ocChanged = false;
+                  Object.keys(oc).forEach(k => {
+                    if (oc[k] && String(oc[k].code || "").trim() === code) { delete oc[k]; ocChanged = true; }
+                  });
+                  if (ocChanged) localStorage.setItem("ord_client_codes", JSON.stringify(oc));
+                } catch (_) {}
+                const rowEl = btn.closest("label");
+                if (rowEl) rowEl.remove();
+                showToast(`🗑️ [${code}] ${nick} DB에서 기록 없이 완전 삭제했어요`);
+              } catch (err) {
+                btn.disabled = false;
+                btn.textContent = prevTxt;
+                const msg = String((err && (err.userMessage || err.message)) || "삭제 실패");
+                if (/404|not find|admin_delete_client/i.test(msg)) {
+                  alert("아직 Supabase에 'admin_delete_client' SQL 함수가 등록되지 않았어요.\n안내드린 SQL 복사 링크에서 한 번만 실행해 주세요!");
+                } else {
+                  showToast(`❌ ${msg}`);
+                }
+              }
             };
           });
         };
