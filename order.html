@@ -9913,14 +9913,21 @@
           ${candBtnsHtml}
         </div>`;
     }
-    // 키('전화번호|번호') → 그 배송지 1건
+    // 키('전화번호|번호') → 그 배송지 1건 (같은 번호 레코드가 여러 개여도 실제 배송지가 들어 있는 쪽을 찾음)
     function addrEntryByKey(key) {
       const parts = String(key || "").split("|");
       const phone = parts[0] || "";
       const idx = Number(parts[1]);
-      const rec = (ADDR_BOOK.list || []).find(function (x) { return phoneMapKey(x.phone || "") === phoneMapKey(phone); });
-      const list = (rec && Array.isArray(rec.addrs)) ? rec.addrs : [];
-      return { rec: rec, phone: clientDigits(phone), idx: idx, a: list[idx] || null };
+      const pk = phoneMapKey(phone);
+      const recs = (ADDR_BOOK.list || []).filter(function (x) { return phoneMapKey(x.phone || "") === pk; });
+      for (let i = 0; i < recs.length; i++) {
+        const rawList = Array.isArray(recs[i].addrs) ? recs[i].addrs : [];
+        const list = rawList.filter(function (a) { return a && !isBizAddr(a); });
+        if (list[idx]) return { rec: recs[i], phone: clientDigits(phone), idx: idx, a: list[idx] };
+      }
+      const fallback = recs[0] || null;
+      const fList = (fallback && Array.isArray(fallback.addrs)) ? fallback.addrs.filter(function (a) { return a && !isBizAddr(a); }) : [];
+      return { rec: fallback, phone: clientDigits(phone), idx: idx, a: fList[idx] || null };
     }
     // 1번 후보군 연결 시 배송지·기존 주문에 거래처코드를 자동 반영합니다 (주소 일치 우선, 미매칭 1건이면 바로 연결)
     async function autoAttachClientCodeToAddrs(bph, code, addrText) {
@@ -10083,7 +10090,6 @@
           try {
             const n = await saveAddrClientCode(key, code);
             showToast(`거래처코드(${code}) 저장! 이 배송지${n ? " · 주문 " + n + "건" : ""}에 연결했어요`, 3000);
-            ADDR_BOOK.filter = "done";
             render();
           } finally { btn.__busy = 0; }
         };
@@ -14806,7 +14812,7 @@
       };
       if (abSelAllBtn) abSelAllBtn.onclick = () => {
         if (!ADDR_BOOK.selectedAddrs) ADDR_BOOK.selectedAddrs = new Set();
-        document.querySelectorAll(".ab-addr-sel-chk").forEach(chk => {
+        document.querySelectorAll(".ab-addr-chk").forEach(chk => {
           chk.checked = true;
           const key = String(chk.getAttribute("data-ab-addr-sel") || "").trim();
           if (key) ADDR_BOOK.selectedAddrs.add(key);
