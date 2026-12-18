@@ -8560,7 +8560,7 @@
       const hasSheetApi = true; // Firestore 직접 연결 (연동 주소 입력 불필요)
       const authReady = !!(auth.phone && String(auth.pin || "").length === 4);
       const authPhoneText = formatAuthPhone(auth.phone);
-      const showForm = _addrFormOpen || _addrFromOrderModal || !!editingAddrId;
+      const showForm = _addrFormOpen || !!editingAddrId;
       const slotTotal = Math.max(4, addrs.length);
       const slotBtns = [];
       for (let si = 0; si < slotTotal; si++) {
