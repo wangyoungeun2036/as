@@ -11630,15 +11630,35 @@
         }
         return false;
       };
+      // 🤝 손님이 직접 등록한 배송지와 같은 거래처코드·같은 주소 패턴인 '🤖 자동매칭' 중복 카드는 합쳐서 1개만 표시합니다
+      const normAddrCore = function (s) {
+        return String(s || "").replace(/\([^)]*\)/g, "").replace(/[^\w가-힣]/g, "").toLowerCase();
+      };
+      const isDupAutoAddr = function (a, list) {
+        if (!a || !a.autoClient || !Array.isArray(list)) return false;
+        const aCode = String(addrClientCodeFor(a) || a.clientCode || "").trim();
+        const aCore = normAddrCore(a.addr || "");
+        return list.some(function (m) {
+          if (!m || m === a || m.autoClient) return false;
+          const mCode = String(addrClientCodeFor(m) || m.clientCode || "").trim();
+          if (aCode && mCode && aCode === mCode) return true;
+          if (typeof clientAddrSame === "function" && clientAddrSame(m.addr, a.addr)) return true;
+          const mCore = normAddrCore(m.addr || "");
+          if (mCore.length >= 6 && aCore.length >= 6 && (aCore.indexOf(mCore) >= 0 || mCore.indexOf(aCore) >= 0)) return true;
+          return false;
+        });
+      };
       // ✅ 배송지(주소) 단위 매칭·우편번호 현황 — 미매칭/매칭완료/우편미확정/전체 탭
       let missN = 0, doneN = 0, nozipN = 0;
       rows.forEach(r => r.addrs.forEach(a => {
+        if (isDupAutoAddr(a, r.addrs)) return;
         if (!abMatchAddr(r, a)) return;
         if (addrClientCodeFor(a)) doneN++; else missN++;
         if (!confirmedZipOfAddr(r.phone, a)) nozipN++;
       }));
       const flt = (ADDR_BOOK.filter === "done" || ADDR_BOOK.filter === "all" || ADDR_BOOK.filter === "nozip") ? ADDR_BOOK.filter : "miss";
       const passFlt = function (r, a) {
+        if (isDupAutoAddr(a, r.addrs)) return false;
         const has = !!addrClientCodeFor(a);
         if (flt === "done") return has;
         if (flt === "nozip") return !confirmedZipOfAddr(r.phone, a);
