@@ -11578,21 +11578,42 @@
         if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(u)) return Date.parse(u.replace(" ", "T") + "+09:00") || 0;
         return Date.parse(u) || 0;
       };
-      const rows = ADDR_BOOK.list.map(rec => {
+      const mergedByPhone = new Map();
+      (ADDR_BOOK.list || []).forEach(rec => {
         const phone = String(rec.phone || "");
         const d = normPhone(phone);
         const all = Array.isArray(rec.addrs) ? rec.addrs : [];
-        // 📄 사업자등록증(kind:"biz")과 추천 차단 마커(isMetaBlocked)는 배송지 목록에서 뺍니다
         const addrs = all.filter(x => x && !isBizAddr(x) && !x.isMetaBlocked);
+        const biz = all.filter(isBizAddr);
         const recAt = addrTimeMs(null, rec);
         const times = addrs.map(a => addrTimeMs(a, rec));
-        return {
-          rec: rec, phone: d, phoneRaw: phone, n: counts[d] || 0,
-          addrs: addrs, biz: all.filter(isBizAddr), times: times,
-          at: String(rec.updated_at || ""),
-          atMs: times.reduce(function (mx, t) { return Math.max(mx, t || 0); }, recAt || 0)
-        };
-      }).filter(r => r.addrs.length > 0)   // 실제 배송지가 1개 이상인 손님만 (사업자등록증만 올린 번호·PIN만 등록한 번호는 뺀다)
+        const key = d || phone;
+        if (!mergedByPhone.has(key)) {
+          mergedByPhone.set(key, {
+            rec: rec, phone: d, phoneRaw: phone, n: counts[d] || 0,
+            addrs: addrs.slice(), biz: biz.slice(), times: times.slice(),
+            at: String(rec.updated_at || ""),
+            atMs: times.reduce(function (mx, t) { return Math.max(mx, t || 0); }, recAt || 0)
+          });
+        } else {
+          const prev = mergedByPhone.get(key);
+          addrs.forEach((a, idx) => {
+            const dk = addrDedupeKey(a);
+            const already = prev.addrs.some(pa => addrDedupeKey(pa) === dk);
+            if (!already) {
+              prev.addrs.push(a);
+              prev.times.push(times[idx] || 0);
+            }
+          });
+          biz.forEach(b => prev.biz.push(b));
+          const curAtMs = times.reduce(function (mx, t) { return Math.max(mx, t || 0); }, recAt || 0);
+          if (curAtMs > prev.atMs) {
+            prev.atMs = curAtMs;
+            prev.at = String(rec.updated_at || prev.at || "");
+          }
+        }
+      });
+      const rows = Array.from(mergedByPhone.values()).filter(r => r.addrs.length > 0)   // 실제 배송지가 1개 이상인 손님만
       .sort((a, b) => {
         // 🆕 신규등록순 — 최근에 등록·수정된 배송지가 위로, 시각을 모르는 건 뒤로
         const at = a.atMs || 0, bt = b.atMs || 0;
