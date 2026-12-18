@@ -8739,7 +8739,7 @@
         _activeAddrSlotNo = (loadAddrs().length || 0) + 1;
         openAddrFormInTab();
       };
-      const openDaumAddrSearchModal = (onPicked) => {
+      window.openDaumAddrSearchModal = (onPicked) => {
         const modal = document.getElementById("daumAddrSearchModal");
         const host = document.getElementById("daumAddrSearchHost");
         const closeBtn = document.getElementById("daumAddrSearchCloseBtn");
@@ -17137,6 +17137,38 @@
             </div>
             <button type="button" id="modalPickOtherAddrBtn" style="width:100%;margin-top:8px;padding:10px 12px;border-radius:10px;border:1.5px dashed #2563eb;background:#f8fbff;color:#1d4ed8;font-size:13px;font-weight:900;cursor:pointer;">📍 다른 주소 선택</button>
           </div>`;
+      } else {
+        const pickedModalAddr = window.__modalPickedAddr || null;
+        const authM = loadCustomerAuth();
+        const needPinM = !(authM.phone && String(authM.pin || "").length === 4);
+        addrHtml = `
+          <div style="margin-bottom:10px;border:1.5px solid #cbd5e1;border-radius:12px;padding:11px;background:#fff;">
+            <div style="font-size:13.5px;font-weight:900;color:#0f172a;margin-bottom:8px;">📍 배송지를 먼저 등록해 주세요</div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <button type="button" id="modalVoiceAddrRegBtn" style="width:100%;padding:11px 12px;border-radius:12px;border:2px solid #8b5cf6;background:linear-gradient(135deg,#f5f3ff 0%,#eff6ff 100%);color:#4c1d95;font-size:14.5px;font-weight:900;cursor:pointer;">🎤 말로 주소 등록하기</button>
+              <button type="button" id="modalBulkAddrRegBtn" style="width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:13.5px;font-weight:900;cursor:pointer;">📋 자동변환 등록 (카톡주문처럼 주소 입력하세요)</button>
+              <button type="button" id="modalSearchAddrRegBtn" style="width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #10b981;background:#ecfdf5;color:#047857;font-size:13.5px;font-weight:900;cursor:pointer;">🔍 주소 검색으로 등록</button>
+            </div>
+            <div id="modalBulkAddrWrap" style="display:none;margin-top:10px;border:1.5px dashed #60a5fa;border-radius:11px;padding:10px;background:#f8fbff;">
+              <div style="font-size:12.5px;font-weight:900;color:#1d4ed8;margin-bottom:6px;">📋 주소+연락처를 통째로 붙여넣으면 바로 등록돼요</div>
+              <textarea id="ordBulkAddrInput" rows="4" placeholder="예시)
+김하나 01011112222
+서울시 강서구 국회대로7길 126
+문앞에 놔주세요" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #93c5fd;border-radius:9px;font-size:13px;background:#fff;resize:vertical;"></textarea>
+              <div style="text-align:center;margin-top:8px;">
+                <button type="button" class="btn btn-primary" id="ordInlineAddrSaveBtn" style="width:65%;min-width:170px;margin:0 auto;padding:10px;font-size:13.5px;border-radius:12px;">⚡ 주소 확인 · 등록하기</button>
+              </div>
+            </div>
+            <div id="modalSearchAddrWrap" style="display:${pickedModalAddr ? "block" : "none"};margin-top:10px;border:1.5px solid #10b981;border-radius:11px;padding:10px;background:#f0fdf4;">
+              <div style="font-size:12.5px;font-weight:900;color:#065f46;margin-bottom:6px;">📍 선택한 주소 <span id="mSearchZipBadge" style="color:#047857;">${pickedModalAddr && pickedModalAddr.zip ? `[${escapeHtml(pickedModalAddr.zip)}]` : ""}</span></div>
+              <div id="mSearchBaseAddr" style="font-size:13px;font-weight:800;color:#0f172a;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;margin-bottom:8px;">${pickedModalAddr ? escapeHtml(pickedModalAddr.base || "") : ""}</div>
+              <div class="field" style="margin-bottom:7px;"><label>상세주소 (없으면 비워두세요)</label><input id="mAddrDetail" placeholder="예: 101호, 2층 (없으면 그냥 넘어가세요)" /></div>
+              <div class="field" style="margin-bottom:7px;"><label>상호 · 받는 분</label><input id="mAddrName" placeholder="예: 토이즈팝 게임장 / 홍길동" /></div>
+              <div class="field" style="margin-bottom:7px;"><label>연락처 (전화번호)</label><input id="mAddrPhone" type="tel" inputmode="numeric" placeholder="01012345678" /></div>
+              ${needPinM ? `<div class="field" style="margin-bottom:7px;"><label>🔑 내 4자리 PIN 번호 (다음 주문 자동 기억)</label><input id="mAddrPin" type="tel" inputmode="numeric" maxlength="4" placeholder="숫자 4자리" autocomplete="off" style="-webkit-text-security:disc;" /></div>` : ""}
+              <button type="button" class="btn btn-primary" id="modalSearchAddrSaveBtn" style="width:100%;padding:11px;font-size:14px;border-radius:10px;">⚡ 이 주소로 등록하기</button>
+            </div>
+          </div>`;
       }
 
       let total = 0;
@@ -17287,6 +17319,91 @@
         if (only !== orderPinEl.value) orderPinEl.value = only;
         _orderPinDraft = only;
       });
+
+      const modalVoiceBtn = document.getElementById("modalVoiceAddrRegBtn");
+      if (modalVoiceBtn) modalVoiceBtn.onclick = () => {
+        if (typeof window.__openVoiceAddrModal === "function") {
+          window.__voiceAddrFromOrderModal = true;
+          window.__openVoiceAddrModal();
+          return;
+        }
+        showToast("음성 주소 등록 창을 열 수 없어요.");
+      };
+      const modalBulkBtn = document.getElementById("modalBulkAddrRegBtn");
+      if (modalBulkBtn) modalBulkBtn.onclick = () => {
+        const w = document.getElementById("modalBulkAddrWrap");
+        const sw = document.getElementById("modalSearchAddrWrap");
+        if (sw) sw.style.display = "none";
+        if (w) {
+          const open = w.style.display === "none";
+          w.style.display = open ? "block" : "none";
+          if (open) { const inp = document.getElementById("ordBulkAddrInput"); if (inp) setTimeout(() => { try { inp.focus(); } catch (_) {} }, 50); }
+        }
+      };
+      const modalSearchBtn = document.getElementById("modalSearchAddrRegBtn");
+      if (modalSearchBtn) modalSearchBtn.onclick = () => {
+        if (typeof window.openDaumAddrSearchModal !== "function") {
+          showToast("주소 검색창을 열 수 없어요.");
+          return;
+        }
+        window.openDaumAddrSearchModal((picked) => {
+          window.__modalPickedAddr = picked;
+          const bw = document.getElementById("modalBulkAddrWrap");
+          if (bw) bw.style.display = "none";
+          const sw = document.getElementById("modalSearchAddrWrap");
+          const zb = document.getElementById("mSearchZipBadge");
+          const ba = document.getElementById("mSearchBaseAddr");
+          if (zb) zb.textContent = picked.zip ? `[${picked.zip}]` : "";
+          if (ba) ba.textContent = picked.base || "";
+          if (sw) sw.style.display = "block";
+          setTimeout(() => { const d = document.getElementById("mAddrDetail"); if (d) { try { d.focus(); } catch (_) {} } }, 120);
+        });
+      };
+      const modalSearchSaveBtn = document.getElementById("modalSearchAddrSaveBtn");
+      if (modalSearchSaveBtn) modalSearchSaveBtn.onclick = async () => {
+        const picked = window.__modalPickedAddr;
+        const base = picked && picked.base ? String(picked.base).trim() : (document.getElementById("mSearchBaseAddr")?.textContent || "").trim();
+        const zip = picked && picked.zip ? String(picked.zip).trim() : "";
+        const detail = (document.getElementById("mAddrDetail")?.value || "").trim();
+        const nameVal = (document.getElementById("mAddrName")?.value || "").trim();
+        const phoneVal = (document.getElementById("mAddrPhone")?.value || "").trim();
+        const pinEl = document.getElementById("mAddrPin");
+        if (!base) { showToast("먼저 🔍 주소 검색으로 주소를 선택해 주세요."); return; }
+        if (!nameVal) { showToast("상호 · 받는 분을 입력해 주세요."); document.getElementById("mAddrName")?.focus(); return; }
+        if (!isValidReceiverPhone(phoneVal)) { showToast("올바른 연락처를 입력해 주세요."); document.getElementById("mAddrPhone")?.focus(); return; }
+        const curAuth = loadCustomerAuth();
+        if (!(curAuth.phone && String(curAuth.pin || "").length === 4)) {
+          const pinVal = String(pinEl?.value || "").replace(/\D/g, "").slice(0, 4);
+          if (pinVal.length !== 4) { showToast("4자리 PIN 번호를 입력해 주세요."); pinEl?.focus(); return; }
+          const phoneDigits = String(phoneVal).replace(/\D/g, "");
+          try {
+            const rem = await remoteLoadAddrs(phoneDigits, pinVal);
+            if (rem && rem.ok === false) {
+              showToast("이미 등록된 번호예요 · 기존 4자리 PIN을 입력해 주세요.");
+              pinEl?.focus();
+              return;
+            }
+            saveCustomerAuth(phoneDigits, pinVal);
+          } catch (_) {
+            saveCustomerAuth(phoneDigits, pinVal);
+          }
+        }
+        const fullAddr = detail ? `${base} ${detail}` : base;
+        modalSearchSaveBtn.disabled = true;
+        modalSearchSaveBtn.textContent = "📮 등록 중...";
+        let rec = null;
+        try {
+          rec = await registerAddressInline({ nick: nameVal, name: nameVal, phone: phoneVal, addr: fullAddr, zip });
+        } finally {
+          modalSearchSaveBtn.disabled = false;
+          modalSearchSaveBtn.textContent = "⚡ 이 주소로 등록하기";
+        }
+        if (rec) {
+          window.__modalPickedAddr = null;
+          renderOrderModalBody();
+          render();
+        }
+      };
 
       // 처음 손님: 그 자리에서 주소 확인·등록 (배송지 탭과 같은 로직)
       const inlineAddrSave = document.getElementById("ordInlineAddrSaveBtn");
@@ -17872,13 +17989,6 @@
       if (_guestOrderStep === 1) {
         if (!picked.length) {
           showToast("장바구니가 비었어요 · 먼저 상품을 골라 주세요.");
-          return;
-        }
-        const hasSavedAddr = loadAddrs().some(a => !isBizAddr(a));
-        if (!hasSavedAddr && !_guestOrderMode) {
-          _addrFromOrderModal = true;
-          document.getElementById("orderModal").classList.remove("open");
-          switchTab("address");
           return;
         }
         _guestOrderStep = 2;
