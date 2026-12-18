@@ -2474,6 +2474,7 @@
           (Date.now() - (Number(seen.at) || 0) < 24 * 3600 * 1000);
         if (fresh) {
           // 이 기기에 이미 같은 안내가 있습니다 — 내려받기 0건, 화면만 다시 그립니다
+          try { if (typeof window.__asApplyInitUrl === "function" && !window.__asUserNavigated) window.__asApplyInitUrl(); } catch (_) {}
           try { if (typeof renderHeader === "function") renderHeader(); } catch (_) {}
           try { if (typeof render === "function") render(); } catch (_) {}
           if (typeof window.__pageLoaderSyncDone === "function") window.__pageLoaderSyncDone();
@@ -2508,8 +2509,11 @@
             } finally {
               window.__asSyncingFromRemote = false;
             }
+            try { if (typeof window.__asApplyInitUrl === "function" && !window.__asUserNavigated) window.__asApplyInitUrl(); } catch (_) {}
             if (typeof renderHeader === "function") renderHeader();
             if (typeof render === "function") render();
+          } else {
+            try { if (typeof window.__asApplyInitUrl === "function" && !window.__asUserNavigated) window.__asApplyInitUrl(); } catch (_) {}
           }
           saveAsPingSeen(ping);
         } catch (_) {
@@ -2729,24 +2733,35 @@
     }
 
     const _initParams = new URLSearchParams(window.location.search);
-    const urlId = _initParams.get("id");
-    const urlCat = _initParams.get("cat");
-    if (urlId) {
-      const targetItem = getAllItems().find(it => it.id === urlId);
-      if (targetItem) {
-        currentCat = targetItem.category;
-        currentId = targetItem.id;
-        currentView = "detail";
+    const _initUrlId = _initParams.get("id");
+    const _initUrlCat = _initParams.get("cat");
+    window.__asUserNavigated = false;
+
+    function applyInitUrlParams() {
+      if (_initUrlId) {
+        const targetItem = getAllItems().find(it => String(it.id) === String(_initUrlId));
+        if (targetItem) {
+          currentCat = targetItem.category;
+          currentId = targetItem.id;
+          currentView = "detail";
+          return true;
+        }
+      } else if (_initUrlCat) {
+        const cats = getCategories();
+        if (cats.includes(_initUrlCat)) {
+          currentCat = _initUrlCat;
+          currentId = "";
+          currentView = "list";
+          return true;
+        }
       }
-    } else if (urlCat) {
-      if (getCategories().includes(urlCat)) {
-        currentCat = urlCat;
-        currentId = "";
-        currentView = "list";
-      }
+      return false;
     }
+    window.__asApplyInitUrl = applyInitUrlParams;
+    const _initMatched = applyInitUrlParams();
 
     function saveNav(push) {
+      if (push) window.__asUserNavigated = true;
       sessionStorage.setItem("as_view", currentView);
       sessionStorage.setItem("as_cat", currentCat);
       sessionStorage.setItem("as_id", currentId);
@@ -2761,6 +2776,7 @@
     }
 
     window.addEventListener("popstate", (e) => {
+      window.__asUserNavigated = true;
       const lb = document.getElementById("lightbox");
       if (lb && lb.classList.contains("open")) {
         lb.classList.remove("open");
@@ -2779,7 +2795,7 @@
       render();
     });
 
-    if (window.history && history.replaceState) {
+    if (window.history && history.replaceState && (_initMatched || (!_initUrlId && !_initUrlCat))) {
       history.replaceState({ view: currentView, cat: currentCat, id: currentId }, "", buildViewUrl(currentView, currentCat, currentId));
     }
 
@@ -4765,9 +4781,11 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       };
 
       renderFanNoticeModal();
+      const _sp = new URLSearchParams(window.location.search);
+      const _isDirectLink = !!(_sp.get("id") || _sp.get("cat"));
       const initCfg = getFanNoticeCfg();
       const hiddenDay = localStorage.getItem("as_fan_notice_hide_day_20261214");
-      if (initCfg.enabled && hiddenDay !== getKstDay()) {
+      if (initCfg.enabled && !_isDirectLink && hiddenDay !== getKstDay()) {
         modal.style.display = "flex";
       }
 
