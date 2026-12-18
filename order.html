@@ -703,7 +703,10 @@
           <button type="button" onclick="this.innerHTML='⏳ 새로고침 중'; this.disabled=true; try{sessionStorage.setItem('ord_force_sync','1');}catch(_){} setTimeout(function(){location.reload();}, 60);" style="padding:5px 11px;border-radius:999px;border:1.5px solid #eab308;background:#facc15;color:#111827;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;">↻ 새로고침</button>
         </div>
       </div>
-      <button type="button" class="btn btn-primary" id="openOrderModalBtn" style="min-height:68px;padding:16px 18px;font-size:15.5px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;border:2px solid #93c5fd;animation:cartBtnSparkle 1.2s ease-in-out infinite;">🛒 장바구니 · 주문</button>
+      <div style="display:flex;flex-direction:column;align-items:stretch;gap:6px;flex:0 0 auto;">
+        <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});" style="justify-content:center;padding:5px 10px;font-size:12px;font-weight:900;">🧾 영수증. 계좌</button>
+        <button type="button" class="btn btn-primary" id="openOrderModalBtn" style="min-height:60px;padding:12px 18px;font-size:15.5px;display:flex;align-items:center;justify-content:center;border:2px solid #93c5fd;animation:cartBtnSparkle 1.2s ease-in-out infinite;">🛒 장바구니 · 주문</button>
+      </div>
     </div>
   </div>
 
@@ -1009,9 +1012,6 @@
         <button type="button" class="btn" id="bizDetailClose" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 닫기</button>
       </div>
     </div>
-  </div>
-  <div id="asHistoryFloatingWrap" style="display:block;position:fixed;left:12px;bottom:calc(238px + env(safe-area-inset-bottom));z-index:40;">
-    <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});" style="padding:8px 11px;font-size:11.5px;font-weight:900;box-shadow:0 4px 12px rgba(234,179,8,.35);">🧾 영수증. 계좌</button>
   </div>
   <div id="shortcutFloatingWrap" style="display:block;position:fixed;left:12px;bottom:calc(176px + env(safe-area-inset-bottom));z-index:40;">
     <button type="button" id="shortcutFloatingBtn" style="width:54px;height:54px;border-radius:50%;border:2px solid #93c5fd;background:rgba(15,23,42,0.92);color:#fff;font-size:10px;font-weight:900;line-height:1.15;box-shadow:0 4px 14px rgba(15,23,42,.35);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;backdrop-filter:blur(4px);">
@@ -18120,9 +18120,9 @@
       if (!wrap || !btn) return;
       const show = activeTab === "admin" && adminUnlocked;
       const scWrap = document.getElementById("shortcutFloatingWrap");
-      const scVisible = scWrap && activeTab !== "admin" && !((window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true);
       if (scWrap) {
-        scWrap.style.display = scVisible ? "block" : "none";
+        const isStandalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+        scWrap.style.display = (activeTab !== "admin" && !isStandalone) ? "block" : "none";
         scWrap.style.bottom = (activeTab === "order") ? "calc(176px + env(safe-area-inset-bottom))" : "calc(20px + env(safe-area-inset-bottom))";
       }
       const upBtn = document.getElementById("upcomingCatTabBtn");
@@ -18140,11 +18140,7 @@
       const pendingWrap = document.getElementById("pendingFloatingWrap");
       if (!show) {
         if (asWrap) { asWrap.style.display = "block"; asWrap.style.bottom = "86px"; }
-        if (histWrap) {
-          histWrap.style.display = activeTab === "history" ? "none" : "block";
-          const baseBottom = (activeTab === "order") ? 176 : 20;
-          histWrap.style.bottom = `calc(${scVisible ? baseBottom + 62 : baseBottom}px + env(safe-area-inset-bottom))`;
-        }
+        if (histWrap) histWrap.style.display = activeTab === "history" ? "none" : "block";
         wrap.style.display = "none";
         return;
       }
