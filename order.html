@@ -912,16 +912,6 @@
     </div>
   </div>
 
-  <!-- 📍 배송지가 2개 이상일 때: 어디로 보낼까요? (주문 전에 고르는 창) -->
-  <div class="modal-bg" id="addrPickModal" style="z-index:95;">
-    <div class="modal-sheet" style="max-width:480px;max-height:88vh;overflow-y:auto;">
-      <h2 style="margin:0 0 4px;font-size:17.5px;font-weight:900;color:#0f172a;">📍 어디로 보낼까요?</h2>
-      <div id="addrPickSub" style="font-size:12px;color:#64748b;margin-bottom:10px;line-height:1.45;">보낼 배송지를 하나 골라 주세요</div>
-      <div id="addrPickList" style="display:flex;flex-direction:column;gap:7px;"></div>
-      <button type="button" class="btn" id="addrPickCancelBtn" style="width:100%;margin-top:12px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;padding:11px;">← 이전</button>
-    </div>
-  </div>
-
   <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:8px;text-align:center;z-index:2;"></span>
     <div id="zoomStageRow" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;width:100%;max-width:1280px;max-height:calc(100vh - 110px);overflow:hidden;">
@@ -17535,41 +17525,6 @@
       });
     }
 
-    // === 📍 어디로 보낼까요? (저장된 배송지가 2개 이상일 때 주문 전에 고르는 창) ===
-    function addrPickRowHtml(a, isSelected) {
-      const zip = zipOfAddr(a);
-      const badge = a.isDefault
-        ? `<span style="flex:0 0 auto;font-size:11px;font-weight:900;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;border-radius:999px;padding:2px 8px;">기본</span>`
-        : (isSelected ? `<span style="flex:0 0 auto;font-size:11px;font-weight:900;color:#1d4ed8;background:#eff6ff;border:1px solid #93c5fd;border-radius:999px;padding:2px 8px;">지난번 선택</span>` : "");
-      return `<button type="button" data-pick-and-order="${escapeHtml(a.id)}" style="display:block;width:100%;text-align:left;padding:11px 12px;border-radius:12px;border:2px solid ${a.isDefault ? "#fcd34d" : "#cbd5e1"};background:${a.isDefault ? "#fffbeb" : "#fff"};cursor:pointer;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span style="font-size:15.5px;font-weight:900;color:#0f172a;min-width:0;word-break:keep-all;">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick || "배송지")}</span>
-            ${badge}
-          </div>
-          <div style="margin-top:3px;font-size:12.5px;color:#475569;line-height:1.5;">${escapeHtml(a.name || "")} · ${escapeHtml(displayPhone(a.phone))}</div>
-          <div style="margin-top:2px;font-size:12.5px;color:#1e293b;line-height:1.5;word-break:keep-all;">${zip ? `📮 [${zip}] ` : ""}${escapeHtml(a.addr || "")}</div>
-        </button>`;
-    }
-    function openAddrPickModal() {
-      refreshMyAddrsFromServer().then(function (ok) { if (ok && activeTab === "order") render(); }).catch(function () {});
-      const addrs = loadAddrs().slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
-      const listEl = document.getElementById("addrPickList");
-      const modal = document.getElementById("addrPickModal");
-      if (!listEl || !modal || addrs.length < 2) return false;
-      const selId = getSelectedAddrId();
-      const sub = document.getElementById("addrPickSub");
-      if (sub) sub.textContent = `저장된 배송지 ${addrs.length}개 · 보낼 곳을 누르면 바로 주문서로 넘어갑니다`;
-      listEl.innerHTML = addrs.map(a => addrPickRowHtml(a, a.id === selId)).join("");
-      listEl.querySelectorAll("[data-pick-and-order]").forEach(btn => {
-        btn.onclick = () => {
-          setSelectedAddrId(btn.getAttribute("data-pick-and-order"));
-          modal.classList.remove("open");
-          openOrderModalNow();
-        };
-      });
-      modal.classList.add("open");
-      return true;
-    }
     function openOrderModalNow() {
       _guestOrderStep = 1;
       window.__startedAsGuestFirstOrder = false;
@@ -17598,16 +17553,8 @@
         showToast(pendingPicked.length ? "변환 대기중인 상품은 주문할 수 없어요" : "먼저 주문할 상품을 담아 주세요.");
         return;
       }
-      // 주문 시작 시 바로 상품 확인(1단계)부터 진행합니다 (어디로 보낼까요 창은 앞단에서 띄우지 않음)
       openOrderModalNow();
     };
-    (function setupAddrPickModal() {
-      const modal = document.getElementById("addrPickModal");
-      if (!modal) return;
-      const cancel = document.getElementById("addrPickCancelBtn");
-      if (cancel) cancel.onclick = () => modal.classList.remove("open");
-      modal.onclick = (ev) => { if (ev.target === modal) modal.classList.remove("open"); };
-    })();
 
     document.getElementById("closeOrderModalBtn").onclick = () => {
       if (_guestOrderStep === 2) {
