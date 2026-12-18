@@ -562,7 +562,8 @@
       #receiptBankWaitMsg,
       #receiptActionFooter,
       #receiptSubmitHint,
-      #receiptViewFooter { display: none !important; }
+      #receiptViewFooter,
+      #receiptTotalSparkle { display: none !important; }
       #receiptPreviewImg { display: block !important; width: 100% !important; max-width: none !important; height: auto !important; border-radius: 0 !important; box-shadow: none !important; page-break-inside: avoid; break-inside: avoid; }
     }
     /* 🔍 사진 확대창: 확대창 안에서는 어느 위치를 눌러도 바로 닫히도록 브라우저 기본 제스처를 끕니다 */
@@ -586,6 +587,29 @@
     @keyframes searchStepGlow {
       0%, 100% { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.32); background: #ecfdf5; }
       50% { border-color: #2563eb; box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.36); background: #eff6ff; }
+    }
+    @keyframes receiptTotalSparkle {
+      0%, 100% {
+        border-color: #f59e0b;
+        background: rgba(254, 240, 138, 0.26);
+        box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45), 0 0 14px rgba(245, 158, 11, 0.55);
+        transform: scale(1);
+      }
+      50% {
+        border-color: #ef4444;
+        background: rgba(254, 226, 226, 0.30);
+        box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.38), 0 0 20px rgba(245, 158, 11, 0.78);
+        transform: scale(1.04);
+      }
+    }
+    .receipt-total-sparkle {
+      position: absolute;
+      pointer-events: none;
+      border: 2.5px solid #f59e0b;
+      border-radius: 8px;
+      animation: receiptTotalSparkle 1.05s ease-in-out infinite;
+      box-sizing: border-box;
+      z-index: 3;
     }
     .search-step-sparkle {
       animation: searchStepGlow 1s ease-in-out infinite !important;
@@ -736,7 +760,10 @@
       <div id="receiptCancelBanner" style="display:none;margin:0 0 8px;padding:10px 12px;background:#fef2f2;border:2px solid #dc2626;border-radius:10px;text-align:center;font-size:16px;font-weight:900;color:#b91c1c;letter-spacing:0.4px;line-height:1.4;">❌ 주문취소</div>
       <div id="receiptShippedBanner" style="display:none;margin:0 0 8px;padding:11px 12px;background:#eff6ff;border:2.5px solid #2563eb;border-radius:10px;text-align:center;font-size:19px;font-weight:900;color:#1d4ed8;letter-spacing:0.4px;line-height:1.35;">🚚 발송완료</div>
       <div style="background:#f1f5f9;padding:10px;border-radius:12px;text-align:center;max-height:58vh;overflow-y:auto;border:1px solid #cbd5e1;">
-        <img id="receiptPreviewImg" src="" alt="주문서" style="width:100%;max-width:340px;height:auto;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,0.12);" />
+        <div id="receiptPreviewWrap" style="position:relative;display:inline-block;width:100%;max-width:340px;">
+          <img id="receiptPreviewImg" src="" alt="주문서" style="display:block;width:100%;height:auto;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,0.12);" />
+          <div id="receiptTotalSparkle" class="receipt-total-sparkle" style="display:none;"></div>
+        </div>
       </div>
       <div id="receiptStatusBox" style="display:none;margin:10px 0 0;padding:11px 12px;background:#ecfdf5;border:1.5px solid #6ee7b7;border-radius:10px;font-size:13.5px;color:#065f46;line-height:1.5;text-align:center;font-weight:900;"></div>
       <div id="receiptBankBox" style="display:none;margin:10px 0 0;padding:11px 12px;background:#eff6ff;border:1.5px solid #93c5fd;border-radius:10px;">
@@ -6980,7 +7007,15 @@
       ctx.font = "bold 28px 'Pretendard', sans-serif";
       ctx.fillText("합계금액", pad, y);
       ctx.textAlign = "right";
-      ctx.fillText(totalAmt.toLocaleString("ko-KR") + "원" + (hasUnpriced ? " +" : ""), W - pad, y);
+      const totalAmtText = totalAmt.toLocaleString("ko-KR") + "원" + (hasUnpriced ? " +" : "");
+      ctx.fillText(totalAmtText, W - pad, y);
+      const totalAmtW = ctx.measureText(totalAmtText).width;
+      window.__lastReceiptTotalRect = {
+        leftPct: Math.max(0, ((W - pad - totalAmtW - 14) / W) * 100),
+        topPct: Math.max(0, ((y - 6) / H) * 100),
+        widthPct: ((totalAmtW + 24) / W) * 100,
+        heightPct: (40 / H) * 100
+      };
       ctx.textAlign = "left";
       y += 44;
 
@@ -7147,6 +7182,19 @@
       const img = document.getElementById("receiptPreviewImg");
       const dl = document.getElementById("receiptDlLink");
       if (img) img.src = jpgUrl;
+      const sp = document.getElementById("receiptTotalSparkle");
+      if (sp) {
+        const r = window.__lastReceiptTotalRect;
+        if (r) {
+          sp.style.left = r.leftPct.toFixed(3) + "%";
+          sp.style.top = r.topPct.toFixed(3) + "%";
+          sp.style.width = r.widthPct.toFixed(3) + "%";
+          sp.style.height = r.heightPct.toFixed(3) + "%";
+          sp.style.display = "block";
+        } else {
+          sp.style.display = "none";
+        }
+      }
       const fname = (_isDone ? "영수증_" : "주문서_") + ((orderObj.date || "").replace(/[^\d]/g, "").slice(0, 12) || Date.now()) + ".jpg";
       if (dl) {
         try {
