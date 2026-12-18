@@ -601,7 +601,6 @@
       <div class="sub">배송지 최대 15개 저장</div>
     </div>
     <div class="topbar-actions">
-      <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});">🧾 주문내역</button>
       <a class="as-top-btn" href="https://wangyoungeun2036.github.io/as/" target="_blank" rel="noopener noreferrer">🔧 기계 AS</a>
       <button type="button" id="voiceOrderFabBtn" style="padding:6px 10px;border-radius:999px;border:1.5px solid #c4b5fd;background:#f5f3ff;color:#5b21b6;font-size:12px;font-weight:900;letter-spacing:-0.01em;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">🎤 음성주문 <span style="font-size:10px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:1px 5px;border-radius:999px;">테스트</span></button>
     </div>
@@ -1010,6 +1009,9 @@
         <button type="button" class="btn" id="bizDetailClose" style="flex:1;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 닫기</button>
       </div>
     </div>
+  </div>
+  <div id="asHistoryFloatingWrap" style="display:block;position:fixed;left:12px;bottom:calc(238px + env(safe-area-inset-bottom));z-index:40;">
+    <button type="button" id="floatingHistoryBtn" class="history-top-btn" onclick="switchTab('history');window.scrollTo({top:0,behavior:'smooth'});" style="padding:8px 11px;font-size:11.5px;font-weight:900;box-shadow:0 4px 12px rgba(234,179,8,.35);">🧾 영수증. 계좌</button>
   </div>
   <div id="shortcutFloatingWrap" style="display:block;position:fixed;left:12px;bottom:calc(176px + env(safe-area-inset-bottom));z-index:40;">
     <button type="button" id="shortcutFloatingBtn" style="width:54px;height:54px;border-radius:50%;border:2px solid #93c5fd;background:rgba(15,23,42,0.92);color:#fff;font-size:10px;font-weight:900;line-height:1.15;box-shadow:0 4px 14px rgba(15,23,42,.35);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;backdrop-filter:blur(4px);">
@@ -18088,8 +18090,8 @@
           return (!!op && myPhones.has(op)) || (!!oph && myPhones.has(oph));
         }).length;
       } catch (_) { n = 0; }
-      btn.textContent = n > 0 ? `🧾 주문내역·미입금${n}` : "🧾 주문내역";
-      btn.title = n > 0 ? `입금대기중 주문 ${n}건` : "주문내역";
+      btn.textContent = n > 0 ? `🧾 영수증. 계좌·미입금${n}` : "🧾 영수증. 계좌";
+      btn.title = n > 0 ? `입금대기중 주문 ${n}건` : "영수증. 계좌";
       if (n > 0) {
         // 💸 미입금이 있으면 빨간 강조 — 손님이 바로 알아보게
         btn.style.background = "#fee2e2";
@@ -18118,9 +18120,9 @@
       if (!wrap || !btn) return;
       const show = activeTab === "admin" && adminUnlocked;
       const scWrap = document.getElementById("shortcutFloatingWrap");
+      const scVisible = scWrap && activeTab !== "admin" && !((window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true);
       if (scWrap) {
-        const isStandalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-        scWrap.style.display = (activeTab !== "admin" && !isStandalone) ? "block" : "none";
+        scWrap.style.display = scVisible ? "block" : "none";
         scWrap.style.bottom = (activeTab === "order") ? "calc(176px + env(safe-area-inset-bottom))" : "calc(20px + env(safe-area-inset-bottom))";
       }
       const upBtn = document.getElementById("upcomingCatTabBtn");
@@ -18132,13 +18134,17 @@
           if (typeof renderOrderTab === "function") renderOrderTab();
         }
       }
-      // 🔧 AS안내·🧾 주문내역 따라다니는 버튼: 관리자 화면에서는 📦 미처리 버튼과 겹치지 않게 **둘 다 숨깁니다**
+      // 🔧 AS안내·🧾 영수증. 계좌 따라다니는 버튼: 관리자 화면에서는 📦 미처리 버튼과 겹치지 않게 **둘 다 숨깁니다**
       const asWrap = document.getElementById("asFloatingWrap");
       const histWrap = document.getElementById("asHistoryFloatingWrap");
       const pendingWrap = document.getElementById("pendingFloatingWrap");
       if (!show) {
         if (asWrap) { asWrap.style.display = "block"; asWrap.style.bottom = "86px"; }
-        if (histWrap) histWrap.style.display = activeTab === "history" ? "none" : "block";
+        if (histWrap) {
+          histWrap.style.display = activeTab === "history" ? "none" : "block";
+          const baseBottom = (activeTab === "order") ? 176 : 20;
+          histWrap.style.bottom = `calc(${scVisible ? baseBottom + 62 : baseBottom}px + env(safe-area-inset-bottom))`;
+        }
         wrap.style.display = "none";
         return;
       }
