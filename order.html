@@ -9888,6 +9888,7 @@
         badge = `<span style="font-size:11.5px;font-weight:800;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:1px 6px;line-height:1.6;">🚫 이 배송지만 매칭 끊김</span>`;
       } else if (auto) {
         badge = `<span style="font-size:11.5px;font-weight:800;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:1px 6px;line-height:1.6;">✅ 자동매칭 후보 ${escapeHtml(auto)} ${escapeHtml(clientShortName(m.same[0]))}</span>`;
+        candBtnsHtml = `<button type="button" class="mini-btn" data-ab-pick-direct="${k}" data-ab-code="${escapeHtml(auto)}" style="flex:0 0 auto;background:#059669;color:#fff;border-color:#059669;font-size:11.5px;font-weight:900;padding:4px 9px;border-radius:7px;margin-left:auto;">✅ 승인</button>`;
       } else if (m.cands.length > 1) {
         badge = `<span style="font-size:11.5px;font-weight:900;color:#c2410c;line-height:1.45;">⚠️ 이 주소 사업자 ${m.cands.length}곳 — 골라 주세요</span>`;
         candBtnsHtml = `<div style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;">` +
