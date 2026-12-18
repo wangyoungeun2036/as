@@ -1441,8 +1441,9 @@
   <div class="wrap">
     <header class="topbar">
       <h1 id="storeTitle">AS 안내</h1>
-      <div style="display:flex;gap:6px;flex-shrink:0;">
+      <div style="display:flex;gap:6px;flex-shrink:0;align-items:center;">
         <button type="button" class="settings-btn" id="openSettingsBtn" style="display:none;">매장 설정</button>
+        <button type="button" class="settings-btn" id="copyTopLinkBtn">🔗 링크 복사</button>
         <button type="button" class="settings-btn" id="adminToggleBtn">🔒 관리자</button>
       </div>
     </header>
@@ -2700,6 +2701,7 @@
       try {
         const u = new URL(window.location.href);
         u.searchParams.delete("owner");
+        u.searchParams.delete("v");
         u.searchParams.delete("cat");
         u.searchParams.delete("id");
         if (view === "detail" && id) u.searchParams.set("id", id);
@@ -3691,6 +3693,10 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
         };
       }
     }
+
+    // Top Link Copy
+    const copyTopLinkBtn = document.getElementById("copyTopLinkBtn");
+    if (copyTopLinkBtn) copyTopLinkBtn.onclick = () => copyShareLink(currentView, currentCat, currentId);
 
     // Admin Modal
     const adminModal = document.getElementById("adminModal");
