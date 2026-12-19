@@ -21291,6 +21291,38 @@
       overlay.querySelector("#cacOkBtn").onclick = () => applySelection(true);
       overlay.querySelector("#cacSkipBtn").onclick = () => applySelection(false);
     };
+
+    // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
+    (function initAutoVersionUpdate() {
+      const APP_BUILD_VER = "20261219-1";
+      let lastChkAt = 0;
+      async function checkLatestVersion() {
+        const now = Date.now();
+        if (now - lastChkAt < 30000) return;
+        lastChkAt = now;
+        try {
+          if (typeof activeTab !== "undefined" && activeTab === "admin") return;
+          if (typeof cart !== "undefined" && cart && Object.keys(cart).length > 0) return;
+          if (document.querySelector(".modal-bg.open")) return;
+          const res = await fetch("./version.json?t=" + now, { cache: "no-store" });
+          if (!res.ok) return;
+          const data = await res.json();
+          const sv = data && data.v ? String(data.v).trim() : "";
+          if (!sv || sv === APP_BUILD_VER) return;
+          try {
+            if (sessionStorage.getItem("ord_auto_upd_v") === sv) return;
+            sessionStorage.setItem("ord_auto_upd_v", sv);
+          } catch (_) {}
+          const u = new URL(location.href);
+          u.searchParams.set("v", sv);
+          location.replace(u.toString());
+        } catch (_) {}
+      }
+      setTimeout(checkLatestVersion, 1500);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") checkLatestVersion();
+      });
+    })();
   </script>
 </body>
 </html>
