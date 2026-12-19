@@ -8244,7 +8244,6 @@
           window.__lastQtyBtnTs = Date.now();
           if (next > cur) {
             window.__lastQtyTap = { id, delta: next - cur, ts: Date.now() };
-            showToast(`+${next - cur}개 담김 (이 상품 ${next}개)`, 850);
           }
           render();
           setTimeout(() => { document.querySelectorAll(".qty-btn-pressed").forEach(el => el.classList.remove("qty-btn-pressed")); }, 200);
