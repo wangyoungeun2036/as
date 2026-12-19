@@ -7497,8 +7497,6 @@
                   `).join("")}
                 </div>
                 ${hasMultiImgs ? `
-                  <button type="button" class="prod-slide-arrow prev" data-slide-dir="-1" data-slide-prod="${escapeHtml(p.id)}" aria-label="이전 사진">‹</button>
-                  <button type="button" class="prod-slide-arrow next" data-slide-dir="1" data-slide-prod="${escapeHtml(p.id)}" aria-label="다음 사진">›</button>
                   <span class="prod-slide-badge" data-slide-badge="${escapeHtml(p.id)}">1/${prodImgs.length}</span>
                 ` : ""}
               ` : `<div class="prod-img" style="position:absolute;inset:0;width:100%;height:100%;flex:0 0 auto;"></div>`}
