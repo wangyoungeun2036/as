@@ -19845,6 +19845,15 @@
             : (total ? "상품 이름 또는 코드를 입력하면 목록이 바로 걸러져요" : "");
         }
       }
+      if (q && window.__lastScrollSearchQ !== q) {
+        window.__lastScrollSearchQ = q;
+        try {
+          const scWrapEl = document.getElementById("appScrollWrap");
+          if (scWrapEl && scWrapEl.scrollTop > 0) scWrapEl.scrollTo(0, 0);
+        } catch (_) {}
+      } else if (!q) {
+        window.__lastScrollSearchQ = "";
+      }
       return { shown: shown, total: total };
     }
     function updateSearchFab() {
