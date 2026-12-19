@@ -19912,6 +19912,20 @@
       if (closeBtn) closeBtn.onclick = () => closeSearchBar();
       inp.oninput = () => {
         searchQ = inp.value;
+        if (focusItemCode || document.querySelector("[data-show-all-prods]")) {
+          if (window.__singleProdNavLayer && typeof window.__ordNavDrop === "function") {
+            window.__ordNavDrop(window.__singleProdNavLayer);
+            window.__singleProdNavLayer = null;
+          }
+          window.__fromListSingleProd = false;
+          focusItemCode = "";
+          if (typeof render === "function") render();
+          try {
+            const scWrapEl = document.getElementById("appScrollWrap");
+            if (scWrapEl) scWrapEl.scrollTo(0, 0);
+          } catch (_) {}
+          try { bar.style.display = "block"; inp.focus(); } catch (_) {}
+        }
         applyOrderSearchFilter();
         updateSearchFab();
       };
