@@ -7510,7 +7510,6 @@
                 <div style="flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0f172a;font-size:13.5px;font-weight:900;letter-spacing:-0.03em;">${p.code ? `<span style="color:#475569;font-size:12px;font-weight:800;margin-right:4px;">[${escapeHtml(p.code)}]</span>` : ""}${escapeHtml(displayTitle)}${specStr ? ` <span style="color:#64748b;font-size:11px;font-weight:700;">(${escapeHtml(specStr)})</span>` : ""}</div>
                 <div style="flex:0 0 auto;display:flex;align-items:center;gap:6px;white-space:nowrap;">
                   <span style="color:#1d4ed8;font-size:14.5px;font-weight:900;letter-spacing:-0.02em;">${isPriceInquiry ? '💬 가격문의' : `${Number(p.price || 0).toLocaleString()}원`}</span>
-                  ${adminUnlocked ? `<button type="button" data-single-soldout="${escapeHtml(p.id)}" style="border-radius:999px;padding:2px 8px;font-size:11px;font-weight:900;cursor:pointer;${isSoldOut ? 'background:#16a34a;color:#fff;border:1.5px solid #bbf7d0;' : 'background:#dc2626;color:#fff;border:1.5px solid #fecaca;'}">${isSoldOut ? '🟢 풀기' : '🚫 품절'}</button>` : ""}
                 </div>
               </div>
             </div>`;
