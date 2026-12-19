@@ -804,7 +804,7 @@
       <h2 style="margin:0 0 10px;font-size:17px;">📦 주문서 확인 (아직 접수 전)</h2>
       <div id="orderModalBody"></div>
       <div style="display:flex;gap:8px;margin-top:12px;">
-        <button type="button" class="btn" style="flex:1;" id="closeOrderModalBtn">← 이전</button>
+        <button type="button" class="btn" style="flex:1;" id="closeOrderModalBtn">🛍️ 상품 더 보기</button>
         <button type="button" class="btn btn-accent" style="flex:2;" id="submitOrderBtn">주문서 미리보기</button>
       </div>
     </div>
@@ -17846,7 +17846,7 @@
       const isStep2 = (_guestOrderStep === 2);
       const closeBtnEl = document.getElementById("closeOrderModalBtn");
       const submitBtnEl = document.getElementById("submitOrderBtn");
-      if (closeBtnEl) closeBtnEl.textContent = isStep2 ? "← 상품 다시 확인" : "← 이전";
+      if (closeBtnEl) closeBtnEl.textContent = isStep2 ? "← 상품 다시 확인" : "🛍️ 상품 더 보기";
       if (submitBtnEl) submitBtnEl.textContent = isStep1 ? "선택내역 맞음 · 다음 →" : "주문서 미리보기";
 
       _guestOrderMode = false;
@@ -18276,6 +18276,23 @@
       }
       _guestOrderStep = 1;
       document.getElementById("orderModal").classList.remove("open");
+      if (focusItemCode || activeTab !== "order") {
+        if (window.__singleProdNavLayer && typeof window.__ordNavDrop === "function") {
+          window.__ordNavDrop(window.__singleProdNavLayer);
+          window.__singleProdNavLayer = null;
+        }
+        window.__fromListSingleProd = false;
+        focusItemCode = "";
+        if (activeTab !== "order") switchTab("order");
+        else render();
+        setTimeout(() => {
+          try {
+            const scWrapEl = document.getElementById("appScrollWrap");
+            if (scWrapEl) scWrapEl.scrollTo(0, 0);
+            else window.scrollTo(0, 0);
+          } catch (_) {}
+        }, 20);
+      }
     };
 
     // ===== 주문서 2단계 =====
