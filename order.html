@@ -17882,10 +17882,24 @@
       if (closeBtnEl) closeBtnEl.textContent = isStep2 ? "← 상품 다시 확인" : "🛍️ 상품 더 보기";
       if (submitBtnEl) submitBtnEl.textContent = isStep1 ? "선택내역 맞음 · 다음 →" : "주문서 미리보기";
 
-      // 💡 함께 많이 담는 추천 상품 3개 (장바구니에 없는 판매중·가격있는 상품)
-      const upsellProds = isStep1
-        ? prods.filter(p => !(cart[p.id] > 0) && !p.soldOut && !isPendingProd(p) && p.price > 0).slice(0, 3)
-        : [];
+      // 💡 실제 판매내역순 추천 상품 3개 (품절·입고예정·가격문의·장바구니 제외, 판매 없으면 랜덤)
+      const upsellProds = (() => {
+        if (!isStep1) return [];
+        let rankMap = {};
+        try {
+          const rawRank = localStorage.getItem("ord_sales_rank");
+          if (rawRank) rankMap = JSON.parse(rawRank) || {};
+        } catch (_) {}
+        const eligible = prods.filter(p => !(cart[p.id] > 0) && !isProdSoldOut(p) && !isPendingProd(p) && !isUpcomingProd(p) && p.price > 0);
+        const withScore = eligible.map(p => ({
+          p: p,
+          sales: Math.max(Number(rankMap[p.id] || 0), Number(rankMap[p.code] || 0)),
+          rnd: Math.random()
+        }));
+        const sold = withScore.filter(x => x.sales > 0).sort((a, b) => b.sales - a.sales);
+        const unsold = withScore.filter(x => x.sales <= 0).sort((a, b) => a.rnd - b.rnd);
+        return sold.concat(unsold).slice(0, 3).map(x => x.p);
+      })();
       const upsellHtml = upsellProds.length ? `
         <div style="margin-top:10px;border:1px solid #e2e8f0;border-radius:12px;padding:9px 10px;background:#f8fafc;">
           <div style="font-size:12.5px;font-weight:900;color:#1e293b;margin-bottom:7px;">💡 다른 사장님들이 같이 많이 담은 상품</div>
@@ -21341,7 +21355,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261219-6";
+      const APP_BUILD_VER = "20261219-7";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
