@@ -7458,10 +7458,9 @@
           const hasMultiImgs = prodImgs.length > 1;
           const curCat = (p.category && PROD_CATEGORIES.includes(String(p.category))) ? String(p.category) : "기타";
           if (isGridView) {
-            if (!isMatch) return;
             const thumbSrc = prodImgs[0] || "";
             const priceLabel = isPriceInquiry ? "가격문의" : formatWon(p.price);
-            html += `<button type="button" data-grid-prod-id="${escapeHtml(p.id)}" style="position:relative;display:block;width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;padding:0;background:${isPicked ? '#eff6ff' : '#f1f5f9'};border:${isPicked ? '3px solid #2563eb' : '1px solid #cbd5e1'};box-shadow:${isPicked ? '0 0 0 2px rgba(37,99,235,0.28)' : 'none'};cursor:pointer;-webkit-tap-highlight-color:transparent;">
+            html += `<button type="button" data-grid-prod-id="${escapeHtml(p.id)}" data-search="${escapeHtml(searchHay)}" data-cat="${escapeHtml(curCat)}" style="position:relative;display:${isMatch ? 'block' : 'none'};width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;padding:0;background:${isPicked ? '#eff6ff' : '#f1f5f9'};border:${isPicked ? '3px solid #2563eb' : '1px solid #cbd5e1'};box-shadow:${isPicked ? '0 0 0 2px rgba(37,99,235,0.28)' : 'none'};cursor:pointer;-webkit-tap-highlight-color:transparent;">
               ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#64748b;padding:4px;word-break:break-all;">${escapeHtml(p.code || displayTitle)}</div>`}
               ${isSoldOut ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.35);pointer-events:none;"><span style="background:rgba(220,38,38,0.92);color:#fff;font-size:13px;font-weight:900;padding:3px 9px;border-radius:7px;">품절</span></div>` : ''}
               <span style="position:absolute;right:4px;bottom:4px;background:${isPicked ? '#2563eb' : 'rgba(15,23,42,0.82)'};color:#fff;font-size:11.5px;font-weight:900;padding:2px 6px;border-radius:7px;line-height:1.2;letter-spacing:-0.03em;box-shadow:0 2px 6px rgba(0,0,0,0.22);pointer-events:none;">${isPicked ? `✓ ${escapeHtml(priceLabel)} (${q}개)` : escapeHtml(priceLabel)}</span>
@@ -19808,7 +19807,7 @@
       }
       let shown = 0, total = 0;
       const inFocusView = !!document.querySelector("[data-show-all-prods]");
-      document.querySelectorAll(".prod-list .prod-card").forEach(card => {
+      document.querySelectorAll(".prod-list .prod-card, .prod-grid-test [data-grid-prod-id]").forEach(card => {
         const hay = card.getAttribute("data-search") || "";
         const cat = card.getAttribute("data-cat") || "기타";
         const isHiddenUp = (cat === "입고예정") && !(adminUnlocked && activeProdCategory === "입고예정");
@@ -19817,16 +19816,16 @@
           ? (adminUnlocked && activeProdCategory === "입고예정")
           : (inFocusView || !!q || (activeProdCategory === "전체") || (cat === activeProdCategory));
         const ok = (!q || prodSearchMatch(hay, q)) && catOk;
-        card.style.display = ok ? "" : "none";
+        card.style.display = ok ? (card.hasAttribute("data-grid-prod-id") ? "block" : "") : "none";
         if (ok) shown++;
       });
-      const listEl = document.querySelector(".prod-list");
+      const listEl = document.querySelector(".prod-list") || document.querySelector(".prod-grid-test");
       let emptyEl = document.getElementById("catEmptyNotice");
       if (listEl && shown === 0 && total > 0) {
         if (!emptyEl) {
           emptyEl = document.createElement("div");
           emptyEl.id = "catEmptyNotice";
-          emptyEl.style.cssText = "padding:28px 16px;text-align:center;color:#64748b;font-size:13.5px;font-weight:800;background:#fff;border:1px dashed #cbd5e1;border-radius:14px;";
+          emptyEl.style.cssText = "grid-column:1/-1;padding:28px 16px;text-align:center;color:#64748b;font-size:13.5px;font-weight:800;background:#fff;border:1px dashed #cbd5e1;border-radius:14px;";
           listEl.appendChild(emptyEl);
         }
         emptyEl.textContent = q
