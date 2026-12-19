@@ -17877,6 +17877,34 @@
       if (closeBtnEl) closeBtnEl.textContent = isStep2 ? "← 상품 다시 확인" : "🛍️ 상품 더 보기";
       if (submitBtnEl) submitBtnEl.textContent = isStep1 ? "선택내역 맞음 · 다음 →" : "주문서 미리보기";
 
+      // 💡 함께 많이 담는 추천 상품 3개 (장바구니에 없는 판매중·가격있는 상품)
+      const upsellProds = isStep1
+        ? prods.filter(p => !(cart[p.id] > 0) && !p.soldOut && !isPendingProd(p) && p.price > 0).slice(0, 3)
+        : [];
+      const upsellHtml = upsellProds.length ? `
+        <div style="margin-top:10px;border:1px solid #e2e8f0;border-radius:12px;padding:9px 10px;background:#f8fafc;">
+          <div style="font-size:12.5px;font-weight:900;color:#1e293b;margin-bottom:7px;">💡 다른 사장님들이 같이 많이 담은 상품</div>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;">
+            ${upsellProds.map(up => {
+              const uThumb = (typeof getProdImgs === "function" ? getProdImgs(up)[0] : "") || up.img || "";
+              const uMin = Number(up.halfBoxQty || 0) || (up.stepQty || 1);
+              return `
+                <div style="background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;">
+                  ${uThumb
+                    ? `<img src="${escapeHtml(uThumb)}" alt="" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:7px;background:#f1f5f9;" />`
+                    : `<div style="width:100%;aspect-ratio:1/1;border-radius:7px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:18px;color:#94a3b8;">📦</div>`}
+                  <div style="font-size:11.5px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(up.title)}</div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:3px;margin-top:auto;">
+                    <span style="font-size:11px;font-weight:900;color:#1d4ed8;white-space:nowrap;">${up.price.toLocaleString("ko-KR")}원</span>
+                    <button type="button" data-upsell-add="${escapeHtml(up.id)}" data-upsell-qty="${uMin}" style="padding:3px 6px;border-radius:7px;border:1.5px solid #3b82f6;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap;">+담기</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      ` : "";
+
       _guestOrderMode = false;
       document.getElementById("orderModalBody").innerHTML = isStep2 ? `
         <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:2px 0 10px;">
@@ -17890,9 +17918,10 @@
         </div>
       ` : `
         <div style="font-size:13px;font-weight:900;color:#334155;margin:2px 0 4px;">🛒 장바구니 선택 목록 (${picked.length}종)</div>
-        <div style="max-height:340px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
+        <div style="max-height:280px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
           ${rowsHtml || '<div style="padding:14px 0;text-align:center;color:#64748b;font-size:13px;">장바구니가 비었어요.</div>'}
         </div>
+        ${upsellHtml}
         <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:10px 0 4px;">
           <div style="font-size:21px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;">합계: ${total.toLocaleString("ko-KR")}원</div>
         </div>
@@ -18105,6 +18134,19 @@
           const id = btn.getAttribute("data-cart-del");
           delete cart[id];
           syncAfterCartEdit();
+        };
+      });
+      document.querySelectorAll("[data-upsell-add]").forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute("data-upsell-add");
+          const qty = Math.max(1, Number(btn.getAttribute("data-upsell-qty") || 1));
+          const p = getMergedProducts().find(x => x.id === id);
+          let addQ = qty;
+          if (p && p.stockLimit > 0 && addQ > p.stockLimit) addQ = p.stockLimit;
+          if (addQ > 0) {
+            cart[id] = (cart[id] || 0) + addQ;
+            syncAfterCartEdit();
+          }
         };
       });
 
@@ -21294,7 +21336,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261219-2";
+      const APP_BUILD_VER = "20261219-3";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
