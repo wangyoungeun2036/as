@@ -7658,7 +7658,39 @@
         btn.onclick = () => {
           const pid = btn.getAttribute("data-grid-prod-id");
           const prod = getMergedProducts().find(x => String(x.id) === String(pid));
-          if (prod) openSingleProdView(prod);
+          if (!prod) return;
+          if (!adminUnlocked) {
+            openSingleProdView(prod);
+            return;
+          }
+          const st = window.__gridTripleTap || { pid: "", count: 0, timer: null };
+          if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+          if (st.pid !== String(pid)) {
+            st.pid = String(pid);
+            st.count = 0;
+          }
+          st.count += 1;
+          if (st.count >= 3) {
+            st.pid = "";
+            st.count = 0;
+            window.__gridTripleTap = st;
+            if (isProdSoldOut(prod)) {
+              openStockResetModal(prod.id);
+            } else {
+              delete cart[prod.id];
+              saveProdConfig(prod.id, prod.unit, prod.price, prod.stepQty, prod.boxQty, undefined, true);
+              localStorage.setItem("ord_soldout_" + prod.id, "1");
+              render();
+              showToast("🔴 품절로 변경했어요");
+            }
+            return;
+          }
+          st.timer = setTimeout(() => {
+            const cur = window.__gridTripleTap;
+            if (cur) { cur.pid = ""; cur.count = 0; cur.timer = null; }
+            openSingleProdView(prod);
+          }, 320);
+          window.__gridTripleTap = st;
         };
       });
 
