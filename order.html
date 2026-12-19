@@ -7393,10 +7393,10 @@
       const hasMoreProds = matchedProds.length > renderProds.length;
 
       const isAdminOrderSort = Boolean(sessionStorage.getItem("ord_admin_pw")) && !focusedProd;
-      const isAdminGridTest = Boolean(adminUnlocked && !focusedProd);
+      const isGridView = !focusedProd;
       const visibleSortIds = prods.filter(x => !isProdSoldOut(x)).map(x => String(x.id));
-      let html = isAdminGridTest
-        ? `<div style="margin-bottom:6px;padding:5px 10px;border-radius:9px;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-size:11.5px;font-weight:900;text-align:center;">🧪 테스트중 · 관리자전용 바둑판 (사진 클릭 시 상세페이지)</div><div class="prod-grid-test" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">`
+      let html = isGridView
+        ? `<div class="prod-grid-test" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">`
         : `<div class="prod-list">`;
       renderProds.forEach(p => {
         const q = cart[p.id] || 0;
@@ -7438,7 +7438,7 @@
           const prodImgs = getProdImgs(p);
           const hasMultiImgs = prodImgs.length > 1;
           const curCat = (p.category && PROD_CATEGORIES.includes(String(p.category))) ? String(p.category) : "기타";
-          if (isAdminGridTest) {
+          if (isGridView) {
             if (!isMatch) return;
             const thumbSrc = prodImgs[0] || "";
             const priceLabel = isPriceInquiry ? "가격문의" : formatWon(p.price);
