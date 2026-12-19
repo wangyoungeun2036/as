@@ -7454,11 +7454,14 @@
           if (isGridView) {
             const thumbSrc = prodImgs[0] || "";
             const priceLabel = isPriceInquiry ? "가격문의" : formatWon(p.price);
-            html += `<button type="button" data-grid-prod-id="${escapeHtml(p.id)}" data-search="${escapeHtml(searchHay)}" data-cat="${escapeHtml(curCat)}" style="position:relative;display:${isMatch ? 'block' : 'none'};width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;padding:0;background:${isPicked ? '#eff6ff' : '#f1f5f9'};border:${isPicked ? '3px solid #2563eb' : '1px solid #cbd5e1'};box-shadow:${isPicked ? '0 0 0 2px rgba(37,99,235,0.28)' : 'none'};cursor:pointer;-webkit-tap-highlight-color:transparent;">
-              ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#64748b;padding:4px;word-break:break-all;">${escapeHtml(p.code || displayTitle)}</div>`}
-              ${isSoldOut ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.35);pointer-events:none;"><span style="background:rgba(220,38,38,0.92);color:#fff;font-size:13px;font-weight:900;padding:3px 9px;border-radius:7px;">품절</span></div>` : ''}
-              <span style="position:absolute;right:4px;bottom:4px;background:${isPicked ? '#2563eb' : 'rgba(15,23,42,0.82)'};color:#fff;font-size:11.5px;font-weight:900;padding:2px 6px;border-radius:7px;line-height:1.2;letter-spacing:-0.03em;box-shadow:0 2px 6px rgba(0,0,0,0.22);pointer-events:none;">${isPicked ? `✓ ${escapeHtml(priceLabel)} (${q}개)` : escapeHtml(priceLabel)}</span>
-            </button>`;
+            html += `<div data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-cat="${escapeHtml(curCat)}" style="position:relative;display:${isMatch ? 'block' : 'none'};width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:${isPicked ? '#eff6ff' : '#f1f5f9'};border:${isPicked ? '3px solid #2563eb' : '1px solid #cbd5e1'};box-shadow:${isPicked ? '0 0 0 2px rgba(37,99,235,0.28)' : 'none'};">
+              <button type="button" data-grid-prod-id="${escapeHtml(p.id)}" style="position:relative;display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent;">
+                ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#64748b;padding:4px;word-break:break-all;">${escapeHtml(p.code || displayTitle)}</div>`}
+                ${isSoldOut ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.35);pointer-events:none;"><span style="background:rgba(220,38,38,0.92);color:#fff;font-size:13px;font-weight:900;padding:3px 9px;border-radius:7px;">품절</span></div>` : ''}
+                <span style="position:absolute;right:4px;bottom:4px;background:${isPicked ? '#2563eb' : 'rgba(15,23,42,0.82)'};color:#fff;font-size:11.5px;font-weight:900;padding:2px 6px;border-radius:7px;line-height:1.2;letter-spacing:-0.03em;box-shadow:0 2px 6px rgba(0,0,0,0.22);pointer-events:none;">${isPicked ? `✓ ${escapeHtml(priceLabel)} (${q}개)` : escapeHtml(priceLabel)}</span>
+              </button>
+              ${!noOrder ? `<button type="button" data-grid-pick-id="${escapeHtml(p.id)}" aria-label="최소수량 선택" style="position:absolute;top:0;left:0;z-index:4;width:32px;height:32px;padding:4px 0 0 4px;border:0;background:transparent;display:flex;align-items:flex-start;justify-content:flex-start;cursor:pointer;-webkit-tap-highlight-color:transparent;"><span style="width:21px;height:21px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;line-height:1;box-shadow:0 1px 4px rgba(15,23,42,0.28);${isPicked ? 'background:#2563eb;color:#fff;border:1.5px solid #bfdbfe;' : 'background:rgba(255,255,255,0.88);color:#64748b;border:1.5px solid #94a3b8;'}">✓</span></button>` : ''}
+            </div>`;
             return;
           }
           if (focusedProd) {
@@ -7683,6 +7686,39 @@
             openSingleProdView(prod);
           }, 320);
           window.__gridTripleTap = st;
+        };
+      });
+
+      document.querySelectorAll("[data-grid-pick-id]").forEach(btn => {
+        btn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const pid = btn.getAttribute("data-grid-pick-id");
+          const prod = getMergedProducts().find(x => String(x.id) === String(pid));
+          if (!prod || isProdSoldOut(prod) || isPendingProd(prod) || !(Number(prod.price) > 0)) return;
+          const cur = cart[prod.id] || 0;
+          if (cur > 0) {
+            delete cart[prod.id];
+            render();
+            return;
+          }
+          const minStep = (prod.stepQty && Number(prod.stepQty) > 0) ? Number(prod.stepQty) : 1;
+          const baseMin = (prod.halfBoxQty && Number(prod.halfBoxQty) > 0) ? Number(prod.halfBoxQty) : minStep;
+          const hasStockLimit = (prod.stock !== null && prod.stock !== undefined && prod.stock !== "");
+          const stockNum = hasStockLimit ? Math.max(0, Number(prod.stock) || 0) : null;
+          let next = baseMin;
+          if (hasStockLimit && calcProdBonus(prod, next).totalQty > stockNum) {
+            while (next > 0 && calcProdBonus(prod, next).totalQty > stockNum) {
+              next = Math.max(0, next - minStep);
+            }
+            if (next < baseMin) next = 0;
+            if (next === 0) {
+              showToast("남은 수량까지만 담을 수 있어요!");
+              return;
+            }
+          }
+          cart[prod.id] = next;
+          render();
         };
       });
 
@@ -19795,7 +19831,7 @@
       }
       let shown = 0, total = 0;
       const inFocusView = !!document.querySelector("[data-show-all-prods]");
-      document.querySelectorAll(".prod-list .prod-card, .prod-grid-test [data-grid-prod-id]").forEach(card => {
+      document.querySelectorAll(".prod-list .prod-card, .prod-grid-test [data-grid-tile]").forEach(card => {
         const hay = card.getAttribute("data-search") || "";
         const cat = card.getAttribute("data-cat") || "기타";
         const isHiddenUp = (cat === "입고예정") && !(adminUnlocked && activeProdCategory === "입고예정");
@@ -19804,7 +19840,7 @@
           ? (adminUnlocked && activeProdCategory === "입고예정")
           : (inFocusView || !!q || (activeProdCategory === "전체") || (cat === activeProdCategory));
         const ok = (!q || prodSearchMatch(hay, q)) && catOk;
-        card.style.display = ok ? (card.hasAttribute("data-grid-prod-id") ? "block" : "") : "none";
+        card.style.display = ok ? (card.hasAttribute("data-grid-tile") ? "block" : "") : "none";
         if (ok) shown++;
       });
       const listEl = document.querySelector(".prod-list") || document.querySelector(".prod-grid-test");
