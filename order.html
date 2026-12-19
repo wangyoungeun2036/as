@@ -804,7 +804,7 @@
     </div>
   </div>
   <div class="modal-bg" id="orderModal">
-    <div class="modal-sheet">
+    <div class="modal-sheet" style="border:3px solid #1e293b;box-shadow:0 12px 32px rgba(15,23,42,0.28);">
       <h2 style="margin:0 0 10px;font-size:17px;">📦 주문서 확인 (아직 접수 전)</h2>
       <div id="orderModalBody"></div>
       <div style="display:flex;gap:8px;margin-top:12px;">
@@ -17937,7 +17937,7 @@
         </div>
       ` : `
         <div style="font-size:13px;font-weight:900;color:#334155;margin:2px 0 4px;">🛒 장바구니 선택 목록 (${picked.length}종)</div>
-        <div style="max-height:280px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;padding:4px 10px;background:#f8fafc;">
+        <div style="max-height:280px;overflow-y:auto;border:2px solid #94a3b8;border-radius:10px;padding:4px 10px;background:#f8fafc;">
           ${rowsHtml || '<div style="padding:14px 0;text-align:center;color:#64748b;font-size:13px;">장바구니가 비었어요.</div>'}
         </div>
         ${upsellHtml}
@@ -21355,7 +21355,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261219-7";
+      const APP_BUILD_VER = "20261219-8";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
