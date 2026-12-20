@@ -1451,7 +1451,8 @@
         } catch (_) { return false; }
       }
       async function saveAddresses(phone, pin, addrs) {
-        const r = await rpc("save_addresses", { p_phone: String(phone || ""), p_pin: String(pin || ""), p_addrs: Array.isArray(addrs) ? addrs : [] });
+        const cleanPhone = String(phone || "").replace(/\D/g, "").replace(/^0+/, "");
+        const r = await rpc("save_addresses", { p_phone: cleanPhone, p_pin: String(pin || ""), p_addrs: Array.isArray(addrs) ? addrs : [] });
         if (!(r.json && typeof r.json === "object")) throw new Error(errorText(r));
         return r.json;
       }
@@ -18759,7 +18760,7 @@
           curAddrsG.push(selAddr);
           saveAddrs(curAddrsG);
           if (ordererDigits && String(finalAuthG.pin || "").length === 4) {
-            try { await FS.saveAddresses(ordererDigits, curAddrsG, finalAuthG.pin); } catch (_) {}
+            try { await FS.saveAddresses(ordererDigits, finalAuthG.pin, curAddrsG); } catch (_) {}
           }
         }
         try { setSelectedAddrId(selAddr.id); } catch (_) {}
@@ -21356,7 +21357,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261219-9";
+      const APP_BUILD_VER = "20261220-1";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
