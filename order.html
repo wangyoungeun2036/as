@@ -7628,6 +7628,7 @@
         if (typeof window.__trackOrdZoom === "function") window.__trackOrdZoom();
         focusItemCode = String(prod.code || prod.id);
         window.__fromListSingleProd = true;
+        if (typeof window.__trackOrdStep === "function") window.__trackOrdStep("상세페이지");
         window.__singleProdSavedY = savedY;
         window.__singleProdNavLayer = (typeof window.__ordNavPush === "function") ? window.__ordNavPush({
           kind: "singleProd",
@@ -7748,6 +7749,7 @@
 
       document.querySelectorAll("[data-show-all-prods]").forEach(btn => {
         btn.onclick = () => {
+          if (typeof window.__trackOrdStep === "function") window.__trackOrdStep("메인목록");
           if (window.__fromListSingleProd) {
             const savedY = Number(window.__singleProdSavedY) || 0;
             const lyr = window.__singleProdNavLayer;
@@ -13861,49 +13863,23 @@
               </div>
             </div>
 
-            <div style="background:#ecfeff;border:1.5px solid #67e8f9;border-radius:14px;padding:12px;margin-bottom:10px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;">
-                <div style="font-size:13.5px;font-weight:900;color:#0e7490;">🔧 AS 안내 웹 (실제 손님)</div>
-                <span style="font-size:11px;color:#155e75;font-weight:800;">23:59:59 마감 고정</span>
+            <div style="background:#ecfeff;border:1.5px solid #67e8f9;border-radius:12px;padding:8px 10px;margin-bottom:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+                <div style="font-size:12.5px;font-weight:900;color:#0e7490;">🔧 AS 안내 웹 (실제 손님)</div>
+                <span style="font-size:10px;color:#155e75;font-weight:800;">23:59:59 마감 고정</span>
               </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
-                <div style="background:#ffffff;border:1.5px solid #67e8f9;border-radius:10px;padding:10px 6px;text-align:center;">
-                  <div style="font-size:11px;color:#0e7490;font-weight:800;margin-bottom:4px;">지금 실접속자</div>
-                  <div id="vAsLiveNow" style="font-size:20px;font-weight:900;color:#0891b2;">- 명</div>
-                  <div style="font-size:10px;color:#64748b;margin-top:2px;">최근 3분 이내</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+                <div style="background:#ffffff;border:1px solid #67e8f9;border-radius:8px;padding:5px 4px;text-align:center;">
+                  <div style="font-size:10.5px;color:#0e7490;font-weight:800;">지금 실접속</div>
+                  <div id="vAsLiveNow" style="font-size:15px;font-weight:900;color:#0891b2;">- 명</div>
                 </div>
-                <div style="background:#ffffff;border:1.5px solid #bfdbfe;border-radius:10px;padding:10px 6px;text-align:center;">
-                  <div style="font-size:11px;color:#1d4ed8;font-weight:800;margin-bottom:4px;">오늘 실제 방문</div>
-                  <div id="vAsTodayReal" style="font-size:20px;font-weight:900;color:#1e40af;">- 명</div>
-                  <div style="font-size:10px;color:#64748b;margin-top:2px;">00:00 ~ 현재</div>
+                <div style="background:#ffffff;border:1px solid #bfdbfe;border-radius:8px;padding:5px 4px;text-align:center;">
+                  <div style="font-size:10.5px;color:#1d4ed8;font-weight:800;">오늘 실제</div>
+                  <div id="vAsTodayReal" style="font-size:15px;font-weight:900;color:#1e40af;">- 명</div>
                 </div>
-                <div style="background:#ffffff;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px 6px;text-align:center;">
-                  <div style="font-size:11px;color:#475569;font-weight:800;margin-bottom:4px;">어제 마감 (고정)</div>
-                  <div id="vAsYesterdayReal" style="font-size:20px;font-weight:900;color:#334155;">- 명</div>
-                  <div style="font-size:10px;color:#64748b;margin-top:2px;">전날 23:59:59</div>
-                </div>
-              </div>
-            </div>
-            <div style="background:#f5f3ff;border:1.5px solid #c4b5fd;border-radius:14px;padding:12px;margin-bottom:10px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;">
-                <div style="font-size:13.5px;font-weight:900;color:#5b21b6;">📲 홈 바로가기 설치/이용 (실제 손님)</div>
-                <span style="font-size:11px;color:#6d28d9;font-weight:800;">중복 기기 제외</span>
-              </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
-                <div style="background:#ffffff;border:1.5px solid #c4b5fd;border-radius:10px;padding:10px 6px;text-align:center;">
-                  <div style="font-size:11px;color:#5b21b6;font-weight:800;margin-bottom:4px;">누적 설치(이용)</div>
-                  <div id="vScInstalled" style="font-size:20px;font-weight:900;color:#7c3aed;">- 명</div>
-                  <div style="font-size:10px;color:#64748b;margin-top:2px;">홈 아이콘 설치/실행</div>
-                </div>
-                <div style="background:#ffffff;border:1.5px solid #bfdbfe;border-radius:10px;padding:10px 6px;text-align:center;">
-                  <div style="font-size:11px;color:#1d4ed8;font-weight:800;margin-bottom:4px;">오늘 바로가기</div>
-                  <div id="vScToday" style="font-size:20px;font-weight:900;color:#1e40af;">- 명</div>
-                  <div style="font-size:10px;color:#64748b;margin-top:2px;">오늘 홈에서 접속</div>
-                </div>
-                <div style="background:#ffffff;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px 6px;text-align:center;">
-                  <div style="font-size:11px;color:#475569;font-weight:800;margin-bottom:4px;">버튼 눌러본 수</div>
-                  <div id="vScTap" style="font-size:20px;font-weight:900;color:#334155;">- 명</div>
-                  <div style="font-size:10px;color:#64748b;margin-top:2px;">누적 안내 열람</div>
+                <div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;padding:5px 4px;text-align:center;">
+                  <div style="font-size:10.5px;color:#475569;font-weight:800;">어제 마감</div>
+                  <div id="vAsYesterdayReal" style="font-size:15px;font-weight:900;color:#334155;">- 명</div>
                 </div>
               </div>
             </div>
@@ -17491,7 +17467,7 @@
       const _noHist = !!(opts && opts.noHistory);
       const _prevTab = activeTab;
       activeTab = tab;
-      if (tab === "order" && typeof window.__trackOrdStep === "function") window.__trackOrdStep("상품목록");
+      if (tab === "order" && typeof window.__trackOrdStep === "function") window.__trackOrdStep(focusItemCode ? (window.__fromListSingleProd ? "상세페이지" : "링크상세") : "메인목록");
       else if (tab === "addr") {
         if (typeof window.__trackOrdStep === "function") window.__trackOrdStep("배송지");
         try {
@@ -20242,6 +20218,7 @@
             }
           } catch (_) {}
         };
+        try { window.__trackOrdStep(focusItemCode ? "링크상세" : "메인목록"); } catch (_) {}
         const mergeUniq = function (a, b) {
           const out = [];
           (Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : []).forEach(function (v) {
@@ -21421,7 +21398,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261220-3";
+      const APP_BUILD_VER = "20261220-4";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
