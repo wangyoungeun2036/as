@@ -20305,7 +20305,7 @@
             _sessViews.push(prefix + nextCnt);
             _hasNewTrack = true;
             if (_zoomFlushTimer) clearTimeout(_zoomFlushTimer);
-            _zoomFlushTimer = setTimeout(async function () {
+            (async function () {
               try {
                 const now2 = Date.now();
                 const d2 = getTodayKst(now2);
@@ -20318,7 +20318,7 @@
                 });
                 if (sv && sv.ok) localStorage.setItem("ord_vid_sent_day", d2);
               } catch (_) {}
-            }, 1200);
+            })();
           } catch (_) {}
         };
         window.__trackOrdStep = function (step) {
@@ -21533,7 +21533,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261221-1";
+      const APP_BUILD_VER = "20261221-2";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
