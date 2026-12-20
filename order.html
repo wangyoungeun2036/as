@@ -7753,6 +7753,11 @@
       document.querySelectorAll("[data-show-all-prods]").forEach(btn => {
         btn.onclick = () => {
           if (typeof window.__trackOrdStep === "function") window.__trackOrdStep("메인목록");
+          activeProdCategory = "전체";
+          try { sessionStorage.setItem("ord_prod_cat", "전체"); } catch (_) {}
+          document.querySelectorAll("#prodCatTabs .cat-tab-btn").forEach(b => {
+            b.classList.toggle("active", b.getAttribute("data-prod-cat") === "전체");
+          });
           if (window.__fromListSingleProd) {
             const savedY = Number(window.__singleProdSavedY) || 0;
             const lyr = window.__singleProdNavLayer;
@@ -21400,7 +21405,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261220-6";
+      const APP_BUILD_VER = "20261220-7";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
