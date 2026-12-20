@@ -1658,6 +1658,13 @@
         rpc: rpc,
         rest: rest,
         getKV: getKV,
+        getSingleKV: async function (ns, k) {
+          try {
+            const r = await rest("kv_store?ns=eq." + encodeURIComponent(ns || "ORDER_PROD") + "&k=eq." + encodeURIComponent(k) + "&select=v");
+            if (r.status === 200 && Array.isArray(r.json) && r.json[0]) return String(r.json[0].v || "");
+          } catch (_) {}
+          return "";
+        },
         setKV: setKV,
         getAddresses: getAddresses,
         getClientAddrsByPin: getClientAddrsByPin,
@@ -14203,14 +14210,15 @@
           const now = Date.now();
           const elTime = document.getElementById("visitorsUpdatedAt");
           try {
-            const vRes = await FS.adminGetVisits().catch(function () { return null; });
+            const [vRes, asrc30Raw] = await Promise.all([
+              FS.adminGetVisits().catch(function () { return null; }),
+              FS.getSingleKV("ORDER_PROD", "ord_asrc_30d").catch(function () { return ""; })
+            ]);
+            if (asrc30Raw) {
+              try { localStorage.setItem("ord_asrc_30d", asrc30Raw); } catch (_) {}
+            }
             const sOrd = calcStats((vRes && vRes.ok && Array.isArray(vRes.ord)) ? vRes.ord : [], now);
             const sAs = calcStats((vRes && vRes.ok && Array.isArray(vRes.as)) ? vRes.as : [], now);
-            const scList = (vRes && vRes.ok && Array.isArray(vRes.pwa)) ? vRes.pwa : [];
-            const kstToday = new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10);
-            const scInstalled = scList.filter(function (x) { return x && x.installed; }).length;
-            const scToday = scList.filter(function (x) { return x && x.installed && String(x.d || "") === kstToday; }).length;
-            const scTap = scList.filter(function (x) { return x && x.tapped; }).length;
             const setTxt = function (id, txt) { const el = document.getElementById(id); if (el) el.textContent = txt; };
             setTxt("vLiveNow", sOrd.live + " 명");
             setTxt("vTodayReal", sOrd.today + " 명");
@@ -14230,9 +14238,6 @@
             setTxt("vAsLiveNow", sAs.live + " 명");
             setTxt("vAsTodayReal", sAs.today + " 명");
             setTxt("vAsYesterdayReal", sAs.yest + " 명");
-            setTxt("vScInstalled", scInstalled + " 명");
-            setTxt("vScToday", scToday + " 명");
-            setTxt("vScTap", scTap + " 명");
           } catch (_) {}
           if (elTime) elTime.textContent = "최종 조회: " + new Date().toLocaleTimeString("ko-KR");
         };
@@ -20127,8 +20132,8 @@
         let _hasNewTrack = false;
         const _sessQueries = [];
         const _sessViews = [];
-        const _sessSteps = ["상품목록"];
-        let _lastStep = "상품목록";
+        const _sessSteps = [];
+        let _lastStep = "";
         window.__trackOrdSearch = function (q) {
           try {
             if (isOwnerVisitor()) return;
@@ -20239,9 +20244,17 @@
             if (document.visibilityState === "hidden") return;
             const now = Date.now();
             const todayD = getTodayKst(now);
-            if (localStorage.getItem("ord_vid_sent_day") === todayD) return;
-            const sv = await FS.logVisitItem("ord", { id: vid, t: now, d: todayD, stay: 0 });
-            if (sv && sv.ok) localStorage.setItem("ord_vid_sent_day", todayD);
+            const lastPing = Number(localStorage.getItem("ord_vid_ping_at") || 0);
+            if (localStorage.getItem("ord_vid_sent_day") === todayD && (now - lastPing) < 120000) return;
+            const prevStay = Number(localStorage.getItem("ord_stay_total_" + todayD) || 0);
+            const sv = await FS.logVisitItem("ord", {
+              id: vid, t: now, d: todayD, stay: prevStay,
+              st: _sessSteps.slice(-8), last: _lastStep
+            });
+            if (sv && sv.ok) {
+              localStorage.setItem("ord_vid_sent_day", todayD);
+              localStorage.setItem("ord_vid_ping_at", String(now));
+            }
           } catch (_) {}
         };
         const flushStayDuration = async function () {
@@ -20256,10 +20269,10 @@
             const prevTotal = Number(localStorage.getItem("ord_stay_total_" + todayD) || 0);
             const totalStay = Math.max(prevTotal, _visitAccumSec);
             localStorage.setItem("ord_stay_total_" + todayD, String(totalStay));
-            if (totalStay < 5 || ((totalStay - _lastSentStaySec) < 10 && !_hasNewTrack)) return;
+            if ((totalStay < 5 || (totalStay - _lastSentStaySec) < 10) && !_hasNewTrack) return;
             const sentCntKey = "ord_stay_cnt_" + todayD;
             const sentCnt = Number(localStorage.getItem(sentCntKey) || 0);
-            if (sentCnt >= 3) return;
+            if (sentCnt >= 20) return;
             _staySending = true;
             _lastSentStaySec = totalStay;
             _hasNewTrack = false;
@@ -20269,7 +20282,10 @@
               qs: _sessQueries.slice(), vs: _sessViews.slice(),
               st: _sessSteps.slice(-8), last: _lastStep
             });
-            if (sv && sv.ok) localStorage.setItem("ord_vid_sent_day", todayD);
+            if (sv && sv.ok) {
+              localStorage.setItem("ord_vid_sent_day", todayD);
+              localStorage.setItem("ord_vid_ping_at", String(now));
+            }
           } catch (_) {} finally { _staySending = false; }
         };
         document.addEventListener("visibilitychange", function () {
@@ -21405,7 +21421,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261220-7";
+      const APP_BUILD_VER = "20261220-8";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
