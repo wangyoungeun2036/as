@@ -13849,6 +13849,10 @@
                   }).join("");
                 })()}
               </div>
+              <div style="margin-top:6px;background:#ffffff;border:1px solid #bbf7d0;border-radius:10px;padding:7px 10px;font-size:12px;">
+                <div style="font-weight:800;color:#0f766e;margin-bottom:3px;">👥 오늘 방문 손님 (로그인 · 단골 익명)</div>
+                <div id="vOrdVisitorList" style="font-size:11.5px;font-weight:800;color:#0f172a;line-height:1.5;">집계 중...</div>
+              </div>
             </div>
 
             <div style="background:#ecfeff;border:1.5px solid #67e8f9;border-radius:12px;padding:8px 10px;margin-bottom:8px;">
@@ -14038,6 +14042,16 @@
           const yestViewCounts = {}, todayViewCounts = {};
           const yestLastCounts = {}, todayLastCounts = {};
           const yestFlowCounts = {}, todayFlowCounts = {};
+          const todayVisitors = [];
+          const idDaysMap = {};
+          (Array.isArray(list) ? list : []).forEach(function (x) {
+            if (!x || !x.id) return;
+            const xid = String(x.id);
+            const t = Number(x.t) || 0;
+            const dd = t > 0 ? kstFmt(t) : String(x.d || "");
+            if (!idDaysMap[xid]) idDaysMap[xid] = new Set();
+            if (dd) idDaysMap[xid].add(dd);
+          });
           (Array.isArray(list) ? list : []).forEach(function (x) {
             if (!x || !x.id) return;
             const t = Number(x.t) || 0;
@@ -14073,6 +14087,15 @@
               if (Array.isArray(x.vs)) x.vs.forEach(function (v) { if (v && String(v).indexOf("__zc:") !== 0 && String(v).indexOf("__asrc:") !== 0) todayViewCounts[v] = (todayViewCounts[v] || 0) + 1; });
               if (lastStep) todayLastCounts[lastStep] = (todayLastCounts[lastStep] || 0) + 1;
               if (flowKey) todayFlowCounts[flowKey] = (todayFlowCounts[flowKey] || 0) + 1;
+              todayVisitors.push({
+                id: String(x.id),
+                t: t,
+                stay: st,
+                last: lastStep,
+                ph: String(x.ph || "").trim(),
+                vc: Math.max(Number(x.vc) || 0, (idDaysMap[String(x.id)] ? idDaysMap[String(x.id)].size : 1)),
+                live: (now - t <= 3 * 60 * 1000)
+              });
             } else if (dd === yestD) {
               yestSet.add(String(x.id));
               if (st > 0) { yestStaySum += st; yestStayCnt++; }
@@ -14205,7 +14228,28 @@
             peakChartHtml: peakChartHtml,
             topSearchText: fmtTop(yestSearchCounts, todaySearchCounts, "회"),
             topViewHtml: fmtViewHtml(yestViewCounts, todayViewCounts),
-            flowHtml: fmtFlowHtml(yestLastCounts, todayLastCounts, yestFlowCounts, todayFlowCounts)
+            flowHtml: fmtFlowHtml(yestLastCounts, todayLastCounts, yestFlowCounts, todayFlowCounts),
+            visitorListHtml: (() => {
+              if (!todayVisitors.length) return '<span style="color:#64748b;font-weight:700;">오늘 방문자가 아직 없어요</span>';
+              const sorted = todayVisitors.slice().sort((a, b) => b.t - a.t).slice(0, 15);
+              return sorted.map(v => {
+                const hhmm = v.t > 0 ? new Date(v.t + 9 * 3600 * 1000).toISOString().slice(11, 16) : "";
+                const sm = Math.floor(v.stay / 60), ss = v.stay % 60;
+                const stayTxt = v.stay > 0 ? ((sm > 0 ? sm + "분 " : "") + ss + "초") : "";
+                const shortId = v.id.replace(/^v_/, "").slice(-4);
+                const whoTxt = v.ph
+                  ? '<span style="color:#15803d;font-weight:900;">🟢 ' + escapeHtml(v.ph) + '</span>'
+                  : '<span style="color:#475569;font-weight:800;">👤 익명 #' + escapeHtml(shortId) + '</span>';
+                const tagTxt = v.vc >= 2
+                  ? '<span style="background:#ede9fe;color:#6d28d9;padding:1px 5px;border-radius:5px;font-size:10px;font-weight:900;">' + v.vc + '일째 단골</span>'
+                  : '<span style="background:#f1f5f9;color:#64748b;padding:1px 5px;border-radius:5px;font-size:10px;font-weight:800;">첫방문</span>';
+                const liveTxt = v.live ? '<span style="color:#16a34a;font-size:10px;font-weight:900;">● 접속중</span> ' : '';
+                const metaParts = [hhmm, stayTxt, v.last].filter(Boolean).join(" · ");
+                return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed #e2e8f0;">' +
+                  '<div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + liveTxt + whoTxt + ' ' + tagTxt + '</div>' +
+                  '<div style="flex:0 0 auto;font-size:10.5px;color:#64748b;font-weight:700;">' + escapeHtml(metaParts) + '</div></div>';
+              }).join("");
+            })()
           };
         };
         const refreshVisitorImgs = async function () {
@@ -14237,6 +14281,8 @@
             if (viewEl) viewEl.innerHTML = sOrd.topViewHtml || "";
             const flowEl = document.getElementById("vOrdFlowStats");
             if (flowEl) flowEl.innerHTML = sOrd.flowHtml || "";
+            const vListEl = document.getElementById("vOrdVisitorList");
+            if (vListEl) vListEl.innerHTML = sOrd.visitorListHtml || "";
             setTxt("vAsLiveNow", sAs.live + " 명");
             setTxt("vAsTodayReal", sAs.today + " 명");
             setTxt("vAsYesterdayReal", sAs.yest + " 명");
@@ -20136,6 +20182,34 @@
         const _sessViews = [];
         const _sessSteps = [];
         let _lastStep = "";
+        let _visitDaysCnt = 1;
+        try {
+          const td0 = getTodayKst(Date.now());
+          let vdays = [];
+          try { vdays = JSON.parse(localStorage.getItem("ord_vdays") || "[]"); } catch (_) { vdays = []; }
+          if (!Array.isArray(vdays)) vdays = [];
+          if (!vdays.includes(td0)) {
+            vdays.push(td0);
+            if (vdays.length > 60) vdays = vdays.slice(-60);
+            localStorage.setItem("ord_vdays", JSON.stringify(vdays));
+          }
+          _visitDaysCnt = Math.max(1, vdays.length);
+        } catch (_) {}
+        const getVisitWho = function () {
+          try {
+            const au = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : null;
+            const rawPh = String((au && au.phone) || "").replace(/\D/g, "");
+            if (!rawPh) return "";
+            const dPh = (rawPh.length === 10 && rawPh.startsWith("10")) ? ("0" + rawPh) : rawPh;
+            const masked = dPh.length >= 8 ? (dPh.slice(0, 3) + "-****-" + dPh.slice(-4)) : dPh;
+            let biz = "";
+            try {
+              const addrs = (typeof loadSavedAddrs === "function") ? loadSavedAddrs() : [];
+              if (Array.isArray(addrs) && addrs[0]) biz = String(addrs[0].nick || addrs[0].biz || "").trim().slice(0, 14);
+            } catch (_) {}
+            return biz ? (biz + " (" + masked + ")") : masked;
+          } catch (_) { return ""; }
+        };
         window.__trackOrdSearch = function (q) {
           try {
             if (isOwnerVisitor()) return;
@@ -20175,7 +20249,8 @@
                 const sv = await FS.logVisitItem("ord", {
                   id: vid, t: now2, d: d2, stay: prevStay,
                   qs: _sessQueries.slice(), vs: _sessViews.slice(),
-                  st: _sessSteps.slice(-8), last: _lastStep
+                  st: _sessSteps.slice(-8), last: _lastStep,
+                  ph: getVisitWho(), vc: _visitDaysCnt
                 });
                 if (sv && sv.ok) localStorage.setItem("ord_vid_sent_day", d2);
               } catch (_) {}
@@ -20206,7 +20281,8 @@
                 const sv = await FS.logVisitItem("ord", {
                   id: vid, t: now2, d: d2, stay: prevStay,
                   qs: _sessQueries.slice(), vs: _sessViews.slice(),
-                  st: _sessSteps.slice(-8), last: _lastStep
+                  st: _sessSteps.slice(-8), last: _lastStep,
+                  ph: getVisitWho(), vc: _visitDaysCnt
                 });
                 if (sv && sv.ok) localStorage.setItem("ord_vid_sent_day", d2);
               } catch (_) {}
@@ -20251,7 +20327,8 @@
             const prevStay = Number(localStorage.getItem("ord_stay_total_" + todayD) || 0);
             const sv = await FS.logVisitItem("ord", {
               id: vid, t: now, d: todayD, stay: prevStay,
-              st: _sessSteps.slice(-8), last: _lastStep
+              st: _sessSteps.slice(-8), last: _lastStep,
+              ph: getVisitWho(), vc: _visitDaysCnt
             });
             if (sv && sv.ok) {
               localStorage.setItem("ord_vid_sent_day", todayD);
@@ -20282,7 +20359,8 @@
             const sv = await FS.logVisitItem("ord", {
               id: vid, t: now, d: todayD, stay: totalStay,
               qs: _sessQueries.slice(), vs: _sessViews.slice(),
-              st: _sessSteps.slice(-8), last: _lastStep
+              st: _sessSteps.slice(-8), last: _lastStep,
+              ph: getVisitWho(), vc: _visitDaysCnt
             });
             if (sv && sv.ok) {
               localStorage.setItem("ord_vid_sent_day", todayD);
@@ -21423,7 +21501,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261220-11";
+      const APP_BUILD_VER = "20261220-12";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
