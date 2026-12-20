@@ -1213,6 +1213,13 @@
     }
 
     let cart = loadSavedCart(); // id -> qty (30분 유효)
+    try {
+      const savedAdmPw = localStorage.getItem("ord_admin_pw") || "";
+      if (savedAdmPw && !sessionStorage.getItem("ord_admin_pw")) {
+        sessionStorage.setItem("ord_admin_pw", savedAdmPw);
+        sessionStorage.setItem("ord_admin_unlocked", "1");
+      }
+    } catch (_) {}
     let adminUnlocked = Boolean(sessionStorage.getItem("ord_admin_pw"));
     // 품절 길게 누르기: 카드에 품절 표시만 먼저 하고, 0.9초 뒤에 목록을 다시 그려 위/아래로 옮긴다
     let soldoutHoldPreviewPid = "";
@@ -13051,6 +13058,8 @@
           sessionStorage.setItem("ord_admin_pw", pw);
           sessionStorage.setItem("ord_admin_unlocked", "1");
           try {
+            localStorage.setItem("ord_admin_pw", pw);
+            localStorage.setItem("ord_admin_unlocked", "1");
             localStorage.setItem("ord_owner_device", "1");
             localStorage.setItem("as_owner_device", "1");
             if (window.purgeOwnerVisitorId) window.purgeOwnerVisitorId();
@@ -13127,9 +13136,29 @@
       const subWrap = document.getElementById("adminSubTabs");
       if (subWrap) {
         subWrap.style.display = "block";
-        subWrap.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:4px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
+        subWrap.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 8px 6px;">` +
+          `<span style="font-size:11px;font-weight:800;color:#15803d;">🔓 관리자 로그인 유지 중</span>` +
+          `<button type="button" id="adminLogoutBtn" class="mini-btn" style="padding:4px 10px;font-size:11px;font-weight:800;background:#fff1f2;color:#be123c;border:1px solid #fda4af;border-radius:8px;cursor:pointer;">로그아웃</button>` +
+          `</div>` +
+          `<div style="display:flex;flex-wrap:wrap;gap:4px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
           ADMIN_SUBS.map(t => `<button type="button" class="mini-btn" data-admin-sub="${t.key}" style="flex:1 1 calc(25% - 4px);min-width:0;box-sizing:border-box;padding:8px 2px;font-size:9.8px;font-weight:800;white-space:normal;word-break:keep-all;line-height:1.25;letter-spacing:-0.045em;${adminSubTab === t.key ? "background:#1d4ed8;color:#fff;border-color:#1d4ed8;" : (t.key === "trash" ? "background:#fff1f2;color:#be123c;border-color:#fecaca;" : (t.key === "bizcert" ? "background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;" : (t.key === "visitors" ? "background:#f0fdf4;color:#15803d;border-color:#bbf7d0;" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;")))}">${t.label}</button>`).join("") +
           `</div>`;
+        const logoutBtn = document.getElementById("adminLogoutBtn");
+        if (logoutBtn) {
+          logoutBtn.onclick = () => {
+            try {
+              sessionStorage.removeItem("ord_admin_pw");
+              sessionStorage.removeItem("ord_admin_unlocked");
+              localStorage.removeItem("ord_admin_pw");
+              localStorage.removeItem("ord_admin_unlocked");
+            } catch (_) {}
+            adminUnlocked = false;
+            activeTab = "order";
+            try { sessionStorage.setItem("ord_active_tab", "order"); } catch (_) {}
+            showToast("관리자 로그아웃 했어요");
+            render();
+          };
+        }
         subWrap.querySelectorAll("[data-admin-sub]").forEach(btn => {
           btn.onclick = () => {
             const nextSub = btn.getAttribute("data-admin-sub");
@@ -21501,7 +21530,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261220-12";
+      const APP_BUILD_VER = "20261220-13";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
