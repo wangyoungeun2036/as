@@ -7474,13 +7474,13 @@
             const _pressedKey = (window.__lastQtyBtnKey && (Date.now() - Number(window.__lastQtyBtnTs || 0)) < 260) ? window.__lastQtyBtnKey : "";
             if (_sfqBar) {
               _sfqBar.innerHTML = `
-                <button type="button" class="mini-btn${_pressedKey === (p.id + ':reset') ? ' qty-btn-pressed' : ''}" data-qty-id="${escapeHtml(p.id)}" data-reset="1" ${noOrder ? 'disabled' : ''} style="min-width:0;padding:9px 2px;font-size:11px;letter-spacing:-0.05em;font-weight:700;background:#fff;color:#334155;border-color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${noOrder ? 'opacity:0.45;' : ''}">수량초기화</button>
+                <button type="button" class="mini-btn${_pressedKey === (p.id + ':reset') ? ' qty-btn-pressed' : ''}" data-qty-id="${escapeHtml(p.id)}" data-reset="1" ${noOrder ? 'disabled' : ''} style="min-width:0;min-height:50px;padding:14px 3px;font-size:12.5px;letter-spacing:-0.05em;font-weight:700;background:#fff;color:#334155;border-color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${noOrder ? 'opacity:0.45;' : ''}">수량초기화</button>
                 ${qtyBtns.map(function (qb, qIdx) {
                   const st = qb.c === "amber"
                     ? "background:#fef3c7;border-color:#f59e0b;color:#92400e;"
                     : (qb.c === "indigo" ? "background:#e0e7ff;border-color:#818cf8;color:#3730a3;" : "background:#e2e8f0;border-color:#94a3b8;color:#0f172a;");
                   const isPr = (_pressedKey === (p.id + ':' + qIdx));
-                  return `<button type="button" class="mini-btn${isPr ? ' qty-btn-pressed' : ''}" data-qty-id="${escapeHtml(p.id)}" data-btn-idx="${qIdx}" data-delta="${qb.v}" ${noOrder ? 'disabled' : ''} style="min-width:0;padding:9px 2px;font-size:12px;letter-spacing:-0.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${st}font-weight:900;${noOrder ? 'opacity:0.45;' : ''}">${qb.t}</button>`;
+                  return `<button type="button" class="mini-btn${isPr ? ' qty-btn-pressed' : ''}" data-qty-id="${escapeHtml(p.id)}" data-btn-idx="${qIdx}" data-delta="${qb.v}" ${noOrder ? 'disabled' : ''} style="min-width:0;min-height:50px;padding:14px 3px;font-size:13px;letter-spacing:-0.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${st}font-weight:900;${noOrder ? 'opacity:0.45;' : ''}">${qb.t}</button>`;
                 }).join("")}
               `;
               _sfqBar.style.display = "grid";
@@ -21357,7 +21357,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261220-1";
+      const APP_BUILD_VER = "20261220-2";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
