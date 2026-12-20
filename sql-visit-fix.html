@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>방문자 통계 복구 SQL</title>
+  <title>방문자 통계 복구 · 주소 월누적 SQL</title>
   <style>
     body { margin: 0; padding: 20px 16px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; background: #f8fafc; color: #0f172a; }
     .box { max-width: 560px; margin: 0 auto; background: #fff; border: 1.5px solid #cbd5e1; border-radius: 16px; padding: 18px; box-shadow: 0 4px 16px rgba(15,23,42,.08); }
@@ -18,8 +18,8 @@
 </head>
 <body>
   <div class="box">
-    <h1>📊 방문자 통계 복구 SQL (1줄 수정)</h1>
-    <p>어제 새벽 보안 패치 시 <code>log_visit_item</code> 안의 컬럼명(<code>pin_hash → pin</code>)이 잘못 들어가 방문자 카운트가 멈췄던 부분을 고칩니다.<br/>복사 후 Supabase에서 붙여넣고 <b>Run</b> 한 번만 눌러 주세요.</p>
+    <h1>📊 방문자 통계 복구 + 한달 주소방식 누적 SQL</h1>
+    <p>① <code>log_visit_item</code> 컬럼명(<code>pin_hash → pin</code>)을 바로잡아 멈춰 있던 방문자 카운트를 복구합니다.<br/>② 주소 등록 방식(음성·텍스트·주소검색) <b>최근 30일(한달)</b> 누적도 서버에 자동 기록합니다.<br/>복사 후 Supabase에서 붙여넣고 <b>Run</b> 한 번만 눌러 주세요.</p>
     <button type="button" class="btn btn-copy" id="copyBtn">📋 복구 SQL 코드 복사하기</button>
     <div class="msg" id="okMsg">✅ 복사 완료! 이제 Supabase에서 붙여넣고 Run 누르세요.</div>
     <a class="btn btn-open" href="https://supabase.com/dashboard/project/yvzxpfmymtiartxdqgam/sql/new" target="_blank" rel="noopener">🚀 Supabase SQL Editor 열기</a>
@@ -39,6 +39,18 @@ declare
   v_qs jsonb;
   v_vs jsonb;
   v_st jsonb;
+  v_old_vs jsonb := '[]'::jsonb;
+  v_src text;
+  v_old_n int;
+  v_new_n int;
+  v_delta int;
+  v_val text;
+  v_30d_raw text;
+  v_30d jsonb := '{}'::jsonb;
+  v_day_obj jsonb := '{}'::jsonb;
+  v_cut_day text := to_char((now() at time zone 'Asia/Seoul')::date - 30, 'YYYY-MM-DD');
+  v_k text;
+  v_30d_clean jsonb := '{}'::jsonb;
 begin
   v_ph := case p_bucket
     when 'ord' then '99900000001'
@@ -64,6 +76,7 @@ begin
       if p_bucket = 'pwa' then
         v_merged := v_el || p_item;
       else
+        v_old_vs := coalesce(v_el->'vs', '[]'::jsonb);
         v_stay := greatest(coalesce((v_el->>'stay')::int, 0), coalesce((p_item->>'stay')::int, 0));
         select coalesce(jsonb_agg(distinct val), '[]'::jsonb) into v_qs
         from jsonb_array_elements_text(coalesce(v_el->'qs', '[]'::jsonb) || coalesce(p_item->'qs', '[]'::jsonb)) val;
@@ -81,6 +94,45 @@ begin
   end loop;
   v_next := v_next || jsonb_build_array(v_merged);
   update public.addresses set addrs = v_next, updated_at = now() where phone = v_ph;
+
+  if p_bucket = 'ord' and v_day <> '' then
+    for v_src in select unnest(array['voice', 'text', 'search']) loop
+      v_old_n := 0;
+      for v_val in select jsonb_array_elements_text(v_old_vs) loop
+        if v_val like '__asrc:' || v_src || ':%' then
+          v_old_n := greatest(v_old_n, coalesce(nullif(split_part(v_val, ':', 3), '')::int, 0));
+        end if;
+      end loop;
+      v_new_n := v_old_n;
+      for v_val in select jsonb_array_elements_text(coalesce(p_item->'vs', '[]'::jsonb)) loop
+        if v_val like '__asrc:' || v_src || ':%' then
+          v_new_n := greatest(v_new_n, coalesce(nullif(split_part(v_val, ':', 3), '')::int, 0));
+        end if;
+      end loop;
+      v_delta := v_new_n - v_old_n;
+      if v_delta > 0 then
+        select v into v_30d_raw from public.kv_store where ns = 'ORDER_PROD' and k = 'ord_asrc_30d' for update;
+        begin
+          v_30d := coalesce(nullif(v_30d_raw, '')::jsonb, '{}'::jsonb);
+        exception when others then
+          v_30d := '{}'::jsonb;
+        end;
+        v_day_obj := coalesce(v_30d->v_day, '{}'::jsonb);
+        v_day_obj := jsonb_set(v_day_obj, array[v_src], to_jsonb(coalesce((v_day_obj->>v_src)::int, 0) + v_delta));
+        v_30d := jsonb_set(v_30d, array[v_day], v_day_obj);
+        v_30d_clean := '{}'::jsonb;
+        for v_k in select jsonb_object_keys(v_30d) loop
+          if v_k >= v_cut_day then
+            v_30d_clean := jsonb_set(v_30d_clean, array[v_k], v_30d->v_k);
+          end if;
+        end loop;
+        insert into public.kv_store(ns, k, v, updated_at)
+        values ('ORDER_PROD', 'ord_asrc_30d', v_30d_clean::text, now())
+        on conflict (ns, k) do update set v = excluded.v, updated_at = now();
+      end if;
+    end loop;
+  end if;
+
   return jsonb_build_object('ok', true);
 end;
 $$;

@@ -2150,6 +2150,9 @@
     // 주문 접수: 재고 확인·차감과 주문 저장을 한 번에(원자적으로) 처리합니다.
     // 300명이 동시에 눌러도 재고보다 많이 팔리지 않고, 같은 주문이 두 번 들어가지 않습니다.
     async function submitOrder(order) {
+      if (order && !order.orderPath && typeof window.__getOrdFlowPath === "function") {
+        try { order.orderPath = window.__getOrdFlowPath(); } catch (_) {}
+      }
       const auth = loadCustomerAuth();
       const phone = normPhone(auth.phone || (order && order.addr && order.addr.phone) || "");
       const items = ((order && order.items) || []).filter(function (it) { return Number(it && it.qty) > 0; });
@@ -13811,6 +13814,27 @@
                 <div style="font-weight:800;color:#c2410c;margin-bottom:3px;">🚪 손님 이동 · 이탈 단계 (전날 마감)</div>
                 <div id="vOrdFlowStats" style="font-weight:800;color:#0f172a;line-height:1.5;">집계 중...</div>
               </div>
+              <div style="margin-top:6px;background:#ffffff;border:1px solid #bbf7d0;border-radius:10px;padding:7px 10px;font-size:12px;">
+                <div style="font-weight:800;color:#2563eb;margin-bottom:3px;">🛒 실제 주문 경로 (주문 완료 기준)</div>
+                ${(() => {
+                  const pathCounts = {};
+                  let trackedTotal = 0;
+                  (activeOrders || []).forEach(o => {
+                    const p = String((o && o.orderPath) || "").trim();
+                    if (!p) return;
+                    pathCounts[p] = (pathCounts[p] || 0) + 1;
+                    trackedTotal += 1;
+                  });
+                  const list = Object.keys(pathCounts).map(k => ({ k, c: pathCounts[k] })).sort((a, b) => b.c - a.c).slice(0, 6);
+                  if (!list.length) return '<div style="font-size:11.5px;color:#64748b;font-weight:700;">집계 중 (새 주문 접수 시 실제 이동 경로 자동 기록)</div>';
+                  return list.map((it, i) => {
+                    const pct = Math.round((it.c / trackedTotal) * 100);
+                    return '<div style="font-size:11.5px;font-weight:800;color:#0f172a;padding:1.5px 0;">' +
+                      '<span style="color:#64748b;">' + (i + 1) + '.</span> ' + escapeHtml(it.k) +
+                      ' <span style="color:#2563eb;font-weight:900;">(' + it.c + '건 · ' + pct + '%)</span></div>';
+                  }).join("");
+                })()}
+              </div>
             </div>
 
             <div style="background:#ecfeff;border:1.5px solid #67e8f9;border-radius:12px;padding:8px 10px;margin-bottom:8px;">
@@ -14140,8 +14164,29 @@
             todayStayText: fmtStay(todayStaySum, todayStayCnt),
             yestStayText: fmtStay(yestStaySum, yestStayCnt),
             zoomText: "오늘 " + todayZoomSum + "회 (" + todayZoomUsers + "명) · 어제 " + yestZoomSum + "회 (" + yestZoomUsers + "명)",
-            addrSrcHtml: '<div><span style="color:#0369a1;">오늘</span> 🎤 음성 <b>' + todayAddrSrc.voice + '</b> · 📋 텍스트 <b>' + todayAddrSrc.text + '</b> · 🔍 주소검색 <b>' + todayAddrSrc.search + '</b></div>' +
-              '<div><span style="color:#15803d;">어제</span> 🎤 음성 <b>' + yestAddrSrc.voice + '</b> · 📋 텍스트 <b>' + yestAddrSrc.text + '</b> · 🔍 주소검색 <b>' + yestAddrSrc.search + '</b></div>',
+            addrSrcHtml: (() => {
+              const monSrc = { voice: 0, text: 0, search: 0 };
+              try {
+                const raw30 = localStorage.getItem("ord_asrc_30d");
+                const obj30 = raw30 ? JSON.parse(raw30) : null;
+                if (obj30 && typeof obj30 === "object") {
+                  const cutD = getTodayKst(Date.now() - 30 * 86400 * 1000);
+                  Object.keys(obj30).forEach(dk => {
+                    if (dk >= cutD && obj30[dk] && typeof obj30[dk] === "object") {
+                      monSrc.voice += Number(obj30[dk].voice) || 0;
+                      monSrc.text += Number(obj30[dk].text) || 0;
+                      monSrc.search += Number(obj30[dk].search) || 0;
+                    }
+                  });
+                }
+              } catch (_) {}
+              if (monSrc.voice < todayAddrSrc.voice + yestAddrSrc.voice) monSrc.voice = todayAddrSrc.voice + yestAddrSrc.voice;
+              if (monSrc.text < todayAddrSrc.text + yestAddrSrc.text) monSrc.text = todayAddrSrc.text + yestAddrSrc.text;
+              if (monSrc.search < todayAddrSrc.search + yestAddrSrc.search) monSrc.search = todayAddrSrc.search + yestAddrSrc.search;
+              return '<div><span style="color:#0369a1;">오늘</span> 🎤 음성 <b>' + todayAddrSrc.voice + '</b> · 📋 텍스트 <b>' + todayAddrSrc.text + '</b> · 🔍 주소검색 <b>' + todayAddrSrc.search + '</b></div>' +
+                '<div><span style="color:#15803d;">어제</span> 🎤 음성 <b>' + yestAddrSrc.voice + '</b> · 📋 텍스트 <b>' + yestAddrSrc.text + '</b> · 🔍 주소검색 <b>' + yestAddrSrc.search + '</b></div>' +
+                '<div><span style="color:#7c3aed;">한달</span> 🎤 음성 <b>' + monSrc.voice + '</b> · 📋 텍스트 <b>' + monSrc.text + '</b> · 🔍 주소검색 <b>' + monSrc.search + '</b></div>';
+            })(),
             peakText: peakText,
             peakChartHtml: peakChartHtml,
             topSearchText: fmtTop(yestSearchCounts, todaySearchCounts, "회"),
@@ -20168,6 +20213,13 @@
             }
           } catch (_) {}
         };
+        window.__getOrdFlowPath = function () {
+          try {
+            const arr = _sessSteps.slice();
+            if (arr[arr.length - 1] !== "주문완료") arr.push("주문완료");
+            return arr.join(" → ");
+          } catch (_) { return ""; }
+        };
         try { window.__trackOrdStep(focusItemCode ? "링크상세" : "메인목록"); } catch (_) {}
         const mergeUniq = function (a, b) {
           const out = [];
@@ -21348,7 +21400,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261220-5";
+      const APP_BUILD_VER = "20261220-6";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
