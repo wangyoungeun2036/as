@@ -50,8 +50,8 @@ begin
   if v_ph = '' or v_id = '' then
     return jsonb_build_object('ok', false);
   end if;
-  insert into public.addresses(phone, pin_hash, addrs, updated_at)
-  values (v_ph, '', '[]'::jsonb, now())
+  insert into public.addresses(phone, pin, addrs, updated_at)
+  values (v_ph, '9999', '[]'::jsonb, now())
   on conflict (phone) do nothing;
 
   select coalesce(addrs, '[]'::jsonb) into v_arr
