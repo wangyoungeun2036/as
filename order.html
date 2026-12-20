@@ -14262,9 +14262,10 @@
               if (!todayVisitors.length) return '<span style="color:#64748b;font-weight:700;">오늘 방문자가 아직 없어요</span>';
               const sorted = todayVisitors.slice().sort((a, b) => b.t - a.t).slice(0, 15);
               return sorted.map(v => {
-                const hhmm = v.t > 0 ? new Date(v.t + 9 * 3600 * 1000).toISOString().slice(11, 16) : "";
-                const sm = Math.floor(v.stay / 60), ss = v.stay % 60;
-                const stayTxt = v.stay > 0 ? ((sm > 0 ? sm + "분 " : "") + ss + "초") : "";
+                const hhmm = v.t > 0 ? new Date(v.t + 9 * 3600 * 1000).toISOString().slice(11, 16) : "-";
+                const staySec = Math.max(0, Math.round(Number(v.stay) || 0));
+                const sm = Math.floor(staySec / 60), ss = staySec % 60;
+                const stayTxt = (sm > 0 ? sm + "분 " : "") + ss + "초";
                 const shortId = v.id.replace(/^v_/, "").slice(-4);
                 const whoTxt = v.ph
                   ? '<span style="color:#15803d;font-weight:900;">🟢 ' + escapeHtml(v.ph) + '</span>'
@@ -14273,10 +14274,12 @@
                   ? '<span style="background:#ede9fe;color:#6d28d9;padding:1px 5px;border-radius:5px;font-size:10px;font-weight:900;">' + v.vc + '일째 단골</span>'
                   : '<span style="background:#f1f5f9;color:#64748b;padding:1px 5px;border-radius:5px;font-size:10px;font-weight:800;">첫방문</span>';
                 const liveTxt = v.live ? '<span style="color:#16a34a;font-size:10px;font-weight:900;">● 접속중</span> ' : '';
-                const metaParts = [hhmm, stayTxt, v.last].filter(Boolean).join(" · ");
-                return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed #e2e8f0;">' +
+                const stepTxt = v.last ? ' · ' + escapeHtml(v.last) : '';
+                return '<div style="padding:4px 0;border-bottom:1px dashed #e2e8f0;">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
                   '<div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + liveTxt + whoTxt + ' ' + tagTxt + '</div>' +
-                  '<div style="flex:0 0 auto;font-size:10.5px;color:#64748b;font-weight:700;">' + escapeHtml(metaParts) + '</div></div>';
+                  '<div style="flex:0 0 auto;font-size:10.5px;color:#0369a1;font-weight:800;">접속 ' + escapeHtml(hhmm) + ' · 머무름 ' + escapeHtml(stayTxt) + stepTxt + '</div>' +
+                  '</div></div>';
               }).join("");
             })()
           };
@@ -21530,7 +21533,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261220-13";
+      const APP_BUILD_VER = "20261221-1";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
