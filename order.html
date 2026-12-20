@@ -13811,56 +13811,6 @@
                 <div style="font-weight:800;color:#c2410c;margin-bottom:3px;">🚪 손님 이동 · 이탈 단계 (전날 마감)</div>
                 <div id="vOrdFlowStats" style="font-weight:800;color:#0f172a;line-height:1.5;">집계 중...</div>
               </div>
-              <div style="margin-top:6px;background:#ffffff;border:1px solid #bbf7d0;border-radius:10px;padding:7px 10px;font-size:12px;">
-                <div style="font-weight:800;color:#15803d;margin-bottom:4px;">💰 많이 팔린 가격대 (취소 제외 ${activeOrders.length}건 기준)</div>
-                ${(() => {
-                  const unitBands = [
-                    { label: "3천원 미만", min: 0, max: 2999, qty: 0, amt: 0, ords: new Set() },
-                    { label: "3천~4천원대", min: 3000, max: 4999, qty: 0, amt: 0, ords: new Set() },
-                    { label: "5천~7천원대", min: 5000, max: 7999, qty: 0, amt: 0, ords: new Set() },
-                    { label: "8천~1.1만원대", min: 8000, max: 11999, qty: 0, amt: 0, ords: new Set() },
-                    { label: "1.2만원 이상", min: 12000, max: 99999999, qty: 0, amt: 0, ords: new Set() }
-                  ];
-                  const ordBands = [
-                    { label: "10만원 미만", min: 0, max: 99999, cnt: 0, amt: 0 },
-                    { label: "10만원대", min: 100000, max: 199999, cnt: 0, amt: 0 },
-                    { label: "20만원대", min: 200000, max: 299999, cnt: 0, amt: 0 },
-                    { label: "30만원 이상", min: 300000, max: 999999999, cnt: 0, amt: 0 }
-                  ];
-                  (activeOrders || []).forEach(o => {
-                    const tot = Number(myOrdTotal(o)) || 0;
-                    const ob = ordBands.find(b => tot >= b.min && tot <= b.max);
-                    if (ob) { ob.cnt += 1; ob.amt += tot; }
-                    const its = (Array.isArray(o.itemsEdit) && o.itemsEdit.length) ? o.itemsEdit : (Array.isArray(o.items) ? o.items : []);
-                    its.forEach(it => {
-                      const pr = Number(it && it.price) || 0;
-                      const q = Number(it && it.qty) || 0;
-                      if (pr <= 0 || q <= 0) return;
-                      const ub = unitBands.find(b => pr >= b.min && pr <= b.max);
-                      if (ub) { ub.qty += q; ub.amt += pr * q; ub.ords.add(o.id); }
-                    });
-                  });
-                  const sortedUnit = unitBands.slice().sort((a, b) => b.qty - a.qty);
-                  const maxQty = Math.max(1, ...sortedUnit.map(b => b.qty));
-                  const unitHtml = sortedUnit.map((b, i) => {
-                    const w = b.qty > 0 ? Math.max(6, Math.round((b.qty / maxQty) * 100)) : 0;
-                    const topMark = (i === 0 && b.qty > 0) ? ' <span style="background:#fef3c7;color:#b45309;border-radius:4px;padding:0 4px;font-size:10px;">1위</span>' : '';
-                    return '<div style="margin-bottom:4px;">' +
-                      '<div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;color:#0f172a;">' +
-                        '<span>' + escapeHtml(b.label) + topMark + '</span>' +
-                        '<span>' + b.qty.toLocaleString("ko-KR") + '개 (' + b.ords.size + '건 · ' + Math.round(b.amt / 10000).toLocaleString("ko-KR") + '만원)</span>' +
-                      '</div>' +
-                      '<div style="height:5px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin-top:2px;">' +
-                        '<div style="height:100%;width:' + w + '%;background:' + (i === 0 ? '#16a34a' : '#60a5fa') + ';"></div>' +
-                      '</div>' +
-                    '</div>';
-                  }).join("");
-                  const ordHtml = ordBands.map(b => escapeHtml(b.label) + ' <b>' + b.cnt + '건</b>').join(" · ");
-                  return '<div style="font-size:11px;color:#475569;font-weight:800;margin-bottom:4px;">상품 단가대별 판매량</div>' +
-                    unitHtml +
-                    '<div style="margin-top:6px;padding-top:5px;border-top:1px dashed #cbd5e1;font-size:11px;color:#334155;font-weight:700;">주문 1건 금액대: ' + ordHtml + '</div>';
-                })()}
-              </div>
             </div>
 
             <div style="background:#ecfeff;border:1.5px solid #67e8f9;border-radius:12px;padding:8px 10px;margin-bottom:8px;">
@@ -21398,7 +21348,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261220-4";
+      const APP_BUILD_VER = "20261220-5";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
