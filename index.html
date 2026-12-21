@@ -1438,7 +1438,7 @@
     })();
   </script>
   <div class="wrap">
-    <header class="topbar">
+    <header class="topbar" style="position:sticky;top:0;z-index:46;background:#fffdf5;">
       <h1 id="storeTitle">AS 안내</h1>
       <div style="display:flex;gap:6px;flex-shrink:0;align-items:center;">
         <button type="button" class="settings-btn" id="openSettingsBtn" style="display:none;">매장 설정</button>
@@ -3240,7 +3240,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
 
       const mHtml = renderMediaListHtml();
       root.innerHTML = `
-        <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;">
+        <div style="position:sticky;top:58px;z-index:45;display:flex;gap:8px;margin-bottom:12px;">
           <button type="button" class="back-btn" id="backHomeBtn" style="position:static;margin:0;">← 이전</button>
           <button type="button" class="back-btn" id="copyListLinkBtn" style="position:static;margin:0 0 0 auto;background:#0f172a;">🔗 현재창 링크</button>
         </div>
@@ -3621,6 +3621,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
               });
             }
           } else {
+            html += `<div style="position:sticky;top:52px;z-index:44;background:#fffdf5;padding-top:4px;padding-bottom:2px;margin-bottom:4px;">`;
             html += `
               <a href="https://leadmall.kr" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;margin-bottom:6px;border-radius:14px;background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border:1.5px solid #93c5fd;text-decoration:none;color:#1e3a8a;box-shadow:0 2px 6px rgba(37,99,235,0.08);">
                 <span style="display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:900;">🛒 부품쇼핑몰 바로가기</span>
@@ -3642,6 +3643,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
                 </div>
               `;
             }
+            html += `</div>`;
             if (isAdmin) {
               html += `<div style="display:flex;justify-content:flex-end;margin-bottom:4px;"><button type="button" class="pill-btn dark" id="addCatBtn">+ 대분류 추가</button></div>`;
             }
@@ -3794,7 +3796,7 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
         const catItems = getOrderedCatItems(currentCat, all);
         const catLabel = getCatName(currentCat);
         root.innerHTML = `
-          <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backHomeBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="copyListLinkBtn" style="position:static;margin:0 0 0 auto;background:#0f172a;">🔗 현재창 링크</button></div>
+          <div style="position:sticky;top:58px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backHomeBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="copyListLinkBtn" style="position:static;margin:0 0 0 auto;background:#0f172a;">🔗 현재창 링크</button></div>
           <div class="section-head">
             <h2 class="section-title">${escapeHtml(catLabel)}</h2>
             ${isAdmin ? `<div style="display:flex;gap:6px;"><button type="button" class="add-btn" id="editCatHereBtn">이름 수정</button><button type="button" class="add-btn" id="openAddHereBtn">+ 추가</button></div>` : ""}
@@ -4031,7 +4033,7 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
         `;
       });
       root.innerHTML = `
-        <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backListBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="detailHomeBtn" style="position:static;margin:0;background:#4f46e5;">🏠 대분류</button><button type="button" class="back-btn" id="copyDetailLinkBtn" style="position:static;margin:0 0 0 auto;background:#0f172a;">🔗 현재창 링크</button></div>
+        <div style="position:sticky;top:58px;z-index:45;display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="back-btn" id="backListBtn" style="position:static;margin:0;">← 이전</button><button type="button" class="back-btn" id="detailHomeBtn" style="position:static;margin:0;background:#4f46e5;">🏠 대분류</button><button type="button" class="back-btn" id="copyDetailLinkBtn" style="position:static;margin:0 0 0 auto;background:#0f172a;">🔗 현재창 링크</button></div>
         <div class="detail-box">
           <div class="detail-head">
             <div class="detail-title-wrap">
