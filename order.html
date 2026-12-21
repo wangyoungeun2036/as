@@ -7425,7 +7425,7 @@
         .sort((a, b) => (a.out - b.out) || (a.i - b.i))
         .map(x => x.p);
       const qTrim = searchQ.trim().toLowerCase();
-      const filterKey = activeProdCategory + "||" + (focusedProd ? focusedProd.id : "");
+      const filterKey = activeProdCategory;
       if (window.__prodFilterKey !== filterKey) {
         window.__prodFilterKey = filterKey;
         window.__prodRenderLimit = 40;
@@ -7658,6 +7658,7 @@
         if (!prod) return;
         const scWrapEl = document.getElementById("appScrollWrap");
         const savedY = scWrapEl ? scWrapEl.scrollTop : window.scrollY;
+        const savedLimit = Math.max(40, Number(window.__prodRenderLimit) || 40);
         const trackLabel = (prod.code ? ("[" + prod.code + "] " + prod.title) : prod.title) || "";
         if (trackLabel && typeof window.__trackOrdView === "function") window.__trackOrdView(trackLabel);
         if (typeof window.__trackOrdZoom === "function") window.__trackOrdZoom();
@@ -7665,25 +7666,35 @@
         window.__fromListSingleProd = true;
         if (typeof window.__trackOrdStep === "function") window.__trackOrdStep("상세페이지");
         window.__singleProdSavedY = savedY;
+        window.__singleProdSavedLimit = savedLimit;
+        const restoreListScroll = (targetY) => {
+          const apply = () => {
+            try {
+              const el = document.getElementById("appScrollWrap");
+              if (el) el.scrollTo(0, targetY);
+              else window.scrollTo(0, targetY);
+            } catch (_) {}
+          };
+          requestAnimationFrame(apply);
+          setTimeout(apply, 30);
+          setTimeout(apply, 100);
+        };
         window.__singleProdNavLayer = (typeof window.__ordNavPush === "function") ? window.__ordNavPush({
           kind: "singleProd",
           close: () => {
             focusItemCode = "";
             window.__fromListSingleProd = false;
             window.__singleProdNavLayer = null;
+            window.__prodRenderLimit = Math.max(40, Number(window.__prodRenderLimit) || 40, savedLimit);
             render();
-            setTimeout(() => {
-              try {
-                if (scWrapEl) scWrapEl.scrollTo(0, savedY);
-                else window.scrollTo(0, savedY);
-              } catch (_) {}
-            }, 30);
+            restoreListScroll(savedY);
           }
         }) : null;
         render();
         setTimeout(() => {
           try {
-            if (scWrapEl) scWrapEl.scrollTo(0, 0);
+            const el = document.getElementById("appScrollWrap");
+            if (el) el.scrollTo(0, 0);
             else window.scrollTo(0, 0);
           } catch (_) {}
         }, 20);
@@ -7785,26 +7796,32 @@
       document.querySelectorAll("[data-show-all-prods]").forEach(btn => {
         btn.onclick = () => {
           if (typeof window.__trackOrdStep === "function") window.__trackOrdStep("메인목록");
+          const wasAllCat = (activeProdCategory === "전체");
           activeProdCategory = "전체";
           try { sessionStorage.setItem("ord_prod_cat", "전체"); } catch (_) {}
           document.querySelectorAll("#prodCatTabs .cat-tab-btn").forEach(b => {
             b.classList.toggle("active", b.getAttribute("data-prod-cat") === "전체");
           });
           if (window.__fromListSingleProd) {
-            const savedY = Number(window.__singleProdSavedY) || 0;
+            const savedY = wasAllCat ? (Number(window.__singleProdSavedY) || 0) : 0;
+            const savedLimit = wasAllCat ? Math.max(40, Number(window.__singleProdSavedLimit) || 40) : 40;
             const lyr = window.__singleProdNavLayer;
             window.__singleProdNavLayer = null;
             window.__fromListSingleProd = false;
             if (lyr && typeof window.__ordNavConsume === "function") window.__ordNavConsume(lyr);
             focusItemCode = "";
+            window.__prodRenderLimit = Math.max(40, Number(window.__prodRenderLimit) || 40, savedLimit);
             render();
-            setTimeout(() => {
+            const apply = () => {
               try {
                 const scWrapEl = document.getElementById("appScrollWrap");
                 if (scWrapEl) scWrapEl.scrollTo(0, savedY);
                 else window.scrollTo(0, savedY);
               } catch (_) {}
-            }, 30);
+            };
+            requestAnimationFrame(apply);
+            setTimeout(apply, 30);
+            setTimeout(apply, 100);
             return;
           }
           const prevFocus = focusItemCode;
@@ -17498,10 +17515,12 @@
     //  · 모달을 열거나 주문하기가 아닌 탭(배송지·관리자·주문내역)·관리자 서브화면으로 들어가면 history 한 칸을 쌓습니다
     //  · 폰 뒤로가기를 누르면 popstate 가 잡아서 **페이지를 벗어나지 않고** 그 창만 닫습니다
     //  · 화면의 ← 이전·× 버튼으로 닫을 때는 history.back() 을 한 번 같이 불러 칸을 맞춥니다 (중복 back 으로 페이지가 튀지 않게 skip 플래그)
+    try { if ("scrollRestoration" in history) history.scrollRestoration = "manual"; } catch (_) {}
     const NAV = { stack: [], skip: 0, inPop: false };
     window.__ordNavPush = function (layer) {
       NAV.stack.push(layer);
       try { history.pushState({ ordNav: NAV.stack.length }, ""); } catch (_) {}
+      return layer;
     };
     window.__ordNavDrop = function (layer) {
       const i = NAV.stack.indexOf(layer);
@@ -21594,7 +21613,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261221-7";
+      const APP_BUILD_VER = "20261221-8";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
