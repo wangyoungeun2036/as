@@ -20222,7 +20222,7 @@
     } catch (_) {}
   </script>
   <script>
-    // === 일 접속자 집계 (hits.sh) ===
+    // === 일 접속자 집계 (자체 방문자 통계) ===
     (function trackVisit() {
       try {
         window.purgeOwnerVisitorId = async function () {
@@ -20264,16 +20264,6 @@
           window.purgeOwnerVisitorId();
           return;
         }
-        const kstToday = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-        // 폰당 하루 1회 순 방문자
-        if (localStorage.getItem("ord_visit_last_day") !== kstToday) {
-          localStorage.setItem("ord_visit_last_day", kstToday);
-          const img = new Image();
-          img.src = "https://hits.sh/wangyoungeun2036.github.io/order.svg?t=" + Date.now();
-        }
-        // 중복 포함 전체 접속수: 하루 1회 제한 없이 방문할 때마다 매번 집계
-        const allImg = new Image();
-        allImg.src = "https://hits.sh/wangyoungeun2036.github.io/order-all.svg?t=" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
 
         // 🟢 실접속자 집계 (사장님 기기 제외 · 입장 시 하루 1회 + 퇴장 시 체류시간 최대 3회 기록 · 최근 3일 보관)
         let vid = localStorage.getItem("ord_vid");
@@ -21613,7 +21603,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261221-9";
+      const APP_BUILD_VER = "20261222-1";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();

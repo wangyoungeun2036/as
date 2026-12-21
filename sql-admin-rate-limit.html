@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>관리자 비밀번호 횟수 제한 SQL</title>
+  <style>
+    body { margin: 0; padding: 20px 16px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; background: #f8fafc; color: #0f172a; }
+    .box { max-width: 560px; margin: 0 auto; background: #fff; border: 1.5px solid #cbd5e1; border-radius: 16px; padding: 18px; box-shadow: 0 4px 16px rgba(15,23,42,.08); }
+    h1 { margin: 0 0 6px; font-size: 18px; }
+    p { margin: 0 0 14px; font-size: 13px; color: #475569; line-height: 1.5; }
+    .btn { display: block; width: 100%; padding: 15px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 900; cursor: pointer; text-align: center; text-decoration: none; box-sizing: border-box; }
+    .btn-copy { background: #1d4ed8; color: #fff; margin-bottom: 10px; }
+    .btn-open { background: #eff6ff; color: #1d4ed8; border: 1.5px solid #93c5fd; margin-bottom: 14px; font-size: 14px; padding: 12px; }
+    .msg { display: none; padding: 10px 12px; border-radius: 10px; background: #dcfce7; color: #15803d; font-size: 13.5px; font-weight: 800; text-align: center; margin-bottom: 12px; }
+    textarea { width: 100%; box-sizing: border-box; height: 220px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 11px; font-family: monospace; background: #f8fafc; color: #334155; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>🔐 관리자 비밀번호 횟수 제한 (5회 오류 시 10분 잠금)</h1>
+    <p>관리자 함수를 통한 비밀번호 무한 대입을 서버에서 직접 차단하고, <code>_is_admin</code> 직접 호출을 막습니다.<br/>복사 후 Supabase에서 붙여넣고 <b>Run</b> 한 번만 눌러 주세요.</p>
+    <button type="button" class="btn btn-copy" id="copyBtn">📋 SQL 코드 복사하기</button>
+    <div class="msg" id="okMsg">✅ 복사 완료! 이제 Supabase에서 붙여넣고 Run 누르세요.</div>
+    <a class="btn btn-open" href="https://supabase.com/dashboard/project/yvzxpfmymtiartxdqgam/sql/new" target="_blank" rel="noopener">🚀 Supabase SQL Editor 열기</a>
+    <textarea id="sqlBox" readonly>create table if not exists public.admin_auth_guard (
+  id text primary key,
+  fail_count int not null default 0,
+  last_fail_at timestamptz,
+  locked_until timestamptz
+);
+alter table public.admin_auth_guard enable row level security;
+
+insert into public.admin_auth_guard (id, fail_count)
+values ('admin', 0)
+on conflict (id) do nothing;
+
+create or replace function public._is_admin(p_pw text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_fail int := 0;
+  v_last timestamptz;
+  v_locked timestamptz;
+begin
+  insert into public.admin_auth_guard (id, fail_count)
+  values ('admin', 0)
+  on conflict (id) do nothing;
+
+  select fail_count, last_fail_at, locked_until
+    into v_fail, v_last, v_locked
+    from public.admin_auth_guard
+   where id = 'admin'
+     for update;
+
+  if v_locked is not null and v_locked > now() then
+    return false;
+  end if;
+
+  if coalesce(p_pw, '') = 'as123456' then
+    if v_fail <> 0 or v_locked is not null then
+      update public.admin_auth_guard
+         set fail_count = 0, last_fail_at = null, locked_until = null
+       where id = 'admin';
+    end if;
+    return true;
+  end if;
+
+  if v_last is null or v_last < now() - interval '15 minutes' then
+    v_fail := 1;
+  else
+    v_fail := v_fail + 1;
+  end if;
+
+  if v_fail >= 5 then
+    update public.admin_auth_guard
+       set fail_count = v_fail,
+           last_fail_at = now(),
+           locked_until = now() + interval '10 minutes'
+     where id = 'admin';
+  else
+    update public.admin_auth_guard
+       set fail_count = v_fail,
+           last_fail_at = now(),
+           locked_until = null
+     where id = 'admin';
+  end if;
+
+  return false;
+end;
+$$;
+
+revoke execute on function public._is_admin(text) from public, anon, authenticated;</textarea>
+  </div>
+  <script>
+    document.getElementById("copyBtn").onclick = async () => {
+      const box = document.getElementById("sqlBox");
+      box.select();
+      box.setSelectionRange(0, 99999);
+      try { await navigator.clipboard.writeText(box.value); }
+      catch (_) { document.execCommand("copy"); }
+      document.getElementById("okMsg").style.display = "block";
+    };
+  </script>
+</body>
+</html>

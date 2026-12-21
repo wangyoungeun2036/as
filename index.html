@@ -5081,22 +5081,13 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           localStorage.setItem("as_owner_device", "1");
           return;
         }
-        const kstToday = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-        if (localStorage.getItem("as_visit_last_day") !== kstToday) {
-          localStorage.setItem("as_visit_last_day", kstToday);
-          const img = new Image();
-          img.src = "https://hits.sh/wangyoungeun2036.github.io/as.svg?t=" + Date.now();
-        }
-        // 중복 포함 전체 접속수: 하루 1회 제한 없이 방문할 때마다 매번 집계
-        const allImg = new Image();
-        allImg.src = "https://hits.sh/wangyoungeun2036.github.io/as-all.svg?t=" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
       } catch {}
     })();
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261221-6";
+      const AS_BUILD_VER = "20261222-1";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
