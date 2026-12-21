@@ -150,7 +150,7 @@
     .scroll-top-btn {
       position: fixed;
       right: 16px;
-      bottom: calc(18px + env(safe-area-inset-bottom));
+      bottom: calc(64px + env(safe-area-inset-bottom));
       z-index: 45;
       display: none;
       align-items: center;
@@ -1438,7 +1438,7 @@
     })();
   </script>
   <div class="wrap">
-    <header class="topbar" style="position:sticky;top:0;z-index:46;background:#fffdf5;">
+    <header class="topbar" style="position:sticky;top:0;z-index:46;background:#fffdf5;margin-bottom:0;padding-bottom:8px;">
       <h1 id="storeTitle">AS 안내</h1>
       <div style="display:flex;gap:6px;flex-shrink:0;align-items:center;">
         <button type="button" class="settings-btn" id="openSettingsBtn" style="display:none;">매장 설정</button>
@@ -3621,7 +3621,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
               });
             }
           } else {
-            html += `<div style="position:sticky;top:52px;z-index:44;background:#fffdf5;padding-top:4px;padding-bottom:2px;margin-bottom:4px;">`;
+            html += `<div style="position:sticky;top:40px;z-index:44;background:#fffdf5;padding-top:6px;padding-bottom:4px;margin-bottom:4px;">`;
             html += `
               <a href="https://leadmall.kr" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;margin-bottom:6px;border-radius:14px;background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border:1.5px solid #93c5fd;text-decoration:none;color:#1e3a8a;box-shadow:0 2px 6px rgba(37,99,235,0.08);">
                 <span style="display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:900;">🛒 부품쇼핑몰 바로가기</span>
@@ -5096,7 +5096,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261221-5";
+      const AS_BUILD_VER = "20261221-6";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
