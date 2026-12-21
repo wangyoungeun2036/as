@@ -12036,7 +12036,7 @@
           <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:8px;">손님이 <b>주문 없이 먼저 등록</b>한 배송지까지 모두 보입니다 · <b style="color:#b45309;">🆕 미주문 신규 ${newCount}명</b>${ADDR_BOOK.at ? ` · ${escapeHtml(ADDR_BOOK.at)} 기준` : ""}</div>
           <button type="button" class="mini-btn" id="addrBookReloadBtn" style="width:100%;margin-bottom:8px;padding:8px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">${ADDR_BOOK.loading ? "⏳ 불러오는 중..." : "🔄 등록 주소 새로고침"}</button>
           <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
-            <input id="addrBookSearchInput" type="search" value="${escapeHtml(ADDR_BOOK.search || "")}" placeholder="🔍 전화번호 · 받는분 · 상호 검색..." style="flex:1;min-width:0;padding:9px 11px;border:1.5px solid #93c5fd;border-radius:10px;font-size:13.5px;background:#fff;color:#0f172a;" />
+            <input id="addrBookSearchInput" type="text" inputmode="search" value="${escapeHtml(ADDR_BOOK.search || "")}" placeholder="🔍 전화번호 · 받는분 · 상호 검색..." style="flex:1;min-width:0;padding:9px 11px;border:1.5px solid #93c5fd;border-radius:10px;font-size:13.5px;background:#fff;color:#0f172a;" />
             ${abQuery ? `<button type="button" id="addrBookSearchClearBtn" class="mini-btn" style="padding:8px 11px;background:#f1f5f9;color:#334155;border-color:#cbd5e1;font-weight:900;">✕</button>` : ""}
           </div>
           <div style="display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap;">
@@ -13951,6 +13951,7 @@
       const abSearchEl = document.getElementById("addrBookSearchInput");
       if (abSearchEl) {
         let abComposing = false;
+        let abTimer = null;
         const applyAbSearch = () => {
           ADDR_BOOK.search = abSearchEl.value || "";
           const pos = abSearchEl.selectionStart;
@@ -13963,9 +13964,24 @@
             } catch (_) {}
           }
         };
-        abSearchEl.addEventListener("compositionstart", () => { abComposing = true; });
-        abSearchEl.addEventListener("compositionend", () => { abComposing = false; applyAbSearch(); });
-        abSearchEl.addEventListener("input", () => { if (!abComposing) applyAbSearch(); });
+        const scheduleAbSearch = () => {
+          ADDR_BOOK.search = abSearchEl.value || "";
+          clearTimeout(abTimer);
+          abTimer = setTimeout(() => {
+            if (!abComposing) applyAbSearch();
+          }, 420);
+        };
+        abSearchEl.addEventListener("compositionstart", () => { abComposing = true; clearTimeout(abTimer); });
+        abSearchEl.addEventListener("compositionend", () => { abComposing = false; scheduleAbSearch(); });
+        abSearchEl.addEventListener("input", () => { if (!abComposing) scheduleAbSearch(); });
+        abSearchEl.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            clearTimeout(abTimer);
+            abComposing = false;
+            applyAbSearch();
+          }
+        });
       }
       const abSearchClearBtn = document.getElementById("addrBookSearchClearBtn");
       if (abSearchClearBtn) abSearchClearBtn.onclick = () => {
@@ -21570,7 +21586,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261221-5";
+      const APP_BUILD_VER = "20261221-6";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
