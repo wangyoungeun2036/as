@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>📹 AS 증상 영상·사진 문의 DB 설치 SQL</title>
+  <style>
+    body { margin: 0; padding: 20px 16px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; background: #f8fafc; color: #0f172a; }
+    .box { max-width: 560px; margin: 0 auto; background: #fff; border: 1.5px solid #cbd5e1; border-radius: 16px; padding: 18px; box-shadow: 0 4px 16px rgba(15,23,42,.08); }
+    h1 { margin: 0 0 6px; font-size: 18px; }
+    p { margin: 0 0 14px; font-size: 13px; color: #475569; line-height: 1.5; }
+    .btn { display: block; width: 100%; padding: 15px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 900; cursor: pointer; text-align: center; text-decoration: none; box-sizing: border-box; }
+    .btn-copy { background: #1d4ed8; color: #fff; margin-bottom: 10px; }
+    .btn-open { background: #eff6ff; color: #1d4ed8; border: 1.5px solid #93c5fd; margin-bottom: 14px; font-size: 14px; padding: 12px; }
+    .msg { display: none; padding: 10px 12px; border-radius: 10px; background: #dcfce7; color: #15803d; font-size: 13.5px; font-weight: 800; text-align: center; margin-bottom: 12px; }
+    textarea { width: 100%; box-sizing: border-box; height: 150px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 11px; font-family: monospace; background: #f8fafc; color: #334155; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>📹 AS 증상 영상·사진 문의 DB 설치 SQL</h1>
+    <p>손님이 올린 AS 증상 영상(최대 2개)·사진(최대 5개) 문의를 안전하게 저장하고, 본인과 관리자만 볼 수 있도록 전용 테이블과 함수를 만듭니다.<br/>복사 후 Supabase에서 붙여넣고 <b>Run</b> 한 번만 눌러 주세요.</p>
+    <button type="button" class="btn btn-copy" id="copyBtn">📋 설치 SQL 코드 복사하기</button>
+    <div class="msg" id="okMsg">✅ 복사 완료! 이제 Supabase에서 붙여넣고 Run 누르세요.</div>
+    <a class="btn btn-open" href="https://supabase.com/dashboard/project/yvzxpfmymtiartxdqgam/sql/new" target="_blank" rel="noopener">🚀 Supabase SQL Editor 열기</a>
+    <textarea id="sqlBox" readonly>create table if not exists public.as_inquiries (
+  id text primary key,
+  phone text not null,
+  pin text not null,
+  shop text not null default '',
+  model text not null default '',
+  symptom text not null default '',
+  imgs jsonb not null default '[]'::jsonb,
+  vids jsonb not null default '[]'::jsonb,
+  status text not null default '접수',
+  reply text not null default '',
+  created_at timestamptz not null default now(),
+  replied_at timestamptz
+);
+
+alter table public.as_inquiries enable row level security;
+revoke all on public.as_inquiries from anon, authenticated;
+
+create or replace function public._norm_inq_phone(p text)
+returns text language sql immutable as $$
+  select regexp_replace(regexp_replace(coalesce(p, ''), '\D', '', 'g'), '^0+', '');
+$$;
+
+create or replace function public.submit_as_inquiry(
+  p_phone text,
+  p_pin text,
+  p_shop text,
+  p_model text,
+  p_symptom text,
+  p_imgs jsonb default '[]'::jsonb,
+  p_vids jsonb default '[]'::jsonb
+)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_ph text := public._norm_inq_phone(p_phone);
+  v_pin text := regexp_replace(coalesce(p_pin, ''), '\D', '', 'g');
+  v_imgs jsonb := case when jsonb_typeof(p_imgs) = 'array' then p_imgs else '[]'::jsonb end;
+  v_vids jsonb := case when jsonb_typeof(p_vids) = 'array' then p_vids else '[]'::jsonb end;
+  v_id text := 'inq_' || (extract(epoch from now()) * 1000)::bigint::text || '_' || substr(md5(random()::text), 1, 5);
+begin
+  if length(v_ph) < 7 then
+    raise exception 'invalid_phone';
+  end if;
+  if length(v_pin) <> 4 then
+    raise exception 'invalid_pin';
+  end if;
+  if jsonb_array_length(v_imgs) > 5 then
+    raise exception 'too_many_imgs';
+  end if;
+  if jsonb_array_length(v_vids) > 2 then
+    raise exception 'too_many_vids';
+  end if;
+  insert into public.as_inquiries(id, phone, pin, shop, model, symptom, imgs, vids, status, reply)
+  values (v_id, v_ph, v_pin, left(trim(coalesce(p_shop, '')), 80), left(trim(coalesce(p_model, '')), 80), left(trim(coalesce(p_symptom, '')), 2000), v_imgs, v_vids, '접수', '');
+  return jsonb_build_object('ok', true, 'id', v_id);
+end;
+$$;
+
+create or replace function public.get_my_as_inquiries(p_phone text, p_pin text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_ph text := public._norm_inq_phone(p_phone);
+  v_pin text := regexp_replace(coalesce(p_pin, ''), '\D', '', 'g');
+  v_rows jsonb;
+begin
+  if length(v_ph) < 7 or length(v_pin) <> 4 then
+    return jsonb_build_object('ok', false, 'items', '[]'::jsonb);
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', id, 'phone', phone, 'shop', shop, 'model', model, 'symptom', symptom,
+    'imgs', imgs, 'vids', vids, 'status', status, 'reply', reply,
+    'created_at', created_at, 'replied_at', replied_at
+  ) order by created_at desc), '[]'::jsonb)
+  into v_rows
+  from public.as_inquiries
+  where phone = v_ph and pin = v_pin;
+  return jsonb_build_object('ok', true, 'items', v_rows);
+end;
+$$;
+
+create or replace function public.delete_my_as_inquiry(p_phone text, p_pin text, p_id text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_ph text := public._norm_inq_phone(p_phone);
+  v_pin text := regexp_replace(coalesce(p_pin, ''), '\D', '', 'g');
+  v_imgs jsonb;
+  v_vids jsonb;
+begin
+  delete from public.as_inquiries
+  where id = p_id and phone = v_ph and pin = v_pin
+  returning imgs, vids into v_imgs, v_vids;
+  if not found then
+    return jsonb_build_object('ok', false);
+  end if;
+  return jsonb_build_object('ok', true, 'imgs', coalesce(v_imgs, '[]'::jsonb), 'vids', coalesce(v_vids, '[]'::jsonb));
+end;
+$$;
+
+create or replace function public.admin_get_as_inquiries(p_pw text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_rows jsonb;
+begin
+  if not public._is_admin(p_pw) then
+    raise exception 'forbidden';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', id, 'phone', phone, 'shop', shop, 'model', model, 'symptom', symptom,
+    'imgs', imgs, 'vids', vids, 'status', status, 'reply', reply,
+    'created_at', created_at, 'replied_at', replied_at
+  ) order by created_at desc), '[]'::jsonb)
+  into v_rows
+  from public.as_inquiries;
+  return jsonb_build_object('ok', true, 'items', v_rows);
+end;
+$$;
+
+create or replace function public.admin_reply_as_inquiry(p_pw text, p_id text, p_status text, p_reply text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not public._is_admin(p_pw) then
+    raise exception 'forbidden';
+  end if;
+  update public.as_inquiries
+  set status = coalesce(nullif(trim(p_status), ''), '답변완료'),
+      reply = coalesce(p_reply, ''),
+      replied_at = now()
+  where id = p_id;
+  return jsonb_build_object('ok', found);
+end;
+$$;
+
+create or replace function public.admin_delete_as_inquiry(p_pw text, p_id text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_imgs jsonb;
+  v_vids jsonb;
+begin
+  if not public._is_admin(p_pw) then
+    raise exception 'forbidden';
+  end if;
+  delete from public.as_inquiries
+  where id = p_id
+  returning imgs, vids into v_imgs, v_vids;
+  if not found then
+    return jsonb_build_object('ok', false);
+  end if;
+  return jsonb_build_object('ok', true, 'imgs', coalesce(v_imgs, '[]'::jsonb), 'vids', coalesce(v_vids, '[]'::jsonb));
+end;
+$$;
+
+grant execute on function public.submit_as_inquiry(text, text, text, text, text, jsonb, jsonb) to anon, authenticated;
+grant execute on function public.get_my_as_inquiries(text, text) to anon, authenticated;
+grant execute on function public.delete_my_as_inquiry(text, text, text) to anon, authenticated;
+grant execute on function public.admin_get_as_inquiries(text) to anon, authenticated;
+grant execute on function public.admin_reply_as_inquiry(text, text, text, text) to anon, authenticated;
+grant execute on function public.admin_delete_as_inquiry(text, text) to anon, authenticated;</textarea>
+  </div>
+  <script>
+    const copyBtn = document.getElementById("copyBtn");
+    const sqlBox = document.getElementById("sqlBox");
+    const okMsg = document.getElementById("okMsg");
+    copyBtn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(sqlBox.value);
+      } catch (_) {
+        sqlBox.select();
+        document.execCommand("copy");
+      }
+      okMsg.style.display = "block";
+      copyBtn.textContent = "✅ 복사됨! Supabase에서 붙여넣기";
+    };
+  </script>
+</body>
+</html>

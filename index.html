@@ -2547,11 +2547,13 @@
       }
     }
 
+    const AS_INQUIRY_CAT = "__as_inquiry__";
     function getAllBaseCategories() {
       return [...CATEGORIES, ...getCustomCats()];
     }
 
     function getCatName(baseCat) {
+      if (baseCat === AS_INQUIRY_CAT) return "📹 AS 증상 영상 · 사진 문의";
       const saved = localStorage.getItem("cat_name_" + baseCat) || SYNCED_APP_STATE["cat_name_" + baseCat];
       if (saved) return saved;
       if (baseCat === "기타") return "부품사진";
@@ -2751,7 +2753,7 @@
           }
         } else if (_initUrlCat) {
           const cats = typeof getOrderedCategories === "function" ? getOrderedCategories() : [];
-          if (cats.includes(_initUrlCat) || getAllItems().some(it => it.category === _initUrlCat)) {
+          if (_initUrlCat === AS_INQUIRY_CAT || cats.includes(_initUrlCat) || getAllItems().some(it => it.category === _initUrlCat)) {
             currentCat = _initUrlCat;
             currentId = "";
             currentView = "list";
@@ -3059,6 +3061,447 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
       if (ta) ta.value = getAsNoticeText();
       if (m) m.classList.add("open");
     }
+    let _asInqState = {
+      imgs: [],
+      vids: [],
+      uploadingImg: false,
+      uploadingVid: false,
+      myItems: null,
+      adminItems: null
+    };
+
+    async function _asInqCompressImage(file) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          try {
+            const maxDim = 1400;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.round(h * (maxDim / w)); w = maxDim; }
+              else { w = Math.round(w * (maxDim / h)); h = maxDim; }
+            }
+            const cv = document.createElement("canvas");
+            cv.width = w; cv.height = h;
+            const ctx = cv.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+            cv.toBlob((blob) => {
+              URL.revokeObjectURL(url);
+              if (blob) resolve(blob);
+              else reject(new Error("blob_fail"));
+            }, "image/jpeg", 0.82);
+          } catch (e) { URL.revokeObjectURL(url); reject(e); }
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("img_fail")); };
+        img.src = url;
+      });
+    }
+
+    async function _asInqUploadMedia(blobOrFile, folder, mime, ext) {
+      const sbUrl = SUPABASE_CONFIG.url;
+      const sbKey = SUPABASE_CONFIG.anonKey;
+      const objPath = folder + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "." + ext;
+      const res = await fetch(sbUrl + "/storage/v1/object/media/" + objPath, {
+        method: "POST",
+        headers: { "apikey": sbKey, "Authorization": "Bearer " + sbKey, "Content-Type": mime, "x-upsert": "true" },
+        body: blobOrFile
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return sbUrl + "/storage/v1/object/public/media/" + objPath;
+    }
+
+    async function _asInqDeleteMediaUrls(urls) {
+      const sbUrl = SUPABASE_CONFIG.url;
+      const sbKey = SUPABASE_CONFIG.anonKey;
+      const prefix = sbUrl + "/storage/v1/object/public/media/";
+      for (const u of (urls || [])) {
+        const s = String(u || "");
+        if (!s.startsWith(prefix)) continue;
+        const p = s.slice(prefix.length);
+        try {
+          await fetch(sbUrl + "/storage/v1/object/media/" + p, {
+            method: "DELETE",
+            headers: { "apikey": sbKey, "Authorization": "Bearer " + sbKey }
+          });
+        } catch (_) {}
+      }
+    }
+
+    async function _asInqRpc(fn, body) {
+      const res = await fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/" + fn, {
+        method: "POST",
+        headers: {
+          "apikey": SUPABASE_CONFIG.anonKey,
+          "Authorization": "Bearer " + SUPABASE_CONFIG.anonKey,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(body || {})
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return await res.json();
+    }
+
+    function _asInqFmtTime(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return "";
+      const k = new Date(d.getTime() + 9 * 3600 * 1000);
+      const yy = String(k.getUTCFullYear()).slice(2);
+      const mm = String(k.getUTCMonth() + 1).padStart(2, "0");
+      const dd = String(k.getUTCDate()).padStart(2, "0");
+      const hh = String(k.getUTCHours()).padStart(2, "0");
+      const mi = String(k.getUTCMinutes()).padStart(2, "0");
+      return `${yy}-${mm}-${dd} ${hh}:${mi}`;
+    }
+
+    function _asInqFmtPhone(ph) {
+      const d = String(ph || "").replace(/\D/g, "");
+      const n = d.startsWith("10") && d.length === 10 ? "0" + d : d;
+      if (n.length === 11) return `${n.slice(0,3)}-${n.slice(3,7)}-${n.slice(7)}`;
+      if (n.length === 10) return `${n.slice(0,3)}-${n.slice(3,6)}-${n.slice(6)}`;
+      return n;
+    }
+
+    function renderAsInquiryView(root) {
+      const savedPhone = localStorage.getItem("as_inq_phone") || "";
+      const savedPin = localStorage.getItem("as_inq_pin") || "";
+      const savedShop = localStorage.getItem("as_inq_shop") || "";
+      const modelOpts = [...getOrderedCategories().map(c => getCatName(c)), "기타"];
+
+      const renderMediaListHtml = () => {
+        const imgHtml = _asInqState.imgs.map((u, idx) => `
+          <div style="position:relative;width:68px;height:68px;border-radius:8px;overflow:hidden;border:1px solid #cbd5e1;background:#f8fafc;">
+            <img src="${escapeHtml(u)}" style="width:100%;height:100%;object-fit:cover;display:block;" />
+            <button type="button" data-inq-del-img="${idx}" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:999px;border:0;background:rgba(15,23,42,.75);color:#fff;font-size:11px;font-weight:900;cursor:pointer;">✕</button>
+          </div>
+        `).join("");
+        const vidHtml = _asInqState.vids.map((u, idx) => `
+          <div style="position:relative;border:1px solid #cbd5e1;border-radius:10px;padding:6px;background:#f8fafc;">
+            <video src="${escapeHtml(u)}" controls playsinline preload="metadata" style="width:100%;max-height:180px;border-radius:8px;background:#000;display:block;"></video>
+            <button type="button" data-inq-del-vid="${idx}" style="margin-top:5px;width:100%;padding:5px;border-radius:7px;border:1px solid #fca5a5;background:#fef2f2;color:#dc2626;font-size:11.5px;font-weight:800;cursor:pointer;">🗑️ 영상 ${idx + 1} 삭제</button>
+          </div>
+        `).join("");
+        return { imgHtml, vidHtml };
+      };
+
+      const renderInqCards = (items, adminMode) => {
+        if (!items || !items.length) {
+          return `<div style="padding:14px;text-align:center;font-size:12.5px;color:#64748b;background:#f8fafc;border-radius:10px;border:1px dashed #cbd5e1;">접수된 문의가 아직 없어요.</div>`;
+        }
+        return items.map(it => {
+          const stColor = it.status === "답변완료" ? "#15803d;background:#dcfce7;border-color:#86efac"
+            : (it.status === "확인중" ? "#b45309;background:#fef3c7;border-color:#fcd34d" : "#1d4ed8;background:#eff6ff;border-color:#93c5fd");
+          const imgs = Array.isArray(it.imgs) ? it.imgs : [];
+          const vids = Array.isArray(it.vids) ? it.vids : [];
+          return `
+            <div style="border:1.5px solid #cbd5e1;border-radius:14px;padding:12px;background:#fff;margin-bottom:10px;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                <span style="font-size:12px;font-weight:900;padding:2px 8px;border-radius:999px;border:1px solid;color:${stColor};">${escapeHtml(it.status || "접수")}</span>
+                <span style="font-size:13.5px;font-weight:900;color:#0f172a;">${escapeHtml(it.shop || "미입력")}</span>
+                <span style="font-size:12px;color:#475569;font-weight:700;">${escapeHtml(_asInqFmtPhone(it.phone))}</span>
+                <span style="margin-left:auto;font-size:11px;color:#64748b;">🕒 ${_asInqFmtTime(it.created_at)}</span>
+              </div>
+              <div style="font-size:12px;font-weight:800;color:#1d4ed8;margin-bottom:4px;">기종: ${escapeHtml(it.model || "기타")}</div>
+              <div style="font-size:13px;color:#1e293b;white-space:pre-wrap;line-height:1.5;background:#f8fafc;padding:9px 10px;border-radius:9px;border:1px solid #e2e8f0;">${escapeHtml(it.symptom || "")}</div>
+              ${imgs.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">${imgs.map(u => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener"><img src="${escapeHtml(u)}" style="width:68px;height:68px;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1;" /></a>`).join("")}</div>` : ""}
+              ${vids.length ? `<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">${vids.map(u => `<video src="${escapeHtml(u)}" controls playsinline preload="metadata" style="width:100%;max-height:220px;border-radius:9px;background:#000;"></video>`).join("")}</div>` : ""}
+              ${adminMode ? `
+                <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #cbd5e1;">
+                  <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
+                    <select data-inq-st="${escapeHtml(it.id)}" style="padding:6px 8px;border-radius:8px;border:1px solid #cbd5e1;font-size:12.5px;font-weight:800;">
+                      <option value="접수" ${it.status === "접수" ? "selected" : ""}>접수</option>
+                      <option value="확인중" ${it.status === "확인중" ? "selected" : ""}>확인중</option>
+                      <option value="답변완료" ${it.status === "답변완료" ? "selected" : ""}>답변완료</option>
+                    </select>
+                    <button type="button" data-inq-reply-save="${escapeHtml(it.id)}" style="padding:6px 12px;border-radius:8px;border:0;background:#1d4ed8;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;">💾 답변 저장</button>
+                    <button type="button" data-inq-admin-del="${escapeHtml(it.id)}" style="margin-left:auto;padding:6px 10px;border-radius:8px;border:1px solid #fca5a5;background:#fef2f2;color:#dc2626;font-size:12px;font-weight:800;cursor:pointer;">🗑️ 삭제</button>
+                  </div>
+                  <textarea data-inq-reply-txt="${escapeHtml(it.id)}" rows="2" placeholder="손님에게 보일 AS 안내/답변을 입력하세요" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #cbd5e1;font-size:12.5px;">${escapeHtml(it.reply || "")}</textarea>
+                </div>
+              ` : `
+                ${it.reply ? `<div style="margin-top:8px;padding:9px 10px;border-radius:9px;background:#eff6ff;border:1px solid #93c5fd;font-size:12.5px;color:#1e3a8a;white-space:pre-wrap;"><b>🔧 관리자 답변:</b>\n${escapeHtml(it.reply)}</div>` : `<div style="margin-top:8px;font-size:12px;color:#64748b;">⏳ 확인 후 답변드릴 예정이에요.</div>`}
+                <div style="display:flex;justify-content:flex-end;margin-top:6px;">
+                  <button type="button" data-inq-my-del="${escapeHtml(it.id)}" style="padding:4px 9px;border-radius:7px;border:1px solid #fca5a5;background:#fef2f2;color:#dc2626;font-size:11.5px;font-weight:800;cursor:pointer;">🗑️ 내 문의 삭제</button>
+                </div>
+              `}
+            </div>
+          `;
+        }).join("");
+      };
+
+      const mHtml = renderMediaListHtml();
+      root.innerHTML = `
+        <div style="position:sticky;top:8px;z-index:45;display:flex;gap:8px;margin-bottom:12px;">
+          <button type="button" class="back-btn" id="backHomeBtn" style="position:static;margin:0;">← 이전</button>
+          <button type="button" class="back-btn" id="copyListLinkBtn" style="position:static;margin:0 0 0 auto;background:#0f172a;">🔗 현재창 링크</button>
+        </div>
+        <div class="section-head">
+          <h2 class="section-title">📹 AS 증상 영상 · 사진 문의</h2>
+        </div>
+
+        ${isAdmin ? `
+          <div style="background:#fff;border:1.5px solid #93c5fd;border-radius:16px;padding:13px;margin-bottom:14px;box-shadow:0 2px 10px rgba(37,99,235,.08);">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+              <div style="font-size:14.5px;font-weight:900;color:#1e3a8a;">📋 접수된 손님 AS 문의함</div>
+              <button type="button" id="inqAdminRefreshBtn" class="pill-btn dark" style="font-size:11.5px;padding:4px 10px;">↻ 새로고침</button>
+            </div>
+            <div id="inqAdminBox"><div style="font-size:12.5px;color:#64748b;">불러오는 중...</div></div>
+          </div>
+        ` : ""}
+
+        <div style="background:#fff;border:1.5px solid #cbd5e1;border-radius:16px;padding:14px;margin-bottom:14px;">
+          <div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-bottom:10px;">✏️ 증상 영상·사진 올리기 (영상 2개 · 사진 5개)</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+            <input id="inqShopInp" type="text" value="${escapeHtml(savedShop)}" placeholder="상호 또는 성함" style="padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
+            <input id="inqPhoneInp" type="tel" value="${escapeHtml(savedPhone)}" placeholder="연락처 (010-...)" style="padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
+          </div>
+          <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:8px;margin-bottom:8px;">
+            <select id="inqModelSel" style="padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;background:#fff;">
+              ${modelOpts.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("")}
+            </select>
+            <input id="inqPinInp" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(savedPin)}" placeholder="조회 비번 4자리" style="padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
+          </div>
+          <textarea id="inqSymptomTa" rows="3" placeholder="어떤 증상인지 간단히 적어주세요 (예: 코인 인식 안됨, 크레인 멈춤 등)" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;margin-bottom:10px;"></textarea>
+
+          <div style="margin-bottom:10px;padding:10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <span style="font-size:12.5px;font-weight:900;color:#0f172a;">🎬 증상 영상 (${_asInqState.vids.length}/2개 · 각 50MB 이하)</span>
+              <label style="padding:5px 10px;border-radius:8px;background:#1e293b;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">
+                + 영상 선택
+                <input id="inqVidInp" type="file" accept="video/*" multiple style="display:none;" />
+              </label>
+            </div>
+            <div id="inqVidStatus" style="font-size:11.5px;color:#2563eb;font-weight:700;margin-bottom:4px;"></div>
+            <div style="display:flex;flex-direction:column;gap:6px;">${mHtml.vidHtml}</div>
+          </div>
+
+          <div style="margin-bottom:12px;padding:10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <span style="font-size:12.5px;font-weight:900;color:#0f172a;">📷 증상 사진 (${_asInqState.imgs.length}/5장)</span>
+              <label style="padding:5px 10px;border-radius:8px;background:#1e293b;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">
+                + 사진 선택
+                <input id="inqImgInp" type="file" accept="image/*" multiple style="display:none;" />
+              </label>
+            </div>
+            <div id="inqImgStatus" style="font-size:11.5px;color:#2563eb;font-weight:700;margin-bottom:4px;"></div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">${mHtml.imgHtml}</div>
+          </div>
+
+          <button type="button" id="inqSubmitBtn" style="width:100%;padding:13px;border:0;border-radius:12px;background:#1d4ed8;color:#fff;font-size:15px;font-weight:900;cursor:pointer;">📤 AS 증상 문의 접수하기</button>
+        </div>
+
+        <div style="background:#fff;border:1.5px solid #cbd5e1;border-radius:16px;padding:14px;">
+          <div style="font-size:14px;font-weight:900;color:#0f172a;margin-bottom:8px;">🔍 내 문의 내역 · 답변 확인</div>
+          <div style="display:flex;gap:6px;margin-bottom:10px;">
+            <input id="inqMyPhoneInp" type="tel" value="${escapeHtml(savedPhone)}" placeholder="연락처" style="flex:1;min-width:0;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;" />
+            <input id="inqMyPinInp" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(savedPin)}" placeholder="비번 4자리" style="width:92px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;" />
+            <button type="button" id="inqMySearchBtn" style="padding:8px 12px;border:0;border-radius:8px;background:#0f172a;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">조회</button>
+          </div>
+          <div id="inqMyBox">${_asInqState.myItems ? renderInqCards(_asInqState.myItems, false) : `<div style="font-size:12px;color:#64748b;">접수 시 입력한 연락처와 4자리 비번으로 답변을 확인할 수 있어요.</div>`}</div>
+        </div>
+      `;
+
+      const backBtn = document.getElementById("backHomeBtn");
+      if (backBtn) backBtn.onclick = () => { currentView = "home"; currentCat = ""; saveNav(true); render(); };
+      const copyBtn = document.getElementById("copyListLinkBtn");
+      if (copyBtn) copyBtn.onclick = () => copyText(buildViewUrl("list", AS_INQUIRY_CAT, ""), "AS 증상 문의 링크를 복사했어요!");
+
+      document.querySelectorAll("[data-inq-del-img]").forEach(b => {
+        b.onclick = () => {
+          const i = Number(b.getAttribute("data-inq-del-img"));
+          const removed = _asInqState.imgs.splice(i, 1);
+          _asInqDeleteMediaUrls(removed);
+          renderAsInquiryView(root);
+        };
+      });
+      document.querySelectorAll("[data-inq-del-vid]").forEach(b => {
+        b.onclick = () => {
+          const i = Number(b.getAttribute("data-inq-del-vid"));
+          const removed = _asInqState.vids.splice(i, 1);
+          _asInqDeleteMediaUrls(removed);
+          renderAsInquiryView(root);
+        };
+      });
+
+      const vidInp = document.getElementById("inqVidInp");
+      if (vidInp) {
+        vidInp.onchange = async () => {
+          const files = Array.from(vidInp.files || []);
+          if (!files.length) return;
+          const remain = 2 - _asInqState.vids.length;
+          if (remain <= 0) { alert("영상은 최대 2개까지 올릴 수 있어요."); vidInp.value = ""; return; }
+          const picked = files.slice(0, remain);
+          if (files.length > remain) alert(`영상은 최대 2개까지만 올라갑니다. (앞 ${remain}개만 올립니다)`);
+          const stEl = document.getElementById("inqVidStatus");
+          for (const f of picked) {
+            const mb = f.size / (1024 * 1024);
+            if (mb > 49.5) { alert(`${f.name} 용량이 ${mb.toFixed(1)}MB입니다. 50MB 이하 영상만 올릴 수 있어요.`); continue; }
+            try {
+              if (stEl) stEl.textContent = `☁️ 영상 올리는 중... (${f.name} · ${mb.toFixed(1)}MB)`;
+              const mime = f.type || "video/mp4";
+              const ext = mime.includes("webm") ? "webm" : (mime.includes("quicktime") || (f.name || "").toLowerCase().endsWith(".mov") ? "mov" : "mp4");
+              const url = await _asInqUploadMedia(f, "as-inq-vid", mime, ext);
+              _asInqState.vids.push(url);
+            } catch (e) {
+              alert("영상 업로드 실패: " + (e.message || e));
+            }
+          }
+          renderAsInquiryView(root);
+        };
+      }
+
+      const imgInp = document.getElementById("inqImgInp");
+      if (imgInp) {
+        imgInp.onchange = async () => {
+          const files = Array.from(imgInp.files || []);
+          if (!files.length) return;
+          const remain = 5 - _asInqState.imgs.length;
+          if (remain <= 0) { alert("사진은 최대 5장까지 올릴 수 있어요."); imgInp.value = ""; return; }
+          const picked = files.slice(0, remain);
+          if (files.length > remain) alert(`사진은 최대 5장까지만 올라갑니다. (앞 ${remain}장만 올립니다)`);
+          const stEl = document.getElementById("inqImgStatus");
+          for (const f of picked) {
+            try {
+              if (stEl) stEl.textContent = `☁️ 사진 올리는 중... (${f.name})`;
+              const blob = await _asInqCompressImage(f);
+              const url = await _asInqUploadMedia(blob, "as-inq-img", "image/jpeg", "jpg");
+              _asInqState.imgs.push(url);
+            } catch (e) {
+              alert("사진 업로드 실패: " + (e.message || e));
+            }
+          }
+          renderAsInquiryView(root);
+        };
+      }
+
+      const subBtn = document.getElementById("inqSubmitBtn");
+      if (subBtn) {
+        subBtn.onclick = async () => {
+          const shop = String((document.getElementById("inqShopInp") || {}).value || "").trim();
+          const phone = String((document.getElementById("inqPhoneInp") || {}).value || "").trim();
+          const model = String((document.getElementById("inqModelSel") || {}).value || "기타").trim();
+          const pin = String((document.getElementById("inqPinInp") || {}).value || "").replace(/\D/g, "");
+          const symptom = String((document.getElementById("inqSymptomTa") || {}).value || "").trim();
+          if (!shop) { alert("상호 또는 성함을 입력해 주세요."); return; }
+          if (phone.replace(/\D/g, "").length < 7) { alert("연락처를 정확히 입력해 주세요."); return; }
+          if (pin.length !== 4) { alert("답변 조회용 비밀번호 4자리 숫자를 입력해 주세요."); return; }
+          if (!symptom && !_asInqState.imgs.length && !_asInqState.vids.length) {
+            alert("증상 내용이나 사진/영상을 하나 이상 올려 주세요."); return;
+          }
+          subBtn.disabled = true;
+          subBtn.textContent = "⏳ 접수 중...";
+          try {
+            await _asInqRpc("submit_as_inquiry", {
+              p_phone: phone, p_pin: pin, p_shop: shop, p_model: model,
+              p_symptom: symptom, p_imgs: _asInqState.imgs, p_vids: _asInqState.vids
+            });
+            localStorage.setItem("as_inq_phone", phone);
+            localStorage.setItem("as_inq_pin", pin);
+            localStorage.setItem("as_inq_shop", shop);
+            _asInqState.imgs = [];
+            _asInqState.vids = [];
+            showToast("✅ AS 증상 문의가 접수되었습니다!");
+            try {
+              const myRes = await _asInqRpc("get_my_as_inquiries", { p_phone: phone, p_pin: pin });
+              _asInqState.myItems = myRes.items || [];
+            } catch (_) {}
+            renderAsInquiryView(root);
+            if (isAdmin) loadAdminInqs();
+          } catch (e) {
+            alert("접수 중 오류가 발생했어요.\n(관리자 DB 설치 SQL이 적용됐는지 확인해 주세요)\n" + (e.message || e));
+            subBtn.disabled = false;
+            subBtn.textContent = "📤 AS 증상 문의 접수하기";
+          }
+        };
+      }
+
+      const bindMyDel = () => {
+        document.querySelectorAll("[data-inq-my-del]").forEach(b => {
+          b.onclick = async () => {
+            if (!confirm("이 문의를 삭제할까요?")) return;
+            const id = b.getAttribute("data-inq-my-del");
+            const ph = String((document.getElementById("inqMyPhoneInp") || {}).value || savedPhone).trim();
+            const pn = String((document.getElementById("inqMyPinInp") || {}).value || savedPin).trim();
+            try {
+              const res = await _asInqRpc("delete_my_as_inquiry", { p_phone: ph, p_pin: pn, p_id: id });
+              if (res && res.ok) {
+                await _asInqDeleteMediaUrls([...(res.imgs || []), ...(res.vids || [])]);
+                _asInqState.myItems = (_asInqState.myItems || []).filter(x => x.id !== id);
+                showToast("🗑️ 문의가 삭제되었어요.");
+                renderAsInquiryView(root);
+              }
+            } catch (e) { alert("삭제 실패: " + (e.message || e)); }
+          };
+        });
+      };
+      bindMyDel();
+
+      const mySearchBtn = document.getElementById("inqMySearchBtn");
+      if (mySearchBtn) {
+        mySearchBtn.onclick = async () => {
+          const ph = String((document.getElementById("inqMyPhoneInp") || {}).value || "").trim();
+          const pn = String((document.getElementById("inqMyPinInp") || {}).value || "").replace(/\D/g, "");
+          if (ph.replace(/\D/g, "").length < 7 || pn.length !== 4) {
+            alert("연락처와 4자리 비밀번호를 입력해 주세요."); return;
+          }
+          localStorage.setItem("as_inq_phone", ph);
+          localStorage.setItem("as_inq_pin", pn);
+          try {
+            const res = await _asInqRpc("get_my_as_inquiries", { p_phone: ph, p_pin: pn });
+            _asInqState.myItems = res.items || [];
+            const myBox = document.getElementById("inqMyBox");
+            if (myBox) { myBox.innerHTML = renderInqCards(_asInqState.myItems, false); bindMyDel(); }
+          } catch (e) { alert("조회 실패: " + (e.message || e)); }
+        };
+      }
+
+      async function loadAdminInqs() {
+        const box = document.getElementById("inqAdminBox");
+        if (!box) return;
+        try {
+          const pw = sessionStorage.getItem("as_admin_pw") || "";
+          const res = await _asInqRpc("admin_get_as_inquiries", { p_pw: pw });
+          _asInqState.adminItems = res.items || [];
+          box.innerHTML = renderInqCards(_asInqState.adminItems, true);
+          box.querySelectorAll("[data-inq-reply-save]").forEach(b => {
+            b.onclick = async () => {
+              const id = b.getAttribute("data-inq-reply-save");
+              const st = (box.querySelector(`[data-inq-st="${id}"]`) || {}).value || "답변완료";
+              const rp = (box.querySelector(`[data-inq-reply-txt="${id}"]`) || {}).value || "";
+              try {
+                await _asInqRpc("admin_reply_as_inquiry", { p_pw: pw, p_id: id, p_status: st, p_reply: rp });
+                showToast("✅ 답변이 저장되었어요!");
+                loadAdminInqs();
+              } catch (e) { alert("저장 실패: " + (e.message || e)); }
+            };
+          });
+          box.querySelectorAll("[data-inq-admin-del]").forEach(b => {
+            b.onclick = async () => {
+              if (!confirm("이 문의를 영구 삭제할까요? (첨부 사진·영상도 함께 삭제됩니다)")) return;
+              const id = b.getAttribute("data-inq-admin-del");
+              try {
+                const delRes = await _asInqRpc("admin_delete_as_inquiry", { p_pw: pw, p_id: id });
+                if (delRes && delRes.ok) {
+                  await _asInqDeleteMediaUrls([...(delRes.imgs || []), ...(delRes.vids || [])]);
+                  showToast("🗑️ 삭제 완료!");
+                  loadAdminInqs();
+                }
+              } catch (e) { alert("삭제 실패: " + (e.message || e)); }
+            };
+          });
+        } catch (e) {
+          box.innerHTML = `<div style="font-size:12px;color:#dc2626;">아직 DB 설치 SQL이 실행되지 않았거나 불러오기에 실패했어요.</div>`;
+        }
+      }
+
+      if (isAdmin) {
+        const refBtn = document.getElementById("inqAdminRefreshBtn");
+        if (refBtn) refBtn.onclick = loadAdminInqs;
+        loadAdminInqs();
+      }
+    }
+
     function render() {
       parkStaticMallLinks();
       if (typeof window.refreshFanNoticeUI === "function") window.refreshFanNoticeUI();
@@ -3135,6 +3578,20 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
             if (isAdmin) {
               html += `<div style="display:flex;justify-content:flex-end;margin-bottom:4px;"><button type="button" class="pill-btn dark" id="addCatBtn">+ 대분류 추가</button></div>`;
             }
+            html += `
+              <div class="row-with-edit">
+                <button type="button" class="cat-box" data-cat="${AS_INQUIRY_CAT}" style="background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border-color:#60a5fa;">
+                  <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
+                    <span class="cat-thumb cat-thumb-empty" style="background:#1d4ed8;color:#fff;font-size:24px;" aria-hidden="true">📹</span>
+                    <div style="min-width:0;text-align:left;">
+                      <div class="cat-name" style="color:#1e3a8a;">AS 증상 영상 · 사진 문의</div>
+                      <div style="font-size:11.5px;font-weight:700;color:#2563eb;margin-top:2px;">영상 최대 2개 · 사진 최대 5장 올리기</div>
+                    </div>
+                  </div>
+                  <span class="cat-meta" style="color:#1d4ed8;">문의하기 ›</span>
+                </button>
+              </div>
+            `;
             const orderedCats = getOrderedCategories();
             orderedCats.forEach((cat, idx) => {
               const count = all.filter(it => it.category === cat).length;
@@ -3258,6 +3715,11 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
           placeholder: "글자 또는 음성으로 검색 (예: 전원부, 12V)",
           scope: "#homeContent"
         };
+        return;
+      }
+
+      if (currentView === "list" && currentCat === AS_INQUIRY_CAT) {
+        renderAsInquiryView(root);
         return;
       }
 
