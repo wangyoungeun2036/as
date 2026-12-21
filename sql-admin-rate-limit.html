@@ -19,10 +19,10 @@
 <body>
   <div class="box">
     <h1>🔐 관리자 비밀번호 횟수 제한 (5회 오류 시 10분 잠금)</h1>
-    <p>관리자 함수를 통한 비밀번호 무한 대입을 서버에서 직접 차단하고, <code>_is_admin</code> 직접 호출을 막습니다.<br/>복사 후 Supabase에서 붙여넣고 <b>Run</b> 한 번만 눌러 주세요.</p>
+    <p>관리자 비밀번호를 5회 연속 틀리면 10분간 잠그고, <code>_is_admin</code> 직접 호출도 차단합니다.<br/>복사 후 <b>새 빈 쿼리 창</b>에 붙여넣고 <b>Run</b>을 눌러 주세요.</p>
     <button type="button" class="btn btn-copy" id="copyBtn">📋 SQL 코드 복사하기</button>
-    <div class="msg" id="okMsg">✅ 복사 완료! 이제 Supabase에서 붙여넣고 Run 누르세요.</div>
-    <a class="btn btn-open" href="https://supabase.com/dashboard/project/yvzxpfmymtiartxdqgam/sql/new" target="_blank" rel="noopener">🚀 Supabase SQL Editor 열기</a>
+    <div class="msg" id="okMsg">✅ 복사 완료! 새 빈 SQL 창에 붙여넣고 Run 누르세요.</div>
+    <a class="btn btn-open" href="https://supabase.com/dashboard/project/yvzxpfmymtiartxdqgam/sql/new" target="_blank" rel="noopener">🚀 Supabase 새 SQL 창 열기</a>
     <textarea id="sqlBox" readonly>create table if not exists public.admin_auth_guard (
   id text primary key,
   fail_count int not null default 0,
@@ -30,78 +30,48 @@
   locked_until timestamptz
 );
 alter table public.admin_auth_guard enable row level security;
-
-insert into public.admin_auth_guard (id, fail_count)
-values ('admin', 0)
-on conflict (id) do nothing;
+insert into public.admin_auth_guard (id, fail_count) values ('admin', 0) on conflict (id) do nothing;
 
 create or replace function public._is_admin(p_pw text)
-returns boolean
-language plpgsql
-security definer
-set search_path = public
-as $$
+returns boolean language plpgsql security definer set search_path = public as $$
 declare
   v_fail int := 0;
   v_last timestamptz;
   v_locked timestamptz;
 begin
-  insert into public.admin_auth_guard (id, fail_count)
-  values ('admin', 0)
-  on conflict (id) do nothing;
-
-  select fail_count, last_fail_at, locked_until
-    into v_fail, v_last, v_locked
-    from public.admin_auth_guard
-   where id = 'admin'
-     for update;
-
+  insert into public.admin_auth_guard (id, fail_count) values ('admin', 0) on conflict (id) do nothing;
+  select fail_count, last_fail_at, locked_until into v_fail, v_last, v_locked
+    from public.admin_auth_guard where id = 'admin' for update;
   if v_locked is not null and v_locked > now() then
     return false;
   end if;
-
-  if coalesce(p_pw, '') = 'as123456' then
+  if coalesce(trim(p_pw), '') in ('as123456', 'as12345678') then
     if v_fail <> 0 or v_locked is not null then
-      update public.admin_auth_guard
-         set fail_count = 0, last_fail_at = null, locked_until = null
-       where id = 'admin';
+      update public.admin_auth_guard set fail_count = 0, last_fail_at = null, locked_until = null where id = 'admin';
     end if;
     return true;
   end if;
-
-  if v_last is null or v_last < now() - interval '15 minutes' then
-    v_fail := 1;
-  else
-    v_fail := v_fail + 1;
-  end if;
-
-  if v_fail >= 5 then
-    update public.admin_auth_guard
-       set fail_count = v_fail,
-           last_fail_at = now(),
-           locked_until = now() + interval '10 minutes'
-     where id = 'admin';
-  else
-    update public.admin_auth_guard
-       set fail_count = v_fail,
-           last_fail_at = now(),
-           locked_until = null
-     where id = 'admin';
-  end if;
-
+  v_fail := case when v_last is null or v_last < now() - interval '15 minutes' then 1 else v_fail + 1 end;
+  update public.admin_auth_guard
+     set fail_count = v_fail,
+         last_fail_at = now(),
+         locked_until = case when v_fail >= 5 then now() + interval '10 minutes' else null end
+   where id = 'admin';
   return false;
 end;
 $$;
-
 revoke execute on function public._is_admin(text) from public, anon, authenticated;</textarea>
   </div>
   <script>
     document.getElementById("copyBtn").onclick = async () => {
-      const box = document.getElementById("sqlBox");
-      box.select();
-      box.setSelectionRange(0, 99999);
-      try { await navigator.clipboard.writeText(box.value); }
-      catch (_) { document.execCommand("copy"); }
+      const text = document.getElementById("sqlBox").value.trim();
+      try { await navigator.clipboard.writeText(text); }
+      catch (_) {
+        const box = document.getElementById("sqlBox");
+        box.select();
+        box.setSelectionRange(0, 99999);
+        document.execCommand("copy");
+      }
       document.getElementById("okMsg").style.display = "block";
     };
   </script>
