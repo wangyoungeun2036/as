@@ -23,12 +23,7 @@
     <button type="button" class="btn btn-copy" id="copyBtn">📋 SQL 코드 복사하기</button>
     <div class="msg" id="okMsg">✅ 복사 완료! 새 빈 SQL 창에 붙여넣고 Run 누르세요.</div>
     <a class="btn btn-open" href="https://supabase.com/dashboard/project/yvzxpfmymtiartxdqgam/sql/new" target="_blank" rel="noopener">🚀 Supabase 새 SQL 창 열기</a>
-    <textarea id="sqlBox" readonly>create table if not exists public.admin_auth_guard (
-  id text primary key,
-  fail_count int not null default 0,
-  last_fail_at timestamptz,
-  locked_until timestamptz
-);
+    <textarea id="sqlBox" readonly>create table if not exists public.admin_auth_guard (id text primary key, fail_count int not null default 0, last_fail_at timestamptz, locked_until timestamptz);
 alter table public.admin_auth_guard enable row level security;
 insert into public.admin_auth_guard (id, fail_count) values ('admin', 0) on conflict (id) do nothing;
 
