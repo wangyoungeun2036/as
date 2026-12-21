@@ -1189,20 +1189,22 @@
       }
     }
     #asAiChatFab {
-      padding: 7px 12px;
+      padding: 8px 10px;
       border-radius: 999px;
       border: 1.5px solid rgba(255, 255, 255, 0.72);
       background: linear-gradient(135deg, #2563eb 0%, #7c3aed 55%, #ec4899 100%);
       color: #fff;
       font-family: inherit;
-      font-size: 12.5px;
+      font-size: 11.5px;
       font-weight: 900;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.02em;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      justify-content: center;
+      gap: 3px;
       white-space: nowrap;
+      flex: 1 1 auto;
       animation: aiFabGlow 1.8s ease-in-out infinite;
     }
     #asAiChatModal {
@@ -1445,14 +1447,14 @@
       </div>
     </header>
 
-    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;">
-      <button type="button" id="asAiChatFab">🎤 AI 음성검색</button>
-      <button type="button" id="fanNoticeFloatingBtn" onclick="if(window.openFanNoticePopup)window.openFanNoticePopup();" style="padding:7px 10px;border-radius:999px;border:1.5px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;">🚨 공지 보기</button>
-      <button type="button" id="asInstallFloatingBtn" style="padding:7px 10px;border-radius:999px;border:1.5px solid #7c3aed;background:#f5f3ff;color:#6d28d9;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;">📲 바로가기</button>
-      <button type="button" onclick="location.replace(location.pathname+'?v='+Date.now())" style="margin-left:auto;padding:7px 10px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#1e293b;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;">↻ 새로고침</button>
-    </div>
+    <main id="appRoot" style="padding-bottom:84px;"></main>
 
-    <main id="appRoot"></main>
+    <div id="asBottomDock" style="position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(255,255,255,0.96);backdrop-filter:blur(8px);border-top:1px solid #e2e8f0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:5px;align-items:center;justify-content:space-between;box-shadow:0 -4px 16px rgba(15,23,42,.08);">
+      <button type="button" id="asAiChatFab">🎤 음성검색</button>
+      <button type="button" id="fanNoticeFloatingBtn" onclick="if(window.openFanNoticePopup)window.openFanNoticePopup();" style="padding:8px 9px;border-radius:999px;border:1.5px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap;flex:0 0 auto;">🚨 공지</button>
+      <button type="button" id="asInstallFloatingBtn" style="padding:8px 9px;border-radius:999px;border:1.5px solid #7c3aed;background:#f5f3ff;color:#6d28d9;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap;flex:0 0 auto;">📲 바로가기</button>
+      <button type="button" onclick="location.replace(location.pathname+'?v='+Date.now())" style="padding:8px 9px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#1e293b;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;flex:0 0 auto;">↻ 새로고침</button>
+    </div>
     <footer class="footer-shop-wrap">
       
       <a class="footer-shop-link" href="https://leadmall.kr">
