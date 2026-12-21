@@ -138,21 +138,13 @@
       cursor: pointer;
     }
     .foot {
-      padding: 12px 16px 16px;
+      padding: 10px 16px 14px;
       background: #f8fafc;
       border-top: 1px solid #e2e8f0;
       text-align: center;
-    }
-    .home-btn {
-      display: block;
-      width: 100%;
-      padding: 12px;
-      border-radius: 10px;
-      background: #0f172a;
-      color: #fff;
-      font-size: 14px;
-      font-weight: 900;
-      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+      color: #64748b;
     }
     #zoomModal {
       display: none;
@@ -176,20 +168,23 @@
 <body>
   <div class="card">
     <div class="head">
-      <div class="badge">🚨 공 지</div>
-      <div class="sub">4인용 미니기계</div>
-      <div class="title">환풍 팬 화재예방 방법</div>
+      <div class="badge" id="fnBadge">🚨 공 지</div>
+      <div class="sub" id="fnSub">4인용 미니기계</div>
+      <div class="title" id="fnTitle">환풍 팬 화재예방 방법</div>
     </div>
     <div class="body">
-      <div class="hi-box">기계 뒷면 상단·하단 환풍팬 2가닥 선 자르고<br />테이핑 하세요</div>
-      <div class="desc-box">
-        <div style="margin-bottom:10px;padding:8px 10px;background:#fefce8;border:1.5px solid #facc15;border-radius:8px;color:#854d0e;font-weight:900;">※ 추신: 환풍팬이 없는 기계는 작업 안 하셔도 됩니다.</div>
-        1년~2년 이상된 기계의 환풍팬에서<br />
-        먼지·이물질·수명다함의 경우가 발생하여 화재가 날 수 있습니다.<br /><br />
-        현재까지 6군데 정도 문제가 생긴 것으로 파악되오니 기계에 환풍팬 선을 잘라버리세요.<br /><br />
-        화재가 나지 않게 미리 방지하세요.<br /><br />
-        불편을 드려서 대단히 죄송합니다.
-      </div>
+      <div class="hi-box" id="fnHi" style="white-space:pre-line;">기계 뒷면 상단·하단 환풍팬 2가닥 선 자르고
+테이핑 하세요</div>
+      <div class="desc-box" id="fnBody" style="white-space:pre-line;">※ 추신: 환풍팬이 없는 기계는 작업 안 하셔도 됩니다.
+
+1년~2년 이상된 기계의 환풍팬에서
+먼지·이물질·수명다함의 경우가 발생하여 화재가 날 수 있습니다.
+
+현재까지 6군데 정도 문제가 생긴 것으로 파악되오니 기계에 환풍팬 선을 잘라버리세요.
+
+화재가 나지 않게 미리 방지하세요.
+
+불편을 드려서 대단히 죄송합니다.</div>
       <div class="steps-box">
         <div class="steps-title">🔧 조치방법 (순서대로 따라하세요)</div>
         <div class="step-item">
@@ -205,17 +200,15 @@
           <img src="media/fan-step-3.jpg" alt="3. 기계쪽으로 들어가는 선을 테이핑하세요" onclick="openZoom(this.src)" />
         </div>
       </div>
-      <div class="img-header">📷 실제 피해·점검 사진 (누르면 크게 보입니다)</div>
-      <div class="img-grid">
+      <div class="img-header" id="fnImgHeader">📷 실제 피해·점검 사진 (누르면 크게 보입니다)</div>
+      <div class="img-grid" id="fnImgGrid">
         <img src="media/fan-notice-1.jpg" alt="피해 사진 1" onclick="openZoom(this.src)" />
         <img src="media/fan-notice-2.jpg" alt="피해 사진 2" onclick="openZoom(this.src)" />
         <img src="media/fan-notice-3.jpg" alt="피해 사진 3" onclick="openZoom(this.src)" />
         <img src="media/fan-notice-4.jpg" alt="피해 사진 4" onclick="openZoom(this.src)" />
       </div>
     </div>
-    <div class="foot">
-      <a class="home-btn" href="./">🔧 AS 자가진단 전체 안내 보기</a>
-    </div>
+    <div class="foot">AS 공지 전용 안내 페이지입니다. (사진을 누르면 크게 보입니다)</div>
   </div>
   <div id="zoomModal" onclick="this.style.display='none'">
     <img id="zoomImg" src="" alt="확대 사진" />
@@ -225,6 +218,66 @@
       document.getElementById('zoomImg').src = src;
       document.getElementById('zoomModal').style.display = 'flex';
     }
+    (async function syncLatestNotice() {
+      try {
+        const res = await fetch(
+          'https://yvzxpfmymtiartxdqgam.supabase.co/rest/v1/kv_store?ns=eq.AS&k=eq.as_fan_notice_cfg&select=v',
+          {
+            headers: {
+              apikey: 'sb_publishable_tuRwGyCdpP1eTYB1Tdf_FQ_kL82ltS0',
+              Authorization: 'Bearer sb_publishable_tuRwGyCdpP1eTYB1Tdf_FQ_kL82ltS0'
+            },
+            cache: 'no-store'
+          }
+        );
+        if (!res.ok) return;
+        const rows = await res.json();
+        const raw = rows && rows[0] && rows[0].v;
+        if (!raw) return;
+        const cfg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (!cfg || typeof cfg !== 'object') return;
+        const badgeEl = document.getElementById('fnBadge');
+        const subEl = document.getElementById('fnSub');
+        const titleEl = document.getElementById('fnTitle');
+        const hiEl = document.getElementById('fnHi');
+        const bodyEl = document.getElementById('fnBody');
+        const imgHeader = document.getElementById('fnImgHeader');
+        const imgGrid = document.getElementById('fnImgGrid');
+        if (badgeEl && typeof cfg.badge === 'string') {
+          badgeEl.textContent = cfg.badge;
+          badgeEl.style.display = cfg.badge ? 'inline-block' : 'none';
+        }
+        if (subEl && typeof cfg.subtitle === 'string') {
+          subEl.textContent = cfg.subtitle;
+          subEl.style.display = cfg.subtitle ? 'block' : 'none';
+        }
+        if (titleEl && typeof cfg.title === 'string') {
+          titleEl.textContent = cfg.title;
+          document.title = (cfg.badge ? cfg.badge + ' ' : '') + cfg.title;
+        }
+        if (hiEl && typeof cfg.highlight === 'string') {
+          hiEl.textContent = cfg.highlight;
+          hiEl.style.display = cfg.highlight ? 'block' : 'none';
+        }
+        if (bodyEl && typeof cfg.body === 'string') {
+          bodyEl.textContent = cfg.body;
+          bodyEl.style.display = cfg.body ? 'block' : 'none';
+        }
+        if (imgGrid && Array.isArray(cfg.images)) {
+          imgGrid.innerHTML = '';
+          cfg.images.forEach((src, idx) => {
+            const img = document.createElement('img');
+            img.src = src;
+            img.alt = '공지 사진 ' + (idx + 1);
+            img.onclick = () => openZoom(src);
+            imgGrid.appendChild(img);
+          });
+          const hasImgs = cfg.images.length > 0;
+          if (imgHeader) imgHeader.style.display = hasImgs ? 'block' : 'none';
+          imgGrid.style.display = hasImgs ? 'grid' : 'none';
+        }
+      } catch (_) {}
+    })();
   </script>
 </body>
 </html>
