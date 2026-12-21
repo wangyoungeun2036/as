@@ -3189,6 +3189,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
         if (!items || !items.length) {
           return `<div style="padding:14px;text-align:center;font-size:12.5px;color:#64748b;background:#f8fafc;border-radius:10px;border:1px dashed #cbd5e1;">접수된 문의가 아직 없어요.</div>`;
         }
+        const catMoveOpts = getOrderedCategories().map(c => `<option value="${escapeHtml(c)}">${escapeHtml(getCatName(c))}</option>`).join("");
         return items.map(it => {
           const stColor = it.status === "답변완료" ? "#15803d;background:#dcfce7;border-color:#86efac"
             : (it.status === "확인중" ? "#b45309;background:#fef3c7;border-color:#fcd34d" : "#1d4ed8;background:#eff6ff;border-color:#93c5fd");
@@ -3198,8 +3199,8 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
             <div style="border:1.5px solid #cbd5e1;border-radius:14px;padding:12px;background:#fff;margin-bottom:10px;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
                 <span style="font-size:12px;font-weight:900;padding:2px 8px;border-radius:999px;border:1px solid;color:${stColor};">${escapeHtml(it.status || "접수")}</span>
-                <span style="font-size:13.5px;font-weight:900;color:#0f172a;">${escapeHtml(it.shop || "미입력")}</span>
-                <span style="font-size:12px;color:#475569;font-weight:700;">${escapeHtml(_asInqFmtPhone(it.phone))}</span>
+                <span style="font-size:13.5px;font-weight:900;color:#0f172a;">${escapeHtml(it.shop || "손님")}</span>
+                ${adminMode && it.phone ? `<span style="font-size:12px;color:#475569;font-weight:700;">${escapeHtml(_asInqFmtPhone(it.phone))}</span>` : ""}
                 <span style="margin-left:auto;font-size:11px;color:#64748b;">🕒 ${_asInqFmtTime(it.created_at)}</span>
               </div>
               <div style="font-size:12px;font-weight:800;color:#1d4ed8;margin-bottom:4px;">기종: ${escapeHtml(it.model || "기타")}</div>
@@ -3208,7 +3209,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
               ${vids.length ? `<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">${vids.map(u => `<video src="${escapeHtml(u)}" controls playsinline preload="metadata" style="width:100%;max-height:220px;border-radius:9px;background:#000;"></video>`).join("")}</div>` : ""}
               ${adminMode ? `
                 <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #cbd5e1;">
-                  <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
+                  <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
                     <select data-inq-st="${escapeHtml(it.id)}" style="padding:6px 8px;border-radius:8px;border:1px solid #cbd5e1;font-size:12.5px;font-weight:800;">
                       <option value="접수" ${it.status === "접수" ? "selected" : ""}>접수</option>
                       <option value="확인중" ${it.status === "확인중" ? "selected" : ""}>확인중</option>
@@ -3217,13 +3218,14 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
                     <button type="button" data-inq-reply-save="${escapeHtml(it.id)}" style="padding:6px 12px;border-radius:8px;border:0;background:#1d4ed8;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;">💾 답변 저장</button>
                     <button type="button" data-inq-admin-del="${escapeHtml(it.id)}" style="margin-left:auto;padding:6px 10px;border-radius:8px;border:1px solid #fca5a5;background:#fef2f2;color:#dc2626;font-size:12px;font-weight:800;cursor:pointer;">🗑️ 삭제</button>
                   </div>
-                  <textarea data-inq-reply-txt="${escapeHtml(it.id)}" rows="2" placeholder="손님에게 보일 AS 안내/답변을 입력하세요" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #cbd5e1;font-size:12.5px;">${escapeHtml(it.reply || "")}</textarea>
+                  <textarea data-inq-reply-txt="${escapeHtml(it.id)}" rows="2" placeholder="손님에게 보일 AS 안내/답변을 입력하세요" style="width:100%;min-width:0;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #cbd5e1;font-size:12.5px;">${escapeHtml(it.reply || "")}</textarea>
+                  <div style="display:flex;gap:6px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid #f1f5f9;">
+                    <select data-inq-move-cat="${escapeHtml(it.id)}" style="flex:1;min-width:0;padding:6px 8px;border-radius:8px;border:1px solid #cbd5e1;font-size:12px;font-weight:700;background:#f8fafc;">${catMoveOpts}</select>
+                    <button type="button" data-inq-move-btn="${escapeHtml(it.id)}" style="padding:6px 10px;border-radius:8px;border:0;background:#0f766e;color:#fff;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;">📂 대분류로 옮기기</button>
+                  </div>
                 </div>
               ` : `
                 ${it.reply ? `<div style="margin-top:8px;padding:9px 10px;border-radius:9px;background:#eff6ff;border:1px solid #93c5fd;font-size:12.5px;color:#1e3a8a;white-space:pre-wrap;"><b>🔧 관리자 답변:</b>\n${escapeHtml(it.reply)}</div>` : `<div style="margin-top:8px;font-size:12px;color:#64748b;">⏳ 확인 후 답변드릴 예정이에요.</div>`}
-                <div style="display:flex;justify-content:flex-end;margin-top:6px;">
-                  <button type="button" data-inq-my-del="${escapeHtml(it.id)}" style="padding:4px 9px;border-radius:7px;border:1px solid #fca5a5;background:#fef2f2;color:#dc2626;font-size:11.5px;font-weight:800;cursor:pointer;">🗑️ 내 문의 삭제</button>
-                </div>
               `}
             </div>
           `;
@@ -3289,6 +3291,16 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
 
           <button type="button" id="inqSubmitBtn" style="width:100%;padding:13px;border:0;border-radius:12px;background:#1d4ed8;color:#fff;font-size:15px;font-weight:900;cursor:pointer;">📤 AS 증상 문의 접수하기</button>
         </div>
+
+        ${!isAdmin ? `
+          <div style="background:#fff;border:1.5px solid #cbd5e1;border-radius:16px;padding:14px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+              <div style="font-size:14.5px;font-weight:900;color:#0f172a;">💬 공개 AS 문의 · 답변</div>
+              <button type="button" id="inqPubRefreshBtn" class="pill-btn dark" style="font-size:11.5px;padding:4px 10px;">↻ 새로고침</button>
+            </div>
+            <div id="inqPublicBox"><div style="font-size:12.5px;color:#64748b;">불러오는 중...</div></div>
+          </div>
+        ` : ""}
       `;
 
       const backBtn = document.getElementById("backHomeBtn");
@@ -3396,6 +3408,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
             } catch (_) {}
             renderAsInquiryView(root);
             if (isAdmin) loadAdminInqs();
+            else loadPublicInqs();
           } catch (e) {
             alert("접수 중 오류가 발생했어요.\n(관리자 DB 설치 SQL이 적용됐는지 확인해 주세요)\n" + (e.message || e));
             subBtn.disabled = false;
@@ -3444,6 +3457,17 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
         };
       }
 
+      async function loadPublicInqs() {
+        const box = document.getElementById("inqPublicBox");
+        if (!box) return;
+        try {
+          const res = await _asInqRpc("get_public_as_inquiries", {});
+          box.innerHTML = renderInqCards(res.items || [], false);
+        } catch (e) {
+          box.innerHTML = `<div style="font-size:12px;color:#64748b;">목록을 불러올 수 없어요. (SQL 설치 필요)</div>`;
+        }
+      }
+
       async function loadAdminInqs() {
         const box = document.getElementById("inqAdminBox");
         if (!box) return;
@@ -3462,6 +3486,51 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
                 showToast("✅ 답변이 저장되었어요!");
                 loadAdminInqs();
               } catch (e) { alert("저장 실패: " + (e.message || e)); }
+            };
+          });
+          box.querySelectorAll("[data-inq-move-btn]").forEach(b => {
+            b.onclick = async () => {
+              const id = b.getAttribute("data-inq-move-btn");
+              const targetCat = (box.querySelector(`[data-inq-move-cat="${id}"]`) || {}).value || "";
+              const it = (_asInqState.adminItems || []).find(x => x.id === id);
+              if (!it || !targetCat) return;
+              const rp = String((box.querySelector(`[data-inq-reply-txt="${id}"]`) || {}).value || it.reply || "").trim();
+              if (!confirm(`이 문의를 [${getCatName(targetCat)}] 대분류로 옮길까요?`)) return;
+              const imgs = Array.isArray(it.imgs) ? it.imgs : [];
+              const vids = Array.isArray(it.vids) ? it.vids : [];
+              const rawFirstLine = String(it.symptom || "").split("\n")[0].trim();
+              const title = rawFirstLine ? rawFirstLine.slice(0, 36) : `${it.shop || "손님"} AS 문의`;
+              const newId = "c_" + Date.now();
+              const newItem = {
+                id: newId,
+                num: "0",
+                category: targetCat,
+                subCat: targetCat === "카드기관련" ? "AS 방법" : "",
+                title,
+                short: String(it.symptom || "").slice(0, 60) || "손님 증상 문의",
+                voiceKeywords: "",
+                relLabel: "",
+                relId: "",
+                relUrl: "",
+                mallUrl: "",
+                warning: "",
+                mediaNote: "",
+                photo: imgs[0] || "",
+                extraPhotos: imgs.slice(1),
+                video: vids[0] || "",
+                extraVideos: vids.slice(1),
+                mediaType: "",
+                steps: [String(it.symptom || "증상 확인")],
+                sms: rp || `[${getCatName(targetCat)} AS - ${title}]\n${it.symptom || ""}`
+              };
+              try {
+                localStorage.setItem("custom_item_" + newId, JSON.stringify(newItem));
+                await _asInqRpc("admin_delete_as_inquiry", { p_pw: pw, p_id: id });
+                showToast(`✅ [${getCatName(targetCat)}] 대분류로 옮겼어요!`);
+                loadAdminInqs();
+              } catch (e) {
+                alert("옮기기 실패: " + (e.message || e));
+              }
             };
           });
           box.querySelectorAll("[data-inq-admin-del]").forEach(b => {
@@ -3487,6 +3556,10 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
         const refBtn = document.getElementById("inqAdminRefreshBtn");
         if (refBtn) refBtn.onclick = loadAdminInqs;
         loadAdminInqs();
+      } else {
+        const pubRefBtn = document.getElementById("inqPubRefreshBtn");
+        if (pubRefBtn) pubRefBtn.onclick = loadPublicInqs;
+        loadPublicInqs();
       }
     }
 
@@ -3963,6 +4036,8 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
 
           ${warnHtml}
           ${mediaHtml}
+          ${Array.isArray(item.extraPhotos) && item.extraPhotos.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px;">${item.extraPhotos.map(u => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener"><img src="${escapeHtml(u)}" style="width:92px;height:92px;object-fit:cover;border-radius:10px;border:1px solid #cbd5e1;" /></a>`).join("")}</div>` : ""}
+          ${Array.isArray(item.extraVideos) && item.extraVideos.length ? `<div style="display:flex;flex-direction:column;gap:8px;margin:-4px 0 12px;">${item.extraVideos.map(u => `<video src="${escapeHtml(u)}" controls playsinline controlsList="nodownload" disablePictureInPicture oncontextmenu="return false;" style="width:100%;max-height:300px;border-radius:12px;background:#000;"></video>`).join("")}</div>` : ""}
           ${relPreviewHtml}
           ${(item.mallUrl && document.getElementById("staticMall_" + item.id)) ? `<div class="mall-slot" data-mall-id="${escapeHtml(item.id)}"></div>` : ""}
           ${(item.mallUrl && isAdmin) ? `<button type="button" id="unlinkMallBtn" class="btn" style="margin-top:-4px;margin-bottom:12px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 부품몰 링크 끊기</button>` : ""}

@@ -81,6 +81,22 @@ begin
 end;
 $$;
 
+create or replace function public.get_public_as_inquiries()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_rows jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', id, 'shop', shop, 'model', model, 'symptom', symptom,
+    'imgs', imgs, 'vids', vids, 'status', status, 'reply', reply,
+    'created_at', created_at, 'replied_at', replied_at
+  ) order by created_at desc), '[]'::jsonb)
+  into v_rows
+  from public.as_inquiries;
+  return jsonb_build_object('ok', true, 'items', v_rows);
+end;
+$$;
+
 create or replace function public.get_my_as_inquiries(p_phone text, p_pin text)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
@@ -175,6 +191,7 @@ end;
 $$;
 
 grant execute on function public.submit_as_inquiry(text, text, text, text, text, jsonb, jsonb) to anon, authenticated;
+grant execute on function public.get_public_as_inquiries() to anon, authenticated;
 grant execute on function public.get_my_as_inquiries(text, text) to anon, authenticated;
 grant execute on function public.delete_my_as_inquiry(text, text, text) to anon, authenticated;
 grant execute on function public.admin_get_as_inquiries(text) to anon, authenticated;
