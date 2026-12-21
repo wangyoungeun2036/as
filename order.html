@@ -705,6 +705,7 @@
           <option value="중형용">중형용</option>
           <option value="사물함">사물함</option>
           <option value="기타" selected>기타</option>
+          <option value="부품">🔧 부품 (관리자만 보임)</option>
           <option value="입고예정">📦 입고예정 (관리자만 보임)</option>
         </select>
       </div>
@@ -748,6 +749,7 @@
       <button type="button" class="cat-tab-btn" data-prod-cat="중형용">중형용</button>
       <button type="button" class="cat-tab-btn" data-prod-cat="사물함">사물함</button>
       <button type="button" class="cat-tab-btn" data-prod-cat="기타">기타</button>
+      <button type="button" class="cat-tab-btn" id="partCatTabBtn" data-prod-cat="부품" style="display:none;background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;">🔧 부품</button>
       <button type="button" class="cat-tab-btn" id="upcomingCatTabBtn" data-prod-cat="입고예정" style="display:none;background:#f3e8ff;color:#6b21a8;border-color:#c084fc;">📦 입고예정</button>
     </div>
     <div id="singleFocusQtyBar" style="display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;"></div>
@@ -6005,9 +6007,13 @@
     function getProdConfig(id) {
       try { return JSON.parse(localStorage.getItem("ord_cfg_" + id) || "null"); } catch { return null; }
     }
-    const PROD_CATEGORIES = ["텀블러", "미니용", "중형용", "사물함", "기타", "입고예정"];
+    const PROD_CATEGORIES = ["텀블러", "미니용", "중형용", "사물함", "기타", "부품", "입고예정"];
     function isUpcomingProd(p) {
       return String((p && p.category) || "").trim() === "입고예정";
+    }
+    function isAdminOnlyProd(p) {
+      const c = String((p && p.category) || "").trim();
+      return c === "입고예정" || c === "부품";
     }
     function normalizeProdCategory(raw) {
       const s = String(raw || "").trim();
@@ -7418,9 +7424,10 @@
       }
       const prodLimit = Math.max(40, Number(window.__prodRenderLimit) || 40);
       const matchedProds = focusedProd ? [focusedProd] : prods.filter(p => {
-        const isUp = isUpcomingProd(p);
-        if (isUp && !(adminUnlocked && activeProdCategory === "입고예정")) return false;
-        return isUp ? (adminUnlocked && activeProdCategory === "입고예정") : (!!qTrim || (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
+        const pCat = String((p && p.category) || "").trim();
+        const isAdmOnly = isAdminOnlyProd(p);
+        if (isAdmOnly && !(adminUnlocked && activeProdCategory === pCat)) return false;
+        return isAdmOnly ? (adminUnlocked && activeProdCategory === pCat) : (!!qTrim || (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
       });
       const renderProds = qTrim ? matchedProds : matchedProds.slice(0, prodLimit);
       const hasMoreProds = matchedProds.length > renderProds.length;
@@ -7465,9 +7472,10 @@
             displayTitle = displayTitle.replace(new RegExp("\\s*" + escSpec + "\\s*$", "i"), "").trim();
           }
           const searchHay = (String(p.title || "") + " " + displayTitle + " " + (p.code || "") + " " + (p.id || "") + " " + specStr + " " + (p.category || "")).toLowerCase();
-          const isUp = isUpcomingProd(p);
-          const catMatch = isUp ? (adminUnlocked && activeProdCategory === "입고예정") : (!!qTrim || (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
-          const isMatch = (focusedProd && !isUp) || ((!isUp || (adminUnlocked && activeProdCategory === "입고예정")) && (!qTrim || prodSearchMatch(searchHay, qTrim)) && catMatch);
+          const pCat = String((p && p.category) || "").trim();
+          const isAdmOnly = isAdminOnlyProd(p);
+          const catMatch = isAdmOnly ? (adminUnlocked && activeProdCategory === pCat) : (!!qTrim || (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
+          const isMatch = (focusedProd && !isAdmOnly) || ((!isAdmOnly || (adminUnlocked && activeProdCategory === pCat)) && (!qTrim || prodSearchMatch(searchHay, qTrim)) && catMatch);
           const prodImgs = getProdImgs(p);
           const hasMultiImgs = prodImgs.length > 1;
           const curCat = (p.category && PROD_CATEGORIES.includes(String(p.category))) ? String(p.category) : "기타";
@@ -13620,7 +13628,8 @@
                   <option value="미니용" ${(p.category === "미니용") ? "selected" : ""}>미니용</option>
                   <option value="중형용" ${(p.category === "중형용") ? "selected" : ""}>중형용</option>
                   <option value="사물함" ${(p.category === "사물함") ? "selected" : ""}>사물함</option>
-                  <option value="기타" ${(p.category !== "텀블러" && p.category !== "미니용" && p.category !== "중형용" && p.category !== "사물함" && p.category !== "입고예정") ? "selected" : ""}>기타</option>
+                  <option value="기타" ${(p.category !== "텀블러" && p.category !== "미니용" && p.category !== "중형용" && p.category !== "사물함" && p.category !== "부품" && p.category !== "입고예정") ? "selected" : ""}>기타</option>
+                  <option value="부품" ${(p.category === "부품") ? "selected" : ""}>🔧 부품 (관리자만 보임)</option>
                   <option value="입고예정" ${(p.category === "입고예정") ? "selected" : ""}>📦 입고예정 (관리자만 보임)</option>
                 </select>
               </div>
@@ -18006,7 +18015,7 @@
           const rawRank = localStorage.getItem("ord_sales_rank");
           if (rawRank) rankMap = JSON.parse(rawRank) || {};
         } catch (_) {}
-        const eligible = prods.filter(p => !(cart[p.id] > 0) && !isProdSoldOut(p) && !isPendingProd(p) && !isUpcomingProd(p) && p.price > 0);
+        const eligible = prods.filter(p => !(cart[p.id] > 0) && !isProdSoldOut(p) && !isPendingProd(p) && !isAdminOnlyProd(p) && p.price > 0);
         const withScore = eligible.map(p => ({
           p: p,
           sales: Math.max(Number(rankMap[p.id] || 0), Number(rankMap[p.code] || 0)),
@@ -19542,14 +19551,18 @@
       if (scWrap) {
         scWrap.style.display = "none";
       }
+      const partBtn = document.getElementById("partCatTabBtn");
+      if (partBtn) {
+        partBtn.style.display = adminUnlocked ? "" : "none";
+      }
       const upBtn = document.getElementById("upcomingCatTabBtn");
       if (upBtn) {
         upBtn.style.display = adminUnlocked ? "" : "none";
-        if (!adminUnlocked && activeProdCategory === "입고예정") {
-          activeProdCategory = "전체";
-          try { sessionStorage.setItem("ord_prod_cat", "전체"); } catch (_) {}
-          if (typeof renderOrderTab === "function") renderOrderTab();
-        }
+      }
+      if (!adminUnlocked && (activeProdCategory === "입고예정" || activeProdCategory === "부품")) {
+        activeProdCategory = "전체";
+        try { sessionStorage.setItem("ord_prod_cat", "전체"); } catch (_) {}
+        if (typeof renderOrderTab === "function") renderOrderTab();
       }
       // 🔧 AS안내·🧾 영수증. 계좌 따라다니는 버튼: 관리자 화면에서는 📦 미처리 버튼과 겹치지 않게 **둘 다 숨깁니다**
       const asWrap = document.getElementById("asFloatingWrap");
@@ -20012,10 +20025,11 @@
       document.querySelectorAll(".prod-list .prod-card, .prod-grid-test [data-grid-tile]").forEach(card => {
         const hay = card.getAttribute("data-search") || "";
         const cat = card.getAttribute("data-cat") || "기타";
-        const isHiddenUp = (cat === "입고예정") && !(adminUnlocked && activeProdCategory === "입고예정");
+        const isAdmOnlyCat = (cat === "입고예정" || cat === "부품");
+        const isHiddenUp = isAdmOnlyCat && !(adminUnlocked && activeProdCategory === cat);
         if (!isHiddenUp) total++;
-        const catOk = (cat === "입고예정")
-          ? (adminUnlocked && activeProdCategory === "입고예정")
+        const catOk = isAdmOnlyCat
+          ? (adminUnlocked && activeProdCategory === cat)
           : (inFocusView || !!q || (activeProdCategory === "전체") || (cat === activeProdCategory));
         const ok = (!q || prodSearchMatch(hay, q)) && catOk;
         card.style.display = ok ? (card.hasAttribute("data-grid-tile") ? "block" : "") : "none";
@@ -21556,7 +21570,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261221-4";
+      const APP_BUILD_VER = "20261221-5";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
