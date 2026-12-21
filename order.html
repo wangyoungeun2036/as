@@ -6102,7 +6102,15 @@
         });
       } catch (_) {}
       if (gone.length) {
-        try { showToast(`🗑️ 품절 3일이 지난 상품 ${gone.length}개를 자동 삭제했어요`, 3600); } catch (_) {}
+        try {
+          const isAdmin = sessionStorage.getItem("ord_admin_unlocked") === "1"
+            || localStorage.getItem("ord_admin_unlocked") === "1"
+            || !!sessionStorage.getItem("ord_admin_pw")
+            || !!localStorage.getItem("ord_admin_pw");
+          if (isAdmin) {
+            showToast(`🗑️ 품절 3일이 지난 상품 ${gone.length}개를 자동 삭제했어요`, 3600);
+          }
+        } catch (_) {}
       }
       return gone.length;
     }
@@ -21586,7 +21594,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261221-6";
+      const APP_BUILD_VER = "20261221-7";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
