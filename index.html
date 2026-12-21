@@ -3253,16 +3253,15 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
         <div style="background:#fff;border:1.5px solid #cbd5e1;border-radius:16px;padding:14px;margin-bottom:14px;">
           <div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-bottom:10px;">✏️ 증상 영상·사진 올리기 (영상 2개 · 사진 5개)</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-            <input id="inqShopInp" type="text" value="${escapeHtml(savedShop)}" placeholder="상호 또는 성함" style="padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
-            <input id="inqPhoneInp" type="tel" value="${escapeHtml(savedPhone)}" placeholder="연락처 (010-...)" style="padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
+            <input id="inqShopInp" type="text" value="${escapeHtml(savedShop)}" placeholder="상호 또는 성함" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
+            <input id="inqPhoneInp" type="tel" value="${escapeHtml(savedPhone)}" placeholder="연락처 (010-...)" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
           </div>
-          <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:8px;margin-bottom:8px;">
-            <select id="inqModelSel" style="padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;background:#fff;">
+          <div style="margin-bottom:8px;">
+            <select id="inqModelSel" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;background:#fff;">
               ${modelOpts.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("")}
             </select>
-            <input id="inqPinInp" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(savedPin)}" placeholder="조회 비번 4자리" style="padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
           </div>
-          <textarea id="inqSymptomTa" rows="3" placeholder="어떤 증상인지 간단히 적어주세요 (예: 코인 인식 안됨, 크레인 멈춤 등)" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;margin-bottom:10px;"></textarea>
+          <textarea id="inqSymptomTa" rows="3" placeholder="어떤 증상인지 간단히 적어주세요 (예: 코인 인식 안됨, 크레인 멈춤 등)" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;margin-bottom:10px;"></textarea>
 
           <div style="margin-bottom:10px;padding:10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
@@ -3289,16 +3288,6 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
           </div>
 
           <button type="button" id="inqSubmitBtn" style="width:100%;padding:13px;border:0;border-radius:12px;background:#1d4ed8;color:#fff;font-size:15px;font-weight:900;cursor:pointer;">📤 AS 증상 문의 접수하기</button>
-        </div>
-
-        <div style="background:#fff;border:1.5px solid #cbd5e1;border-radius:16px;padding:14px;">
-          <div style="font-size:14px;font-weight:900;color:#0f172a;margin-bottom:8px;">🔍 내 문의 내역 · 답변 확인</div>
-          <div style="display:flex;gap:6px;margin-bottom:10px;">
-            <input id="inqMyPhoneInp" type="tel" value="${escapeHtml(savedPhone)}" placeholder="연락처" style="flex:1;min-width:0;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;" />
-            <input id="inqMyPinInp" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(savedPin)}" placeholder="비번 4자리" style="width:92px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;" />
-            <button type="button" id="inqMySearchBtn" style="padding:8px 12px;border:0;border-radius:8px;background:#0f172a;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">조회</button>
-          </div>
-          <div id="inqMyBox">${_asInqState.myItems ? renderInqCards(_asInqState.myItems, false) : `<div style="font-size:12px;color:#64748b;">접수 시 입력한 연락처와 4자리 비번으로 답변을 확인할 수 있어요.</div>`}</div>
         </div>
       `;
 
@@ -3381,11 +3370,10 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
           const shop = String((document.getElementById("inqShopInp") || {}).value || "").trim();
           const phone = String((document.getElementById("inqPhoneInp") || {}).value || "").trim();
           const model = String((document.getElementById("inqModelSel") || {}).value || "기타").trim();
-          const pin = String((document.getElementById("inqPinInp") || {}).value || "").replace(/\D/g, "");
+          const pin = "0000";
           const symptom = String((document.getElementById("inqSymptomTa") || {}).value || "").trim();
           if (!shop) { alert("상호 또는 성함을 입력해 주세요."); return; }
           if (phone.replace(/\D/g, "").length < 7) { alert("연락처를 정확히 입력해 주세요."); return; }
-          if (pin.length !== 4) { alert("답변 조회용 비밀번호 4자리 숫자를 입력해 주세요."); return; }
           if (!symptom && !_asInqState.imgs.length && !_asInqState.vids.length) {
             alert("증상 내용이나 사진/영상을 하나 이상 올려 주세요."); return;
           }
