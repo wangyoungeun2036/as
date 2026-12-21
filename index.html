@@ -5095,6 +5095,24 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
+    (function initAsAutoVersionUpdate() {
+      const AS_BUILD_VER = "20261221-5";
+      try {
+        const last = sessionStorage.getItem("as_auto_upd_v");
+        const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
+        if (Date.now() - lastTs < 30000) return;
+        fetch("as-version.json?t=" + Date.now(), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(d => {
+            if (!d || !d.v || d.v === AS_BUILD_VER || d.v === last) return;
+            sessionStorage.setItem("as_auto_upd_v", d.v);
+            sessionStorage.setItem("as_auto_upd_ts", String(Date.now()));
+            const u = new URL(location.href);
+            u.searchParams.set("v", d.v);
+            location.replace(u.toString());
+          }).catch(() => {});
+      } catch (_) {}
+    })();
     (function setupCopyPhone() {
       const btn = document.getElementById("copyBizPhoneBtn");
       if (!btn) return;
