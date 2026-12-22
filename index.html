@@ -4371,7 +4371,7 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
       showToast("관리자 모드가 열렸어요.");
     };
 
-    // 상단 제목(#storeTitle) 3연타(1.5초 이내) → 관리자 비밀번호 입력창 열기 (손님 화면에서는 🔒 버튼을 숨김)
+    // 상단 제목(#storeTitle) 3연타(직전 터치와 1.5초 이내 간격) → 관리자 비밀번호 입력창 열기 (손님 화면에서는 🔒 버튼을 숨김)
     (function setupAdminTitleTripleTap() {
       const titleEl = document.getElementById("storeTitle");
       if (!titleEl) return;
@@ -4379,8 +4379,9 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
       titleEl.addEventListener("click", () => {
         if (isAdmin) return;
         const now = Date.now();
+        // 직전 터치에서 1.5초가 지났으면 연타로 보지 않고 처음부터 다시 셉니다.
+        if (taps.length && now - taps[taps.length - 1] > 1500) taps = [];
         taps.push(now);
-        while (taps.length && now - taps[0] > 1500) taps.shift();
         if (taps.length >= 3) {
           taps = [];
           document.getElementById("inputAdminPw").value = "";
