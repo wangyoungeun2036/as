@@ -2245,7 +2245,24 @@
         }
         return "서버 오류 (" + (r ? r.status : "?") + ")";
       }
-      async function rpc(fn, args) { return await request("POST", "/rest/v1/rpc/" + fn, args || {}); }
+      async function rpc(fn, args) {
+        const r = await request("POST", "/rest/v1/rpc/" + fn, args || {});
+        // 🔐 비밀번호가 바뀐 뒤 옛 비밀번호가 sessionStorage 에 남아 있으면 바로 잠금을 풀어
+        //    더 이상 서버에 옛 비밀번호를 반복해서 보내지 않게 합니다 (주문서와 같은 안전 처리)
+        try {
+          if (args && args.p_pw && r && r.json && r.json.ok === false && String(r.json.error || "").indexOf("관리자 인증 필요") >= 0) {
+            const cur = sessionStorage.getItem("as_admin_pw") || "";
+            if (cur && String(args.p_pw) === String(cur)) {
+              sessionStorage.removeItem("as_admin_pw");
+              sessionStorage.removeItem("as_admin_unlocked");
+              try { isAdmin = false; } catch (_) {}
+              try { if (typeof updateAdminUI === "function") updateAdminUI(); } catch (_) {}
+              try { if (typeof showToast === "function") showToast("관리자 인증이 만료되어 잠금을 풀었어요. 다시 로그인해 주세요."); } catch (_) {}
+            }
+          }
+        } catch (_) {}
+        return r;
+      }
       async function rest(path) { return await request("GET", "/rest/v1/" + path); }
 
       // ───────── 안내 값(KV): AS안내 ─────────
@@ -2360,6 +2377,7 @@
       if (now < _adminLockUntil) {
         const left = Math.ceil((_adminLockUntil - now) / 1000);
         showToast("비밀번호를 5회 틀려 " + left + "초 동안 잠겼어요.");
+        _logAdminAttempt("잠금");
         return false;
       }
       const p = String(pw == null ? "" : pw).trim();
@@ -2374,8 +2392,10 @@
         if (j && j.ok === true) {
           _adminFailCount = 0;
           _adminLockUntil = 0;
+          _logAdminAttempt("성공");
           return true;
         }
+        if (j && j.ok === false) _logAdminAttempt("실패");
       } catch (_) {}
       _adminFailCount++;
       if (_adminFailCount >= 5) {
@@ -2384,6 +2404,82 @@
         showToast("비밀번호를 5회 틀려 1분간 잠겼어요.");
       }
       return false;
+    }
+
+    // === 🔐 관리자 비밀번호 시도 기기 기록 (접속 기기 조회·등록 · 주문서와 같은 adm_device_id 사용) ===
+    //  · Supabase SQL(admin_login_logs·log_admin_attempt)이 아직 없어도 로그인 흐름은 절대 막지 않습니다.
+    function _getAdmDeviceId() {
+      try {
+        let id = String(localStorage.getItem("adm_device_id") || "").trim();
+        if (!id) {
+          const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+          let rnd = "";
+          try {
+            const arr = new Uint8Array(8);
+            crypto.getRandomValues(arr);
+            for (let i = 0; i < 8; i++) rnd += chars[arr[i] % chars.length];
+          } catch (_) {
+            for (let i = 0; i < 8; i++) rnd += chars[Math.floor(Math.random() * chars.length)];
+          }
+          id = "dev_" + rnd;
+          localStorage.setItem("adm_device_id", id);
+        }
+        return id;
+      } catch (_) {
+        return "dev_unknown";
+      }
+    }
+    function _getAdmDeviceInfo() {
+      try {
+        const ua = String(navigator.userAgent || "");
+        let os = "";
+        if (/iPhone|iPod/i.test(ua)) os = "iPhone";
+        else if (/iPad/i.test(ua)) os = "iPad";
+        else if (/Android/i.test(ua)) os = "Android";
+        else if (/Windows/i.test(ua)) os = "Windows PC";
+        else if (/Macintosh|Mac OS X/i.test(ua)) os = "Mac PC";
+        else if (/Linux/i.test(ua)) os = "Linux PC";
+        let br = "";
+        if (/KAKAOTALK/i.test(ua)) br = "카톡앱";
+        else if (/NAVER\(inapp/i.test(ua)) br = "네이버앱";
+        else if (/EdgA?\//i.test(ua)) br = "Edge";
+        else if (/OPR\//i.test(ua)) br = "Opera";
+        else if (/SamsungBrowser/i.test(ua)) br = "Samsung";
+        else if (/CriOS|Chrome\//i.test(ua)) br = "Chrome";
+        else if (/FxiOS|Firefox\//i.test(ua)) br = "Firefox";
+        else if (/Safari\//i.test(ua)) br = "Safari";
+        return [os, br].filter(Boolean).join(" · ") || "기타 기기";
+      } catch (_) { return "기타 기기"; }
+    }
+    function _admAsHint() {
+      // 같은 주소의 주문서에서 손님 로그인(전화번호)이 저장돼 있으면 힌트로만 남깁니다
+      try {
+        const raw = localStorage.getItem("ord_customer_auth");
+        if (!raw) return null;
+        const p = JSON.parse(raw);
+        const d = String((p && p.phone) || "").replace(/\D/g, "");
+        if (!d) return null;
+        if (d.length === 11) return d.replace(/(\d{3})(\d{4})(\d{4})/, "$1-$2-$3");
+        if (d.length === 10) return d.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3");
+        return d;
+      } catch (_) { return null; }
+    }
+    function _logAdminAttempt(result) {
+      try {
+        const body = JSON.stringify({
+          p_device_id: _getAdmDeviceId(),
+          p_device_info: _getAdmDeviceInfo(),
+          p_page: "AS안내",
+          p_result: String(result || "실패"),
+          p_hint: _admAsHint()
+        });
+        fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/log_admin_attempt", {
+          method: "POST",
+          keepalive: true,
+          headers: { "Content-Type": "application/json", "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key },
+          body: body
+        }).catch(function () {});
+      } catch (_) {}
     }
 
     // === ☁️ Supabase 실시간 동기화 (웹 관리자에서 고친 값이 다른 기기·손님 화면에 퍼짐) ===
@@ -5087,7 +5183,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261222-1";
+      const AS_BUILD_VER = "20261222-2";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");

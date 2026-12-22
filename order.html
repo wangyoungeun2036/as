@@ -936,6 +936,19 @@
     </div>
   </div>
 
+  <!-- 🔐 접속 기기: 관리자 비밀번호를 입력한 기기 조회·별명 등록 (관리자 화면에서만 열림) -->
+  <div class="modal-bg" id="admAuthLogsModal" style="z-index:108;">
+    <div class="modal-sheet" style="max-width:560px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+        <h2 style="margin:0;font-size:16.5px;font-weight:900;color:#1e3a8a;">🔐 접속 기기</h2>
+        <button type="button" class="mini-btn" id="admAuthLogsCloseBtn" style="padding:5px 10px;font-size:12px;font-weight:800;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">닫기</button>
+      </div>
+      <div id="admAuthLogsBody" style="font-size:12.5px;color:#334155;line-height:1.5;">
+        <div style="padding:14px;text-align:center;color:#64748b;font-weight:800;">불러오는 중...</div>
+      </div>
+    </div>
+  </div>
+
   <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:8px;text-align:center;z-index:2;"></span>
     <div id="zoomStageRow" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;width:100%;max-width:1280px;max-height:calc(100vh - 110px);overflow:hidden;">
@@ -1774,6 +1787,7 @@
       if (now < _adminLockUntil) {
         const left = Math.ceil((_adminLockUntil - now) / 1000);
         showToast("비밀번호를 5회 틀려 " + left + "초 동안 잠겼어요.");
+        _logAdminAttempt("잠금");
         return false;
       }
       let p = String(pw == null ? "" : pw).trim();
@@ -1794,9 +1808,11 @@
         if (j && j.ok === true) {
           _adminFailCount = 0;
           _adminLockUntil = 0;
+          _logAdminAttempt("성공");
           return true;
         }
         window.__lastAdminVerifyErr = "입력 " + p.length + "자 · 불일치";
+        if (j && j.ok === false) _logAdminAttempt("실패");
       } catch (e) {
         window.__lastAdminVerifyErr = "연결 실패: " + ((e && e.message) || "네트워크 오류");
         return false;
@@ -1808,6 +1824,351 @@
         showToast("비밀번호를 5회 틀려 1분간 잠겼어요.");
       }
       return false;
+    }
+
+    // === 🔐 관리자 비밀번호 시도 기기 기록 (접속 기기 조회·등록) ===
+    //  · 웹 브라우저에서는 통신사 실제 전화번호를 알 수 없어 기기 ID(localStorage) + 기기 종류 + IP(서버 기록)로 구분합니다.
+    //  · Supabase SQL(admin_login_logs·admin_devices·log_admin_attempt)이 아직 없어도 로그인 흐름은 절대 막지 않습니다.
+    function _getAdmDeviceId() {
+      try {
+        let id = String(localStorage.getItem("adm_device_id") || "").trim();
+        if (!id) {
+          const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+          let rnd = "";
+          try {
+            const arr = new Uint8Array(8);
+            crypto.getRandomValues(arr);
+            for (let i = 0; i < 8; i++) rnd += chars[arr[i] % chars.length];
+          } catch (_) {
+            for (let i = 0; i < 8; i++) rnd += chars[Math.floor(Math.random() * chars.length)];
+          }
+          id = "dev_" + rnd;
+          localStorage.setItem("adm_device_id", id);
+        }
+        return id;
+      } catch (_) {
+        return "dev_unknown";
+      }
+    }
+    function _getAdmDeviceInfo() {
+      try {
+        const ua = String(navigator.userAgent || "");
+        let os = "";
+        if (/iPhone|iPod/i.test(ua)) os = "iPhone";
+        else if (/iPad/i.test(ua)) os = "iPad";
+        else if (/Android/i.test(ua)) os = "Android";
+        else if (/Windows/i.test(ua)) os = "Windows PC";
+        else if (/Macintosh|Mac OS X/i.test(ua)) os = "Mac PC";
+        else if (/Linux/i.test(ua)) os = "Linux PC";
+        let br = "";
+        if (/KAKAOTALK/i.test(ua)) br = "카톡앱";
+        else if (/NAVER\(inapp/i.test(ua)) br = "네이버앱";
+        else if (/EdgA?\//i.test(ua)) br = "Edge";
+        else if (/OPR\//i.test(ua)) br = "Opera";
+        else if (/SamsungBrowser/i.test(ua)) br = "Samsung";
+        else if (/CriOS|Chrome\//i.test(ua)) br = "Chrome";
+        else if (/FxiOS|Firefox\//i.test(ua)) br = "Firefox";
+        else if (/Safari\//i.test(ua)) br = "Safari";
+        return [os, br].filter(Boolean).join(" · ") || "기타 기기";
+      } catch (_) { return "기타 기기"; }
+    }
+    function _admAuthHint() {
+      try {
+        const auth = loadCustomerAuth();
+        const d = String((auth && auth.phone) || "").replace(/\D/g, "");
+        if (!d) return null;
+        return typeof formatAuthPhone === "function" ? formatAuthPhone(d) : d;
+      } catch (_) { return null; }
+    }
+    function _logAdminAttempt(result) {
+      try {
+        const body = JSON.stringify({
+          p_device_id: _getAdmDeviceId(),
+          p_device_info: _getAdmDeviceInfo(),
+          p_page: "주문서",
+          p_result: String(result || "실패"),
+          p_hint: _admAuthHint()
+        });
+        fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/log_admin_attempt", {
+          method: "POST",
+          keepalive: true,
+          headers: { "Content-Type": "application/json", "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key },
+          body: body
+        }).catch(function () {});
+      } catch (_) {}
+    }
+    async function _admAuthRpc(fn, args) {
+      try {
+        const res = await fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/" + fn, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key },
+          body: JSON.stringify(args || {})
+        });
+        const json = await res.json().catch(function () { return null; });
+        return { status: res.status, json: json };
+      } catch (_) {
+        return { status: 0, json: null, netError: true };
+      }
+    }
+    function _isAdmAuthLogsMissing(r) {
+      if (!r) return false;
+      if (r.status === 404) return true;
+      const j = r.json || {};
+      const code = String(j.code || "");
+      const msg = String(j.error || j.message || "");
+      if (code === "PGRST202" || code === "42883" || code === "42P01") return true;
+      return /could not find the function|does not exist|schema cache/i.test(msg);
+    }
+    function _fmtAdmKst(v, withDate) {
+      if (!v) return "-";
+      const d = (v instanceof Date) ? v : new Date(v);
+      if (isNaN(d.getTime())) return "-";
+      const iso = new Date(d.getTime() + 9 * 3600 * 1000).toISOString();
+      if (withDate === "time") return iso.slice(11, 16);
+      return iso.slice(5, 7) + "/" + iso.slice(8, 10) + " " + iso.slice(11, 16);
+    }
+
+    // ── 🔐 접속 기기 모달 ──
+    let _admAuthLogsLast = null;   // { kind: "loading"|"missing"|"error"|"ok", data?, error? }
+    let _admAuthLogsEditing = null; // { device_id, device_info, label, note }
+    let _admAuthLogsSeq = 0;
+    function openAdmAuthLogsModal() {
+      if (!adminUnlocked) return;
+      const modal = document.getElementById("admAuthLogsModal");
+      if (!modal) return;
+      const closeBtn = document.getElementById("admAuthLogsCloseBtn");
+      if (closeBtn) closeBtn.onclick = closeAdmAuthLogsModal;
+      modal.onclick = function (ev) { if (ev.target === modal) closeAdmAuthLogsModal(); };
+      _admAuthLogsEditing = null;
+      modal.classList.add("open");
+      loadAdmAuthLogs();
+    }
+    function closeAdmAuthLogsModal() {
+      const modal = document.getElementById("admAuthLogsModal");
+      if (modal) modal.classList.remove("open");
+      _admAuthLogsEditing = null;
+      _admAuthLogsSeq++;
+    }
+    async function loadAdmAuthLogs() {
+      const seq = ++_admAuthLogsSeq;
+      _admAuthLogsLast = { kind: "loading" };
+      _renderAdmAuthLogsModal();
+      const pw = String(sessionStorage.getItem("ord_admin_pw") || "").trim();
+      if (!pw) {
+        _admAuthLogsLast = { kind: "error", error: "관리자 로그인이 필요해요" };
+        _renderAdmAuthLogsModal();
+        return;
+      }
+      const r = await _admAuthRpc("admin_get_auth_logs", { p_pw: pw });
+      if (seq !== _admAuthLogsSeq) return;
+      if (_isAdmAuthLogsMissing(r)) {
+        _admAuthLogsLast = { kind: "missing" };
+        _renderAdmAuthLogsModal();
+        return;
+      }
+      if (r.netError) {
+        _admAuthLogsLast = { kind: "error", error: "서버에 연결할 수 없어요 · 인터넷을 확인해 주세요" };
+        _renderAdmAuthLogsModal();
+        return;
+      }
+      if (r.status === 200 && r.json && r.json.ok === true) {
+        _admAuthLogsLast = {
+          kind: "ok",
+          data: {
+            logs: Array.isArray(r.json.logs) ? r.json.logs : [],
+            devices: Array.isArray(r.json.devices) ? r.json.devices : [],
+            guard: (r.json.guard && typeof r.json.guard === "object") ? r.json.guard : {}
+          }
+        };
+        _renderAdmAuthLogsModal();
+        return;
+      }
+      const j = r.json || {};
+      let msg = String(j.error || j.message || ("서버 오류 (" + r.status + ")"));
+      if (msg.indexOf("관리자 인증 필요") >= 0) msg = "관리자 인증 필요 · 비밀번호가 바뀌었거나 5회 오답 잠금(10분) 중일 수 있어요. 잠시 뒤 다시 시도해 주세요.";
+      _admAuthLogsLast = { kind: "error", error: msg };
+      _renderAdmAuthLogsModal();
+    }
+    async function _saveAdmAuthDevice(deviceId, label, note) {
+      const pw = String(sessionStorage.getItem("ord_admin_pw") || "").trim();
+      if (!pw) { showToast("관리자 로그인이 필요해요"); return false; }
+      const r = await _admAuthRpc("admin_save_device", {
+        p_pw: pw,
+        p_device_id: String(deviceId || ""),
+        p_label: String(label || ""),
+        p_note: (note == null ? null : String(note))
+      });
+      if (r.netError) { showToast("서버에 연결할 수 없어요"); return false; }
+      if (_isAdmAuthLogsMissing(r)) { _admAuthLogsLast = { kind: "missing" }; _renderAdmAuthLogsModal(); return false; }
+      if (r.json && r.json.ok === true) return true;
+      showToast((r.json && (r.json.error || r.json.message)) || "기기 이름을 저장하지 못했어요");
+      return false;
+    }
+    function _renderAdmAuthLogsModal() {
+      const body = document.getElementById("admAuthLogsBody");
+      if (!body) return;
+      const st = _admAuthLogsLast || { kind: "loading" };
+      if (st.kind === "loading") {
+        body.innerHTML = '<div style="padding:18px;text-align:center;color:#64748b;font-weight:800;">불러오는 중...</div>';
+        return;
+      }
+      const topBtns =
+        '<div style="display:flex;gap:6px;margin-bottom:10px;">' +
+        '<button type="button" class="mini-btn" id="admAuthLogsReloadBtn" style="flex:1;padding:8px;font-weight:900;background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;">↻ 새로고침</button>' +
+        '<button type="button" class="mini-btn" id="admAuthLogsMineBtn" style="flex:1;padding:8px;font-weight:900;background:#f0fdf4;color:#15803d;border:1px solid #86efac;">내 기기 등록</button>' +
+        '</div>';
+      if (st.kind === "missing") {
+        body.innerHTML =
+          '<div style="background:#fffbeb;border:1.5px solid #fcd34d;border-radius:12px;padding:14px;text-align:center;font-size:13px;font-weight:800;color:#92400e;line-height:1.6;word-break:keep-all;">' +
+          '수파베이스 SQL 실행 후 조회됩니다.<br><span style="font-size:12px;font-weight:700;color:#a16207;">수파베이스 SQL 편집기에서 관리자 접속 기기 SQL을 Run 한 뒤 ↻ 새로고침을 눌러 주세요.</span></div>' +
+          '<div style="margin-top:10px;">' + topBtns + '</div>';
+        _bindAdmAuthLogsButtons();
+        return;
+      }
+      if (st.kind === "error") {
+        body.innerHTML =
+          '<div style="background:#fee2e2;border:1.5px solid #fca5a5;border-radius:12px;padding:12px;text-align:center;font-size:12.5px;font-weight:800;color:#991b1b;line-height:1.55;word-break:keep-all;">' + escapeHtml(st.error || "불러오지 못했어요") + '</div>' +
+          '<div style="margin-top:10px;">' + topBtns + '</div>';
+        _bindAdmAuthLogsButtons();
+        return;
+      }
+      const data = st.data || {};
+      const guard = data.guard || {};
+      const logs = data.logs || [];
+      const devices = data.devices || [];
+      const devMap = {};
+      devices.forEach(function (dv) { if (dv && dv.device_id) devMap[String(dv.device_id)] = dv; });
+      const myDevId = _getAdmDeviceId();
+      const lockMs = guard.locked_until ? new Date(guard.locked_until).getTime() : 0;
+      const isLocked = lockMs && lockMs > Date.now();
+      const failCnt = Number(guard.fail_count) || 0;
+      const guardHtml =
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;background:' + (isLocked ? "#fff7ed" : "#f0fdf4") + ';border:1.5px solid ' + (isLocked ? "#fdba74" : "#86efac") + ';border-radius:12px;padding:8px 10px;margin-bottom:8px;">' +
+        '<div style="font-size:12.5px;font-weight:900;color:' + (isLocked ? "#c2410c" : "#15803d") + ';">잠금 상태: ' + (isLocked ? ("잠금 중 · " + _fmtAdmKst(guard.locked_until, "time") + "까지") : "정상") + '</div>' +
+        '<div style="font-size:12px;font-weight:800;color:#475569;">실패 횟수 ' + failCnt + '/5</div>' +
+        '</div>' + topBtns;
+      let editorHtml = "";
+      if (_admAuthLogsEditing) {
+        const ed = _admAuthLogsEditing;
+        editorHtml =
+          '<div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:12px;padding:10px;margin-bottom:10px;">' +
+          '<div style="font-size:12.5px;font-weight:900;color:#1d4ed8;margin-bottom:5px;">🏷️ 기기 이름 등록</div>' +
+          '<div style="font-size:11px;font-weight:800;color:#64748b;margin-bottom:6px;word-break:break-all;">🆔 ' + escapeHtml(ed.device_id || "") + (ed.device_info ? ' · ' + escapeHtml(ed.device_info) : '') + '</div>' +
+          '<input type="text" id="admAuthLogsLabelIn" maxlength="40" placeholder="별명 (예: 사장님폰, 사무실PC)" value="' + escapeHtml(ed.label || "") + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid #93c5fd;border-radius:8px;font-size:13px;margin-bottom:5px;background:#fff;" />' +
+          '<input type="text" id="admAuthLogsNoteIn" maxlength="80" placeholder="메모 / 전화번호 (예: 010-1234-5678)" value="' + escapeHtml(ed.note || "") + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid #93c5fd;border-radius:8px;font-size:13px;margin-bottom:7px;background:#fff;" />' +
+          '<div style="display:flex;gap:5px;">' +
+          '<button type="button" class="mini-btn" id="admAuthLogsEditCancelBtn" style="flex:1;padding:8px;font-weight:800;background:#f8fafc;color:#334155;border:1px solid #cbd5e1;">취소</button>' +
+          '<button type="button" class="mini-btn" id="admAuthLogsEditSaveBtn" style="flex:1.6;padding:8px;font-weight:900;background:#1d4ed8;color:#fff;border:0;">💾 저장</button>' +
+          '</div></div>';
+      }
+      const regHtml =
+        '<div style="font-size:12.5px;font-weight:900;color:#0f172a;margin:2px 0 5px;">🏷️ 등록된 기기 (' + devices.length + ')</div>' +
+        (devices.length ? devices.map(function (dv) {
+          const did = String(dv.device_id || "");
+          return '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:7px 9px;margin-bottom:5px;">' +
+            '<div style="min-width:0;font-size:12px;line-height:1.45;word-break:break-all;">' +
+            '<b style="color:#0f172a;">' + escapeHtml(dv.label || "") + '</b>' + (did === myDevId ? ' <span style="font-size:10px;font-weight:900;color:#1d4ed8;background:#dbeafe;border-radius:5px;padding:1px 4px;">내 기기</span>' : '') +
+            '<br><span style="font-size:11px;color:#475569;font-weight:700;">' + escapeHtml(dv.note || "메모 없음") + '</span>' +
+            '<br><span style="font-size:10px;color:#94a3b8;font-weight:700;">🆔 ' + escapeHtml(did) + '</span>' +
+            '</div>' +
+            '<div style="display:flex;gap:4px;flex:0 0 auto;">' +
+            '<button type="button" class="mini-btn" data-adm-dev-edit="' + escapeHtml(did) + '" style="padding:6px 8px;font-size:11px;font-weight:800;background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;">수정</button>' +
+            '<button type="button" class="mini-btn" data-adm-dev-del="' + escapeHtml(did) + '" style="padding:6px 8px;font-size:11px;font-weight:800;background:#fff1f2;color:#be123c;border:1px solid #fecaca;">삭제</button>' +
+            '</div></div>';
+        }).join("") : '<div style="font-size:11.5px;color:#64748b;font-weight:700;padding:2px 0 6px;">아직 등록된 기기가 없어요. 아래 기록에서 <b>이름 등록</b>을 눌러 별명을 붙여 주세요.</div>');
+      const badgeHtml = function (resTxt) {
+        const rtxt = String(resTxt || "");
+        if (rtxt === "성공") return '<span style="background:#dcfce7;color:#15803d;border:1px solid #86efac;border-radius:5px;padding:1px 5px;font-size:10.5px;font-weight:900;">성공</span>';
+        if (rtxt === "잠금") return '<span style="background:#ffedd5;color:#c2410c;border:1px solid #fdba74;border-radius:5px;padding:1px 5px;font-size:10.5px;font-weight:900;">잠금</span>';
+        return '<span style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;border-radius:5px;padding:1px 5px;font-size:10.5px;font-weight:900;">' + escapeHtml(rtxt || "실패") + '</span>';
+      };
+      const logsHtml =
+        '<div style="font-size:12.5px;font-weight:900;color:#0f172a;margin:6px 0 2px;">🕒 최근 관리자 비번 시도 기록 (' + logs.length + ')</div>' +
+        (logs.length ? logs.slice(0, 100).map(function (lg) {
+          const did = String(lg.device_id || "");
+          const dv = devMap[did];
+          const label = dv && dv.label ? String(dv.label) : "";
+          const nameHtml = label
+            ? '<b style="color:#0f172a;">' + escapeHtml(label) + '</b>'
+            : '<span style="color:#94a3b8;font-weight:800;">미등록</span>';
+          const pageTag = String(lg.page || "");
+          return '<div style="border-bottom:1px dashed #e2e8f0;padding:7px 0;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+            '<div style="min-width:0;font-size:12px;line-height:1.45;word-break:break-all;">' +
+            badgeHtml(lg.result) + ' ' + nameHtml +
+            ' <span style="font-size:11px;color:#475569;font-weight:700;">' + escapeHtml(lg.device_info || "기기 정보 없음") + '</span>' +
+            (pageTag ? ' <span style="font-size:10px;font-weight:900;color:#7c3aed;background:#ede9fe;border-radius:5px;padding:1px 4px;">' + escapeHtml(pageTag) + '</span>' : '') +
+            '<br><span style="font-size:10.5px;color:#64748b;font-weight:700;">⏰ ' + escapeHtml(_fmtAdmKst(lg.created_at)) + ' · 🌐 ' + escapeHtml(lg.ip || "IP 없음") + (lg.hint ? ' · 📱 ' + escapeHtml(lg.hint) : '') + '</span>' +
+            '<br><span style="font-size:10px;color:#94a3b8;font-weight:700;word-break:break-all;">🆔 ' + escapeHtml(did || "-") + '</span>' +
+            '</div>' +
+            '<button type="button" class="mini-btn" data-adm-log-reg="' + escapeHtml(did) + '" data-adm-log-info="' + escapeHtml(lg.device_info || "") + '" style="flex:0 0 auto;padding:6px 8px;font-size:11px;font-weight:800;background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;">' + (label ? "이름 수정" : "이름 등록") + '</button>' +
+            '</div></div>';
+        }).join("") : '<div style="font-size:11.5px;color:#64748b;font-weight:700;padding:2px 0 6px;">아직 관리자 비번 시도 기록이 없어요.</div>');
+      body.innerHTML = guardHtml + editorHtml + regHtml + logsHtml;
+      _bindAdmAuthLogsButtons();
+    }
+    function _bindAdmAuthLogsButtons() {
+      const body = document.getElementById("admAuthLogsBody");
+      if (!body) return;
+      const reloadBtn = document.getElementById("admAuthLogsReloadBtn");
+      if (reloadBtn) reloadBtn.onclick = function () { loadAdmAuthLogs(); };
+      const devices = ((_admAuthLogsLast && _admAuthLogsLast.kind === "ok" && _admAuthLogsLast.data && _admAuthLogsLast.data.devices) || []);
+      const findDev = function (did) {
+        return devices.find(function (x) { return String(x && x.device_id) === String(did); }) || null;
+      };
+      const mineBtn = document.getElementById("admAuthLogsMineBtn");
+      const openEditor = function (ed) {
+        _admAuthLogsEditing = ed;
+        _renderAdmAuthLogsModal();
+        try {
+          const sheet = document.querySelector("#admAuthLogsModal .modal-sheet");
+          if (sheet) sheet.scrollTop = 0;
+        } catch (_) {}
+      };
+      if (mineBtn) mineBtn.onclick = function () {
+        const myId = _getAdmDeviceId();
+        const dv = findDev(myId);
+        openEditor({ device_id: myId, device_info: _getAdmDeviceInfo(), label: dv ? String(dv.label || "") : "", note: dv ? String(dv.note || "") : "" });
+      };
+      body.querySelectorAll("[data-adm-dev-edit]").forEach(function (btn) {
+        btn.onclick = function () {
+          const did = btn.getAttribute("data-adm-dev-edit") || "";
+          const dv = findDev(did) || {};
+          openEditor({ device_id: did, device_info: "", label: String(dv.label || ""), note: String(dv.note || "") });
+        };
+      });
+      body.querySelectorAll("[data-adm-dev-del]").forEach(function (btn) {
+        btn.onclick = async function () {
+          const did = btn.getAttribute("data-adm-dev-del") || "";
+          if (!confirm("이 기기 등록을 삭제할까요?\n(" + did + ")")) return;
+          const ok = await _saveAdmAuthDevice(did, "", null);
+          if (ok) { showToast("기기 등록을 삭제했어요"); _admAuthLogsEditing = null; loadAdmAuthLogs(); }
+        };
+      });
+      body.querySelectorAll("[data-adm-log-reg]").forEach(function (btn) {
+        btn.onclick = function () {
+          const did = btn.getAttribute("data-adm-log-reg") || "";
+          const info = btn.getAttribute("data-adm-log-info") || "";
+          const dv = findDev(did) || {};
+          openEditor({ device_id: did, device_info: info, label: String(dv.label || ""), note: String(dv.note || "") });
+        };
+      });
+      const cancelBtn = document.getElementById("admAuthLogsEditCancelBtn");
+      if (cancelBtn) cancelBtn.onclick = function () { _admAuthLogsEditing = null; _renderAdmAuthLogsModal(); };
+      const saveBtn = document.getElementById("admAuthLogsEditSaveBtn");
+      if (saveBtn) saveBtn.onclick = async function () {
+        const ed = _admAuthLogsEditing;
+        if (!ed) return;
+        const labelEl = document.getElementById("admAuthLogsLabelIn");
+        const noteEl = document.getElementById("admAuthLogsNoteIn");
+        const label = String((labelEl && labelEl.value) || "").trim();
+        const note = String((noteEl && noteEl.value) || "").trim();
+        if (!label) { showToast("별명을 입력해 주세요 (삭제는 기기 목록의 삭제 버튼)"); return; }
+        saveBtn.disabled = true; saveBtn.textContent = "저장 중...";
+        const ok = await _saveAdmAuthDevice(ed.device_id, label, note);
+        if (ok) { showToast("기기 이름을 저장했어요"); _admAuthLogsEditing = null; loadAdmAuthLogs(); }
+        else { saveBtn.disabled = false; saveBtn.textContent = "💾 저장"; }
+      };
     }
 
     // === 🔒 관리자 비밀번호 한 번 더 확인 (계좌번호 저장처럼 바로 저장하면 안 되는 일에 사용) ===
@@ -13197,13 +13558,18 @@
       const subWrap = document.getElementById("adminSubTabs");
       if (subWrap) {
         subWrap.style.display = "block";
-        subWrap.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 8px 6px;">` +
-          `<span style="font-size:11px;font-weight:800;color:#15803d;">🔓 관리자 로그인 유지 중</span>` +
+        subWrap.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 8px 6px;">` +
+          `<span style="font-size:11px;font-weight:800;color:#15803d;white-space:nowrap;">🔓 관리자 로그인 유지 중</span>` +
+          `<span style="display:flex;align-items:center;gap:4px;flex:0 0 auto;">` +
+          `<button type="button" id="adminAuthLogsBtn" class="mini-btn" style="padding:4px 8px;font-size:11px;font-weight:800;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:8px;cursor:pointer;white-space:nowrap;">🔐 접속 기기</button>` +
           `<button type="button" id="adminLogoutBtn" class="mini-btn" style="padding:4px 10px;font-size:11px;font-weight:800;background:#fff1f2;color:#be123c;border:1px solid #fda4af;border-radius:8px;cursor:pointer;">로그아웃</button>` +
+          `</span>` +
           `</div>` +
           `<div style="display:flex;flex-wrap:wrap;gap:4px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:6px;box-shadow:0 1px 3px rgba(15,23,42,.06);">` +
           ADMIN_SUBS.map(t => `<button type="button" class="mini-btn" data-admin-sub="${t.key}" style="flex:1 1 calc(25% - 4px);min-width:0;box-sizing:border-box;padding:8px 2px;font-size:9.8px;font-weight:800;white-space:normal;word-break:keep-all;line-height:1.25;letter-spacing:-0.045em;${adminSubTab === t.key ? "background:#1d4ed8;color:#fff;border-color:#1d4ed8;" : (t.key === "trash" ? "background:#fff1f2;color:#be123c;border-color:#fecaca;" : (t.key === "bizcert" ? "background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;" : (t.key === "visitors" ? "background:#f0fdf4;color:#15803d;border-color:#bbf7d0;" : "background:#f8fafc;color:#334155;border-color:#cbd5e1;")))}">${t.label}</button>`).join("") +
           `</div>`;
+        const authLogsBtn = document.getElementById("adminAuthLogsBtn");
+        if (authLogsBtn) authLogsBtn.onclick = () => { openAdmAuthLogsModal(); };
         const logoutBtn = document.getElementById("adminLogoutBtn");
         if (logoutBtn) {
           logoutBtn.onclick = () => {
@@ -21617,7 +21983,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261222-2";
+      const APP_BUILD_VER = "20261222-3";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
