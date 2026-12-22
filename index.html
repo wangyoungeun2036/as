@@ -88,6 +88,14 @@
       font-weight: 400;
       line-height: 1.15;
     }
+    #storeTitle {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      cursor: default;
+    }
 
     .settings-btn {
       flex-shrink: 0;
@@ -1443,7 +1451,7 @@
       <div style="display:flex;gap:6px;flex-shrink:0;align-items:center;">
         <button type="button" class="settings-btn" id="openSettingsBtn" style="display:none;">매장 설정</button>
         <button type="button" class="settings-btn" id="copyTopLinkBtn">🔗 메인 링크</button>
-        <button type="button" class="settings-btn" id="adminToggleBtn">🔒 관리자</button>
+        <button type="button" class="settings-btn" id="adminToggleBtn" style="display:none;">🔒 관리자</button>
       </div>
     </header>
 
@@ -3032,9 +3040,11 @@
       if (isAdmin) {
         settingsBtn.style.display = "inline-block";
         toggleBtn.textContent = "🔓 잠금";
+        toggleBtn.style.display = "inline-block";
       } else {
         settingsBtn.style.display = "none";
         toggleBtn.textContent = "🔒 관리자";
+        toggleBtn.style.display = "none";
       }
     }
 
@@ -4361,6 +4371,27 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
       showToast("관리자 모드가 열렸어요.");
     };
 
+    // 상단 제목(#storeTitle) 3연타(1.5초 이내) → 관리자 비밀번호 입력창 열기 (손님 화면에서는 🔒 버튼을 숨김)
+    (function setupAdminTitleTripleTap() {
+      const titleEl = document.getElementById("storeTitle");
+      if (!titleEl) return;
+      let taps = [];
+      titleEl.addEventListener("click", () => {
+        if (isAdmin) return;
+        const now = Date.now();
+        taps.push(now);
+        while (taps.length && now - taps[0] > 1500) taps.shift();
+        if (taps.length >= 3) {
+          taps = [];
+          document.getElementById("inputAdminPw").value = "";
+          adminModal.classList.add("open");
+          setTimeout(() => {
+            try { document.getElementById("inputAdminPw").focus(); } catch (_) {}
+          }, 60);
+        }
+      });
+    })();
+
     // Settings Modal
     const settingsModal = document.getElementById("settingsModal");
     document.getElementById("openSettingsBtn").onclick = () => {
@@ -5183,7 +5214,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261222-2";
+      const AS_BUILD_VER = "20261222-3";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
