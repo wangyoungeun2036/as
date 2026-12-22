@@ -12231,7 +12231,6 @@
     //  · 서버에 목록 함수가 아직 없으면(404) 한 번만 실행할 SQL을 보여 줍니다
     const ADDRBOOK_SQL = `create or replace function public.admin_get_addresses(p_pw text)\nreturns jsonb language plpgsql security definer as $$\ndeclare rows_out jsonb;\nbegin\n  if not public._is_admin(p_pw) then return jsonb_build_object('ok', false, 'error', '관리자 인증 필요'); end if;\n  select coalesce(jsonb_agg(jsonb_build_object('phone', a.phone, 'addrs', a.addrs, 'updated_at', a.updated_at)), '[]'::jsonb)\n    into rows_out from public.addresses a;\n  return jsonb_build_object('ok', true, 'addresses', rows_out);\nend;\n$$;\ngrant execute on function public.admin_get_addresses(text) to anon;`;
     let ADDR_BOOK = { list: [], at: "", error: "", needSql: false, loading: false, asked: false, search: "" };
-    let _abExpandedPhones = new Set();
     let _addrBookLimit = 50;
     // 📍 등록 주소 탭: 확정 전 배송지의 우편번호를 AI가 한 번 찾아 추천으로 보여 줍니다 (10분에 한 번·최대 12건)
     let _addrZipScanAt = 0;
@@ -12500,7 +12499,8 @@
         const tone = picked.tone;
         prevToneIdx = picked.idx;
         const custKey = String(r.phone || r.phoneRaw || "").trim();
-        const isAddrExpanded = Boolean(abQuery) || _abExpandedPhones.has(custKey);
+        // 📍 등록 주소는 접기 없이 항상 펼쳐서 보여 줍니다
+        const isAddrExpanded = true;
         html += `
           <div style="border:1px solid ${isNew ? "#fcd34d" : tone.bd};background:${tone.bg};border-radius:12px;padding:9px 11px;margin-bottom:8px;">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -12510,9 +12510,6 @@
                 : `<span style="background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:900;white-space:nowrap;">주문 ${r.n}건</span>`}
               <span style="margin-left:auto;font-size:11px;color:#64748b;white-space:nowrap;">배송지 ${r.addrs.length}개${fmtAddrKst(addrTimeMs(null, r.rec)) ? ` · 🕒 ${fmtAddrKst(addrTimeMs(null, r.rec))}` : ""}</span>
               <button type="button" class="mini-btn" data-ab-del-customer="${escapeHtml(custKey)}" style="font-size:10.5px;padding:2px 7px;background:#fef2f2;color:#dc2626;border-color:#fca5a5;font-weight:900;">🗑️ 묶음삭제 (${r.addrs.length})</button>
-            </div>
-            <div style="display:flex;align-items:center;gap:6px;margin-top:6px;">
-              <button type="button" class="mini-btn" data-ab-toggle-addrs="${escapeHtml(custKey)}" style="font-size:11.5px;padding:4px 10px;background:${isAddrExpanded ? "#1e293b" : "#eff6ff"};color:${isAddrExpanded ? "#fff" : "#1d4ed8"};border-color:${isAddrExpanded ? "#1e293b" : "#93c5fd"};font-weight:900;">${isAddrExpanded ? `🔼 배송지 접기 (${r.addrs.length})` : `📂 연결된 배송지 보기 (${r.addrs.length})`}</button>
             </div>
             ${!isAddrExpanded ? "" : (() => {
               const pNorm = normPhone(r.phone || r.phoneRaw);
@@ -16028,15 +16025,6 @@
           doneBusy();
         }
       };
-      document.querySelectorAll("[data-ab-toggle-addrs]").forEach(btn => {
-        btn.onclick = () => {
-          const k = String(btn.getAttribute("data-ab-toggle-addrs") || "").trim();
-          if (!k) return;
-          if (_abExpandedPhones.has(k)) _abExpandedPhones.delete(k);
-          else _abExpandedPhones.add(k);
-          render();
-        };
-      });
       document.querySelectorAll("[data-ab-del-customer]").forEach(btn => {
         btn.onclick = async () => {
           const ph = String(btn.getAttribute("data-ab-del-customer") || "").trim();
@@ -21983,7 +21971,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261222-3";
+      const APP_BUILD_VER = "20261222-4";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
