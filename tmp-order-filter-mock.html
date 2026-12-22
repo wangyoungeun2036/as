@@ -39,7 +39,7 @@
     var tail = pad4(1000 + idx);
     var phone = "010-" + tail + "-" + tail;
     return {
-      id: "o_" + base + idx,
+      id: "o_" + base,
       createdAt: date.replace(" ", "T") + ":00+09:00",
       date: date,
       orderSeqNo: date.slice(0, 10).replace(/-/g, "") + "." + pad3(idx),
