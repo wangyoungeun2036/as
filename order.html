@@ -1240,6 +1240,8 @@
     let soldoutHoldPreviewPid = "";
     let soldoutReleaseHoldPid = "";
     let orderFilter = "all"; // all | pending | done
+    let orderPeriodFilter = "all"; // all | today | 7d | 30d (관리자 접수 목록 기간 필터)
+    let showCanceledOrders = false; // false = 취소 숨김(기본), true = 취소 포함
     let _ledgerCcFilter = "todo"; // todo(미매칭+확인필요) | miss | dup | matched | all
     const _ledgerBulkCands = {};
     let _adminOrderLimit = 50;
@@ -6795,6 +6797,24 @@
       const t = orderTimeMs(o);
       if (!t) return true; // 시각을 못 읽는 주문은 지우지 않고 남깁니다
       return (Date.now() - t) < ORDER_KEEP_MS;
+    }
+    // 🗓️ 관리자 접수 목록 기간 필터 — 화면 목록 렌더링 전용 (일별 합계·CSV·데이터에는 쓰지 않음)
+    //  · 오늘 / 최근 7일 / 최근 30일 모두 KST 날짜 기준, 오늘을 포함해서 셉니다
+    function orderInPeriod(o, period) {
+      if (!period || period === "all") return true;
+      const t = orderTimeMs(o);
+      if (!t) return false;
+      const KST = 9 * 3600 * 1000;
+      const todayStr = new Date(Date.now() + KST).toISOString().slice(0, 10);
+      const dayStart = Date.parse(todayStr + "T00:00:00+09:00");
+      const dayEnd = dayStart + 86400000;
+      if (t < dayStart || t >= dayEnd) {
+        if (period === "today" || t >= dayEnd) return false;
+        const days = period === "7d" ? 7 : (period === "30d" ? 30 : 0);
+        if (!days) return true;
+        return t >= dayStart - (days - 1) * 86400000;
+      }
+      return true;
     }
 
     // === 🧹 서버에 없는 옛 로컬 주문 정리 (2026-12-13) ===
@@ -13663,7 +13683,17 @@
 
       // 📦 접수 목록 (최신 신규 주문순 상단 정렬)
       const refundMap = loadRefundMap();
-      const filteredOrders = orders.slice().sort((a, b) => {
+      // 🗓️ 화면 목록 전용 기간·취소 필터 (기존 activeOrders/orders 와 별도 — 일별 합계·CSV·거래처 매칭은 그대로)
+      const periodScopedOrders = orders.filter(o => orderInPeriod(o, orderPeriodFilter));
+      const periodActiveOrders = periodScopedOrders.filter(o => !o.canceled);
+      const periodCanceledOrders = periodScopedOrders.filter(o => !!o.canceled);
+      const periodPendingCount = periodActiveOrders.filter(o => !o.done).length;
+      const periodUnshippedCount = periodActiveOrders.filter(o => !o.shipped).length;
+      const periodDoneCount = periodActiveOrders.filter(o => !!o.done).length;
+      const periodGuestCount = periodActiveOrders.filter(o => !!(o.isGuest || (o.addr && String(o.addr.id || "").startsWith("guest_")))).length;
+      const periodRefundOrders = periodScopedOrders.filter(o => !!(refundMap[o.id] && refundMap[o.id].requested));
+      const periodRefundPendingCount = periodRefundOrders.filter(o => !(refundMap[o.id] && refundMap[o.id].done)).length;
+      const filteredOrders = periodScopedOrders.slice().sort((a, b) => {
         const da = String((a && a.date) || "");
         const db = String((b && b.date) || "");
         if (db !== da) return db.localeCompare(da);
@@ -13677,7 +13707,8 @@
         if (orderFilter === "canceled") return !!o.canceled;
         if (orderFilter === "guest") return !o.canceled && !!(o.isGuest || (o.addr && String(o.addr.id || "").startsWith("guest_")));
         if (orderFilter === "refund") return !!(refundMap[o.id] && refundMap[o.id].requested);
-        return !o.canceled; // 전체 = 진행 중인 주문(미처리 + 완료)
+        // 전체: 기본은 취소 숨김, [취소 포함] 토글 시 취소 건도 함께 표시
+        return showCanceledOrders ? true : !o.canceled;
       });
       const doneOrders = activeOrders.filter(o => !!o.done);
       const unshippedOrders = activeOrders.filter(o => !o.shipped);
@@ -13750,14 +13781,19 @@
               <button type="button" class="mini-btn" id="printPendingAllBtn" style="background:#0f172a;color:#fff;border-color:#0f172a;">🖨️ 미확인 일괄 인쇄</button>
               <button type="button" class="mini-btn" id="printSelectedBtn" title="체크한 주문만 한 번에 인쇄" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;">🖨️ 선택 일괄 인쇄</button>
               ${missingZipOrders.length ? `<button type="button" class="mini-btn" id="bulkFindMissingZipBtn" title="우편번호가 확정되지 않은 주문을 카카오 지도로 한 번에 조회·확정" style="background:#4338ca;color:#fff;border-color:#4338ca;font-weight:900;">📮 미확정 우편번호 찾기 (${missingZipOrders.length}건)</button>` : ""}
-              <button type="button" class="mini-btn" data-ord-filter="all" style="${orderFilter==='all' ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : ''}">전체 (${activeOrders.length})</button>
-              <button type="button" class="mini-btn" data-ord-filter="pending" style="${orderFilter==='pending' ? 'background:#dc2626;color:#fff;border-color:#dc2626;' : ''}">주문 미확인 (${pendingOrders.length})</button>
-              <button type="button" class="mini-btn" data-ord-filter="unshipped" style="${orderFilter==='unshipped' ? 'background:#7c3aed;color:#fff;border-color:#7c3aed;' : ''}">🚚 미발송 (${unshippedOrders.length})</button>
-              <button type="button" class="mini-btn" data-ord-filter="done" style="${orderFilter==='done' ? 'background:#059669;color:#fff;border-color:#059669;' : ''}">완료 (${doneOrders.length})</button>
-              <button type="button" class="mini-btn" data-ord-filter="canceled" style="${orderFilter==='canceled' ? 'background:#334155;color:#fff;border-color:#334155;' : 'background:#f8fafc;color:#475569;'}">🚫 취소 (${canceledOrders.length})</button>
-              <button type="button" class="mini-btn" data-ord-filter="guest" style="${orderFilter==='guest' ? 'background:#7c3aed;color:#fff;border-color:#7c3aed;' : 'background:#faf5ff;color:#6d28d9;border-color:#c4b5fd;'}">⚡ 비회원주문 (${guestOrders.length})</button>
-              <button type="button" class="mini-btn" data-ord-filter="refund" style="${orderFilter==='refund' ? 'background:#ea580c;color:#fff;border-color:#ea580c;' : 'background:#fff7ed;color:#c2410c;border-color:#fdba74;'}">💸 환불요청 (${refundPendingCount ? refundPendingCount + '/' + refundOrders.length : refundOrders.length})</button>
+              <button type="button" class="mini-btn" data-ord-filter="all" title="${showCanceledOrders ? '취소 포함 전체' : '취소 제외 전체'}" style="${orderFilter==='all' ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : ''}">전체 (${showCanceledOrders ? periodScopedOrders.length : periodActiveOrders.length})</button>
+              <button type="button" class="mini-btn" data-ord-filter="pending" style="${orderFilter==='pending' ? 'background:#dc2626;color:#fff;border-color:#dc2626;' : ''}">주문 미확인 (${periodPendingCount})</button>
+              <button type="button" class="mini-btn" data-ord-filter="unshipped" style="${orderFilter==='unshipped' ? 'background:#7c3aed;color:#fff;border-color:#7c3aed;' : ''}">🚚 미발송 (${periodUnshippedCount})</button>
+              <button type="button" class="mini-btn" data-ord-filter="done" style="${orderFilter==='done' ? 'background:#059669;color:#fff;border-color:#059669;' : ''}">완료 (${periodDoneCount})</button>
+              <button type="button" class="mini-btn" data-ord-filter="canceled" style="${orderFilter==='canceled' ? 'background:#334155;color:#fff;border-color:#334155;' : 'background:#f8fafc;color:#475569;'}">🚫 취소 (${periodCanceledOrders.length})</button>
+              <button type="button" class="mini-btn" data-ord-filter="guest" style="${orderFilter==='guest' ? 'background:#7c3aed;color:#fff;border-color:#7c3aed;' : 'background:#faf5ff;color:#6d28d9;border-color:#c4b5fd;'}">⚡ 비회원주문 (${periodGuestCount})</button>
+              <button type="button" class="mini-btn" data-ord-filter="refund" style="${orderFilter==='refund' ? 'background:#ea580c;color:#fff;border-color:#ea580c;' : 'background:#fff7ed;color:#c2410c;border-color:#fdba74;'}">💸 환불요청 (${periodRefundPendingCount ? periodRefundPendingCount + '/' + periodRefundOrders.length : periodRefundOrders.length})</button>
             </div>
+          </div>
+          <div id="ordFilterBar" style="display:flex;align-items:center;gap:3px;flex-wrap:nowrap;overflow-x:auto;margin-bottom:8px;padding:4px 5px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;-webkit-overflow-scrolling:touch;scrollbar-width:none;">
+            ${[["all", "전체"], ["today", "오늘"], ["7d", "최근 7일"], ["30d", "최근 30일"]].map(([pk, pl]) => `<button type="button" class="mini-btn" data-ord-period="${pk}" style="flex:0 0 auto;margin:0;padding:3px 6px;font-size:10.5px;line-height:1.35;font-weight:900;white-space:nowrap;${orderPeriodFilter===pk ? 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;' : ''}">${pl}</button>`).join("")}
+            <span style="flex:1 1 auto;min-width:2px;"></span>
+            <button type="button" id="ordToggleCanceledBtn" class="mini-btn" title="${showCanceledOrders ? '취소 건을 함께 표시 중 — 눌러서 숨기기' : '취소 건을 숨김 — 눌러서 함께 보기'}" style="flex:0 0 auto;margin:0;padding:3px 7px;font-size:10.5px;line-height:1.35;font-weight:900;white-space:nowrap;${showCanceledOrders ? 'background:#334155;color:#fff;border-color:#334155;' : 'background:#f1f5f9;color:#475569;border-color:#cbd5e1;'}">${showCanceledOrders ? `취소 포함 (${periodCanceledOrders.length})` : `취소 숨김 중 (${periodCanceledOrders.length})`}</button>
           </div>
           ${dailySummaryHtml}
           <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:10px;padding:8px 9px;margin-bottom:8px;">
@@ -13766,6 +13802,7 @@
                 <input type="checkbox" id="ordSelectAll" ${allFilteredSelected ? "checked" : ""} style="width:19px;height:19px;accent-color:#dc2626;cursor:pointer;" />전체 선택
               </label>
               <span id="ordSelCount" style="font-size:12px;font-weight:900;color:#991b1b;">${selectedOrdIds.size}건 선택</span>
+              <span id="ordListCount" style="margin-left:auto;font-size:11.5px;font-weight:900;color:#475569;white-space:nowrap;">목록 ${filteredOrders.length}건${orderFilter === "all" ? (showCanceledOrders ? (periodCanceledOrders.length ? ` · 취소 ${periodCanceledOrders.length}건 포함` : "") : (periodCanceledOrders.length ? ` · 취소 ${periodCanceledOrders.length}건 숨김` : "")) : ""}</span>
             </div>
             <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:6px;">
               <button type="button" class="mini-btn" data-bulk-del="selected" title="체크한 주문만 이 화면에서 삭제 (복구 가능)" style="min-width:0;padding:7px 3px;font-size:11px;font-weight:900;letter-spacing:-0.04em;white-space:nowrap;background:#dc2626;color:#fff;border-color:#dc2626;opacity:${selectedOrdIds.size ? '1' : '.45'};" ${selectedOrdIds.size ? "" : "disabled"}>🗑️ 선택 삭제</button>
@@ -13943,7 +13980,7 @@
           const remain = filteredOrders.length - visibleOrders.length;
           ordersHtml += `
             <div style="display:flex;gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed #cbd5e1;">
-              <button type="button" id="adminOrdMoreBtn" class="btn" style="flex:2;padding:11px;font-size:13.5px;font-weight:900;background:#eff6ff;color:#1d4ed8;border:1.5px solid #93c5fd;">📄 ${Math.min(50, remain)}건 더 보기 (${visibleOrders.length}/${filteredOrders.length}건)</button>
+              <button type="button" id="adminOrdMoreBtn" class="btn" style="flex:2;padding:11px;font-size:13.5px;font-weight:900;background:#eff6ff;color:#1d4ed8;border:1.5px solid #93c5fd;">📄 더 보기 (남은 ${remain}건) · ${visibleOrders.length}/${filteredOrders.length}건</button>
               <button type="button" id="adminOrdAllBtn" class="btn" style="flex:1;padding:11px;font-size:13px;font-weight:800;background:#f8fafc;color:#475569;border:1.5px solid #cbd5e1;">전체 보기</button>
             </div>
           `;
@@ -15310,9 +15347,23 @@
       document.querySelectorAll("[data-ord-filter]").forEach(btn => {
         btn.onclick = () => {
           orderFilter = btn.getAttribute("data-ord-filter");
+          _adminOrderLimit = 50;
           render();
         };
       });
+      document.querySelectorAll("[data-ord-period]").forEach(btn => {
+        btn.onclick = () => {
+          orderPeriodFilter = btn.getAttribute("data-ord-period");
+          _adminOrderLimit = 50;
+          render();
+        };
+      });
+      const ordToggleCanceledBtn = document.getElementById("ordToggleCanceledBtn");
+      if (ordToggleCanceledBtn) ordToggleCanceledBtn.onclick = () => {
+        showCanceledOrders = !showCanceledOrders;
+        _adminOrderLimit = 50;
+        render();
+      };
       document.querySelectorAll("[data-toggle-done]").forEach(btn => {
         btn.onclick = async () => {
           const oid = btn.getAttribute("data-toggle-done");
@@ -21971,7 +22022,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261222-4";
+      const APP_BUILD_VER = "20261222-5";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
