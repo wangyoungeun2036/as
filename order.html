@@ -23494,7 +23494,7 @@
       function deleteOrder(id) {
         if (busy) return;
         const o = st.orders.filter(x => x.id === id)[0];
-        const who = o ? ((o.name || "(이름 없음)") + " · " + (o.phone || "")) : "";
+        const who = o ? ((o.name || "(이름 없음)") + " · " + fmtPhone(o.phone)) : "";
         if (!confirm("이 예약 주문을 삭제할까요?\n" + who + "\n삭제하면 되돌릴 수 없어요.")) return;
         busy = true;
         adminRpc("admin_delete_reserve_order", { p_id: id }).then(function (r) {
