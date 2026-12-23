@@ -19196,12 +19196,27 @@
         const pickedModalAddr = window.__modalPickedAddr || null;
         const authM = loadCustomerAuth();
         const needPinM = !(authM.phone && String(authM.pin || "").length === 4);
+        // 🔑 비로그인 상태: 3버튼 바로 위에 전화번호 + 4자리 PIN 으로 기존 저장 주소 불러오기
+        const pinLoginBoxHtml = needPinM ? `
+            <div id="modalPinLoginBox" style="margin-bottom:9px;padding:9px 10px;border:1.5px solid #93c5fd;border-radius:11px;background:#eff6ff;">
+              <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:6px;">
+                <div style="font-size:12.5px;font-weight:900;color:#1d4ed8;">🔑 기존 저장 주소 불러오기</div>
+                <div style="font-size:10.5px;font-weight:800;color:#64748b;white-space:nowrap;">전화번호 + 4자리 PIN</div>
+              </div>
+              <div style="display:flex;gap:5px;align-items:stretch;">
+                <input id="modalPinPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="전화번호" style="flex:1.35;min-width:0;box-sizing:border-box;padding:9px 8px;border:1.5px solid #93c5fd;border-radius:9px;font-size:13px;font-weight:800;background:#fff;color:#0f172a;" />
+                <input id="modalPinPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="PIN 4자리" style="flex:0.9;min-width:0;box-sizing:border-box;padding:9px 8px;border:1.5px solid #93c5fd;border-radius:9px;font-size:13px;font-weight:800;background:#fff;text-align:center;letter-spacing:0.12em;" />
+                <button type="button" id="modalPinLoadBtn" style="flex:0 0 auto;padding:9px 11px;border-radius:9px;border:0;background:#2563eb;color:#fff;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">불러오기</button>
+              </div>
+              <div id="modalPinErr" style="display:none;margin-top:6px;font-size:11.5px;font-weight:800;color:#dc2626;line-height:1.35;"></div>
+            </div>` : "";
         addrHtml = `
           <div style="margin-bottom:10px;border:1.5px solid #cbd5e1;border-radius:12px;padding:11px;background:#fff;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
               <div style="font-size:13.5px;font-weight:900;color:#0f172a;">${addrs.length ? "📍 새 배송지 등록" : "📍 배송지를 먼저 등록해 주세요"}</div>
               ${addrs.length ? `<button type="button" id="modalBackToSavedAddrsBtn" style="border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:11.5px;font-weight:800;padding:4px 8px;border-radius:8px;cursor:pointer;">← 저장된 주소 (${addrs.length})</button>` : ""}
             </div>
+            ${pinLoginBoxHtml}
             <div style="display:flex;flex-direction:column;gap:8px;">
               <button type="button" id="modalVoiceAddrRegBtn" style="width:100%;padding:11px 12px;border-radius:12px;border:2px solid #8b5cf6;background:linear-gradient(135deg,#f5f3ff 0%,#eff6ff 100%);color:#4c1d95;font-size:14.5px;font-weight:900;cursor:pointer;">🎤 말로 주소 등록하기</button>
               <button type="button" id="modalBulkAddrRegBtn" style="width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:13.5px;font-weight:900;cursor:pointer;">📋 자동변환 등록 (카톡주문처럼 주소 입력하세요)</button>
@@ -19453,6 +19468,105 @@
         }
         showToast("음성 주소 등록 창을 열 수 없어요.");
       };
+      // 🔑 기존 저장 주소 불러오기 (전화번호 + 4자리 PIN) — 모달을 닫지 않고 배송지 목록만 바로 전환
+      const modalPinPhoneEl = document.getElementById("modalPinPhone");
+      const modalPinPinEl = document.getElementById("modalPinPin");
+      const modalPinLoadBtn = document.getElementById("modalPinLoadBtn");
+      if (modalPinPhoneEl) {
+        modalPinPhoneEl.addEventListener("input", () => {
+          const d = String(modalPinPhoneEl.value || "").replace(/\D/g, "").slice(0, 11);
+          const formatted = d.length >= 10 ? formatAuthPhone(d) : d;
+          if (formatted !== modalPinPhoneEl.value) modalPinPhoneEl.value = formatted;
+        });
+      }
+      if (modalPinPinEl) {
+        modalPinPinEl.addEventListener("input", () => {
+          const only = String(modalPinPinEl.value || "").replace(/\D/g, "").slice(0, 4);
+          if (only !== modalPinPinEl.value) modalPinPinEl.value = only;
+        });
+      }
+      if (modalPinLoadBtn) {
+        const showModalPinErr = (msg) => {
+          const e = document.getElementById("modalPinErr");
+          if (e) { e.textContent = msg || ""; e.style.display = msg ? "block" : "none"; }
+        };
+        const runModalPinLoad = async () => {
+          if (modalPinLoadBtn.disabled) return;
+          const phEl = document.getElementById("modalPinPhone");
+          const pnEl = document.getElementById("modalPinPin");
+          const phoneDigits = String((phEl && phEl.value) || "").replace(/\D/g, "");
+          const pinVal = String((pnEl && pnEl.value) || "").replace(/\D/g, "").slice(0, 4);
+          if (phoneDigits.length < 9 || phoneDigits.length > 11) {
+            showModalPinErr("전화번호를 정확히 입력해 주세요.");
+            try { if (phEl) phEl.focus(); } catch (_) {}
+            return;
+          }
+          if (!/^\d{4}$/.test(pinVal)) {
+            showModalPinErr("4자리 PIN을 입력해 주세요.");
+            try { if (pnEl) pnEl.focus(); } catch (_) {}
+            return;
+          }
+          showModalPinErr("");
+          modalPinLoadBtn.disabled = true;
+          const oldLabel = modalPinLoadBtn.textContent;
+          modalPinLoadBtn.textContent = "확인 중...";
+          let data = null;
+          try {
+            data = await remoteLoadAddrs(phoneDigits, pinVal);
+          } catch (_) {
+            modalPinLoadBtn.disabled = false;
+            modalPinLoadBtn.textContent = oldLabel;
+            showModalPinErr("서버에 연결하지 못했어요 · 인터넷을 확인해 주세요.");
+            return;
+          }
+          modalPinLoadBtn.disabled = false;
+          modalPinLoadBtn.textContent = oldLabel;
+          if (!data || data.ok !== true) {
+            showModalPinErr((data && data.error) || "PIN 번호가 일치하지 않습니다.");
+            return;
+          }
+          const remoteAddrs = Array.isArray(data.addrs) ? data.addrs : [];
+          if (!remoteAddrs.length) {
+            showModalPinErr("저장된 주소가 없어요.");
+            return;
+          }
+          // 확인된 번호·PIN 기억 + 서버 주소를 이 기기 주소록에 합쳐 저장 (기존 흐름 그대로)
+          saveCustomerAuth(phoneDigits, pinVal);
+          const merged = mergeAddrs(remoteAddrs, loadAddrs());
+          saveAddrs(merged);
+          const prefAddr = remoteAddrs.find(a => a && a.isDefault) || remoteAddrs[0];
+          const prefId = String((prefAddr && prefAddr.id) || "");
+          if (prefId) setSelectedAddrId(prefId);
+          // 모달을 닫지 않고, 입력해 둔 비고·세금계산서·주문자 번호 값을 그대로 유지한 채 다시 그립니다
+          try {
+            const memoNow = document.getElementById("orderMemoInput");
+            const taxNameNow = document.getElementById("taxBizNameInput");
+            const taxNoNow = document.getElementById("taxBizNoInput");
+            if (memoNow || taxNameNow || taxNoNow) {
+              window.__taxManual = {
+                bizName: taxNameNow ? String(taxNameNow.value || "").trim() : String((window.__taxManual || {}).bizName || ""),
+                bizNo: taxNoNow ? String(taxNoNow.value || "").trim() : String((window.__taxManual || {}).bizNo || "")
+              };
+            }
+          } catch (_) {}
+          window.__modalForceNewAddr = false;
+          window.__modalPickedAddr = null;
+          renderOrderModalBody();
+          render();
+          showToast("📍 저장된 주소 " + remoteAddrs.length + "개를 불러왔어요", 1800);
+        };
+        modalPinLoadBtn.onclick = runModalPinLoad;
+        if (modalPinPinEl) {
+          modalPinPinEl.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter") { ev.preventDefault(); runModalPinLoad(); }
+          });
+        }
+        if (modalPinPhoneEl) {
+          modalPinPhoneEl.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter") { ev.preventDefault(); try { if (modalPinPinEl) modalPinPinEl.focus(); } catch (_) {} }
+          });
+        }
+      }
       const modalBulkBtn = document.getElementById("modalBulkAddrRegBtn");
       if (modalBulkBtn) modalBulkBtn.onclick = () => {
         const w = document.getElementById("modalBulkAddrWrap");
