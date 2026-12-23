@@ -1088,10 +1088,13 @@
   <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:8px;text-align:center;z-index:2;"></span>
     <div id="zoomStageRow" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;width:100%;max-width:1280px;max-height:calc(100vh - 110px);overflow:hidden;">
-      <div style="position:relative;display:flex;align-items:center;justify-content:center;flex:1 1 360px;min-width:0;max-width:100%;overflow:hidden;">
-        <button type="button" id="zoomPrevBtn" style="display:none;position:absolute;left:4px;top:50%;transform:translateY(-50%);z-index:4;width:36px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,0.35);background:rgba(15,23,42,0.65);color:#fff;font-size:20px;font-weight:900;cursor:pointer;">‹</button>
-        <img id="zoomImg" src="" alt="" draggable="false" style="cursor:grab;max-width:100%;max-height:min(76vh, calc(100vh - 190px));border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;" />
-        <button type="button" id="zoomNextBtn" style="display:none;position:absolute;right:4px;top:50%;transform:translateY(-50%);z-index:4;width:36px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,0.35);background:rgba(15,23,42,0.65);color:#fff;font-size:20px;font-weight:900;cursor:pointer;">›</button>
+      <div style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1 1 360px;min-width:0;max-width:100%;overflow:hidden;">
+        <img id="zoomImg" src="" alt="" draggable="false" style="cursor:grab;max-width:100%;max-height:min(72vh, calc(100vh - 240px));border-radius:12px;object-fit:contain;background:#fff;transform-origin:center center;transition:transform 0.05s ease-out;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;" />
+        <div id="zoomNavRow" style="display:none;align-items:center;justify-content:center;gap:12px;margin-top:10px;z-index:4;flex:0 0 auto;">
+          <button type="button" id="zoomPrevBtn" aria-label="이전 사진" style="display:none;width:40px;height:36px;border-radius:999px;border:1px solid rgba(255,255,255,0.35);background:rgba(15,23,42,0.65);color:#fff;font-size:20px;font-weight:900;cursor:pointer;line-height:1;align-items:center;justify-content:center;padding:0;">‹</button>
+          <span id="zoomCounter" style="display:none;color:#e2e8f0;font-size:12.5px;font-weight:800;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,0.14);"></span>
+          <button type="button" id="zoomNextBtn" aria-label="다음 사진" style="display:none;width:40px;height:36px;border-radius:999px;border:1px solid rgba(255,255,255,0.35);background:rgba(15,23,42,0.65);color:#fff;font-size:20px;font-weight:900;cursor:pointer;line-height:1;align-items:center;justify-content:center;padding:0;">›</button>
+        </div>
       </div>
       <div id="zoomBizPanel" style="display:none;flex:0 0 auto;width:min(360px, 100%);max-height:min(74vh, calc(100vh - 130px));overflow-y:auto;background:#f8fafc;border:1.5px solid #93c5fd;border-radius:14px;padding:12px;z-index:5;touch-action:auto;-webkit-user-select:text;user-select:text;cursor:default;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
@@ -1114,10 +1117,56 @@
         <button type="button" id="zbApplyCloseBtn" style="width:100%;margin-top:10px;padding:9px;border:0;border-radius:9px;background:#1d4ed8;color:#fff;font-size:13px;font-weight:900;cursor:pointer;">✅ 수정 적용하고 돌아가기</button>
       </div>
     </div>
-    <span id="zoomCounter" style="display:none;color:#e2e8f0;font-size:12.5px;font-weight:800;margin-top:8px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,0.14);z-index:2;"></span>
     <button type="button" id="zoomSaveBtn" style="display:none;margin-top:11px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid #93c5fd;background:#fff;color:#1d4ed8;font-size:13.5px;font-weight:900;cursor:pointer;">📥 사진 저장</button>
     <span style="color:#94a3b8;font-size:12px;margin-top:8px;text-align:center;line-height:1.45;z-index:2;">마우스 휠·두 손가락으로 확대 · 사진 바깥 누르면 닫힙니다</span>
     <button type="button" id="zoomBackBtn" style="margin-top:8px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">← 이전</button>
+  </div>
+
+  <!-- ✏️ 상품 상세페이지 관리자 수정 창 (관리자 전용 · 일반 상품) -->
+  <div class="modal-bg" id="detailProdEditModal" style="z-index:98;align-items:flex-end;">
+    <div class="modal-sheet" style="max-width:440px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+        <h2 style="margin:0;font-size:16.5px;font-weight:900;">✏️ 상품 수정</h2>
+        <button type="button" class="mini-btn" id="detailProdEditCloseBtn" style="padding:5px 10px;font-size:12px;font-weight:800;">닫기</button>
+      </div>
+      <div id="detailProdEditName" style="font-size:12.5px;font-weight:800;color:#1d4ed8;margin-bottom:9px;"></div>
+      <div style="display:grid;grid-template-columns:100px minmax(0,1fr);gap:6px;margin-bottom:6px;">
+        <div style="min-width:0;"><div style="font-size:11px;font-weight:900;color:#475569;margin-bottom:3px;">상품코드</div><input type="text" id="detailEditCode" style="width:100%;min-width:0;box-sizing:border-box;padding:7px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;font-weight:800;" /></div>
+        <div style="min-width:0;"><div style="font-size:11px;font-weight:900;color:#475569;margin-bottom:3px;">상품명</div><input type="text" id="detailEditTitle" style="width:100%;min-width:0;box-sizing:border-box;padding:7px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;font-weight:800;" /></div>
+      </div>
+      <div style="margin-bottom:6px;"><div style="font-size:11px;font-weight:900;color:#475569;margin-bottom:3px;">규격</div><input type="text" id="detailEditSpec" placeholder="예: 소박()/완박(256) · 비우면 규격 없음" style="width:100%;box-sizing:border-box;padding:7px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;" /></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1.25fr 1fr;gap:5px;margin-bottom:6px;">
+        <div style="min-width:0;"><div style="font-size:11px;font-weight:900;color:#475569;margin-bottom:3px;">최소수량</div><input type="number" min="0" id="detailEditHalf" placeholder="0" style="width:100%;min-width:0;box-sizing:border-box;padding:7px 4px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" /></div>
+        <div style="min-width:0;"><div style="font-size:11px;font-weight:900;color:#475569;margin-bottom:3px;">증가단위</div><input type="number" min="0" id="detailEditStep" style="width:100%;min-width:0;box-sizing:border-box;padding:7px 4px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" /></div>
+        <div style="min-width:0;"><div style="font-size:11px;font-weight:900;color:#475569;margin-bottom:3px;">한박스</div><input type="number" min="0" id="detailEditBox" style="width:100%;min-width:0;box-sizing:border-box;padding:7px 4px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" /></div>
+        <div style="min-width:0;"><div style="font-size:11px;font-weight:900;color:#475569;margin-bottom:3px;">가격(원)</div><input type="number" min="0" id="detailEditPrice" style="width:100%;min-width:0;box-sizing:border-box;padding:7px 4px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" /></div>
+        <div style="min-width:0;"><div style="font-size:11px;font-weight:900;color:#a16207;margin-bottom:3px;">재고</div><input type="number" min="0" id="detailEditStock" placeholder="무제한" style="width:100%;min-width:0;box-sizing:border-box;padding:7px 4px;background:#fef08a;border:2px solid #eab308;border-radius:8px;font-size:12px;font-weight:800;" /></div>
+      </div>
+      <div style="margin-bottom:6px;"><div style="font-size:11px;font-weight:900;color:#475569;margin-bottom:3px;">분류</div>
+        <select id="detailEditCat" style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;font-weight:800;background:#fff;">
+          <option value="텀블러">텀블러</option><option value="미니용">미니용</option><option value="중형용">중형용</option><option value="사물함">사물함</option><option value="기타">기타</option>
+          <option value="부품">🔧 부품 (관리자만 보임)</option><option value="입고예정">📦 입고예정 (관리자만 보임)</option><option value="예약방">🗓️ 시장조사 (관리자만 보임)</option>
+        </select>
+      </div>
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:7px;padding:7px 8px;background:#fff7ed;border:1px solid #fdba74;border-radius:8px;font-size:11.5px;font-weight:800;color:#9a3412;">
+        <span>🎁 이벤트</span>
+        <input type="number" min="0" id="detailEditPBuy" style="width:48px;padding:4px;border:1px solid #fdba74;border-radius:6px;font-size:12px;font-weight:800;text-align:center;" />개당 +
+        <input type="number" min="0" id="detailEditPFree" style="width:48px;padding:4px;border:1px solid #fdba74;border-radius:6px;font-size:12px;font-weight:800;text-align:center;" />개
+        <button type="button" class="mini-btn" data-detail-promo="2+1" style="padding:2px 6px;font-size:10.5px;background:#fff;border-color:#fdba74;color:#9a3412;">2+1</button>
+        <button type="button" class="mini-btn" data-detail-promo="3+1" style="padding:2px 6px;font-size:10.5px;background:#fff;border-color:#fdba74;color:#9a3412;">3+1</button>
+        <button type="button" class="mini-btn" data-detail-promo="0" style="padding:2px 6px;font-size:10.5px;background:#f8fafc;border-color:#cbd5e1;color:#64748b;">해제</button>
+      </div>
+      <div style="margin-bottom:8px;">
+        <div style="font-size:11px;font-weight:900;color:#475569;margin-bottom:4px;">📷 상품 사진 (최대 3장)</div>
+        <div id="detailEditImgsGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px;"></div>
+        <label id="detailEditImgAddLabel" style="display:flex;align-items:center;justify-content:center;gap:5px;padding:8px;border:1.5px dashed #93c5fd;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:900;cursor:pointer;">＋ 사진 추가<input type="file" id="detailEditImgFile" accept="image/*" multiple style="display:none;" /></label>
+      </div>
+      <div id="detailProdEditMsg" style="font-size:12px;font-weight:800;color:#b45309;line-height:1.4;margin-bottom:6px;"></div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" id="detailProdEditCancelBtn" style="flex:1;padding:11px;border-radius:11px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:13.5px;font-weight:900;cursor:pointer;">취소</button>
+        <button type="button" id="detailProdEditSaveBtn" style="flex:1.6;padding:11px;border-radius:11px;border:0;background:#1d4ed8;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;">💾 저장</button>
+      </div>
+    </div>
   </div>
 
   <div class="modal-bg" id="prodImgsModal" style="z-index:98;">
@@ -8514,6 +8563,7 @@
                   <span style="color:#64748b;font-size:12px;font-weight:800;letter-spacing:-0.02em;line-height:1.25;">${specStr ? escapeHtml(specStr) : ""}</span>
                   <span style="color:#1d4ed8;font-size:15px;font-weight:900;letter-spacing:-0.02em;white-space:nowrap;flex:0 0 auto;">${isPriceInquiry ? '💬 가격문의' : `${Number(p.price || 0).toLocaleString()}원`}</span>
                 </div>
+                ${adminUnlocked ? `<button type="button" id="detailAdminEditBtn" data-detail-edit="${escapeHtml(p.id)}" style="margin-top:5px;width:100%;padding:10px 12px;border-radius:11px;border:1.5px solid #f59e0b;background:#fffbeb;color:#92400e;font-size:13.5px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 2px 6px rgba(180,83,9,0.14);">✏️ 수정하기</button>` : ""}
               </div>
             </div>`;
             return;
@@ -8600,7 +8650,22 @@
         </button>`;
       }
       document.getElementById("mainRoot").innerHTML = html;
-      const moreBtn = document.getElementById("prodLoadMoreBtn");
+      // ✏️ 상세페이지 관리자 전용 수정하기 버튼 (관리자에게만 버튼이 렌더됩니다)
+      const detailAdminEditBtn = document.getElementById("detailAdminEditBtn");
+      if (detailAdminEditBtn) {
+        detailAdminEditBtn.onclick = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          if (!adminUnlocked) return;
+          const pid = detailAdminEditBtn.getAttribute("data-detail-edit");
+          const prod = getMergedProducts().find(x => String(x.id) === String(pid));
+          if (!prod) return;
+          if (String(prod.category || "").trim() === "예약방") {
+            if (typeof window.__openReserveQuickModal === "function") window.__openReserveQuickModal({ editId: pid });
+          } else {
+            if (typeof window.__openDetailProdEditModal === "function") window.__openDetailProdEditModal(pid);
+          }
+        };
+      }
       if (moreBtn) {
         const loadNextChunk = () => {
           const sy = window.scrollY;
@@ -20975,6 +21040,7 @@
       const zoomPrevBtn = document.getElementById("zoomPrevBtn");
       const zoomNextBtn = document.getElementById("zoomNextBtn");
       const zoomCounter = document.getElementById("zoomCounter");
+      const zoomNavRow = document.getElementById("zoomNavRow");
       if (!modal || !img) return;
       let scale = 1, tx = 0, ty = 0;
       let startDist = 0, startScale = 1;
@@ -20987,8 +21053,9 @@
         zoomIdx = (zoomIdx + zoomList.length) % zoomList.length;
         img.src = zoomList[zoomIdx] || "";
         const multi = zoomList.length > 1;
-        if (zoomPrevBtn) zoomPrevBtn.style.display = multi ? "block" : "none";
-        if (zoomNextBtn) zoomNextBtn.style.display = multi ? "block" : "none";
+        if (zoomNavRow) zoomNavRow.style.display = multi ? "flex" : "none";
+        if (zoomPrevBtn) zoomPrevBtn.style.display = multi ? "inline-flex" : "none";
+        if (zoomNextBtn) zoomNextBtn.style.display = multi ? "inline-flex" : "none";
         if (zoomCounter) {
           zoomCounter.style.display = multi ? "inline-block" : "none";
           zoomCounter.textContent = (zoomIdx + 1) + " / " + zoomList.length;
@@ -21064,6 +21131,7 @@
           resetZoom();
           if (Date.now() - (window.__zoomMultiAt || 0) > 500) {
             zoomList = [];
+            if (zoomNavRow) zoomNavRow.style.display = "none";
             if (zoomPrevBtn) zoomPrevBtn.style.display = "none";
             if (zoomNextBtn) zoomNextBtn.style.display = "none";
             if (zoomCounter) zoomCounter.style.display = "none";
@@ -23299,6 +23367,178 @@
           }
         };
       }
+    })();
+
+    // === ✏️ 상품 상세페이지 관리자 수정 창 (관리자 전용 · 일반 상품) ===
+    //  · 상세페이지의 [✏️ 수정하기] 버튼으로만 열리고, 비관리자(adminUnlocked=false)는 절대 열 수 없습니다
+    (function initDetailProdEditModal() {
+      const modal = document.getElementById("detailProdEditModal");
+      if (!modal) return;
+      const closeBtn = document.getElementById("detailProdEditCloseBtn");
+      const cancelBtn = document.getElementById("detailProdEditCancelBtn");
+      const saveBtn = document.getElementById("detailProdEditSaveBtn");
+      const nameEl = document.getElementById("detailProdEditName");
+      const msgEl = document.getElementById("detailProdEditMsg");
+      const codeIn = document.getElementById("detailEditCode");
+      const titleIn = document.getElementById("detailEditTitle");
+      const specIn = document.getElementById("detailEditSpec");
+      const halfIn = document.getElementById("detailEditHalf");
+      const stepIn = document.getElementById("detailEditStep");
+      const boxIn = document.getElementById("detailEditBox");
+      const priceIn = document.getElementById("detailEditPrice");
+      const stockIn = document.getElementById("detailEditStock");
+      const catIn = document.getElementById("detailEditCat");
+      const pBuyIn = document.getElementById("detailEditPBuy");
+      const pFreeIn = document.getElementById("detailEditPFree");
+      const gridEl = document.getElementById("detailEditImgsGrid");
+      const fileEl = document.getElementById("detailEditImgFile");
+      const addLbl = document.getElementById("detailEditImgAddLabel");
+      const PROF_CATS = ["텀블러", "미니용", "중형용", "사물함", "기타", "부품", "입고예정", "예약방"];
+      let editingId = "";
+      let curImgs = [];
+      let busy = false;
+
+      function drawImgs() {
+        if (!gridEl) return;
+        gridEl.innerHTML = "";
+        curImgs.forEach((src, i) => {
+          const wrap = document.createElement("div");
+          wrap.style.cssText = "position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;border:1.5px solid #cbd5e1;background:#f8fafc;";
+          const im = document.createElement("img");
+          im.src = src;
+          im.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
+          if (i === 0) {
+            const tag = document.createElement("span");
+            tag.textContent = "대표";
+            tag.style.cssText = "position:absolute;left:4px;bottom:4px;padding:1px 5px;border-radius:5px;background:rgba(37,99,235,0.9);color:#fff;font-size:10px;font-weight:900;";
+            wrap.appendChild(tag);
+          } else {
+            const mk = document.createElement("button");
+            mk.type = "button"; mk.textContent = "대표로";
+            mk.style.cssText = "position:absolute;left:4px;bottom:4px;padding:3px 7px;border-radius:6px;border:none;background:rgba(29,78,216,0.92);color:#fff;font-size:11px;font-weight:900;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,0.3);";
+            mk.onclick = () => { const picked = curImgs.splice(i, 1)[0]; curImgs.unshift(picked); drawImgs(); };
+            wrap.appendChild(mk);
+          }
+          const del = document.createElement("button");
+          del.type = "button"; del.textContent = "✕";
+          del.style.cssText = "position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:999px;border:none;background:rgba(220,38,38,0.92);color:#fff;font-size:12px;font-weight:900;cursor:pointer;";
+          del.onclick = () => { curImgs.splice(i, 1); drawImgs(); };
+          wrap.appendChild(im); wrap.appendChild(del);
+          gridEl.appendChild(wrap);
+        });
+        if (addLbl) addLbl.style.display = curImgs.length >= 3 ? "none" : "flex";
+      }
+
+      async function handleFiles(files) {
+        if (!files || !files.length) return;
+        const remain = Math.max(0, 3 - curImgs.length);
+        for (const f of Array.from(files).slice(0, remain)) {
+          try {
+            const out = (typeof window.__compressProdImageFile === "function") ? await window.__compressProdImageFile(f) : "";
+            if (!out) continue;
+            if (typeof out === "string" && out.startsWith("data:image/") && typeof window.__uploadToMediaStorage === "function") {
+              let up = null;
+              try { up = await window.__uploadToMediaStorage(out, "prod"); } catch (_) {}
+              curImgs.push(up || out);
+            } else {
+              curImgs.push(out);
+            }
+          } catch (_) {}
+        }
+        drawImgs();
+      }
+      if (fileEl) fileEl.onchange = async (ev) => {
+        await handleFiles((ev.target && ev.target.files) || []);
+        fileEl.value = "";
+      };
+      document.querySelectorAll("[data-detail-promo]").forEach(btn => {
+        btn.onclick = () => {
+          const v = btn.getAttribute("data-detail-promo");
+          if (v === "2+1") { if (pBuyIn) pBuyIn.value = 2; if (pFreeIn) pFreeIn.value = 1; }
+          else if (v === "3+1") { if (pBuyIn) pBuyIn.value = 3; if (pFreeIn) pFreeIn.value = 1; }
+          else { if (pBuyIn) pBuyIn.value = 0; if (pFreeIn) pFreeIn.value = 0; }
+        };
+      });
+      function closeModal() { modal.classList.remove("open"); busy = false; }
+      if (closeBtn) closeBtn.onclick = closeModal;
+      if (cancelBtn) cancelBtn.onclick = closeModal;
+      modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+
+      window.__openDetailProdEditModal = function (pid) {
+        if (!adminUnlocked) return;
+        const p = getMergedProducts().find(x => String(x.id) === String(pid));
+        if (!p || !codeIn) return;
+        editingId = String(p.id);
+        if (nameEl) nameEl.textContent = (p.code ? "[" + p.code + "] " : "") + (p.title || "");
+        codeIn.value = p.code || "";
+        titleIn.value = p.title || "";
+        specIn.value = (p.spec && String(p.spec).trim()) ? String(p.spec) : "";
+        halfIn.value = Math.max(0, Number(p.halfBoxQty) || 0);
+        stepIn.value = Math.max(1, Number(p.stepQty) || 1);
+        boxIn.value = Math.max(0, Number(p.boxQty) || 0);
+        priceIn.value = Number(p.price) || 0;
+        stockIn.value = (p.stock !== null && p.stock !== undefined && p.stock !== "") ? p.stock : "";
+        const catNow = String(p.category || "").trim();
+        catIn.value = PROF_CATS.includes(catNow) ? catNow : "기타";
+        pBuyIn.value = Math.max(0, Number(p.promoBuy) || 0);
+        pFreeIn.value = Math.max(0, Number(p.promoFree) || 0);
+        curImgs = getProdImgs(p).slice(0, 3);
+        drawImgs();
+        if (msgEl) msgEl.textContent = "";
+        modal.classList.add("open");
+      };
+
+      if (saveBtn) saveBtn.onclick = async () => {
+        if (!adminUnlocked) return;
+        if (!editingId || busy) return;
+        busy = true;
+        const doneBusy = (typeof window.setBtnBusy === "function") ? window.setBtnBusy(saveBtn, "⏳ 저장 중...") : null;
+        try {
+          const pid = editingId;
+          const newCode = codeIn.value.trim();
+          const newTitle = titleIn.value.trim();
+          const rawSpec = specIn.value.trim();
+          const newSpec = /^소박\(\s*\)\s*\/\s*완박\(\s*\)$/.test(rawSpec) ? "" : rawSpec;
+          const halfBoxQty = Math.max(0, Number(halfIn.value) || 0);
+          const stepQty = Math.max(0, Number(stepIn.value) || 0);
+          const boxQty = Math.max(0, Number(boxIn.value) || 0);
+          const price = priceIn.value;
+          const stockVal = stockIn.value.trim();
+          const newCat = catIn.value;
+          const pBuy = Math.max(0, Number(pBuyIn.value) || 0);
+          const pFree = Math.max(0, Number(pFreeIn.value) || 0);
+          if (!newTitle) { if (msgEl) msgEl.textContent = "⚠️ 상품명을 입력해 주세요."; if (typeof doneBusy === "function") doneBusy(); busy = false; return; }
+          if (typeof window.__uploadToMediaStorage === "function") {
+            for (let i = 0; i < curImgs.length; i++) {
+              if (typeof curImgs[i] === "string" && curImgs[i].startsWith("data:image/")) {
+                try { const up = await window.__uploadToMediaStorage(curImgs[i], "prod"); if (up) curImgs[i] = up; } catch (_) {}
+              }
+            }
+          }
+          const beforeP = getMergedProducts().find(x => String(x.id) === pid);
+          const beforeCode = beforeP ? String(beforeP.code || "") : "";
+          saveProdConfig(pid, stepQty + "개 단위", price, stepQty, boxQty, stockVal === "" ? null : Number(stockVal), undefined, newTitle, newCode, pBuy, pFree, curImgs, newSpec, halfBoxQty, newCat);
+          // 상세페이지가 보고 있던 상품이면 상품코드가 바뀌어도 상세 화면을 그대로 유지합니다
+          try {
+            if (focusItemCode && (String(focusItemCode) === beforeCode || String(focusItemCode) === pid)) focusItemCode = newCode || pid;
+          } catch (_) {}
+          let savedOk = true;
+          try {
+            if (typeof window.flushOrderKV === "function") await window.flushOrderKV();
+            savedOk = !window.__ordKvFailed;
+          } catch (_) { savedOk = false; }
+          if (typeof doneBusy === "function") doneBusy();
+          busy = false;
+          if (!savedOk) { if (msgEl) msgEl.textContent = "⚠️ 서버에 아직 저장되지 않았어요 · 인터넷을 확인하고 다시 저장을 눌러 주세요."; return; }
+          closeModal();
+          try { render(); } catch (_) {}
+          showToast("✅ 상품 정보를 저장했어요");
+        } catch (err) {
+          busy = false;
+          if (typeof doneBusy === "function") doneBusy();
+          if (msgEl) msgEl.textContent = "⚠️ 저장 중 오류가 났어요 · " + ((err && err.message) || "다시 시도해 주세요");
+        }
+      };
     })();
 
     // === 👀 예약방 손님 화면 미리보기 (관리자 전용 테스트 · 실제 손님에게는 아직 안 보임) ===
