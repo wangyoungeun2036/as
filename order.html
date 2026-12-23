@@ -8669,20 +8669,31 @@
       const moreBtn = document.getElementById("prodLoadMoreBtn");
       if (moreBtn) {
         const loadNextChunk = () => {
-          const sy = window.scrollY;
+          // 실제 스크롤 컨테이너는 #appScrollWrap — window 스크롤이 아님
+          const sc = document.getElementById("appScrollWrap");
+          const sy = sc ? sc.scrollTop : window.scrollY;
           window.__prodRenderLimit = (Number(window.__prodRenderLimit) || 40) + 40;
           renderOrderTab();
-          try { window.scrollTo(0, sy); } catch (_) {}
+          const applyScroll = () => {
+            try {
+              const curSc = document.getElementById("appScrollWrap") || sc;
+              if (curSc) curSc.scrollTop = sy;
+              else window.scrollTo(0, sy);
+            } catch (_) {}
+          };
+          requestAnimationFrame(applyScroll);
+          setTimeout(applyScroll, 30);
         };
         moreBtn.onclick = loadNextChunk;
         if ("IntersectionObserver" in window) {
           if (window.__prodMoreObs) { try { window.__prodMoreObs.disconnect(); } catch (_) {} }
+          const scRoot = document.getElementById("appScrollWrap");
           window.__prodMoreObs = new IntersectionObserver((entries) => {
             if (entries.some(en => en.isIntersecting)) {
               try { window.__prodMoreObs.disconnect(); } catch (_) {}
               loadNextChunk();
             }
-          }, { rootMargin: "320px 0px" });
+          }, { root: scRoot || null, rootMargin: "320px 0px" });
           window.__prodMoreObs.observe(moreBtn);
         }
       }
