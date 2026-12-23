@@ -997,9 +997,6 @@
         <span id="rsvQuickPhotoEmpty" style="font-size:13px;font-weight:900;color:#b45309;text-align:center;line-height:1.4;">사진을 올려 주세요</span>
         <span id="rsvQuickCode" style="display:none;position:absolute;left:8px;bottom:8px;background:rgba(255,255,255,0.92);color:#475569;font-size:10px;font-weight:900;padding:2px 6px;border-radius:6px;line-height:1.2;"></span>
       </div>
-      <button type="button" id="rsvQuickVoteBtn" aria-pressed="false" style="display:none;width:100%;margin-bottom:8px;padding:8px 10px;border-radius:10px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:13px;font-weight:900;cursor:pointer;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;">
-        <span>🗳️ 직원 투표</span><span id="rsvQuickVoteNum">0표</span><span id="rsvQuickVoteMark">☐ 눌러서 체크</span>
-      </button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
         <button type="button" id="rsvQuickCamBtn" style="padding:10px 8px;border-radius:11px;border:1.5px solid #f59e0b;background:#fef3c7;color:#92400e;font-size:13px;font-weight:900;cursor:pointer;">📸 사진 촬영</button>
         <button type="button" id="rsvQuickPickBtn" style="padding:10px 8px;border-radius:11px;border:1.5px solid #fcd34d;background:#fffbeb;color:#92400e;font-size:13px;font-weight:900;cursor:pointer;">🖼️ 앨범에서 선택</button>
@@ -1026,6 +1023,7 @@
         <span>손님 공개 (오픈 전 테스트용)</span>
       </label>
       <div style="font-size:11px;font-weight:800;color:#64748b;line-height:1.35;margin-top:6px;">관리자만 보임 · 손님에게 안 보여요</div>
+      <div id="rsvQuickGuestVote" style="display:none;font-size:11.5px;font-weight:900;color:#be185d;margin-top:4px;line-height:1.3;">손님 👍 0표</div>
       <div id="rsvQuickMsg" style="display:none;font-size:12px;font-weight:800;color:#b45309;margin-top:8px;line-height:1.35;"></div>
       <div style="display:flex;gap:8px;margin-top:12px;align-items:stretch;">
         <button type="button" id="rsvQuickDeleteBtn" style="display:none;flex:0 0 auto;padding:11px 12px;border-radius:11px;border:1.5px solid #fca5a5;background:#fef2f2;color:#dc2626;font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;">🗑️ 삭제</button>
@@ -3134,7 +3132,7 @@
     function sheetPhone(raw) { return normPhone(raw); }
     // === ☁️ Firestore 실시간 동기화 (웹 관리자에서 고친 값이 다른 기기·손님 화면으로 퍼짐) ===
     (function setupOrderFirestoreSync() {
-      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_gst_", "ord_refund_", "ord_addr_", "ord_phone_", "ord_bank", "ord_notice", "ord_client_codes", "ord_biz_ocr_", "ord_prod_order", "ord_rsv_vote_", "ord_rsv_formula"];
+      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_gst_", "ord_refund_", "ord_addr_", "ord_phone_", "ord_bank", "ord_notice", "ord_client_codes", "ord_biz_ocr_", "ord_prod_order", "ord_rsv_formula"];
       const isSyncKey = (k) => typeof k === "string" && SYNC_PREFIXES.some(p => k.startsWith(p));
       const origSet = Storage.prototype.setItem;
       const origRem = Storage.prototype.removeItem;
@@ -3146,15 +3144,14 @@
       let pending = null;
       let flushTimer = null;
       // entries({키:값 또는 null})를 공개(ORDER_PROD) / 관리자 전용(ORDER_ADMIN) 두 바구니로 나눕니다.
-      //  · 예약방·부품·입고예정 상품(ord_cprod_/ord_cfg_)과 예약방 투표(ord_rsv_vote_)는 ORDER_ADMIN으로 보내고
-      //    공개 ORDER_PROD 에는 보내지 않습니다.
+      //  · 예약방·부품·입고예정 상품(ord_cprod_/ord_cfg_)과 예약방 수식(ord_rsv_formula)은 ORDER_ADMIN으로 보내고
+      //    공개 ORDER_PROD 에는 보내지 않습니다. (직원 투표 ord_rsv_vote_* 는 UI 제거로 동기화하지 않음 · DB 기존 키는 그대로)
       //  · 상품 분류가 일반 ↔ 관리자 전용으로 바뀌면 같은 상품의 cfg·cprod 를 한쪽에 모아 저장하고
       //    반대쪽 네임스페이스의 옛 복사본에는 null 을 보내 지웁니다 (중복·잔존 방지).
       function splitKvByNamespace(entries) {
         const prod = {}, admin = {}, touchedPids = {};
         Object.keys(entries).forEach(function (k) {
           const v = (entries[k] === undefined) ? null : entries[k];
-          if (String(k).indexOf("ord_rsv_vote_") === 0) { admin[k] = v; return; }
           // 🧮 예약방 수식 설정(ord_rsv_formula)도 관리자 전용 ORDER_ADMIN에만 저장합니다 (공개 ORDER_PROD 금지)
           if (String(k).indexOf("ord_rsv_formula") === 0) { admin[k] = v; return; }
           const pid = kvProdIdOf(k);
@@ -3393,7 +3390,7 @@
           try { await window.__ordIdbReady; } catch (_) {}
           const pubData = await getKV("ORDER_PROD");
           if (!pubData || !Object.keys(pubData).length) return; // 서버 설정이 비어 있으면 이 기기 값을 지우지 않습니다
-          // 🔒 관리자 로그인 기기만 관리자 전용 네임스페이스(예약방·부품·입고예정·투표)를 추가로 읽어 합칩니다.
+          // 🔒 관리자 로그인 기기만 관리자 전용 네임스페이스(예약방·부품·입고예정)를 추가로 읽어 합칩니다.
           //    손님 기기는 ORDER_PROD 만 읽으므로 원가(costPrice)·예약방 데이터가 아예 내려오지 않습니다.
           let admData = null, admFailed = false;
           if (sessionStorage.getItem("ord_admin_pw")) {
@@ -6570,7 +6567,7 @@
       const c = String((p && p.category) || "").trim();
       return c === "입고예정" || c === "부품" || c === "예약방";
     }
-    // === 🔒 관리자 전용 KV(ORDER_ADMIN) — 예약방·부품·입고예정 상품과 예약방 투표 ===
+    // === 🔒 관리자 전용 KV(ORDER_ADMIN) — 예약방·부품·입고예정 상품과 예약방 수식 ===
     //  · 손님(비로그인)은 ORDER_PROD만 읽습니다 → 원가(costPrice)·예약방·부품 데이터가 아예 내려오지 않습니다.
     //  · 관리자 로그인 기기만 ORDER_ADMIN을 추가로 읽어서 병합합니다.
     const ADMIN_KV_NS = "ORDER_ADMIN";
@@ -6618,11 +6615,10 @@
       const cfgObj = kvJsonObj(localRawKv("ord_cfg_" + pid));
       return isAdminProdState(pid, cfgObj && cfgObj.category, cfgObj && cfgObj.code);
     }
-    // 키(ord_cprod_/ord_cfg_/ord_rsv_vote_)와 값(없으면 이 기기의 같은 상품 기록)으로
+    // 키(ord_cprod_/ord_cfg_)와 값(없으면 이 기기의 같은 상품 기록)으로
     // 이 키가 관리자 전용 ORDER_ADMIN에 있어야 하는지 판단합니다.
     function isAdminKvKey(k, val) {
       if (!k) return false;
-      if (String(k).indexOf("ord_rsv_vote_") === 0) return true;
       const pid = kvProdIdOf(k);
       if (!pid) return false;
       const isCfg = String(k).indexOf("ord_cfg_") === 0;
@@ -6637,124 +6633,9 @@
       if (!cd) cd = String((cpObj && cpObj.code) || "").trim();
       return leadingAdminCat(c) || leadingAdminCode(cd);
     }
-    // === 🗳️ 예약방 직원 투표 (관리자 기기별 1표 · 기기별 KV 키로 저장해 서로 덮어쓰지 않음) ===
-    //  · 키: ord_rsv_vote_<기기ID> = { [상품ID]: 1 } — 기기마다 자기 키만 쓰므로 동시에 눌러도 카운트가 덮이지 않습니다
-    //  · 합계는 이 기기에 내려받은 모든 ord_rsv_vote_* 키를 합산해서 표시합니다 (ORDER_PROD 동기화)
-    const RSV_VOTE_KEY_PREFIX = "ord_rsv_vote_";
-    function rsvVoteDeviceId() {
-      try {
-        if (typeof _getAdmDeviceId === "function") {
-          const id = String(_getAdmDeviceId() || "").trim();
-          if (id) return id;
-        }
-      } catch (_) {}
-      try {
-        let id = String(localStorage.getItem("adm_device_id") || "").trim();
-        if (!id) {
-          const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
-          let rnd = "";
-          try {
-            const arr = new Uint8Array(8);
-            crypto.getRandomValues(arr);
-            for (let i = 0; i < 8; i++) rnd += chars[arr[i] % chars.length];
-          } catch (_) {
-            for (let i = 0; i < 8; i++) rnd += chars[Math.floor(Math.random() * chars.length)];
-          }
-          id = "dev_" + rnd;
-          localStorage.setItem("adm_device_id", id);
-        }
-        return id;
-      } catch (_) {
-        return "dev_unknown";
-      }
-    }
-    function rsvVoteMyMap() {
-      try {
-        const raw = localStorage.getItem(RSV_VOTE_KEY_PREFIX + rsvVoteDeviceId());
-        const o = raw ? JSON.parse(raw) : null;
-        return (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
-      } catch (_) { return {}; }
-    }
-    function rsvVoteCountsAll() {
-      const counts = {};
-      try {
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (!k || k.indexOf(RSV_VOTE_KEY_PREFIX) !== 0) continue;
-          let o = null;
-          try { o = JSON.parse(localStorage.getItem(k) || "null"); } catch (_) {}
-          if (!o || typeof o !== "object") continue;
-          Object.keys(o).forEach(function (pid) {
-            if (pid && o[pid]) counts[pid] = (counts[pid] || 0) + 1;
-          });
-        }
-      } catch (_) {}
-      return counts;
-    }
-    function rsvVoteStateOf(pid, countsOpt, mineOpt) {
-      const counts = countsOpt || rsvVoteCountsAll();
-      const mine = mineOpt || rsvVoteMyMap();
-      return { count: Number(counts[pid]) || 0, voted: !!mine[pid] };
-    }
-    // 📊 직원 표수(ord_rsv_vote_*) + 손님 표수(reserve_votes) 합산 표시
-    function rsvVoteMergedCount(pid, stOpt) {
-      const st = stOpt || rsvVoteStateOf(pid);
-      const guest = (typeof window.__rsvGuestVoteCount === "function") ? window.__rsvGuestVoteCount(pid) : 0;
-      return { count: st.count + guest, staff: st.count, guest: guest, voted: st.voted };
-    }
-    function paintRsvVoteTile(btn, count, voted) {
-      if (!btn) return;
-      btn.setAttribute("aria-pressed", voted ? "true" : "false");
-      btn.textContent = (voted ? "☑ " : "☐ ") + count;
-      btn.style.background = voted ? "#16a34a" : "#fffbeb";
-      btn.style.borderColor = voted ? "#15803d" : "#d97706";
-      btn.style.color = voted ? "#ffffff" : "#b45309";
-      btn.style.boxShadow = voted ? "0 2px 8px rgba(22,163,74,0.45)" : "0 2px 6px rgba(0,0,0,0.22)";
-    }
-    function refreshRsvVoteDom(pid) {
-      const targetPid = String(pid || "");
-      const counts = rsvVoteCountsAll();
-      const mine = rsvVoteMyMap();
-      if (targetPid) {
-        const selPid = targetPid.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-        document.querySelectorAll('[data-rsv-vote="' + selPid + '"]').forEach(function (btn) {
-          const m = rsvVoteMergedCount(targetPid, rsvVoteStateOf(targetPid, counts, mine));
-          paintRsvVoteTile(btn, m.count, m.voted);
-        });
-      } else {
-        document.querySelectorAll("[data-rsv-vote]").forEach(function (btn) {
-          const p = btn.getAttribute("data-rsv-vote");
-          if (!p) return;
-          const m = rsvVoteMergedCount(p, rsvVoteStateOf(p, counts, mine));
-          paintRsvVoteTile(btn, m.count, m.voted);
-        });
-      }
-      try {
-        if (typeof window.__refreshRsvQuickVote === "function") window.__refreshRsvQuickVote(counts, mine);
-      } catch (_) {}
-    }
-    window.__rsvVoteMergedCount = rsvVoteMergedCount;
-    window.__refreshRsvVoteDom = refreshRsvVoteDom;
-    window.__rsvVoteState = rsvVoteStateOf;
-    window.__toggleRsvVote = function (pid) {
-      if (!adminUnlocked) return null;
-      pid = String(pid || "").trim();
-      if (!pid) return null;
-      const key = RSV_VOTE_KEY_PREFIX + rsvVoteDeviceId();
-      const map = rsvVoteMyMap();
-      const was = !!map[pid];
-      if (was) delete map[pid]; else map[pid] = 1;
-      try {
-        if (Object.keys(map).length) localStorage.setItem(key, JSON.stringify(map));
-        else localStorage.removeItem(key);
-      } catch (_) {}
-      refreshRsvVoteDom(pid);
-      try { if (typeof window.flushOrderKV === "function") window.flushOrderKV(); } catch (_) {}
-      return !was;
-    };
     // === 👍 손님 투표 집계 (손님용 reserve.html · Supabase reserve_votes) ===
     //  · 공개 RPC get_reserve_vote_counts('') → { ok:true, counts:{ [상품ID]: N }, my_votes:[] }
-    //  · 관리자 화면에서는 직원 투표(ord_rsv_vote_*)와 합산해 버튼에 하나의 총 표수로 표시합니다.
+    //  · 관리자 화면에서는 손님 표수만 읽기 전용(👍 N)으로 표시합니다. (직원 투표 없음)
     let __rsvGuestVoteCounts = {};
     let __rsvGuestVoteLoadedAt = 0;
     let __rsvGuestVoteLoading = false;
@@ -6785,6 +6666,23 @@
     }
     window.__rsvGuestVoteCount = rsvGuestVoteCount;
     window.__loadRsvGuestVoteCounts = loadRsvGuestVoteCounts;
+    // 📊 시장조사 카드·수정 창의 읽기 전용 손님 투표 표시(👍 N)만 갱신합니다
+    function refreshRsvGuestVoteDom() {
+      try {
+        document.querySelectorAll("[data-rsv-guest-vote]").forEach(function (el) {
+          const pid = el.getAttribute("data-rsv-guest-vote");
+          if (!pid) return;
+          const n = rsvGuestVoteCount(pid);
+          el.textContent = "👍 " + n;
+          el.setAttribute("aria-label", "손님 투표 " + n + "표 (읽기 전용)");
+          el.setAttribute("title", "손님 투표 " + n + "표 (읽기 전용)");
+        });
+      } catch (_) {}
+      try {
+        if (typeof window.__refreshRsvQuickGuestVote === "function") window.__refreshRsvQuickGuestVote();
+      } catch (_) {}
+    }
+    window.__refreshRsvGuestVoteDom = refreshRsvGuestVoteDom;
     function normalizeProdCategory(raw) {
       const s = String(raw || "").trim();
       if (s === "잡화") return "미니용";
@@ -8429,8 +8327,6 @@
       const isAdminOrderSort = Boolean(sessionStorage.getItem("ord_admin_pw")) && !focusedProd;
       const isGridView = !focusedProd;
       const isReserveTab = adminUnlocked && activeProdCategory === "예약방" && !focusedProd;
-      const rsvVoteCountsNow = isReserveTab ? rsvVoteCountsAll() : {};
-      const rsvMyVotesNow = isReserveTab ? rsvVoteMyMap() : {};
       const visibleSortIds = prods.filter(x => !isProdSoldOut(x)).map(x => String(x.id));
       let html = "";
       if (isReserveTab) {
@@ -8453,21 +8349,19 @@
             </div>
           </div>
         </div>`;
-        html += `<div id="reserveQuickPanel" style="margin:0 0 10px;padding:12px;border-radius:14px;border:2px solid #fcd34d;background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <div style="font-size:14.5px;font-weight:900;color:#92400e;">🗓️ 시장조사 빠른 등록</div>
-            <span style="font-size:11px;font-weight:900;color:#a16207;background:#fff;border:1px solid #fcd34d;border-radius:999px;padding:2px 8px;">관리자 전용 · 손님에게 안 보여요</span>
-          </div>
-          <div style="font-size:12px;font-weight:800;color:#92400e;margin-top:4px;line-height:1.4;">빈칸 두 번 탭 → 사진 촬영 → 자동 저장 → 원가(¥)·판매가(원)·박스 수량만 입력하면 돼요.<br>사진만 찍어 두면 ‘원가 미입력’으로 남아 있고, 나중에 눌러서 고칠 수 있어요.</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;">
-            <button type="button" data-rsv-new-cam="1" style="padding:11px 8px;border-radius:11px;border:0;background:#d97706;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;">📸 사진 촬영해서 등록</button>
-            <button type="button" data-rsv-new-album="1" style="padding:11px 8px;border-radius:11px;border:1.5px solid #f59e0b;background:#fff;color:#92400e;font-size:13.5px;font-weight:900;cursor:pointer;">🖼️ 앨범에서 고르기</button>
-          </div>
-        </div>`;
       }
       html += isGridView
         ? `<div class="prod-grid-test" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">`
         : `<div class="prod-list">`;
+      // 🗓️ 예약방 탭 빈 자리 슬롯 — 그리드 맨 위(첫 줄)에 두고, 두 번 탭하면 사진 등록 창이 열립니다
+      if (isReserveTab && !qTrim) {
+        for (let rsvSlotIdx = 0; rsvSlotIdx < 3; rsvSlotIdx++) {
+          html += `<div data-rsv-empty="1" role="button" tabindex="0" aria-label="빈칸 두 번 탭해서 사진 등록" style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:100%;aspect-ratio:1/1;border-radius:10px;border:2px dashed #f59e0b;background:repeating-linear-gradient(135deg,#fffbeb 0 10px,#fef3c7 10px 20px);color:#92400e;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;">
+            <span style="font-size:28px;font-weight:900;line-height:1;color:#d97706;">＋</span>
+            <span style="font-size:10.5px;font-weight:900;line-height:1.3;text-align:center;background:rgba(255,255,255,0.8);padding:2px 6px;border-radius:6px;">빈칸 2번 탭<br>→ 사진 촬영</span>
+          </div>`;
+        }
+      }
       renderProds.forEach((p, prodIdx) => {
         const q = cart[p.id] || 0;
         const step = p.stepQty || 1;
@@ -8528,11 +8422,10 @@
                 rsvSaleText = "예상 " + rsvEstRes.estPrice.toLocaleString("ko-KR") + "원";
               }
               const rsvSaleUnknown = (rsvSaleText === "가격 미정");
-              const rsvVoteSt = rsvVoteStateOf(p.id, rsvVoteCountsNow, rsvMyVotesNow);
-              const rsvVoteMergedN = rsvVoteSt.count + rsvGuestVoteCount(p.id);
+              const rsvGuestN = rsvGuestVoteCount(p.id);
               html += `<div data-rsv-tile="${escapeHtml(p.id)}" data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-cat="예약방" role="button" tabindex="0" aria-label="시장조사 상품 수정" style="position:relative;display:${isMatch ? 'block' : 'none'};width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#fffbeb;border:1px solid #fcd34d;box-shadow:0 2px 8px rgba(180,83,9,0.12);cursor:pointer;-webkit-tap-highlight-color:transparent;">
                 ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="${prodIdx < 18 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#92400e;padding:4px;">사진 없음</div>`}
-                <button type="button" data-rsv-vote="${escapeHtml(p.id)}" aria-pressed="${rsvVoteSt.voted ? 'true' : 'false'}" aria-label="직원 투표 (직원+손님 합산)" title="직원+손님 합산 표수 · 누르면 내 직원 투표 토글" style="position:absolute;right:3px;bottom:3px;z-index:4;border:1.5px solid ${rsvVoteSt.voted ? '#15803d' : '#d97706'};border-radius:999px;padding:2px 5px;font-size:11px;font-weight:900;line-height:1.2;letter-spacing:-0.03em;display:flex;align-items:center;gap:1px;cursor:pointer;white-space:nowrap;background:${rsvVoteSt.voted ? '#16a34a' : '#fffbeb'};color:${rsvVoteSt.voted ? '#ffffff' : '#b45309'};box-shadow:${rsvVoteSt.voted ? '0 2px 8px rgba(22,163,74,0.45)' : '0 2px 6px rgba(0,0,0,0.22)'};-webkit-tap-highlight-color:transparent;">${rsvVoteSt.voted ? '☑' : '☐'} ${rsvVoteMergedN}</button>
+                <span data-rsv-guest-vote="${escapeHtml(p.id)}" aria-label="손님 투표 ${rsvGuestN}표 (읽기 전용)" title="손님 투표 ${rsvGuestN}표 (읽기 전용)" style="position:absolute;right:3px;bottom:3px;z-index:4;display:inline-flex;align-items:center;gap:1px;border-radius:999px;padding:2px 6px;font-size:10.5px;font-weight:900;line-height:1.2;letter-spacing:-0.02em;white-space:nowrap;background:#fff1f2;color:#be185d;border:1px solid #f472b6;box-shadow:0 1px 4px rgba(0,0,0,0.16);pointer-events:auto;cursor:default;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;">👍 ${rsvGuestN}</span>
                 <div aria-hidden="true" data-rsv-price-badge="1" style="position:absolute;left:3px;bottom:3px;z-index:3;width:fit-content;max-width:calc(100% - 42px);box-sizing:border-box;background:rgba(15,23,42,0.62);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;padding:2px 4px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,0.22);pointer-events:none;display:flex;flex-direction:column;gap:0px;min-width:0;">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:2px;min-width:0;">
                     <span data-rsv-cost="1" style="font-size:8.5px;font-weight:800;line-height:1.15;color:rgba(255,255,255,0.78);letter-spacing:-0.03em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;">${escapeHtml(rsvCostText)}</span>
@@ -8671,15 +8564,6 @@
             </div>
           </div>`;
       });
-      // 🗓️ 예약방 탭 빈 자리 슬롯 — 두 번 탭하면 사진 등록 창이 열립니다
-      if (isReserveTab && !qTrim) {
-        for (let rsvSlotIdx = 0; rsvSlotIdx < 3; rsvSlotIdx++) {
-          html += `<div data-rsv-empty="1" role="button" tabindex="0" aria-label="빈칸 두 번 탭해서 사진 등록" style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:100%;aspect-ratio:1/1;border-radius:10px;border:2px dashed #f59e0b;background:repeating-linear-gradient(135deg,#fffbeb 0 10px,#fef3c7 10px 20px);color:#92400e;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;">
-            <span style="font-size:28px;font-weight:900;line-height:1;color:#d97706;">＋</span>
-            <span style="font-size:10.5px;font-weight:900;line-height:1.3;text-align:center;background:rgba(255,255,255,0.8);padding:2px 6px;border-radius:6px;">빈칸 2번 탭<br>→ 사진 촬영</span>
-          </div>`;
-        }
-      }
       html += `</div>`;
       if (hasMoreProds) {
         html += `<div id="prodLoadMoreWrap" style="margin:12px 0 4px;text-align:center;"><button type="button" id="prodLoadMoreBtn" class="btn btn-ghost" style="width:100%;padding:12px;font-size:13.5px;font-weight:800;border-radius:12px;border:1.5px dashed #93c5fd;color:#1d4ed8;background:#eff6ff;">📦 상품 더 보기 (${renderProds.length} / ${matchedProds.length}개)</button></div>`;
@@ -8722,20 +8606,6 @@
         if (!adminUnlocked) return;
         if (typeof window.__pickReservePhoto === "function") window.__pickReservePhoto(editId || "", mode || "camera");
       };
-      document.querySelectorAll("[data-rsv-new-cam]").forEach(btn => {
-        btn.onclick = () => __rsvOpenPicker("camera", "");
-      });
-      document.querySelectorAll("[data-rsv-new-album]").forEach(btn => {
-        btn.onclick = () => __rsvOpenPicker("album", "");
-      });
-      document.querySelectorAll("[data-rsv-vote]").forEach(btn => {
-        btn.onclick = (e) => {
-          e.preventDefault(); e.stopPropagation();
-          if (!adminUnlocked) return;
-          const pid = btn.getAttribute("data-rsv-vote");
-          if (typeof window.__toggleRsvVote === "function") window.__toggleRsvVote(pid);
-        };
-      });
       document.querySelectorAll("[data-rsv-edit]").forEach(btn => {
         btn.onclick = (e) => {
           e.preventDefault(); e.stopPropagation();
@@ -8744,10 +8614,10 @@
           if (typeof window.__openReserveQuickModal === "function") window.__openReserveQuickModal({ editId: pid });
         };
       });
-      // 🗓️ 예약방 카드 본체(사진)를 탭해도 수정 창이 열립니다 (연필·투표 버튼은 위에서 따로 처리)
+      // 🗓️ 예약방 카드 본체(사진)를 탭해도 수정 창이 열립니다 (연필은 위에서 따로 처리 · 손님 투표 👍 표시는 읽기 전용이라 아무 동작 없음)
       document.querySelectorAll("[data-rsv-tile]").forEach(tile => {
         tile.onclick = (e) => {
-          if (e.target && e.target.closest && (e.target.closest("[data-rsv-edit]") || e.target.closest("[data-rsv-vote]"))) return;
+          if (e.target && e.target.closest && (e.target.closest("[data-rsv-edit]") || e.target.closest("[data-rsv-guest-vote]"))) return;
           if (!adminUnlocked) return;
           const pid = tile.getAttribute("data-rsv-tile");
           if (typeof window.__openReserveQuickModal === "function") window.__openReserveQuickModal({ editId: pid });
@@ -8845,10 +8715,10 @@
           if (typeof window.__openRsvOrderMgr === "function") window.__openRsvOrderMgr();
         };
       }
-      // 👍 손님 투표 수(예약주문서 · get_reserve_vote_counts) 를 불러와 카드 버튼에 직원+손님 합산 표수 반영
+      // 👍 손님 투표 수(예약주문서 · get_reserve_vote_counts) 를 불러와 카드 우하단 읽기 전용 '👍 N' 에 반영
       if (isReserveTab && typeof loadRsvGuestVoteCounts === "function") {
         loadRsvGuestVoteCounts(false, function () {
-          try { refreshRsvVoteDom(); } catch (_) {}
+          try { refreshRsvGuestVoteDom(); } catch (_) {}
         });
       }
 
@@ -20896,7 +20766,7 @@
       try { updateSearchFab(); } catch (_) {}
       refreshPendingBadge();
       try { refreshHistoryFab(); } catch (_) {}
-      try { if (typeof window.__refreshRsvQuickVote === "function") window.__refreshRsvQuickVote(); } catch (_) {}
+      try { if (typeof window.__refreshRsvQuickGuestVote === "function") window.__refreshRsvQuickGuestVote(); } catch (_) {}
       updateCartBar();
     }
 
@@ -22996,36 +22866,20 @@
       const pickBtn = document.getElementById("rsvQuickPickBtn");
       const codeEl = document.getElementById("rsvQuickCode");
       const deleteBtn = document.getElementById("rsvQuickDeleteBtn");
-      const voteBtn = document.getElementById("rsvQuickVoteBtn");
-      const voteNumEl = document.getElementById("rsvQuickVoteNum");
-      const voteMarkEl = document.getElementById("rsvQuickVoteMark");
+      const guestVoteEl = document.getElementById("rsvQuickGuestVote");
       let editingId = "";
       let imgVal = "";
       let pendingCtx = null;
       let pendingNewId = "";
       let busy = false;
 
-      // 🗳️ 수정 모달의 직원 투표 토글 — openModal/토글/동기화 때 표시를 갱신합니다
-      window.__refreshRsvQuickVote = function (countsOpt, mineOpt) {
-        if (!voteBtn) return;
-        if (!editingId || !adminUnlocked) { voteBtn.style.display = "none"; return; }
-        const st = (typeof window.__rsvVoteState === "function") ? window.__rsvVoteState(editingId, countsOpt, mineOpt) : { count: 0, voted: false };
-        const mst = (typeof window.__rsvVoteMergedCount === "function") ? window.__rsvVoteMergedCount(editingId, st) : st;
-        voteBtn.style.display = "flex";
-        voteBtn.setAttribute("aria-pressed", mst.voted ? "true" : "false");
-        if (voteNumEl) voteNumEl.textContent = mst.count + "표";
-        if (voteMarkEl) voteMarkEl.textContent = mst.voted ? "☑ 내가 체크함" : "☐ 눌러서 체크";
-        voteBtn.style.background = mst.voted ? "#16a34a" : "#f8fafc";
-        voteBtn.style.borderColor = mst.voted ? "#15803d" : "#cbd5e1";
-        voteBtn.style.color = mst.voted ? "#fff" : "#334155";
+      // 📊 수정 모달의 손님 투표 수 — 읽기 전용 한 줄 텍스트만 표시합니다 (직원 투표 없음)
+      window.__refreshRsvQuickGuestVote = function () {
+        if (!guestVoteEl) return;
+        if (!editingId || !adminUnlocked) { guestVoteEl.style.display = "none"; return; }
+        guestVoteEl.textContent = "손님 👍 " + rsvGuestVoteCount(editingId) + "표";
+        guestVoteEl.style.display = "block";
       };
-      if (voteBtn) {
-        voteBtn.onclick = function (e) {
-          e.preventDefault(); e.stopPropagation();
-          if (!adminUnlocked) return;
-          if (editingId && typeof window.__toggleRsvVote === "function") window.__toggleRsvVote(editingId);
-        };
-      }
 
       // 사진 압축(220KB 이하) + media 업로드 — 관리자 탭을 열지 않고 예약방만 봐도 동작하도록 여기에 따로 둡니다
       function compressReserveImageFile(file) {
@@ -23230,7 +23084,7 @@
         }
         updateRsvQuickCalc();
         modal.classList.add("open");
-        try { window.__refreshRsvQuickVote(); } catch (_) {}
+        try { window.__refreshRsvQuickGuestVote(); } catch (_) {}
         if (opts.focusCost) setTimeout(() => { try { costIn.focus(); } catch (_) {} }, 80);
       }
       function closeModal() {
@@ -23626,7 +23480,6 @@
         const orders = st.orders;
         const active = orders.filter(o => o.status !== "취소");
         headInfoEl.textContent = "전체 " + orders.length + "건 · 취소 제외 " + active.length + "건 · 취소 건은 합계에서 빠져요";
-        const staffVotes = (typeof rsvVoteCountsAll === "function") ? rsvVoteCountsAll() : {};
         const agg = {};
         active.forEach(function (o) {
           o.items.forEach(function (x) {
@@ -23647,9 +23500,8 @@
         bodyEl.innerHTML = rows.map(function (r, i) {
           const people = Object.keys(r.who).length;
           const extra = r.boxQty > 0 ? ("1박스 = " + r.boxQty + "개") : "";
-          const staffN = Math.max(0, Math.round(Number(staffVotes[r.id]) || 0));
           const guestN = (typeof rsvGuestVoteCount === "function") ? rsvGuestVoteCount(r.id) : 0;
-          const voteLine = "👍 총 " + (staffN + guestN) + "표";
+          const voteLine = "👍 총 " + guestN + "표";
           return '<div data-rsv-sum-row="1" style="display:flex;align-items:center;gap:9px;padding:10px 11px;margin-bottom:6px;border-radius:12px;border:1.5px solid #fde68a;background:#fffdf5;">' +
             '<span style="flex:0 0 auto;width:24px;height:24px;border-radius:8px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:11.5px;font-weight:900;display:flex;align-items:center;justify-content:center;">' + (i + 1) + '</span>' +
             '<span style="min-width:0;flex:1 1 auto;">' +
@@ -23791,7 +23643,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261223-13";
+      const APP_BUILD_VER = "20261223-14";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
