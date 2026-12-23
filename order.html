@@ -3071,6 +3071,44 @@
       // 짧은 시간에 여러 키가 바뀌면 한 번에 모아 저장합니다 (트랜잭션 충돌 줄이기)
       let pending = null;
       let flushTimer = null;
+      // entries({키:값 또는 null})를 공개(ORDER_PROD) / 관리자 전용(ORDER_ADMIN) 두 바구니로 나눕니다.
+      //  · 예약방·부품·입고예정 상품(ord_cprod_/ord_cfg_)과 예약방 투표(ord_rsv_vote_)는 ORDER_ADMIN으로 보내고
+      //    공개 ORDER_PROD 에는 보내지 않습니다.
+      //  · 상품 분류가 일반 ↔ 관리자 전용으로 바뀌면 같은 상품의 cfg·cprod 를 한쪽에 모아 저장하고
+      //    반대쪽 네임스페이스의 옛 복사본에는 null 을 보내 지웁니다 (중복·잔존 방지).
+      function splitKvByNamespace(entries) {
+        const prod = {}, admin = {}, touchedPids = {};
+        Object.keys(entries).forEach(function (k) {
+          const v = (entries[k] === undefined) ? null : entries[k];
+          if (String(k).indexOf("ord_rsv_vote_") === 0) { admin[k] = v; return; }
+          const pid = kvProdIdOf(k);
+          if (!pid) { prod[k] = v; return; }
+          if (v === null) {
+            // 어느 네임스페이스에 있던 키인지 몰라도 되게 양쪽 모두 null (없는 키 삭제는 서버가 조용히 넘어갑니다)
+            prod[k] = null;
+            admin[k] = null;
+            return;
+          }
+          touchedPids[pid] = true;
+        });
+        Object.keys(touchedPids).forEach(function (pid) {
+          const adminOnly = isAdminProdIdNow(pid);
+          const target = adminOnly ? admin : prod;
+          const other = adminOnly ? prod : admin;
+          ["ord_cfg_" + pid, "ord_cprod_" + pid].forEach(function (k) {
+            const lv = localRawKv(k);
+            if (lv === null || lv === undefined) return;
+            target[k] = String(lv);
+            other[k] = null;
+          });
+        });
+        // 관리자 전용 데이터가 바뀌면 ORDER_PROD 에 작은 신호 키를 한 번 써서 ping.prod_ver 를 올립니다
+        // (ORDER_ADMIN 쓰기만으로는 ping.prod_ver 가 안 올라가서 다른 관리자 기기가 새 값을 받지 못함)
+        if (Object.keys(admin).some(function (k) { return admin[k] !== null && admin[k] !== undefined; })) {
+          prod["ord_admin_sync"] = String(Date.now());
+        }
+        return { prod: prod, admin: admin };
+      }
       async function flushKV() {
         flushTimer = null;
         const entries = pending;
@@ -3079,7 +3117,9 @@
         const adminPw = sessionStorage.getItem("ord_admin_pw") || "";
         if (!adminPw) return; // 손님 기기에서는 서버 설정을 건드리지 않습니다
         try {
-          await setKV("ORDER_PROD", entries);
+          const plan = splitKvByNamespace(entries);
+          if (Object.keys(plan.prod).length) await setKV("ORDER_PROD", plan.prod);
+          if (Object.keys(plan.admin).length) await setKV("ORDER_ADMIN", plan.admin);
           window.__ordKvFailed = false;
         } catch (e) {
           // 저장 실패 — 값은 여기 남겨 두고 잠시 뒤 다시 올립니다 (조용히 사라지지 않게)
@@ -3275,8 +3315,18 @@
       window.pullOrderMeta = async function() {
         try {
           try { await window.__ordIdbReady; } catch (_) {}
-          const data = await getKV("ORDER_PROD");
-          if (!data || !Object.keys(data).length) return; // 서버 설정이 비어 있으면 이 기기 값을 지우지 않습니다
+          const pubData = await getKV("ORDER_PROD");
+          if (!pubData || !Object.keys(pubData).length) return; // 서버 설정이 비어 있으면 이 기기 값을 지우지 않습니다
+          // 🔒 관리자 로그인 기기만 관리자 전용 네임스페이스(예약방·부품·입고예정·투표)를 추가로 읽어 합칩니다.
+          //    손님 기기는 ORDER_PROD 만 읽으므로 원가(costPrice)·예약방 데이터가 아예 내려오지 않습니다.
+          let admData = null, admFailed = false;
+          if (sessionStorage.getItem("ord_admin_pw")) {
+            try {
+              admData = await getKV(ADMIN_KV_NS);
+              if (!admData || typeof admData !== "object") admFailed = true;
+            } catch (_) { admFailed = true; }
+          }
+          const data = Object.assign({}, pubData, admData || {});
           window.__ordSyncingFromRemote = true;
           try { localStorage.setItem("ord_prod_cache_ok", "1"); } catch (_) {}
           try {
@@ -3300,20 +3350,23 @@
               }
             });
             // 🔥 서버에서 지워진 키(주문 삭제 복구·상품 삭제 해제 등)는 이 기기에서도 지웁니다
-            const stale = [];
-            for (let i = 0; i < localStorage.length; i++) {
-              const k = localStorage.key(i);
-              if (!k || !isSyncKey(k)) continue;
-              if (Object.prototype.hasOwnProperty.call(data, k)) continue;
-              if (pending && Object.prototype.hasOwnProperty.call(pending, k)) continue;
-              stale.push(k);
+            //  · 관리자 전용 읽기가 실패했을 때는 관리자 키를 지우지 않습니다 (일시 오류로 사라지지 않게)
+            if (!admFailed) {
+              const stale = [];
+              for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (!k || !isSyncKey(k)) continue;
+                if (Object.prototype.hasOwnProperty.call(data, k)) continue;
+                if (pending && Object.prototype.hasOwnProperty.call(pending, k)) continue;
+                stale.push(k);
+              }
+              stale.forEach(k => origRem.call(localStorage, k));
+              Object.keys(window.__ordProdCache || {}).forEach(k => {
+                if (Object.prototype.hasOwnProperty.call(data, k)) return;
+                if (pending && Object.prototype.hasOwnProperty.call(pending, k)) return;
+                window.__ordCprodDel(k);
+              });
             }
-            stale.forEach(k => origRem.call(localStorage, k));
-            Object.keys(window.__ordProdCache || {}).forEach(k => {
-              if (Object.prototype.hasOwnProperty.call(data, k)) return;
-              if (pending && Object.prototype.hasOwnProperty.call(pending, k)) return;
-              window.__ordCprodDel(k);
-            });
           } finally {
             window.__ordSyncingFromRemote = false;
           }
@@ -6441,6 +6494,73 @@
       const c = String((p && p.category) || "").trim();
       return c === "입고예정" || c === "부품" || c === "예약방";
     }
+    // === 🔒 관리자 전용 KV(ORDER_ADMIN) — 예약방·부품·입고예정 상품과 예약방 투표 ===
+    //  · 손님(비로그인)은 ORDER_PROD만 읽습니다 → 원가(costPrice)·예약방·부품 데이터가 아예 내려오지 않습니다.
+    //  · 관리자 로그인 기기만 ORDER_ADMIN을 추가로 읽어서 병합합니다.
+    const ADMIN_KV_NS = "ORDER_ADMIN";
+    const PUBLIC_KV_NS = "ORDER_PROD";
+    function leadingAdminCat(cat) {
+      const c = String(cat || "").trim();
+      return c === "입고예정" || c === "부품" || c === "예약방";
+    }
+    function leadingAdminCode(code) {
+      return /^RSV-/i.test(String(code || "").trim());
+    }
+    function kvJsonObj(raw) {
+      if (raw === null || raw === undefined) return null;
+      if (typeof raw === "object") return raw;
+      try { const o = JSON.parse(String(raw)); return (o && typeof o === "object") ? o : null; } catch (_) { return null; }
+    }
+    function kvProdIdOf(k) {
+      const s = String(k || "");
+      if (s.indexOf("ord_cprod_") === 0) return s.slice(10);
+      if (s.indexOf("ord_cfg_") === 0) return s.slice(8);
+      return "";
+    }
+    function localRawKv(k) {
+      try {
+        if (String(k).indexOf("ord_cprod_") === 0 && typeof window.__ordCprodGet === "function") return window.__ordCprodGet(k);
+        const mem = window.__ordMemKV && window.__ordMemKV[k];
+        if (mem !== undefined) return mem;
+        const v = localStorage.getItem(k);
+        if (v !== null) return v;
+      } catch (_) {}
+      return null;
+    }
+    // 상품 id 하나의 실제 분류·코드를 판정합니다 — ord_cfg_의 category/code가 우선, 없으면 ord_cprod_ 값.
+    //  (입고예정으로 등록했다가 나중에 일반 분류로 바꾼 상품은 cfg가 우선이므로 일반 판매 상품으로 다룹니다)
+    function isAdminProdState(id, cat, code) {
+      const cpObj = kvJsonObj(localRawKv("ord_cprod_" + id));
+      let c = String(cat || "").trim();
+      if (!c) c = String((cpObj && cpObj.category) || "").trim();
+      let cd = String(code || "").trim();
+      if (!cd) cd = String((cpObj && cpObj.code) || "").trim();
+      return leadingAdminCat(c) || leadingAdminCode(cd);
+    }
+    function isAdminProdIdNow(pid) {
+      if (!pid) return false;
+      const cfgObj = kvJsonObj(localRawKv("ord_cfg_" + pid));
+      return isAdminProdState(pid, cfgObj && cfgObj.category, cfgObj && cfgObj.code);
+    }
+    // 키(ord_cprod_/ord_cfg_/ord_rsv_vote_)와 값(없으면 이 기기의 같은 상품 기록)으로
+    // 이 키가 관리자 전용 ORDER_ADMIN에 있어야 하는지 판단합니다.
+    function isAdminKvKey(k, val) {
+      if (!k) return false;
+      if (String(k).indexOf("ord_rsv_vote_") === 0) return true;
+      const pid = kvProdIdOf(k);
+      if (!pid) return false;
+      const isCfg = String(k).indexOf("ord_cfg_") === 0;
+      const given = kvJsonObj(val);
+      const localCfg = kvJsonObj(localRawKv("ord_cfg_" + pid));
+      const localCp = kvJsonObj(localRawKv("ord_cprod_" + pid));
+      const cfgObj = isCfg ? (given || localCfg) : localCfg;
+      const cpObj = isCfg ? localCp : (given || localCp);
+      let c = String((cfgObj && cfgObj.category) || "").trim();
+      if (!c) c = String((cpObj && cpObj.category) || "").trim();
+      let cd = String((cfgObj && cfgObj.code) || "").trim();
+      if (!cd) cd = String((cpObj && cpObj.code) || "").trim();
+      return leadingAdminCat(c) || leadingAdminCode(cd);
+    }
     // === 🗳️ 예약방 직원 투표 (관리자 기기별 1표 · 기기별 KV 키로 저장해 서로 덮어쓰지 않음) ===
     //  · 키: ord_rsv_vote_<기기ID> = { [상품ID]: 1 } — 기기마다 자기 키만 쓰므로 동시에 눌러도 카운트가 덮이지 않습니다
     //  · 합계는 이 기기에 내려받은 모든 ord_rsv_vote_* 키를 합산해서 표시합니다 (ORDER_PROD 동기화)
@@ -6597,10 +6717,14 @@
         code: nextCode,
         promoBuy: nextPromoBuy,
         promoFree: nextPromoFree,
-        costPrice: nextCostPrice,
-        costEntered: nextCostEntered,
         priceEntered: nextPriceEntered
       };
+      // 🔒 원가(costPrice)는 관리자 전용 상품(예약방·부품·입고예정·RSV-)에만 남깁니다.
+      //    일반 판매 상품으로 바뀌면 공개 ORDER_PROD로 넘어가므로 원가 필드를 빼서 노출을 막습니다.
+      if (isAdminProdState(id, nextCategory, nextCode)) {
+        payload.costPrice = nextCostPrice;
+        payload.costEntered = nextCostEntered;
+      }
       if (nextImgs !== undefined) payload.imgs = nextImgs;
       localStorage.setItem("ord_cfg_" + id, JSON.stringify(payload));
     }
@@ -13814,6 +13938,8 @@
           adminUnlocked = true;
           syncAdminTabVisibility();
           applyAdminBackdrop();
+          // 🔒 관리자 전용 상품(예약방·부품·입고예정·투표)을 서버(ORDER_ADMIN)에서 받아옵니다
+          try { await window.pullOrderMeta(); } catch (_) {}
           try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} // 상품 사진 글자 인식 미리 준비
           try {
             ensureAudioCtx(); // 방금 누른 클릭으로 알림음이 바로 울리게
@@ -13907,6 +14033,8 @@
             adminUnlocked = false;
             activeTab = "order";
             try { sessionStorage.setItem("ord_active_tab", "order"); } catch (_) {}
+            // 이 기기 캐시에 남은 관리자 전용 상품(원가 포함)을 정리합니다
+            try { window.pullOrderMeta(); } catch (_) {}
             showToast("관리자 로그아웃 했어요");
             render();
           };
@@ -22761,7 +22889,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261223-6";
+      const APP_BUILD_VER = "20261223-7";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
