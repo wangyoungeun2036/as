@@ -68,6 +68,25 @@
     HTMLInputElement.prototype.click = function () {
       if (this && this.type === "file") {
         window.__fileInputClicks.push({ id: this.id, capture: this.getAttribute("capture"), accept: this.getAttribute("accept"), ts: Date.now() });
+        /* 🖼️ 사진첩 입력이 열리면 실제 사진 선택 대신 합성 JPEG 파일로 change 이벤트를 보내 자동 저장·모달 흐름까지 검증 */
+        if (this.id === "rsvQuickFile" && !window.__autoAlbumFired) {
+          window.__autoAlbumFired = true;
+          var self = this;
+          setTimeout(function () {
+            var c = document.createElement("canvas"); c.width = 240; c.height = 240;
+            var cx = c.getContext("2d");
+            cx.fillStyle = "#38bdf8"; cx.fillRect(0, 0, 240, 240);
+            cx.fillStyle = "#ffffff"; cx.font = "bold 30px sans-serif"; cx.fillText("ALBUM", 55, 130);
+            c.toBlob(function (blob) {
+              try {
+                var dt = new DataTransfer();
+                dt.items.add(new File([blob], "album-test.jpg", { type: "image/jpeg" }));
+                self.files = dt.files;
+                self.dispatchEvent(new Event("change", { bubbles: true }));
+              } catch (e) { window.__autoAlbumErr = String(e); }
+            }, "image/jpeg", 0.9);
+          }, 50);
+        }
         return; /* 실제 파일 선택 창 대신 기록만 (목업 검증) */
       }
       return oClick.apply(this, arguments);
