@@ -983,6 +983,7 @@
         <label style="font-size:11.5px;font-weight:900;color:#7c2d12;">📦 박스 수량(한 박스에 몇 개)</label>
         <input type="number" id="rsvQuickBoxQty" min="0" inputmode="numeric" placeholder="예: 24" style="width:100%;box-sizing:border-box;margin-top:3px;padding:9px;border:2px solid #fdba74;border-radius:10px;font-size:15px;font-weight:900;background:#fff7ed;" />
       </div>
+      <button type="button" id="rsvQuickSavePhotoBtn" style="width:100%;margin-top:8px;padding:9px 10px;border-radius:10px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:13px;font-weight:900;cursor:pointer;">📥 사진 저장 (폰 갤러리)</button>
       <div id="rsvQuickMsg" style="display:none;font-size:12px;font-weight:800;color:#b45309;margin-top:8px;line-height:1.35;"></div>
       <div style="display:flex;gap:8px;margin-top:12px;">
         <button type="button" id="rsvQuickCancelBtn" style="flex:1;padding:11px;border-radius:11px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:13.5px;font-weight:900;cursor:pointer;">취소</button>
@@ -8016,6 +8017,7 @@
                 <button type="button" data-rsv-edit="${escapeHtml(p.id)}" aria-label="판매가 수정" style="position:absolute;right:4px;bottom:4px;z-index:4;border:0;border-radius:8px;padding:3px 8px;line-height:1.2;box-shadow:0 2px 6px rgba(0,0,0,0.24);font-size:12.5px;font-weight:900;cursor:pointer;${priceMissing ? 'background:rgba(255,255,255,0.94);color:#b45309;border:1.5px solid #f59e0b;' : 'background:rgba(29,78,216,0.94);color:#fff;'}">${priceText}</button>
                 <span style="position:absolute;left:4px;bottom:4px;background:rgba(255,255,255,0.92);color:#475569;font-size:9.5px;font-weight:900;padding:1.5px 5px;border-radius:6px;line-height:1.2;">${escapeHtml(p.code || "")}</span>
                 <div style="position:absolute;right:4px;top:4px;display:flex;gap:3px;z-index:4;">
+                  <button type="button" data-rsv-download="${escapeHtml(p.id)}" aria-label="예약방 사진 저장" style="width:27px;height:27px;border-radius:8px;border:1px solid #93c5fd;background:rgba(255,255,255,0.95);color:#1d4ed8;font-size:12px;font-weight:900;cursor:pointer;line-height:1;padding:0;">📥</button>
                   <button type="button" data-rsv-edit="${escapeHtml(p.id)}" aria-label="예약방 상품 수정" style="width:27px;height:27px;border-radius:8px;border:1px solid #fcd34d;background:rgba(255,255,255,0.95);color:#92400e;font-size:13px;font-weight:900;cursor:pointer;line-height:1;padding:0;">✏️</button>
                   <button type="button" data-rsv-del="${escapeHtml(p.id)}" aria-label="예약방 상품 삭제" style="width:27px;height:27px;border-radius:8px;border:1px solid #fca5a5;background:rgba(255,255,255,0.95);color:#dc2626;font-size:13px;font-weight:900;cursor:pointer;line-height:1;padding:0;">🗑️</button>
                 </div>
@@ -8212,6 +8214,14 @@
           if (!adminUnlocked) return;
           const pid = btn.getAttribute("data-rsv-edit");
           if (typeof window.__openReserveQuickModal === "function") window.__openReserveQuickModal({ editId: pid });
+        };
+      });
+      document.querySelectorAll("[data-rsv-download]").forEach(btn => {
+        btn.onclick = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          if (!adminUnlocked) return;
+          const pid = btn.getAttribute("data-rsv-download");
+          if (typeof window.__saveReservePhotoById === "function") window.__saveReservePhotoById(pid);
         };
       });
       document.querySelectorAll("[data-rsv-del]").forEach(btn => {
@@ -22329,6 +22339,61 @@
       }
       const parseNum = (v) => Math.max(0, Number(String(v || "").replace(/[^\d]/g, "")) || 0);
       const parseDecimalCost = (v) => roundCost2(v);
+      // 📥 촬영한 사진을 폰 다운로드 폴더(갤러리)에도 사본으로 저장
+      const rsvPhotoStamp = () => {
+        const iso = new Date(Date.now() + 9 * 3600000).toISOString();
+        return iso.slice(0, 10).replace(/-/g, "") + "_" + iso.slice(11, 19).replace(/:/g, "");
+      };
+      const triggerPhotoDownload = (blob, filename) => {
+        try {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          a.style.display = "none";
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            try { a.remove(); } catch (_) {}
+            try { URL.revokeObjectURL(url); } catch (_) {}
+          }, 4000);
+        } catch (_) {}
+      };
+      async function saveImageSrcToPhone(src) {
+        if (!src) { showToast("저장할 사진이 없어요"); return; }
+        const fname = "예약방_" + rsvPhotoStamp() + ".jpg";
+        try {
+          if (/^data:image\//.test(src)) {
+            const res = await fetch(src);
+            const blob = await res.blob();
+            triggerPhotoDownload(blob, fname);
+          } else {
+            let blob = null;
+            try {
+              const res = await fetch(src, { mode: "cors" });
+              if (res && res.ok) blob = await res.blob();
+            } catch (_) {}
+            if (blob) {
+              triggerPhotoDownload(blob, fname);
+            } else {
+              window.open(src, "_blank", "noopener");
+              showToast("사진을 새 창에서 열었어요 · 길게 눌러 저장해 주세요");
+              return;
+            }
+          }
+          showToast("📥 사진을 폰 다운로드 폴더에 저장했어요");
+        } catch (_) {
+          try { window.open(src, "_blank", "noopener"); } catch (_) {}
+          showToast("사진을 새 창에서 열었어요 · 길게 눌러 저장해 주세요");
+        }
+      }
+      window.__saveReservePhotoById = function (pid) {
+        if (!adminUnlocked) return;
+        const p = getMergedProducts().find(x => String(x.id) === String(pid));
+        if (!p) return;
+        const imgs = (typeof getProdImgs === "function") ? getProdImgs(p) : [];
+        saveImageSrcToPhone(imgs[0] || p.img || "");
+      };
       const isBlankVal = (v) => String(v || "").trim() === "";
       const nextRsvCode = () => {
         const _iso = new Date(Date.now() + 9 * 3600000).toISOString();
@@ -22394,10 +22459,16 @@
       modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
       if (camBtn) camBtn.onclick = () => { if (camIn) { camIn.value = ""; camIn.click(); } };
       if (pickBtn) pickBtn.onclick = () => { if (fileIn) { fileIn.value = ""; fileIn.click(); } };
+      const savePhotoBtn = document.getElementById("rsvQuickSavePhotoBtn");
+      if (savePhotoBtn) savePhotoBtn.onclick = () => { saveImageSrcToPhone(imgVal); };
       const onReservePhotoPicked = async (e, inputEl) => {
         const f = e.target && e.target.files && e.target.files[0];
         try { inputEl.value = ""; } catch (_) {}
         if (!f) return;
+        // 📥 카메라로 촬영한 원본 파일은 곧바로(동기로) 폰 다운로드 폴더에도 사본 저장 attempt
+        if (inputEl === camIn) {
+          try { triggerPhotoDownload(f, "예약방_" + rsvPhotoStamp() + ".jpg"); } catch (_) {}
+        }
         // 수정 창이 열려 있으면 그 상품의 사진만 바꿔서 곧바로 저장합니다
         if (modal.classList.contains("open") && editingId) {
           setMsg("⏳ 사진 저장 중...");
