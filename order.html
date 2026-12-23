@@ -18777,6 +18777,10 @@
       // PIN 칸은 창을 다시 그려도 입력하던 값이 남아 있게 합니다 (기기 저장 없음)
       const prevOrderPin = document.getElementById("orderPinInput")?.value;
       const orderPinVal = prevOrderPin !== undefined ? prevOrderPin : _orderPinDraft;
+      // 🧾 세금계산서 요청(선택) — 창을 다시 그려도 입력하던 상호·사업자번호가 남아 있게 합니다
+      const taxDraft = window.__taxManual || {};
+      const taxBizNameVal = String(taxDraft.bizName || "");
+      const taxBizNoVal = String(taxDraft.bizNo || "");
 
       // 처음 온 손님(저장된 배송지 0개): 탭을 옮기지 않고 이 자리에서 바로 주소를 등록합니다
       const inlineAddrHtml = addrs.length ? "" : `
@@ -18851,6 +18855,17 @@
           <label>비고 (배송 메모)</label>
           <input id="orderMemoInput" value="${escapeHtml(memoVal)}" placeholder="예: 카운터에 놔주세요, 2호점 먼저 발송..." />
         </div>
+
+        <div style="margin-top:9px;padding:9px 10px;border:1.5px solid #e2e8f0;border-radius:11px;background:#f8fafc;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+            <span style="font-size:12.5px;font-weight:900;color:#0f172a;">🧾 세금계산서 요청 <span style="font-weight:700;color:#64748b;">(선택)</span></span>
+            <span style="font-size:11px;font-weight:700;color:#64748b;">비워도 그대로 주문돼요</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <input id="taxBizNameInput" type="text" value="${escapeHtml(taxBizNameVal)}" placeholder="상호" autocomplete="off" style="flex:1;min-width:0;box-sizing:border-box;padding:8px 9px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;background:#fff;" />
+            <input id="taxBizNoInput" type="text" inputmode="numeric" value="${escapeHtml(taxBizNoVal)}" placeholder="사업자번호" autocomplete="off" style="flex:1.1;min-width:0;box-sizing:border-box;padding:8px 9px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;background:#fff;" />
+          </div>
+        </div>
       ` : `
         <div style="font-size:13px;font-weight:900;color:#334155;margin:2px 0 4px;">🛒 장바구니 선택 목록 (${picked.length}종)</div>
         <div style="border:2px solid #94a3b8;border-radius:10px;padding:4px 10px;background:#f8fafc;">
@@ -18901,6 +18916,31 @@
         const only = String(orderPinEl.value || "").replace(/\D/g, "").slice(0, 4);
         if (only !== orderPinEl.value) orderPinEl.value = only;
         _orderPinDraft = only;
+      });
+      // 🧾 세금계산서 요청(선택) 입력 — 비워도 경고·차단 없이 그대로 넘어갑니다
+      const taxBizNameEl = document.getElementById("taxBizNameInput");
+      const taxBizNoEl = document.getElementById("taxBizNoInput");
+      const syncTaxDraft = () => {
+        window.__taxManual = {
+          bizName: taxBizNameEl ? String(taxBizNameEl.value || "").trim() : "",
+          bizNo: taxBizNoEl ? String(taxBizNoEl.value || "").trim() : ""
+        };
+      };
+      if (taxBizNameEl) taxBizNameEl.addEventListener("input", syncTaxDraft);
+      if (taxBizNoEl) taxBizNoEl.addEventListener("input", () => {
+        const rawVal = String(taxBizNoEl.value || "");
+        const caret = (typeof taxBizNoEl.selectionStart === "number") ? taxBizNoEl.selectionStart : rawVal.length;
+        const beforeDigits = rawVal.slice(0, caret).replace(/\D/g, "").length;
+        const formatted = formatTaxBizNo(rawVal);
+        if (formatted !== rawVal) {
+          taxBizNoEl.value = formatted;
+          try {
+            let pos = 0, cnt = 0;
+            while (pos < formatted.length && cnt < beforeDigits) { if (/\d/.test(formatted[pos])) cnt++; pos++; }
+            taxBizNoEl.setSelectionRange(pos, pos);
+          } catch (_) {}
+        }
+        syncTaxDraft();
       });
 
       const modalVoiceBtn = document.getElementById("modalVoiceAddrRegBtn");
@@ -19140,41 +19180,36 @@
       });
     }
 
-    function buildCurrentTaxInvoice(selAddr) {
-      const tMode = window.__taxMode || "none";
-      if (tMode === "addr") {
-        const tList = loadAddrs();
-        const tAddr = tList.find(a => a && a.id === window.__taxAddrId) || selAddr || null;
-        return {
-          want: true,
-          mode: "addr",
-          addrId: tAddr ? (tAddr.id || "") : "",
-          label: tAddr ? (tAddr.nick || tAddr.name || "등록 사업자") : "등록 사업자",
-          bizName: tAddr ? (tAddr.bizName || tAddr.nick || tAddr.name || "") : "",
-          bizNo: tAddr ? (tAddr.bizNo || "") : "",
-          ceo: tAddr ? (tAddr.ceo || "") : "",
-          email: tAddr ? (tAddr.email || "") : "",
-          addr: tAddr ? (tAddr.addr || "") : ""
-        };
-      }
-      if (tMode === "manual") {
-        const tm = window.__taxManual || {};
-        const bn = (document.getElementById("taxManualBizName")?.value || tm.bizName || "").trim();
-        const bno = (document.getElementById("taxManualBizNo")?.value || tm.bizNo || "").trim();
-        const em = (document.getElementById("taxManualEmail")?.value || tm.email || "").trim();
-        return {
-          want: true,
-          mode: "manual",
-          addrId: "",
-          label: bn || "직접 입력",
-          bizName: bn,
-          bizNo: bno,
-          ceo: "",
-          email: em,
-          addr: ""
-        };
-      }
-      return null;
+    // 🧾 세금계산서 요청(선택) — 상호 · 사업자번호 2칸만 받습니다. 둘 다 비우면 null(미요청)
+    function formatTaxBizNo(raw) {
+      const d = String(raw || "").replace(/\D/g, "").slice(0, 10);
+      if (!d) return "";
+      if (d.length <= 3) return d;
+      if (d.length <= 5) return d.slice(0, 3) + "-" + d.slice(3);
+      return d.slice(0, 3) + "-" + d.slice(3, 5) + "-" + d.slice(5);
+    }
+
+    function buildCurrentTaxInvoice() {
+      const elName = document.getElementById("taxBizNameInput");
+      const elNo = document.getElementById("taxBizNoInput");
+      const tm = window.__taxManual || {};
+      const bizName = String(elName ? elName.value : (tm.bizName || "")).trim();
+      const rawNo = String(elNo ? elNo.value : (tm.bizNo || "")).trim();
+      const noDigits = rawNo.replace(/\D/g, "").slice(0, 10);
+      const bizNo = noDigits ? formatTaxBizNo(noDigits) : rawNo;
+      if (!bizName && !bizNo) return null;
+      // 기존 장부·송장 `🧾 세금계산서 · 주문별 사업자 변환` 이 읽는 필드명 그대로 저장합니다
+      return {
+        want: true,
+        mode: "manual",
+        addrId: "",
+        label: bizName,
+        bizName,
+        bizNo,
+        ceo: "",
+        email: "",
+        addr: ""
+      };
     }
 
     function renderReceiptExtraOptions(orderObj, viewOnly = false) {
@@ -19187,8 +19222,6 @@
       }
       box.style.display = "block";
       const delivType = (orderObj.deliveryType || window.__selectedDeliveryType || "택배");
-      window.__taxMode = "none";
-      orderObj.taxInvoice = null;
 
       box.innerHTML = `
         <div style="display:flex;gap:8px;">
@@ -19199,7 +19232,6 @@
 
       const refreshPreview = () => {
         orderObj.deliveryType = window.__selectedDeliveryType || "택배";
-        orderObj.taxInvoice = null;
         try { renderReceiptImage(orderObj, false); } catch (_) {}
       };
       box.querySelectorAll("[data-deliv-type]").forEach(btn => {
@@ -19215,6 +19247,7 @@
       _guestOrderStep = 1;
       window.__startedAsGuestFirstOrder = false;
       window.__selectedDeliveryType = "택배";
+      window.__taxManual = { bizName: "", bizNo: "" };
       renderOrderModalBody();
       document.getElementById("orderModal").classList.add("open");
       if (typeof window.__trackOrdStep === "function") window.__trackOrdStep("장바구니");
@@ -19420,6 +19453,7 @@
 
       cart = {};
       saveCartToStorage(true);
+      window.__taxManual = { bizName: "", bizNo: "" };
       window.__lastSubmittedOrder = orderObj;
       _pendingOrder = null;
       _receiptDone = true;
@@ -19748,39 +19782,7 @@
       if (ordererPhone) { try { localStorage.setItem("ord_orderer_phone", ordererPhone); } catch (_) {} }
       const dateStr = formatKst24();
 
-      let taxInvoice = null;
-      const tMode = window.__taxMode || "none";
-      if (tMode === "addr") {
-        const tList = loadAddrs();
-        const tAddr = tList.find(a => a && a.id === window.__taxAddrId) || selAddr || null;
-        taxInvoice = {
-          want: true,
-          mode: "addr",
-          addrId: tAddr ? (tAddr.id || "") : "",
-          label: tAddr ? (tAddr.nick || tAddr.name || "등록 사업자") : "등록 사업자",
-          bizName: tAddr ? (tAddr.bizName || tAddr.nick || tAddr.name || "") : "",
-          bizNo: tAddr ? (tAddr.bizNo || "") : "",
-          ceo: tAddr ? (tAddr.ceo || "") : "",
-          email: tAddr ? (tAddr.email || "") : "",
-          addr: tAddr ? (tAddr.addr || "") : ""
-        };
-      } else if (tMode === "manual") {
-        const tm = window.__taxManual || {};
-        const bn = (document.getElementById("taxManualBizName")?.value || tm.bizName || "").trim();
-        const bno = (document.getElementById("taxManualBizNo")?.value || tm.bizNo || "").trim();
-        const em = (document.getElementById("taxManualEmail")?.value || tm.email || "").trim();
-        taxInvoice = {
-          want: true,
-          mode: "manual",
-          addrId: "",
-          label: bn || "직접 입력",
-          bizName: bn,
-          bizNo: bno,
-          ceo: "",
-          email: em,
-          addr: ""
-        };
-      }
+      const taxInvoice = buildCurrentTaxInvoice();
       const orderObj = {
         id: "o_" + Date.now(),
         isGuest: !!(_guestOrderMode || window.__startedAsGuestFirstOrder),
@@ -22759,7 +22761,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261223-5";
+      const APP_BUILD_VER = "20261223-6";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
