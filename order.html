@@ -86,7 +86,7 @@
        · 관리자 잠금이 풀린 기기에서만 붙는 표시이고, 잠그면(새로 열어 잠금 상태면) 원래 회색으로 돌아갑니다
        · 흰 상품 카드·글씨는 그대로라 읽기 편합니다 */
     html.admin-mode, body.admin-mode, body.admin-mode #appScrollWrap { background: #fef3c7; }
-    body.admin-mode #appScrollWrap { padding-bottom: calc(260px + env(safe-area-inset-bottom)); }
+    body.admin-mode #appScrollWrap { padding-bottom: calc(300px + env(safe-area-inset-bottom)); }
     body.admin-mode .tabs { background: #fffbeb; }
     body.admin-mode .tab-btn.active { background: #fef9c3; }
     .topbar {
@@ -377,6 +377,11 @@
     }
     .cat-tabs {
       display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .cat-tabs-row {
+      display: flex;
       flex-wrap: nowrap;
       gap: 3px;
     }
@@ -395,6 +400,15 @@
       overflow: hidden;
       text-overflow: ellipsis;
       text-align: center;
+    }
+    /* 🗓️ 2줄(관리자 전용: 🔧 부품 · 📦 입고예정 · 🗓️ 시장조사) — 잘림 없이 전체 글씨 표시 */
+    #prodCatTabsRow2 .cat-tab-btn {
+      flex: 1 1 0;
+      overflow: visible;
+      text-overflow: clip;
+      padding: 6px 2px;
+      font-size: 11px;
+      letter-spacing: -0.03em;
     }
     .cat-tab-btn.active {
       background: #38bdf8;
@@ -776,15 +790,19 @@
 
   <div class="cart-bar" id="cartBar">
     <div class="cat-tabs" id="prodCatTabs">
-      <button type="button" class="cat-tab-btn active" data-prod-cat="전체">전체</button>
-      <button type="button" class="cat-tab-btn" data-prod-cat="텀블러">텀블러</button>
-      <button type="button" class="cat-tab-btn" data-prod-cat="미니용">미니용</button>
-      <button type="button" class="cat-tab-btn" data-prod-cat="중형용">중형용</button>
-      <button type="button" class="cat-tab-btn" data-prod-cat="사물함">사물함</button>
-      <button type="button" class="cat-tab-btn" data-prod-cat="기타">기타</button>
-      <button type="button" class="cat-tab-btn" id="partCatTabBtn" data-prod-cat="부품" style="display:none;background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;">🔧 부품</button>
-      <button type="button" class="cat-tab-btn" id="upcomingCatTabBtn" data-prod-cat="입고예정" style="display:none;background:#f3e8ff;color:#6b21a8;border-color:#c084fc;">📦 입고예정</button>
-      <button type="button" class="cat-tab-btn" id="reserveCatTabBtn" data-prod-cat="예약방" style="display:none;background:#fef3c7;color:#92400e;border-color:#fcd34d;">🗓️ 시장조사</button>
+      <div class="cat-tabs-row" id="prodCatTabsRow1">
+        <button type="button" class="cat-tab-btn active" data-prod-cat="전체">전체</button>
+        <button type="button" class="cat-tab-btn" data-prod-cat="텀블러">텀블러</button>
+        <button type="button" class="cat-tab-btn" data-prod-cat="미니용">미니용</button>
+        <button type="button" class="cat-tab-btn" data-prod-cat="중형용">중형용</button>
+        <button type="button" class="cat-tab-btn" data-prod-cat="사물함">사물함</button>
+        <button type="button" class="cat-tab-btn" data-prod-cat="기타">기타</button>
+      </div>
+      <div class="cat-tabs-row" id="prodCatTabsRow2" style="display:none;">
+        <button type="button" class="cat-tab-btn" id="partCatTabBtn" data-prod-cat="부품" style="display:none;background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;">🔧 부품</button>
+        <button type="button" class="cat-tab-btn" id="upcomingCatTabBtn" data-prod-cat="입고예정" style="display:none;background:#f3e8ff;color:#6b21a8;border-color:#c084fc;">📦 입고예정</button>
+        <button type="button" class="cat-tab-btn" id="reserveCatTabBtn" data-prod-cat="예약방" style="display:none;background:#fef3c7;color:#92400e;border-color:#fcd34d;">🗓️ 시장조사</button>
+      </div>
     </div>
     <div id="singleFocusQtyBar" style="display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;"></div>
     <div style="display:flex;align-items:stretch;justify-content:space-between;gap:10px;">
@@ -20841,6 +20859,11 @@
       const reserveBtn = document.getElementById("reserveCatTabBtn");
       if (reserveBtn) {
         reserveBtn.style.display = adminUnlocked ? "" : "none";
+      }
+      // 관리자 로그인 시에만 2줄(🔧 부품 · 📦 입고예정 · 🗓️ 시장조사) 표시 — 손님 화면은 1줄만
+      const catRow2 = document.getElementById("prodCatTabsRow2");
+      if (catRow2) {
+        catRow2.style.display = adminUnlocked ? "flex" : "none";
       }
       if (!adminUnlocked && (activeProdCategory === "입고예정" || activeProdCategory === "부품" || activeProdCategory === "예약방")) {
         activeProdCategory = "전체";
