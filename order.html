@@ -22241,6 +22241,47 @@
       let pendingNewId = "";
       let busy = false;
 
+      // 사진 압축(220KB 이하) + media 업로드 — 관리자 탭을 열지 않고 예약방만 봐도 동작하도록 여기에 따로 둡니다
+      function compressReserveImageFile(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+              const IMG_LIMIT = 220000;
+              const encode = (max, quality) => {
+                let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+                if (w > max || h > max) {
+                  if (w >= h) { h = Math.round(h * max / w); w = max; }
+                  else { w = Math.round(w * max / h); h = max; }
+                }
+                const canvas = document.createElement("canvas");
+                canvas.width = w; canvas.height = h;
+                const cx = canvas.getContext("2d");
+                cx.imageSmoothingEnabled = true;
+                cx.imageSmoothingQuality = "high";
+                cx.drawImage(img, 0, 0, w, h);
+                return canvas.toDataURL("image/jpeg", quality);
+              };
+              const plans = [[1080, 0.86], [960, 0.82], [860, 0.78], [760, 0.72]];
+              let out = "";
+              for (let pi = 0; pi < plans.length; pi++) {
+                out = encode(plans[pi][0], plans[pi][1]);
+                if (out.length <= IMG_LIMIT) break;
+              }
+              if (out && window.__uploadToMediaStorage) {
+                window.__uploadToMediaStorage(out, "prod").then(u => resolve(u || out)).catch(() => resolve(out));
+              } else {
+                resolve(out);
+              }
+            };
+            img.onerror = reject;
+            img.src = ev.target.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
       function setMsg(t) {
         if (!msgEl) return;
         if (!t) { msgEl.style.display = "none"; msgEl.textContent = ""; return; }
@@ -22304,8 +22345,7 @@
         if (!f) return;
         setMsg("⏳ 사진 준비 중...");
         try {
-          if (typeof window.__compressProdImageFile !== "function") throw new Error("사진 처리 기능을 찾지 못했어요");
-          const out = await window.__compressProdImageFile(f);
+          const out = await compressReserveImageFile(f);
           if (!out) throw new Error("사진을 읽지 못했어요");
           if (modal.classList.contains("open")) {
             setImg(out);
