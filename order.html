@@ -969,6 +969,9 @@
         <span id="rsvQuickPhotoEmpty" style="font-size:13px;font-weight:900;color:#b45309;text-align:center;line-height:1.4;">사진을 올려 주세요</span>
         <span id="rsvQuickCode" style="display:none;position:absolute;left:8px;bottom:8px;background:rgba(255,255,255,0.92);color:#475569;font-size:10px;font-weight:900;padding:2px 6px;border-radius:6px;line-height:1.2;"></span>
       </div>
+      <button type="button" id="rsvQuickVoteBtn" aria-pressed="false" style="display:none;width:100%;margin-bottom:8px;padding:8px 10px;border-radius:10px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:13px;font-weight:900;cursor:pointer;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;">
+        <span>🗳️ 직원 투표</span><span id="rsvQuickVoteNum">0표</span><span id="rsvQuickVoteMark">☐ 눌러서 체크</span>
+      </button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
         <button type="button" id="rsvQuickCamBtn" style="padding:10px 8px;border-radius:11px;border:1.5px solid #f59e0b;background:#fef3c7;color:#92400e;font-size:13px;font-weight:900;cursor:pointer;">📸 사진 촬영</button>
         <button type="button" id="rsvQuickPickBtn" style="padding:10px 8px;border-radius:11px;border:1.5px solid #fcd34d;background:#fffbeb;color:#92400e;font-size:13px;font-weight:900;cursor:pointer;">🖼️ 앨범에서 선택</button>
@@ -3057,7 +3060,7 @@
     function sheetPhone(raw) { return normPhone(raw); }
     // === ☁️ Firestore 실시간 동기화 (웹 관리자에서 고친 값이 다른 기기·손님 화면으로 퍼짐) ===
     (function setupOrderFirestoreSync() {
-      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_gst_", "ord_refund_", "ord_addr_", "ord_phone_", "ord_bank", "ord_notice", "ord_client_codes", "ord_biz_ocr_", "ord_prod_order"];
+      const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_gst_", "ord_refund_", "ord_addr_", "ord_phone_", "ord_bank", "ord_notice", "ord_client_codes", "ord_biz_ocr_", "ord_prod_order", "ord_rsv_vote_"];
       const isSyncKey = (k) => typeof k === "string" && SYNC_PREFIXES.some(p => k.startsWith(p));
       const origSet = Storage.prototype.setItem;
       const origRem = Storage.prototype.removeItem;
@@ -6438,6 +6441,105 @@
       const c = String((p && p.category) || "").trim();
       return c === "입고예정" || c === "부품" || c === "예약방";
     }
+    // === 🗳️ 예약방 직원 투표 (관리자 기기별 1표 · 기기별 KV 키로 저장해 서로 덮어쓰지 않음) ===
+    //  · 키: ord_rsv_vote_<기기ID> = { [상품ID]: 1 } — 기기마다 자기 키만 쓰므로 동시에 눌러도 카운트가 덮이지 않습니다
+    //  · 합계는 이 기기에 내려받은 모든 ord_rsv_vote_* 키를 합산해서 표시합니다 (ORDER_PROD 동기화)
+    const RSV_VOTE_KEY_PREFIX = "ord_rsv_vote_";
+    function rsvVoteDeviceId() {
+      try {
+        if (typeof _getAdmDeviceId === "function") {
+          const id = String(_getAdmDeviceId() || "").trim();
+          if (id) return id;
+        }
+      } catch (_) {}
+      try {
+        let id = String(localStorage.getItem("adm_device_id") || "").trim();
+        if (!id) {
+          const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+          let rnd = "";
+          try {
+            const arr = new Uint8Array(8);
+            crypto.getRandomValues(arr);
+            for (let i = 0; i < 8; i++) rnd += chars[arr[i] % chars.length];
+          } catch (_) {
+            for (let i = 0; i < 8; i++) rnd += chars[Math.floor(Math.random() * chars.length)];
+          }
+          id = "dev_" + rnd;
+          localStorage.setItem("adm_device_id", id);
+        }
+        return id;
+      } catch (_) {
+        return "dev_unknown";
+      }
+    }
+    function rsvVoteMyMap() {
+      try {
+        const raw = localStorage.getItem(RSV_VOTE_KEY_PREFIX + rsvVoteDeviceId());
+        const o = raw ? JSON.parse(raw) : null;
+        return (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
+      } catch (_) { return {}; }
+    }
+    function rsvVoteCountsAll() {
+      const counts = {};
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || k.indexOf(RSV_VOTE_KEY_PREFIX) !== 0) continue;
+          let o = null;
+          try { o = JSON.parse(localStorage.getItem(k) || "null"); } catch (_) {}
+          if (!o || typeof o !== "object") continue;
+          Object.keys(o).forEach(function (pid) {
+            if (pid && o[pid]) counts[pid] = (counts[pid] || 0) + 1;
+          });
+        }
+      } catch (_) {}
+      return counts;
+    }
+    function rsvVoteStateOf(pid, countsOpt, mineOpt) {
+      const counts = countsOpt || rsvVoteCountsAll();
+      const mine = mineOpt || rsvVoteMyMap();
+      return { count: Number(counts[pid]) || 0, voted: !!mine[pid] };
+    }
+    function paintRsvVoteTile(btn, count, voted) {
+      if (!btn) return;
+      btn.setAttribute("aria-pressed", voted ? "true" : "false");
+      btn.textContent = (voted ? "☑ " : "☐ ") + count;
+      btn.style.background = voted ? "#16a34a" : "rgba(15,23,42,0.48)";
+      btn.style.borderColor = voted ? "#86efac" : "rgba(255,255,255,0.75)";
+      btn.style.boxShadow = voted ? "0 2px 8px rgba(22,163,74,0.5)" : "0 2px 6px rgba(0,0,0,0.25)";
+    }
+    function refreshRsvVoteDom(pid) {
+      const targetPid = String(pid || "");
+      const counts = rsvVoteCountsAll();
+      const mine = rsvVoteMyMap();
+      if (targetPid) {
+        const selPid = targetPid.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+        document.querySelectorAll('[data-rsv-vote="' + selPid + '"]').forEach(function (btn) {
+          const st = rsvVoteStateOf(targetPid, counts, mine);
+          paintRsvVoteTile(btn, st.count, st.voted);
+        });
+      }
+      try {
+        if (typeof window.__refreshRsvQuickVote === "function") window.__refreshRsvQuickVote(counts, mine);
+      } catch (_) {}
+    }
+    window.__rsvVoteState = rsvVoteStateOf;
+    window.__toggleRsvVote = function (pid) {
+      if (!adminUnlocked) return null;
+      pid = String(pid || "").trim();
+      if (!pid) return null;
+      const key = RSV_VOTE_KEY_PREFIX + rsvVoteDeviceId();
+      const map = rsvVoteMyMap();
+      const was = !!map[pid];
+      if (was) delete map[pid]; else map[pid] = 1;
+      try {
+        if (Object.keys(map).length) localStorage.setItem(key, JSON.stringify(map));
+        else localStorage.removeItem(key);
+      } catch (_) {}
+      refreshRsvVoteDom(pid);
+      try { if (typeof window.flushOrderKV === "function") window.flushOrderKV(); } catch (_) {}
+      return !was;
+    };
     function normalizeProdCategory(raw) {
       const s = String(raw || "").trim();
       if (s === "잡화") return "미니용";
@@ -7322,17 +7424,19 @@
         if (isAdminPrint && bIdx < itemBlocks.length - 1) H += 14; // 관리자 영수증 상품별 얇은 구분선 여백
       });
       H += 16 + 34 + 44 + 16 + 24;                        // 구분선 · 총수량 · 합계 · 구분선 · 감사문구(아래 여백 최소)
-      // 🖨️ 영수증 하단 「준비 □ / 발송 □」 체크 칸 치수 (취소된 주문에는 그리지 않음)
+      // 🖨️ 영수증 하단 「준비 □ / 발송 □ / 입금완료 □」 체크 칸 치수 (취소된 주문에는 그리지 않음)
       const CHECK_LABEL_FONT = "bold 46px 'Pretendard', sans-serif";
-      const CHECK_LABEL_H = 50;                           // '준비'·'발송' 글자 영역 높이
+      const CHECK_LABEL_H = 50;                           // '준비'·'발송'·'입금완료' 글자 영역 높이
       const CHECK_LABEL_GAP = 10;                         // 글자와 네모 상자 사이 간격
       const CHECK_BOX = 68;                               // 체크 네모 상자 한 변
       const CHECK_BOX_LW = 5;                             // 체크 네모 상자 테두리 두께
       const CHECK_TOP_GAP = 16;                           // 감사문구 아래 여백
+      const CHECK_ROW_GAP = 24;                           // 1행(준비·발송)과 2행(입금완료) 사이 여백
       const CHECK_BOTTOM_PAD = 40;                        // 영수증 맨 아래 여백(펜으로 체크하기 편하게)
-      const CHECK_AREA_H = CHECK_TOP_GAP + CHECK_LABEL_H + CHECK_LABEL_GAP + CHECK_BOX + CHECK_BOTTOM_PAD;
+      const CHECK_ROW_H = CHECK_LABEL_H + CHECK_LABEL_GAP + CHECK_BOX;
+      const CHECK_AREA_H = CHECK_TOP_GAP + CHECK_ROW_H * 2 + CHECK_ROW_GAP + CHECK_BOTTOM_PAD;
       if (isCanceled) H += 12;                            // 바닥 여백 12px — 종이가 불필요하게 길어지지 않게
-      else H += CHECK_AREA_H;                             // 준비·발송 체크 칸 + 넉넉한 하단 여백
+      else H += CHECK_AREA_H;                             // 준비·발송·입금완료 체크 칸 + 넉넉한 하단 여백
 
       const canvas = document.createElement("canvas");
       canvas.width = W;
@@ -7593,12 +7697,15 @@
       ctx.font = "18px 'Pretendard', sans-serif";
       ctx.fillText("이용해 주셔서 감사합니다.", W / 2, y + 6);
       ctx.textAlign = "left";
-      // 🖨️ 인쇄 후 볼펜으로 체크하는 「준비 □ / 발송 □」 칸 — 취소된 주문에는 그리지 않습니다
+      // 🖨️ 인쇄 후 볼펜으로 체크하는 「준비 □ / 발송 □」 1행 + 「입금완료 □」 2행 — 취소된 주문에는 그리지 않습니다
       if (!isCanceled) {
         const checkLabelY = y + 24 + CHECK_TOP_GAP;
+        const row2LabelY = checkLabelY + CHECK_ROW_H + CHECK_ROW_GAP;
         const checkBoxY = Math.round(checkLabelY + CHECK_LABEL_H + CHECK_LABEL_GAP);
-        const colLeft = W / 2 - 110;                      // 왼쪽 칸 중심
-        const colRight = W / 2 + 110;                     // 오른쪽 칸 중심
+        const checkBoxY2 = Math.round(row2LabelY + CHECK_LABEL_H + CHECK_LABEL_GAP);
+        const colLeft = W / 2 - 110;                      // 왼쪽 칸 중심 (준비)
+        const colRight = W / 2 + 110;                     // 오른쪽 칸 중심 (발송)
+        const colMid = W / 2;                             // 가운데 (입금완료)
         ctx.save();
         ctx.fillStyle = "#000000";
         ctx.strokeStyle = "#000000";
@@ -7607,9 +7714,11 @@
         ctx.font = CHECK_LABEL_FONT;
         ctx.fillText("준비", colLeft, checkLabelY);
         ctx.fillText("발송", colRight, checkLabelY);
+        ctx.fillText("입금완료", colMid, row2LabelY);
         ctx.lineWidth = CHECK_BOX_LW;
         ctx.strokeRect(Math.round(colLeft - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
         ctx.strokeRect(Math.round(colRight - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
+        ctx.strokeRect(Math.round(colMid - CHECK_BOX / 2), checkBoxY2, CHECK_BOX, CHECK_BOX);
         ctx.restore();
       }
       // 🚫 취소 도장 — 취소된 주문 영수증에만 빨간 테두리 · 큰 대각선 X · 가운데 ❌ 주문취소 도장을 찍습니다
@@ -7936,6 +8045,8 @@
       const isAdminOrderSort = Boolean(sessionStorage.getItem("ord_admin_pw")) && !focusedProd;
       const isGridView = !focusedProd;
       const isReserveTab = adminUnlocked && activeProdCategory === "예약방" && !focusedProd;
+      const rsvVoteCountsNow = isReserveTab ? rsvVoteCountsAll() : {};
+      const rsvMyVotesNow = isReserveTab ? rsvVoteMyMap() : {};
       const visibleSortIds = prods.filter(x => !isProdSoldOut(x)).map(x => String(x.id));
       let html = "";
       if (isReserveTab) {
@@ -8004,8 +8115,10 @@
               const rsvCostMissing = !p.costEntered;
               const rsvCost = Math.max(0, Number(p.costPrice) || 0);
               const rsvCostText = rsvCostMissing ? "¥ 미입력" : ("¥" + rsvCost.toFixed(2));
+              const rsvVoteSt = rsvVoteStateOf(p.id, rsvVoteCountsNow, rsvMyVotesNow);
               html += `<div data-rsv-tile="${escapeHtml(p.id)}" data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-cat="예약방" role="button" tabindex="0" aria-label="예약방 상품 수정" style="position:relative;display:${isMatch ? 'block' : 'none'};width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#fffbeb;border:1px solid #fcd34d;box-shadow:0 2px 8px rgba(180,83,9,0.12);cursor:pointer;-webkit-tap-highlight-color:transparent;">
                 ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="${prodIdx < 18 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#92400e;padding:4px;">사진 없음</div>`}
+                <button type="button" data-rsv-vote="${escapeHtml(p.id)}" aria-pressed="${rsvVoteSt.voted ? 'true' : 'false'}" aria-label="직원 투표" style="position:absolute;left:6px;top:6px;z-index:4;border:1.5px solid ${rsvVoteSt.voted ? '#86efac' : 'rgba(255,255,255,0.75)'};border-radius:999px;padding:3px 8px;font-size:12.5px;font-weight:900;line-height:1.2;letter-spacing:-0.02em;display:flex;align-items:center;gap:3px;cursor:pointer;white-space:nowrap;background:${rsvVoteSt.voted ? '#16a34a' : 'rgba(15,23,42,0.48)'};color:#fff;box-shadow:${rsvVoteSt.voted ? '0 2px 8px rgba(22,163,74,0.5)' : '0 2px 6px rgba(0,0,0,0.25)'};-webkit-tap-highlight-color:transparent;">${rsvVoteSt.voted ? '☑' : '☐'} ${rsvVoteSt.count}</button>
                 <span aria-hidden="true" style="position:absolute;left:6px;bottom:6px;z-index:3;background:rgba(15,23,42,0.62);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;font-size:12.5px;font-weight:900;padding:3px 8px;border-radius:999px;line-height:1.2;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;box-shadow:0 2px 6px rgba(0,0,0,0.24);pointer-events:none;white-space:nowrap;">${escapeHtml(rsvCostText)}</span>
                 <button type="button" data-rsv-edit="${escapeHtml(p.id)}" aria-label="예약방 상품 수정" style="position:absolute;right:6px;top:6px;z-index:4;width:30px;height:30px;border:0;border-radius:999px;background:rgba(15,23,42,0.42);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.25);">✏️</button>
               </div>`;
@@ -8195,6 +8308,14 @@
       document.querySelectorAll("[data-rsv-new-album]").forEach(btn => {
         btn.onclick = () => __rsvOpenPicker("album", "");
       });
+      document.querySelectorAll("[data-rsv-vote]").forEach(btn => {
+        btn.onclick = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          if (!adminUnlocked) return;
+          const pid = btn.getAttribute("data-rsv-vote");
+          if (typeof window.__toggleRsvVote === "function") window.__toggleRsvVote(pid);
+        };
+      });
       document.querySelectorAll("[data-rsv-edit]").forEach(btn => {
         btn.onclick = (e) => {
           e.preventDefault(); e.stopPropagation();
@@ -8203,15 +8324,16 @@
           if (typeof window.__openReserveQuickModal === "function") window.__openReserveQuickModal({ editId: pid });
         };
       });
-      // 🗓️ 예약방 카드 본체(사진)를 탭해도 수정 창이 열립니다 (연필 버튼은 위에서 따로 처리)
+      // 🗓️ 예약방 카드 본체(사진)를 탭해도 수정 창이 열립니다 (연필·투표 버튼은 위에서 따로 처리)
       document.querySelectorAll("[data-rsv-tile]").forEach(tile => {
         tile.onclick = (e) => {
-          if (e.target && e.target.closest && e.target.closest("[data-rsv-edit]")) return;
+          if (e.target && e.target.closest && (e.target.closest("[data-rsv-edit]") || e.target.closest("[data-rsv-vote]"))) return;
           if (!adminUnlocked) return;
           const pid = tile.getAttribute("data-rsv-tile");
           if (typeof window.__openReserveQuickModal === "function") window.__openReserveQuickModal({ editId: pid });
         };
         tile.onkeydown = (e) => {
+          if (e.target !== tile) return;
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tile.click(); }
         };
       });
@@ -20157,6 +20279,7 @@
       try { updateSearchFab(); } catch (_) {}
       refreshPendingBadge();
       try { refreshHistoryFab(); } catch (_) {}
+      try { if (typeof window.__refreshRsvQuickVote === "function") window.__refreshRsvQuickVote(); } catch (_) {}
       updateCartBar();
     }
 
@@ -22251,11 +22374,35 @@
       const pickBtn = document.getElementById("rsvQuickPickBtn");
       const codeEl = document.getElementById("rsvQuickCode");
       const deleteBtn = document.getElementById("rsvQuickDeleteBtn");
+      const voteBtn = document.getElementById("rsvQuickVoteBtn");
+      const voteNumEl = document.getElementById("rsvQuickVoteNum");
+      const voteMarkEl = document.getElementById("rsvQuickVoteMark");
       let editingId = "";
       let imgVal = "";
       let pendingCtx = null;
       let pendingNewId = "";
       let busy = false;
+
+      // 🗳️ 수정 모달의 직원 투표 토글 — openModal/토글/동기화 때 표시를 갱신합니다
+      window.__refreshRsvQuickVote = function (countsOpt, mineOpt) {
+        if (!voteBtn) return;
+        if (!editingId || !adminUnlocked) { voteBtn.style.display = "none"; return; }
+        const st = (typeof window.__rsvVoteState === "function") ? window.__rsvVoteState(editingId, countsOpt, mineOpt) : { count: 0, voted: false };
+        voteBtn.style.display = "flex";
+        voteBtn.setAttribute("aria-pressed", st.voted ? "true" : "false");
+        if (voteNumEl) voteNumEl.textContent = st.count + "표";
+        if (voteMarkEl) voteMarkEl.textContent = st.voted ? "☑ 내가 체크함" : "☐ 눌러서 체크";
+        voteBtn.style.background = st.voted ? "#16a34a" : "#f8fafc";
+        voteBtn.style.borderColor = st.voted ? "#15803d" : "#cbd5e1";
+        voteBtn.style.color = st.voted ? "#fff" : "#334155";
+      };
+      if (voteBtn) {
+        voteBtn.onclick = function (e) {
+          e.preventDefault(); e.stopPropagation();
+          if (!adminUnlocked) return;
+          if (editingId && typeof window.__toggleRsvVote === "function") window.__toggleRsvVote(editingId);
+        };
+      }
 
       // 사진 압축(220KB 이하) + media 업로드 — 관리자 탭을 열지 않고 예약방만 봐도 동작하도록 여기에 따로 둡니다
       function compressReserveImageFile(file) {
@@ -22424,6 +22571,7 @@
           if (titleEl) titleEl.textContent = "🗓️ 예약방 빠른 등록";
         }
         modal.classList.add("open");
+        try { window.__refreshRsvQuickVote(); } catch (_) {}
         if (opts.focusCost) setTimeout(() => { try { costIn.focus(); } catch (_) {} }, 80);
       }
       function closeModal() {
@@ -22611,7 +22759,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261223-4";
+      const APP_BUILD_VER = "20261223-5";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
