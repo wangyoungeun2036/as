@@ -707,6 +707,7 @@
           <option value="기타" selected>기타</option>
           <option value="부품">🔧 부품 (관리자만 보임)</option>
           <option value="입고예정">📦 입고예정 (관리자만 보임)</option>
+          <option value="예약방">🗓️ 예약방 (관리자만 보임)</option>
         </select>
       </div>
       <div class="field" style="margin-top:4px;background:#fff7ed;padding:8px 10px;border-radius:10px;border:1.5px solid #fdba74;">
@@ -751,6 +752,7 @@
       <button type="button" class="cat-tab-btn" data-prod-cat="기타">기타</button>
       <button type="button" class="cat-tab-btn" id="partCatTabBtn" data-prod-cat="부품" style="display:none;background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;">🔧 부품</button>
       <button type="button" class="cat-tab-btn" id="upcomingCatTabBtn" data-prod-cat="입고예정" style="display:none;background:#f3e8ff;color:#6b21a8;border-color:#c084fc;">📦 입고예정</button>
+      <button type="button" class="cat-tab-btn" id="reserveCatTabBtn" data-prod-cat="예약방" style="display:none;background:#fef3c7;color:#92400e;border-color:#fcd34d;">🗓️ 예약방</button>
     </div>
     <div id="singleFocusQtyBar" style="display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;"></div>
     <div style="display:flex;align-items:stretch;justify-content:space-between;gap:10px;">
@@ -6384,13 +6386,16 @@
     function getProdConfig(id) {
       try { return JSON.parse(localStorage.getItem("ord_cfg_" + id) || "null"); } catch { return null; }
     }
-    const PROD_CATEGORIES = ["텀블러", "미니용", "중형용", "사물함", "기타", "부품", "입고예정"];
+    const PROD_CATEGORIES = ["텀블러", "미니용", "중형용", "사물함", "기타", "부품", "입고예정", "예약방"];
     function isUpcomingProd(p) {
       return String((p && p.category) || "").trim() === "입고예정";
     }
+    function isReserveProd(p) {
+      return String((p && p.category) || "").trim() === "예약방";
+    }
     function isAdminOnlyProd(p) {
       const c = String((p && p.category) || "").trim();
-      return c === "입고예정" || c === "부품";
+      return c === "입고예정" || c === "부품" || c === "예약방";
     }
     function normalizeProdCategory(raw) {
       const s = String(raw || "").trim();
@@ -14096,9 +14101,10 @@
                   <option value="미니용" ${(p.category === "미니용") ? "selected" : ""}>미니용</option>
                   <option value="중형용" ${(p.category === "중형용") ? "selected" : ""}>중형용</option>
                   <option value="사물함" ${(p.category === "사물함") ? "selected" : ""}>사물함</option>
-                  <option value="기타" ${(p.category !== "텀블러" && p.category !== "미니용" && p.category !== "중형용" && p.category !== "사물함" && p.category !== "부품" && p.category !== "입고예정") ? "selected" : ""}>기타</option>
+                  <option value="기타" ${(p.category !== "텀블러" && p.category !== "미니용" && p.category !== "중형용" && p.category !== "사물함" && p.category !== "부품" && p.category !== "입고예정" && p.category !== "예약방") ? "selected" : ""}>기타</option>
                   <option value="부품" ${(p.category === "부품") ? "selected" : ""}>🔧 부품 (관리자만 보임)</option>
                   <option value="입고예정" ${(p.category === "입고예정") ? "selected" : ""}>📦 입고예정 (관리자만 보임)</option>
+                  <option value="예약방" ${(p.category === "예약방") ? "selected" : ""}>🗓️ 예약방 (관리자만 보임)</option>
                 </select>
               </div>
             </div>
@@ -20050,7 +20056,11 @@
       if (upBtn) {
         upBtn.style.display = adminUnlocked ? "" : "none";
       }
-      if (!adminUnlocked && (activeProdCategory === "입고예정" || activeProdCategory === "부품")) {
+      const reserveBtn = document.getElementById("reserveCatTabBtn");
+      if (reserveBtn) {
+        reserveBtn.style.display = adminUnlocked ? "" : "none";
+      }
+      if (!adminUnlocked && (activeProdCategory === "입고예정" || activeProdCategory === "부품" || activeProdCategory === "예약방")) {
         activeProdCategory = "전체";
         try { sessionStorage.setItem("ord_prod_cat", "전체"); } catch (_) {}
         if (typeof renderOrderTab === "function") renderOrderTab();
@@ -20516,7 +20526,7 @@
       document.querySelectorAll(".prod-list .prod-card, .prod-grid-test [data-grid-tile]").forEach(card => {
         const hay = card.getAttribute("data-search") || "";
         const cat = card.getAttribute("data-cat") || "기타";
-        const isAdmOnlyCat = (cat === "입고예정" || cat === "부품");
+        const isAdmOnlyCat = (cat === "입고예정" || cat === "부품" || cat === "예약방");
         const isHiddenUp = isAdmOnlyCat && !(adminUnlocked && activeProdCategory === cat);
         if (!isHiddenUp) total++;
         const catOk = isAdmOnlyCat
@@ -22051,7 +22061,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261223-1";
+      const APP_BUILD_VER = "20261223-2";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
