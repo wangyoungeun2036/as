@@ -1023,6 +1023,24 @@
     </div>
   </div>
 
+  <!-- 📦 예약 주문 관리 (관리자 전용 · 상품별 합계 / 손님별 명단) -->
+  <div class="modal-bg" id="rsvOrderMgrModal" style="z-index:97;align-items:center;padding:10px;">
+    <div class="modal-sheet" style="max-width:520px;width:100%;border:2px solid #fcd34d;max-height:92vh;overflow-y:auto;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <h2 style="margin:0;font-size:16.5px;font-weight:900;color:#92400e;">📦 예약 주문 관리</h2>
+        <button type="button" class="mini-btn" id="rsvOrderMgrCloseBtn" style="padding:5px 10px;font-size:12px;font-weight:800;">닫기</button>
+      </div>
+      <div id="rsvMgrHeadInfo" style="font-size:11.5px;font-weight:800;color:#64748b;margin-bottom:7px;line-height:1.4;"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+        <button type="button" id="rsvMgrTabSum" style="padding:10px 8px;border-radius:10px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:13px;font-weight:900;cursor:pointer;">🧮 상품별 합계</button>
+        <button type="button" id="rsvMgrTabList" style="padding:10px 8px;border-radius:10px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:13px;font-weight:900;cursor:pointer;">👥 손님별 명단</button>
+      </div>
+      <div id="rsvMgrBody" style="font-size:12.5px;color:#334155;line-height:1.45;">
+        <div style="padding:16px;text-align:center;color:#64748b;font-weight:800;">불러오는 중...</div>
+      </div>
+    </div>
+  </div>
+
   <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:8px;text-align:center;z-index:2;"></span>
     <div id="zoomStageRow" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;width:100%;max-width:1280px;max-height:calc(100vh - 110px);overflow:hidden;">
@@ -6745,6 +6763,41 @@
     }
     window.__getRsvFormula = getRsvFormula;
     window.__rsvCalcEstimate = rsvCalcEstimate;
+    // === 📤 예약주문서 공개 목록 게시 헬퍼 (공개 ORDER_PROD · ord_rsv_pub_list) ===
+    //  · 손님용 reserve.html 이 읽는 유일한 공개 데이터입니다.
+    //  · 항목은 오직 { id, img, estPrice, boxQty, title } 최소 정보만 — 원가·도착가·수식·비고·RSV- 코드 절대 금지!
+    //  · guestOpen !== true 이면 items 는 항상 빈 배열 [] → 손님 화면은 "예약 준비 중" 안내만 표시됩니다.
+    //  · ⚠️ 이번 배포에서는 자동 호출하지 않습니다 (실서버 ORDER_PROD 에 아무것도 쓰지 않음).
+    function buildReservePublicCatalog(fOpt) {
+      const f = fOpt || getRsvFormula();
+      const guestOpen = (f && f.guestOpen === true);
+      if (!guestOpen) return { guestOpen: false, updatedAt: Date.now(), items: [] };
+      const list = getMergedProducts()
+        .filter(p => String((p && p.category) || "").trim() === "예약방" && p.rsvPublic === true)
+        .map(p => {
+          const manual = Math.max(0, Number(p.price) || 0);
+          const est = rsvCalcEstimate(p.costPrice, f);
+          const estPrice = manual > 0 ? Math.round(manual) : ((est && est.estPrice > 0) ? est.estPrice : null);
+          const imgs = (typeof getProdImgs === "function" ? getProdImgs(p) : []);
+          const img = (Array.isArray(imgs) && imgs[0]) ? String(imgs[0]) : String(p.img || "");
+          return {
+            id: String(p.id),
+            img: img,
+            estPrice: estPrice,
+            boxQty: Math.max(0, Math.round(Number(p.boxQty) || 0)),
+            title: String(p.title || "").trim() || "예약 상품"
+          };
+        });
+      return { guestOpen: true, updatedAt: Date.now(), items: list };
+    }
+    async function publishReserveCatalog(fOpt) {
+      const payload = buildReservePublicCatalog(fOpt);
+      // guestOpen === false 이면 items: [] 로 비워 손님 화면(RESERVE)을 닫습니다.
+      await setKV("ORDER_PROD", { ord_rsv_pub_list: JSON.stringify(payload) });
+      return payload;
+    }
+    window.__buildReservePublicCatalog = buildReservePublicCatalog;
+    window.__publishReserveCatalog = publishReserveCatalog;
     function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree, imgs, spec, halfBoxQty, category, costPrice, costEntered, priceEntered, reserveNote, rsvPublic) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
@@ -8276,7 +8329,11 @@
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:6px;">
             <span id="rsvGuestStateBadge" style="font-size:11px;font-weight:900;color:${rsvF.guestOpen ? '#166534' : '#92400e'};background:${rsvF.guestOpen ? '#dcfce7' : '#fff'};border:1px solid ${rsvF.guestOpen ? '#86efac' : '#fcd34d'};border-radius:999px;padding:2px 8px;white-space:nowrap;">${rsvGuestBadge}</span>
-            <button type="button" id="rsvGuestPreviewBtn" style="padding:6px 10px;border-radius:9px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;">👀 손님 화면 미리보기</button>
+            <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+              <button type="button" id="rsvGuestPreviewBtn" style="padding:6px 10px;border-radius:9px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;">👀 손님 화면 미리보기</button>
+              <button type="button" id="rsvCopyFormLinkBtn" style="padding:6px 9px;border-radius:9px;border:1.5px solid #86efac;background:#f0fdf4;color:#166534;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;">📋 예약주문서 링크 복사</button>
+              <button type="button" id="rsvOrderMgrBtn" style="padding:6px 9px;border-radius:9px;border:1.5px solid #c4b5fd;background:#f5f3ff;color:#6d28d9;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;">📦 예약 주문 관리</button>
+            </div>
           </div>
         </div>`;
         html += `<div id="reserveQuickPanel" style="margin:0 0 10px;padding:12px;border-radius:14px;border:2px solid #fcd34d;background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);">
@@ -8632,6 +8689,42 @@
         rsvGuestPreviewBtn.onclick = () => {
           if (!adminUnlocked) return;
           if (typeof window.__openRsvGuestPreview === "function") window.__openRsvGuestPreview();
+        };
+      }
+      // 📋 예약주문서(별도 링크) 주소 복사
+      const RSV_FORM_LINK = "https://wangyoungeun2036.github.io/as/reserve.html";
+      const rsvCopyFormLinkBtn = document.getElementById("rsvCopyFormLinkBtn");
+      if (rsvCopyFormLinkBtn) {
+        rsvCopyFormLinkBtn.onclick = () => {
+          if (!adminUnlocked) return;
+          const done = () => showToast("📋 예약주문서 링크를 복사했어요", 1800);
+          const fallback = () => {
+            try {
+              const ta = document.createElement("textarea");
+              ta.value = RSV_FORM_LINK;
+              ta.setAttribute("readonly", "");
+              ta.style.position = "fixed";
+              ta.style.left = "-9999px";
+              ta.style.top = "0";
+              document.body.appendChild(ta);
+              ta.focus();
+              ta.select();
+              const ok = document.execCommand("copy");
+              document.body.removeChild(ta);
+              if (ok) done(); else showToast("📋 " + RSV_FORM_LINK, 3000);
+            } catch (_) { showToast("📋 " + RSV_FORM_LINK, 3000); }
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(RSV_FORM_LINK).then(done).catch(fallback);
+          } else fallback();
+        };
+      }
+      // 📦 예약 주문 관리 모달 (상품별 합계 · 손님별 명단)
+      const rsvOrderMgrBtn = document.getElementById("rsvOrderMgrBtn");
+      if (rsvOrderMgrBtn) {
+        rsvOrderMgrBtn.onclick = () => {
+          if (!adminUnlocked) return;
+          if (typeof window.__openRsvOrderMgr === "function") window.__openRsvOrderMgr();
         };
       }
 
@@ -23157,9 +23250,299 @@
       modal.addEventListener("click", (e) => { if (e.target === modal) closePreview(); });
     })();
 
+    // === 📦 예약 주문 관리 (관리자 전용 · 상품별 합계 / 손님별 명단) ===
+    //  · admin_get_reserve_orders(p_pw) 로 예약 주문을 불러와
+    //    1) 상품별 합계: 취소 제외 전체 예약에서 상품별 "총 N박스 (M명 신청)" 내림차순
+    //    2) 손님별 명단: 예약 일시·상호/이름·전화번호·상품/박스·메모·상태 변경·삭제
+    //  · 예약 테이블 SQL 미설치(404/PGRST202 등)면 "아직 예약 테이블 SQL이 실행되지 않았어요." 안내
+    (function initReserveOrderMgr() {
+      const modal = document.getElementById("rsvOrderMgrModal");
+      if (!modal) return;
+      const closeBtn = document.getElementById("rsvOrderMgrCloseBtn");
+      const tabSumBtn = document.getElementById("rsvMgrTabSum");
+      const tabListBtn = document.getElementById("rsvMgrTabList");
+      const bodyEl = document.getElementById("rsvMgrBody");
+      const headInfoEl = document.getElementById("rsvMgrHeadInfo");
+      const STATUS_OPTS = ["예약접수", "발주확정", "입고완료", "취소"];
+      let curTab = "sum";
+      let st = { kind: "idle", orders: [], error: "" };
+      let busy = false;
+
+      function esc(s) {
+        if (typeof escapeHtml === "function") return escapeHtml(s);
+        return String(s === undefined || s === null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+      function fmtPhone(p) {
+        const d = String(p || "").replace(/\D/g, "");
+        if (d.length === 11) return d.slice(0, 3) + "-" + d.slice(3, 7) + "-" + d.slice(7);
+        if (d.length === 10) return d.slice(0, 3) + "-" + d.slice(3, 6) + "-" + d.slice(6);
+        return d || "-";
+      }
+      function fmtWhen(v) {
+        if (!v) return "-";
+        const d = new Date(v);
+        if (isNaN(d.getTime())) return String(v);
+        const iso = new Date(d.getTime() + 9 * 3600 * 1000).toISOString();
+        return iso.slice(5, 7) + "/" + iso.slice(8, 10) + " " + iso.slice(11, 16);
+      }
+      function adminRpc(fn, args) {
+        const pw = String(sessionStorage.getItem("ord_admin_pw") || "").trim();
+        return fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/" + fn, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key },
+          body: JSON.stringify(Object.assign({}, args || {}, { p_pw: pw }))
+        }).then(function (res) {
+          return res.text().then(function (txt) {
+            let json = null;
+            try { json = txt ? JSON.parse(txt) : null; } catch (_) { json = null; }
+            return { status: res.status, ok: res.ok, json: json, text: txt };
+          });
+        }).catch(function () { return { status: 0, ok: false, json: null, text: "", netError: true }; });
+      }
+      function isMissing(r) {
+        if (!r) return false;
+        if (r.status === 404) return true;
+        const j = r.json || {};
+        const code = String(j.code || "");
+        const msg = String(j.error || j.message || (typeof r.text === "string" ? r.text : "") || "");
+        if (code === "PGRST202" || code === "42883" || code === "42P01" || code === "3F000") return true;
+        return /could not find the function|does not exist|schema cache|relation .* does not exist/i.test(msg);
+      }
+      function errMsg(r) {
+        const j = (r && r.json) || null;
+        if (j && typeof j === "object") {
+          if (typeof j.error === "string" && j.error) return j.error;
+          if (j.message) return String(j.message);
+        }
+        if (r && r.netError) return "서버에 연결할 수 없습니다 · 인터넷을 확인해 주세요";
+        return "잠시 후 다시 시도해 주세요 (HTTP " + ((r && r.status) || "?") + ")";
+      }
+      function rpcOk(r) {
+        if (!r || !r.ok) return false;
+        if (r.json && r.json.ok === false) return false;
+        return true;
+      }
+      function normalizeOrders(json) {
+        let arr = [];
+        if (Array.isArray(json)) arr = json;
+        else if (json && typeof json === "object") {
+          if (Array.isArray(json.orders)) arr = json.orders;
+          else if (Array.isArray(json.reservations)) arr = json.reservations;
+          else if (Array.isArray(json.items)) arr = json.items;
+          else if (Array.isArray(json.data)) arr = json.data;
+        }
+        return arr.map(function (o, idx) {
+          let it = o && (o.items !== undefined ? o.items : o.p_items);
+          if (typeof it === "string") { try { it = JSON.parse(it); } catch (_) { it = []; } }
+          if (!Array.isArray(it)) it = [];
+          let status = String((o && (o.status || o.p_status)) || "예약접수").trim();
+          if (STATUS_OPTS.indexOf(status) < 0) status = "예약접수";
+          return {
+            id: String((o && (o.id !== undefined ? o.id : (o.order_id !== undefined ? o.order_id : (o.reserve_id !== undefined ? o.reserve_id : idx))))),
+            createdAt: (o && (o.created_at || o.createdAt || o.at || o.ts)) || "",
+            phone: String((o && (o.phone || o.p_phone || o.customer_phone)) || ""),
+            name: String((o && (o.name || o.customer_name || o.customer || o.p_name)) || ""),
+            memo: String((o && (o.memo || o.p_memo || o.note)) || "").trim(),
+            status: status,
+            items: it.map(function (x) {
+              if (typeof x !== "object" || !x) return null;
+              let boxes = Number(x.boxes !== undefined ? x.boxes : (x.qty !== undefined ? x.qty : (x.boxCount !== undefined ? x.boxCount : 0)));
+              if (!isFinite(boxes)) boxes = 0;
+              return {
+                id: String(x.id === undefined || x.id === null ? "" : x.id),
+                title: String(x.title || x.name || "예약 상품"),
+                boxes: Math.max(0, Math.round(boxes)),
+                boxQty: Math.max(0, Math.round(Number(x.boxQty) || 0)),
+                estPrice: (Number(x.estPrice) > 0) ? Math.round(Number(x.estPrice)) : null
+              };
+            }).filter(Boolean)
+          };
+        }).sort(function (a, b) {
+          const ta = new Date(a.createdAt).getTime() || 0;
+          const tb = new Date(b.createdAt).getTime() || 0;
+          return tb - ta;
+        });
+      }
+
+      function renderTabs() {
+        const on = "padding:10px 8px;border-radius:10px;border:1.5px solid #d97706;background:#fef3c7;color:#92400e;font-size:13px;font-weight:900;cursor:pointer;";
+        const off = "padding:10px 8px;border-radius:10px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:13px;font-weight:900;cursor:pointer;";
+        if (tabSumBtn) { tabSumBtn.setAttribute("style", curTab === "sum" ? on : off); tabSumBtn.textContent = "🧮 상품별 합계"; }
+        if (tabListBtn) { tabListBtn.setAttribute("style", curTab === "list" ? on : off); tabListBtn.textContent = "👥 손님별 명단"; }
+      }
+      function renderMissing() {
+        headInfoEl.textContent = "";
+        bodyEl.innerHTML = '<div style="padding:14px 12px;border-radius:12px;border:1.5px dashed #fcd34d;background:#fffbeb;color:#92400e;font-size:13px;font-weight:900;text-align:center;line-height:1.5;">아직 예약 테이블 SQL이 실행되지 않았어요.</div>' +
+          '<div style="padding:8px 4px 0;font-size:11.5px;font-weight:700;color:#64748b;text-align:center;line-height:1.45;">예약 주문 테이블·함수 SQL을 실행하면 여기에 예약 내역이 나타나요.</div>' +
+          '<div style="text-align:center;margin-top:10px;"><button type="button" data-rsv-retry="1" style="padding:8px 14px;border-radius:9px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;">🔄 다시 불러오기</button></div>';
+      }
+      function renderError() {
+        headInfoEl.textContent = "";
+        bodyEl.innerHTML = '<div style="padding:12px 11px;border-radius:12px;border:1px solid #fca5a5;background:#fef2f2;color:#b91c1c;font-size:12.5px;font-weight:800;text-align:center;line-height:1.45;">예약 주문을 불러오지 못했어요.<br>' + esc(st.error || "") + '</div>' +
+          '<div style="text-align:center;margin-top:10px;"><button type="button" data-rsv-retry="1" style="padding:8px 14px;border-radius:9px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;">🔄 다시 불러오기</button></div>';
+      }
+      function renderSum() {
+        const orders = st.orders;
+        const active = orders.filter(o => o.status !== "취소");
+        headInfoEl.textContent = "전체 " + orders.length + "건 · 취소 제외 " + active.length + "건 · 취소 건은 합계에서 빠져요";
+        const agg = {};
+        active.forEach(function (o) {
+          o.items.forEach(function (x) {
+            if (!x || x.boxes <= 0) return;
+            const key = x.id || x.title;
+            if (!agg[key]) agg[key] = { title: x.title, boxQty: x.boxQty, boxes: 0, who: {} };
+            agg[key].boxes += x.boxes;
+            if (x.boxQty > agg[key].boxQty) agg[key].boxQty = x.boxQty;
+            if (!agg[key].title && x.title) agg[key].title = x.title;
+            agg[key].who[o.id] = 1;
+          });
+        });
+        const rows = Object.keys(agg).map(k => agg[k]).sort(function (a, b) { return (b.boxes - a.boxes) || String(a.title).localeCompare(String(b.title), "ko"); });
+        if (!rows.length) {
+          bodyEl.innerHTML = '<div style="padding:18px 10px;text-align:center;color:#64748b;font-weight:800;">예약된 상품이 없어요.</div>';
+          return;
+        }
+        bodyEl.innerHTML = rows.map(function (r, i) {
+          const people = Object.keys(r.who).length;
+          const extra = r.boxQty > 0 ? ("1박스 = " + r.boxQty + "개") : "";
+          return '<div data-rsv-sum-row="1" style="display:flex;align-items:center;gap:9px;padding:10px 11px;margin-bottom:6px;border-radius:12px;border:1.5px solid #fde68a;background:#fffdf5;">' +
+            '<span style="flex:0 0 auto;width:24px;height:24px;border-radius:8px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:11.5px;font-weight:900;display:flex;align-items:center;justify-content:center;">' + (i + 1) + '</span>' +
+            '<span style="min-width:0;flex:1 1 auto;">' +
+              '<span style="display:block;font-size:13px;font-weight:900;color:#0f172a;line-height:1.3;word-break:break-word;">' + esc(r.title) + '</span>' +
+              (extra ? '<span style="display:block;font-size:10.5px;font-weight:800;color:#94a3b8;margin-top:1px;">' + esc(extra) + '</span>' : '') +
+            '</span>' +
+            '<span style="flex:0 0 auto;text-align:right;line-height:1.3;">' +
+              '<span style="display:block;font-size:13.5px;font-weight:900;color:#b45309;white-space:nowrap;">총 ' + r.boxes + '박스</span>' +
+              '<span style="display:block;font-size:10.5px;font-weight:800;color:#64748b;white-space:nowrap;">(' + people + '명 신청)</span>' +
+            '</span>' +
+          '</div>';
+        }).join("");
+      }
+      function renderList() {
+        const orders = st.orders;
+        headInfoEl.textContent = "전체 " + orders.length + "건 · 최신순";
+        if (!orders.length) {
+          bodyEl.innerHTML = '<div style="padding:18px 10px;text-align:center;color:#64748b;font-weight:800;">아직 접수된 예약 주문이 없어요.</div>';
+          return;
+        }
+        bodyEl.innerHTML = orders.map(function (o) {
+          let totalBoxes = 0;
+          o.items.forEach(function (x) { totalBoxes += x.boxes; });
+          const itemsHtml = o.items.length
+            ? o.items.map(function (x) {
+                const extra = x.boxQty > 0 ? (" · 1박스=" + x.boxQty + "개") : "";
+                return '<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid #f1f5f9;font-size:12.5px;"><span style="min-width:0;flex:1 1 auto;font-weight:800;color:#0f172a;word-break:break-word;">' + esc(x.title) + '<span style="font-size:10.5px;font-weight:700;color:#94a3b8;">' + esc(extra) + '</span></span><span style="flex:0 0 auto;font-weight:900;color:#b45309;white-space:nowrap;">' + x.boxes + '박스</span></div>';
+              }).join("")
+            : '<div style="padding:4px 0;font-size:12px;color:#94a3b8;font-weight:700;">담은 상품 없음</div>';
+          const opts = STATUS_OPTS.map(function (s) {
+            return '<option value="' + esc(s) + '"' + (s === o.status ? " selected" : "") + '>' + esc(s) + '</option>';
+          }).join("");
+          return '<div data-rsv-order-id="' + esc(o.id) + '" style="padding:10px 11px;margin-bottom:8px;border-radius:13px;border:1.5px solid #cbd5e1;background:#fff;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+              '<span style="font-size:12.5px;font-weight:900;color:#0f172a;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(o.name || "(이름 없음)") + '</span>' +
+              '<span style="flex:0 0 auto;font-size:11px;font-weight:800;color:#64748b;white-space:nowrap;">' + esc(fmtWhen(o.createdAt)) + '</span>' +
+            '</div>' +
+            '<div style="font-size:12px;font-weight:800;color:#475569;margin-top:2px;">📞 ' + esc(fmtPhone(o.phone)) + ' · 총 ' + totalBoxes + '박스</div>' +
+            '<div style="margin-top:6px;">' + itemsHtml + '</div>' +
+            (o.memo ? '<div style="margin-top:5px;padding:6px 8px;border-radius:8px;background:#f8fafc;font-size:11.5px;font-weight:700;color:#475569;line-height:1.4;white-space:pre-wrap;word-break:break-word;">📝 ' + esc(o.memo) + '</div>' : '') +
+            '<div style="display:flex;align-items:center;gap:6px;margin-top:8px;">' +
+              '<select data-rsv-status-id="' + esc(o.id) + '" aria-label="예약 상태 변경" style="flex:1 1 auto;min-width:0;padding:8px 8px;border-radius:9px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:12.5px;font-weight:900;">' + opts + '</select>' +
+              '<button type="button" data-rsv-del-id="' + esc(o.id) + '" style="flex:0 0 auto;padding:8px 11px;border-radius:9px;border:1.5px solid #fca5a5;background:#fef2f2;color:#dc2626;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🗑️ 삭제</button>' +
+            '</div>' +
+          '</div>';
+        }).join("");
+      }
+      function render() {
+        renderTabs();
+        if (st.kind === "loading" || st.kind === "idle") {
+          headInfoEl.textContent = "";
+          bodyEl.innerHTML = '<div style="padding:18px;text-align:center;color:#64748b;font-weight:800;">불러오는 중...</div>';
+          return;
+        }
+        if (st.kind === "missing") { renderMissing(); return; }
+        if (st.kind === "error") { renderError(); return; }
+        if (curTab === "list") renderList(); else renderSum();
+      }
+      function load() {
+        st = { kind: "loading", orders: [], error: "" };
+        render();
+        adminRpc("admin_get_reserve_orders", {}).then(function (r) {
+          if (isMissing(r)) { st = { kind: "missing", orders: [], error: "" }; render(); return; }
+          if (!rpcOk(r)) { st = { kind: "error", orders: [], error: errMsg(r) }; render(); return; }
+          st = { kind: "ok", orders: normalizeOrders(r.json), error: "" };
+          render();
+        });
+      }
+      function updateStatus(id, next, prevSel) {
+        const curOrder = st.orders.filter(x => x.id === id)[0];
+        const prevStatus = curOrder ? curOrder.status : "예약접수";
+        if (busy) { try { prevSel.value = prevStatus; } catch (_) {} return; }
+        busy = true;
+        adminRpc("admin_update_reserve_status", { p_id: id, p_status: next }).then(function (r) {
+          busy = false;
+          if (rpcOk(r)) {
+            if (curOrder) curOrder.status = next;
+            showToast("✅ 상태를 '" + next + "'(으)로 바꿨어요", 1600);
+            render();
+            return;
+          }
+          try { prevSel.value = prevStatus; } catch (_) {}
+          if (isMissing(r)) { showToast("아직 예약 테이블 SQL이 실행되지 않았어요."); st = { kind: "missing", orders: [], error: "" }; render(); return; }
+          showToast("⚠️ 상태 변경 실패 · " + errMsg(r), 2400);
+        });
+      }
+      function deleteOrder(id) {
+        if (busy) return;
+        const o = st.orders.filter(x => x.id === id)[0];
+        const who = o ? ((o.name || "(이름 없음)") + " · " + (o.phone || "")) : "";
+        if (!confirm("이 예약 주문을 삭제할까요?\n" + who + "\n삭제하면 되돌릴 수 없어요.")) return;
+        busy = true;
+        adminRpc("admin_delete_reserve_order", { p_id: id }).then(function (r) {
+          busy = false;
+          if (rpcOk(r)) {
+            st.orders = st.orders.filter(x => x.id !== id);
+            showToast("🗑️ 예약 주문을 삭제했어요", 1600);
+            render();
+            return;
+          }
+          if (isMissing(r)) { showToast("아직 예약 테이블 SQL이 실행되지 않았어요."); st = { kind: "missing", orders: [], error: "" }; render(); return; }
+          showToast("⚠️ 삭제 실패 · " + errMsg(r), 2400);
+        });
+      }
+
+      if (bodyEl) {
+        bodyEl.addEventListener("change", function (e) {
+          const sel = e.target && e.target.closest ? e.target.closest("select[data-rsv-status-id]") : null;
+          if (!sel) return;
+          const id = sel.getAttribute("data-rsv-status-id");
+          updateStatus(id, sel.value, sel);
+        });
+        bodyEl.addEventListener("click", function (e) {
+          const t = e.target;
+          if (!t || !t.closest) return;
+          const retry = t.closest("[data-rsv-retry]");
+          if (retry) { load(); return; }
+          const del = t.closest("[data-rsv-del-id]");
+          if (del) { deleteOrder(del.getAttribute("data-rsv-del-id")); return; }
+        });
+      }
+      if (tabSumBtn) tabSumBtn.onclick = function () { curTab = "sum"; render(); };
+      if (tabListBtn) tabListBtn.onclick = function () { curTab = "list"; render(); };
+      if (closeBtn) closeBtn.onclick = function () { modal.classList.remove("open"); };
+      modal.addEventListener("click", function (e) { if (e.target === modal) modal.classList.remove("open"); });
+
+      window.__openRsvOrderMgr = function () {
+        if (!adminUnlocked) return;
+        curTab = "sum";
+        modal.classList.add("open");
+        load();
+      };
+      window.__reloadRsvOrderMgr = load;
+    })();
+
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261223-11";
+      const APP_BUILD_VER = "20261223-12";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
