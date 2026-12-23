@@ -8339,18 +8339,33 @@
             const thumbSrc = prodImgs[0] || "";
             const priceLabel = isPriceInquiry ? "가격문의" : formatWon(p.price);
             const gridMinQty = Number(p.halfBoxQty || 0) || Number(p.stepQty || 1) || 1;
-            // 🗓️ 예약방 탭 전용 카드 — 사진 꽉 차게 + 우상단 연필(✏️) + 좌하단 위안 원가(¥xx.xx) 배지 하나만 남깁니다. 카드/연필을 탭하면 수정 창이 열립니다
+            // 🗓️ 예약방 탭 전용 카드 — 사진 꽉 차게 + 우상단 연필(✏️) + 좌하단 2줄 배지(윗줄 위안 원가 ¥xx.xx / 아랫줄 판매가·예상 판매가·가격 미정). 카드/연필을 탭하면 수정 창이 열립니다
             if (isReserveTab) {
               const rsvCostMissing = !p.costEntered;
               const rsvCost = Math.max(0, Number(p.costPrice) || 0);
               const rsvCostText = rsvCostMissing ? "¥ 미입력" : ("¥" + rsvCost.toFixed(2));
+              // 💰 판매가(원): 저장된 판매가 > 0 → 그 가격 / 없고 원가 > 0 → 수식 예상가 / 둘 다 없으면 '가격 미정'
+              const rsvSavedPrice = Math.max(0, Number(p.price) || 0);
+              const rsvEstRes = (rsvSavedPrice <= 0 && rsvCost > 0) ? rsvCalcEstimate(rsvCost, rsvF) : null;
+              let rsvSaleText = "가격 미정";
+              if (rsvSavedPrice > 0) {
+                rsvSaleText = rsvSavedPrice.toLocaleString("ko-KR") + "원";
+              } else if (rsvEstRes && rsvEstRes.estPrice > 0) {
+                rsvSaleText = "예상 " + rsvEstRes.estPrice.toLocaleString("ko-KR") + "원";
+              }
+              const rsvSaleUnknown = (rsvSaleText === "가격 미정");
               const rsvVoteSt = rsvVoteStateOf(p.id, rsvVoteCountsNow, rsvMyVotesNow);
               html += `<div data-rsv-tile="${escapeHtml(p.id)}" data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-cat="예약방" role="button" tabindex="0" aria-label="예약방 상품 수정" style="position:relative;display:${isMatch ? 'block' : 'none'};width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#fffbeb;border:1px solid #fcd34d;box-shadow:0 2px 8px rgba(180,83,9,0.12);cursor:pointer;-webkit-tap-highlight-color:transparent;">
                 ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="${prodIdx < 18 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#92400e;padding:4px;">사진 없음</div>`}
                 <button type="button" data-rsv-vote="${escapeHtml(p.id)}" aria-pressed="${rsvVoteSt.voted ? 'true' : 'false'}" aria-label="직원 투표" style="position:absolute;left:6px;top:6px;z-index:4;border:1.5px solid ${rsvVoteSt.voted ? '#86efac' : 'rgba(255,255,255,0.75)'};border-radius:999px;padding:3px 8px;font-size:12.5px;font-weight:900;line-height:1.2;letter-spacing:-0.02em;display:flex;align-items:center;gap:3px;cursor:pointer;white-space:nowrap;background:${rsvVoteSt.voted ? '#16a34a' : 'rgba(15,23,42,0.48)'};color:#fff;box-shadow:${rsvVoteSt.voted ? '0 2px 8px rgba(22,163,74,0.5)' : '0 2px 6px rgba(0,0,0,0.25)'};-webkit-tap-highlight-color:transparent;">${rsvVoteSt.voted ? '☑' : '☐'} ${rsvVoteSt.count}</button>
-                <span aria-hidden="true" style="position:absolute;left:6px;bottom:6px;z-index:3;background:rgba(15,23,42,0.62);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;font-size:12.5px;font-weight:900;padding:3px 8px;border-radius:999px;line-height:1.2;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;box-shadow:0 2px 6px rgba(0,0,0,0.24);pointer-events:none;white-space:nowrap;">${escapeHtml(rsvCostText)}</span>
+                <div aria-hidden="true" data-rsv-price-badge="1" style="position:absolute;left:5px;right:5px;bottom:5px;z-index:3;background:rgba(15,23,42,0.62);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;padding:3px 7px 4px;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,0.24);pointer-events:none;display:flex;flex-direction:column;gap:1px;min-width:0;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;">
+                    <span data-rsv-cost="1" style="font-size:10px;font-weight:800;line-height:1.15;color:rgba(255,255,255,0.78);letter-spacing:-0.02em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;">${escapeHtml(rsvCostText)}</span>
+                    ${p.rsvPublic === true ? `<span aria-hidden="true" style="flex:0 0 auto;display:inline-flex;align-items:center;background:rgba(22,163,74,0.92);color:#fff;font-size:9px;font-weight:900;padding:1px 5px;border-radius:999px;line-height:1.15;letter-spacing:-0.02em;white-space:nowrap;">● 공개</span>` : ""}
+                  </div>
+                  <div data-rsv-sale="1" style="font-size:12.5px;font-weight:900;line-height:1.15;letter-spacing:-0.03em;color:${rsvSaleUnknown ? 'rgba(255,255,255,0.72)' : '#fff'};font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(rsvSaleText)}</div>
+                </div>
                 <button type="button" data-rsv-edit="${escapeHtml(p.id)}" aria-label="예약방 상품 수정" style="position:absolute;right:6px;top:6px;z-index:4;width:30px;height:30px;border:0;border-radius:999px;background:rgba(15,23,42,0.42);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.25);">✏️</button>
-                ${p.rsvPublic === true ? `<span aria-hidden="true" style="position:absolute;right:5px;bottom:5px;z-index:3;display:inline-flex;align-items:center;background:rgba(22,163,74,0.92);color:#fff;font-size:9.5px;font-weight:900;padding:2px 6px;border-radius:999px;line-height:1.15;letter-spacing:-0.02em;box-shadow:0 2px 6px rgba(0,0,0,0.22);pointer-events:none;white-space:nowrap;">● 공개</span>` : ""}
               </div>`;
               return;
             }
@@ -23144,7 +23159,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261223-9";
+      const APP_BUILD_VER = "20261223-10";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
