@@ -698,8 +698,8 @@
         <input id="newProdSpec" value="소박()/완박()" placeholder="예: 소박()/완박(256)" />
       </div>
       <div class="field" style="margin-top:4px;">
-        <label style="color:#b91c1c;font-weight:800;">원가(원 · 관리자만 보임)</label>
-        <input type="number" id="newProdCost" value="" placeholder="예: 1200" style="background:#fef2f2;border:2px solid #fca5a5;font-weight:800;color:#111827;" />
+        <label style="color:#b91c1c;font-weight:800;">원가(¥ 위안 · 관리자만 보임)</label>
+        <input type="number" id="newProdCost" step="0.01" min="0" inputmode="decimal" value="" placeholder="예: 12.50" style="background:#fef2f2;border:2px solid #fca5a5;font-weight:800;color:#111827;" />
       </div>
       <div class="field" style="margin-top:4px;">
         <label>상품 분류</label>
@@ -972,11 +972,11 @@
         <div style="flex:1 1 auto;display:flex;flex-direction:column;gap:5px;min-width:0;">
           <button type="button" id="rsvQuickCamBtn" style="padding:9px 10px;border-radius:10px;border:1.5px solid #f59e0b;background:#fef3c7;color:#92400e;font-size:13px;font-weight:900;cursor:pointer;">📸 사진 촬영</button>
           <button type="button" id="rsvQuickPickBtn" style="padding:8px 10px;border-radius:10px;border:1.5px solid #fcd34d;background:#fffbeb;color:#92400e;font-size:12.5px;font-weight:900;cursor:pointer;">🖼️ 앨범에서 선택</button>
-          <div style="font-size:11px;font-weight:800;color:#64748b;line-height:1.3;">사진 1장 + 원가 + 판매가 + 박스 수량만 넣으면 돼요<br>(관리자만 보임 · 손님에게 안 보여요)</div>
+          <div style="font-size:11px;font-weight:800;color:#64748b;line-height:1.3;">사진 1장 + 원가(¥) + 판매가(원) + 박스 수량만 넣으면 돼요<br>(관리자만 보임 · 손님에게 안 보여요)</div>
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <div><label style="font-size:11.5px;font-weight:900;color:#b91c1c;">원가(원 · 관리자만)</label><input type="number" id="rsvQuickCost" min="0" inputmode="numeric" placeholder="예: 1200" style="width:100%;box-sizing:border-box;margin-top:3px;padding:9px;border:2px solid #fca5a5;border-radius:10px;font-size:15px;font-weight:900;background:#fef2f2;" /></div>
+        <div><label style="font-size:11.5px;font-weight:900;color:#b91c1c;">원가(¥ 위안 · 관리자만)</label><input type="number" id="rsvQuickCost" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="예: 12.50" style="width:100%;box-sizing:border-box;margin-top:3px;padding:9px;border:2px solid #fca5a5;border-radius:10px;font-size:15px;font-weight:900;background:#fef2f2;" /></div>
         <div><label style="font-size:11.5px;font-weight:900;color:#1d4ed8;">판매가(원)</label><input type="number" id="rsvQuickPrice" min="0" inputmode="numeric" placeholder="예: 3000" style="width:100%;box-sizing:border-box;margin-top:3px;padding:9px;border:2px solid #93c5fd;border-radius:10px;font-size:15px;font-weight:900;background:#eff6ff;" /></div>
       </div>
       <div style="margin-top:8px;">
@@ -6449,6 +6449,12 @@
         return (v === "전체" || PROD_CATEGORIES.includes(v)) ? v : "전체";
       } catch (_) { return "전체"; }
     })();
+    // 💰 원가는 위안(CNY) 소수점 둘째 자리까지 — 12 / 12.5 / 12.34 → 12.00 / 12.50 / 12.34
+    function roundCost2(v) {
+      const n = parseFloat(String(v === undefined || v === null ? "" : v).replace(/[^0-9.]/g, ""));
+      if (!isFinite(n)) return 0;
+      return Math.round(Math.max(0, n) * 100) / 100;
+    }
     function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree, imgs, spec, halfBoxQty, category, costPrice, costEntered, priceEntered) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
@@ -6465,7 +6471,7 @@
       const nextPromoFree = (promoFree === undefined) ? Math.max(0, Number(prev.promoFree) || 0) : Math.max(0, Number(promoFree) || 0);
       const nextImgs = (imgs === undefined) ? (Array.isArray(prev.imgs) ? prev.imgs : undefined) : (Array.isArray(imgs) ? imgs.filter(Boolean).slice(0, 3) : []);
       // 💰 원가 — 예약방(관리자 전용)에서만 쓰는 값. 입력하지 않으면 이전 값을 유지합니다
-      const nextCostPrice = (costPrice === undefined) ? Math.max(0, Number(prev.costPrice) || 0) : Math.max(0, Number(costPrice) || 0);
+      const nextCostPrice = (costPrice === undefined) ? roundCost2(prev.costPrice) : roundCost2(costPrice);
       // 🗓️ 예약방은 원가/가격을 아직 안 적은 사진도 저장됨 — '미입력'과 '0원 입력'을 구분하는 표시
       const nextCostEntered = (costEntered === undefined) ? (prev.costEntered !== undefined ? !!prev.costEntered : (Number(nextCostPrice) > 0)) : !!costEntered;
       const nextPriceEntered = (priceEntered === undefined) ? (prev.priceEntered !== undefined ? !!prev.priceEntered : ((Number(price) || 0) > 0)) : !!priceEntered;
@@ -6679,7 +6685,7 @@
           soldout: (cfg && cfg.soldout !== undefined) ? (cfg.soldout === true) : (p.soldout === true),
           promoBuy: (cfg && cfg.promoBuy !== undefined) ? Math.max(0, Number(cfg.promoBuy) || 0) : Math.max(0, Number(p.promoBuy) || 0),
           promoFree: (cfg && cfg.promoFree !== undefined) ? Math.max(0, Number(cfg.promoFree) || 0) : Math.max(0, Number(p.promoFree) || 0),
-          costPrice: (cfg && cfg.costPrice !== undefined) ? Math.max(0, Number(cfg.costPrice) || 0) : Math.max(0, Number(p.costPrice) || 0),
+          costPrice: (cfg && cfg.costPrice !== undefined) ? roundCost2(cfg.costPrice) : roundCost2(p.costPrice),
           costEntered: (cfg && cfg.costEntered !== undefined) ? !!cfg.costEntered : ((cfg && cfg.costPrice !== undefined ? Number(cfg.costPrice) : Number(p.costPrice)) > 0),
           priceEntered: (cfg && cfg.priceEntered !== undefined) ? !!cfg.priceEntered : (((cfg && cfg.price !== undefined) ? Number(cfg.price) : Number(p.price)) > 0)
         };
@@ -7937,7 +7943,7 @@
             <div style="font-size:14.5px;font-weight:900;color:#92400e;">🗓️ 예약방 빠른 등록</div>
             <span style="font-size:11px;font-weight:900;color:#a16207;background:#fff;border:1px solid #fcd34d;border-radius:999px;padding:2px 8px;">관리자 전용 · 손님에게 안 보여요</span>
           </div>
-          <div style="font-size:12px;font-weight:800;color:#92400e;margin-top:4px;line-height:1.4;">빈칸 두 번 탭 → 사진 촬영 → 자동 저장 → 원가·판매가·박스 수량만 입력하면 돼요.<br>사진만 찍어 두면 ‘원가 미입력’으로 남아 있고, 나중에 눌러서 고칠 수 있어요.</div>
+          <div style="font-size:12px;font-weight:800;color:#92400e;margin-top:4px;line-height:1.4;">빈칸 두 번 탭 → 사진 촬영 → 자동 저장 → 원가(¥)·판매가(원)·박스 수량만 입력하면 돼요.<br>사진만 찍어 두면 ‘원가 미입력’으로 남아 있고, 나중에 눌러서 고칠 수 있어요.</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;">
             <button type="button" data-rsv-new-cam="1" style="padding:11px 8px;border-radius:11px;border:0;background:#d97706;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;">📸 사진 촬영해서 등록</button>
             <button type="button" data-rsv-new-album="1" style="padding:11px 8px;border-radius:11px;border:1.5px solid #f59e0b;background:#fff;color:#92400e;font-size:13.5px;font-weight:900;cursor:pointer;">🖼️ 앨범에서 고르기</button>
@@ -8000,7 +8006,7 @@
               const costMissing = !p.costEntered;
               const priceMissing = !p.priceEntered;
               const boxMissing = !(rsvBox > 0);
-              const costText = costMissing ? "원가 미입력" : ("원가 " + rsvCost.toLocaleString("ko-KR") + "원");
+              const costText = costMissing ? "원가 미입력" : ("원가 ¥" + rsvCost.toFixed(2));
               const priceText = priceMissing ? "가격 미입력" : ("판매 " + rsvPrice.toLocaleString("ko-KR") + "원");
               const boxText = boxMissing ? "📦 박스 미입력" : ("📦 박스 " + rsvBox.toLocaleString("ko-KR") + "개");
               html += `<div data-rsv-tile="${escapeHtml(p.id)}" data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-cat="예약방" style="position:relative;display:${isMatch ? 'block' : 'none'};width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#fffbeb;border:2px solid ${(costMissing || priceMissing) ? '#f59e0b' : '#fcd34d'};box-shadow:0 2px 8px rgba(180,83,9,0.12);">
@@ -17772,7 +17778,7 @@
             let stockVal = stockRaw === "" ? null : Math.max(0, Number(stockRaw) || 0);
             const promoBuy = Math.max(0, Number((document.getElementById("newProdPromoBuy") || {}).value) || 0);
             const promoFree = Math.max(0, Number((document.getElementById("newProdPromoFree") || {}).value) || 0);
-            const costPrice = Math.max(0, Number((document.getElementById("newProdCost") || {}).value) || 0);
+            const costPrice = roundCost2((document.getElementById("newProdCost") || {}).value || "");
             if (_isRsvSave) {
               // 🗓️ 예약방은 사진 + 원가 + 판매가만 있어도 바로 등록됩니다 (코드·상품명·재고 자동 기본값)
               if (!imgData) {
@@ -22322,6 +22328,7 @@
         }
       }
       const parseNum = (v) => Math.max(0, Number(String(v || "").replace(/[^\d]/g, "")) || 0);
+      const parseDecimalCost = (v) => roundCost2(v);
       const isBlankVal = (v) => String(v || "").trim() === "";
       const nextRsvCode = () => {
         const _iso = new Date(Date.now() + 9 * 3600000).toISOString();
@@ -22359,7 +22366,7 @@
           const p = getMergedProducts().find(x => String(x.id) === editingId);
           const imgs = p ? getProdImgs(p) : [];
           setImg(opts.img || imgs[0] || (p && p.img) || "");
-          costIn.value = (p && p.costEntered) ? String(Number(p.costPrice) || 0) : "";
+          costIn.value = (p && p.costEntered) ? Number(p.costPrice || 0).toFixed(2) : "";
           priceIn.value = (p && p.priceEntered) ? String(Number(p.price) || 0) : "";
           if (boxIn) boxIn.value = (p && Number(p.boxQty) > 0) ? String(Number(p.boxQty)) : "";
           if (titleEl) titleEl.textContent = opts.askPrice ? "🗓️ 예약방 · 원가 / 판매가 / 박스 수량 입력" : "🗓️ 예약방 상품 수정";
@@ -22400,7 +22407,7 @@
             setImg(out);
             const curP = getMergedProducts().find(x => String(x.id) === editingId);
             const cBlank = isBlankVal(costIn.value), pBlank = isBlankVal(priceIn.value);
-            const c = cBlank ? 0 : parseNum(costIn.value), pr = pBlank ? 0 : parseNum(priceIn.value);
+            const c = cBlank ? 0 : parseDecimalCost(costIn.value), pr = pBlank ? 0 : parseNum(priceIn.value);
             const bx = (boxIn && !isBlankVal(boxIn.value)) ? parseNum(boxIn.value) : (curP ? Number(curP.boxQty) || 0 : 0);
             saveProdConfig(editingId, ...rsvConfigArgs(curP, pr, c, !cBlank, !pBlank, [out], bx));
             try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
@@ -22474,7 +22481,7 @@
           if (!imgVal) { setMsg("📷 사진을 먼저 올려 주세요."); return; }
           const cBlank = isBlankVal(costIn.value);
           const pBlank = isBlankVal(priceIn.value);
-          const cost = cBlank ? 0 : parseNum(costIn.value);
+          const cost = cBlank ? 0 : parseDecimalCost(costIn.value);
           const price = pBlank ? 0 : parseNum(priceIn.value);
           const boxQtyVal = (boxIn && !isBlankVal(boxIn.value)) ? parseNum(boxIn.value) : 0;
           busy = true;
