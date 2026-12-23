@@ -23332,7 +23332,7 @@
           else if (Array.isArray(json.data)) arr = json.data;
         }
         return arr.map(function (o, idx) {
-          let it = o && (o.items !== undefined ? o.items : o.p_items);
+          let it = o && (o.items_json !== undefined ? o.items_json : (o.items !== undefined ? o.items : o.p_items));
           if (typeof it === "string") { try { it = JSON.parse(it); } catch (_) { it = []; } }
           if (!Array.isArray(it)) it = [];
           let status = String((o && (o.status || o.p_status)) || "예약접수").trim();
