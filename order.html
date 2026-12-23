@@ -404,6 +404,34 @@
     }
     .cart-sum { font-size: 13px; line-height: 1.35; }
     .cart-sum strong { font-size: 16px; color: #38bdf8; }
+    /* 💻 PC/태블릿 넓은 화면: 장바구니 바 내용 가운데 정렬 + 왼쪽 요약 폭 고정(버튼이 숫자에 따라 좌우로 튀지 않게) + 반짝임 애니메이션 끔 */
+    @media (min-width: 768px) {
+      #cartBar > * { max-width: 820px; width: 100%; margin-left: auto; margin-right: auto; }
+      #cartLeftCol { flex: 0 0 200px; width: 200px; min-width: 190px; }
+      #cartSummary {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: 4px;
+        row-gap: 0;
+        min-width: 190px;
+        font-variant-numeric: tabular-nums;
+        font-feature-settings: "tnum";
+      }
+      #cartSummary strong { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+      #openOrderModalBtn, #searchFabBtn {
+        animation: none !important;
+        filter: none !important;
+      }
+      #openOrderModalBtn {
+        border-color: #60a5fa !important;
+        box-shadow: 0 2px 10px rgba(37, 99, 235, 0.35) !important;
+      }
+      #searchFabBtn {
+        border-color: #60a5fa !important;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22) !important;
+      }
+    }
     .btn {
       border: 1px solid var(--border);
       background: #fff;
@@ -760,7 +788,7 @@
     </div>
     <div id="singleFocusQtyBar" style="display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;"></div>
     <div style="display:flex;align-items:stretch;justify-content:space-between;gap:10px;">
-      <div style="display:flex;flex-direction:column;justify-content:center;gap:6px;flex:0 0 auto;min-width:0;">
+      <div id="cartLeftCol" style="display:flex;flex-direction:column;justify-content:center;gap:6px;flex:0 0 auto;min-width:0;">
         <div class="cart-sum" id="cartSummary">담긴 상품 0개 · <strong>0원</strong></div>
         <div style="display:flex;align-items:center;gap:6px;">
           <div id="searchFabWrap" style="display:flex;align-items:center;gap:4px;">
