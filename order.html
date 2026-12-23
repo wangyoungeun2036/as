@@ -6445,7 +6445,7 @@
         return (v === "전체" || PROD_CATEGORIES.includes(v)) ? v : "전체";
       } catch (_) { return "전체"; }
     })();
-    function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree, imgs, spec, halfBoxQty, category, costPrice) {
+    function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree, imgs, spec, halfBoxQty, category, costPrice, costEntered, priceEntered) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
         ? (prev.stock !== undefined ? prev.stock : null)
@@ -6462,6 +6462,9 @@
       const nextImgs = (imgs === undefined) ? (Array.isArray(prev.imgs) ? prev.imgs : undefined) : (Array.isArray(imgs) ? imgs.filter(Boolean).slice(0, 3) : []);
       // 💰 원가 — 예약방(관리자 전용)에서만 쓰는 값. 입력하지 않으면 이전 값을 유지합니다
       const nextCostPrice = (costPrice === undefined) ? Math.max(0, Number(prev.costPrice) || 0) : Math.max(0, Number(costPrice) || 0);
+      // 🗓️ 예약방은 원가/가격을 아직 안 적은 사진도 저장됨 — '미입력'과 '0원 입력'을 구분하는 표시
+      const nextCostEntered = (costEntered === undefined) ? (prev.costEntered !== undefined ? !!prev.costEntered : (Number(nextCostPrice) > 0)) : !!costEntered;
+      const nextPriceEntered = (priceEntered === undefined) ? (prev.priceEntered !== undefined ? !!prev.priceEntered : ((Number(price) || 0) > 0)) : !!priceEntered;
       // 🕒 품절 시작 시각 — 품절(표시 또는 재고 0)이면 처음 품절된 시각을 남기고, 풀리면 지웁니다
       const wasSoldout = prev.soldout === true || (prev.stock !== null && prev.stock !== undefined && Number(prev.stock) <= 0);
       const willSoldout = nextSoldout || (nextStock !== null && Number(nextStock) <= 0);
@@ -6481,7 +6484,9 @@
         code: nextCode,
         promoBuy: nextPromoBuy,
         promoFree: nextPromoFree,
-        costPrice: nextCostPrice
+        costPrice: nextCostPrice,
+        costEntered: nextCostEntered,
+        priceEntered: nextPriceEntered
       };
       if (nextImgs !== undefined) payload.imgs = nextImgs;
       localStorage.setItem("ord_cfg_" + id, JSON.stringify(payload));
@@ -6670,7 +6675,9 @@
           soldout: (cfg && cfg.soldout !== undefined) ? (cfg.soldout === true) : (p.soldout === true),
           promoBuy: (cfg && cfg.promoBuy !== undefined) ? Math.max(0, Number(cfg.promoBuy) || 0) : Math.max(0, Number(p.promoBuy) || 0),
           promoFree: (cfg && cfg.promoFree !== undefined) ? Math.max(0, Number(cfg.promoFree) || 0) : Math.max(0, Number(p.promoFree) || 0),
-          costPrice: (cfg && cfg.costPrice !== undefined) ? Math.max(0, Number(cfg.costPrice) || 0) : Math.max(0, Number(p.costPrice) || 0)
+          costPrice: (cfg && cfg.costPrice !== undefined) ? Math.max(0, Number(cfg.costPrice) || 0) : Math.max(0, Number(p.costPrice) || 0),
+          costEntered: (cfg && cfg.costEntered !== undefined) ? !!cfg.costEntered : ((cfg && cfg.costPrice !== undefined ? Number(cfg.costPrice) : Number(p.costPrice)) > 0),
+          priceEntered: (cfg && cfg.priceEntered !== undefined) ? !!cfg.priceEntered : (((cfg && cfg.price !== undefined) ? Number(cfg.price) : Number(p.price)) > 0)
         };
       });
       // 🗓️ 예약방은 관리자에게만 존재하는 상품입니다 — 비관리자일 때는 목록·검색·공유·음성·장바구니 어느 경로에도
@@ -7926,7 +7933,7 @@
             <div style="font-size:14.5px;font-weight:900;color:#92400e;">🗓️ 예약방 빠른 등록</div>
             <span style="font-size:11px;font-weight:900;color:#a16207;background:#fff;border:1px solid #fcd34d;border-radius:999px;padding:2px 8px;">관리자 전용 · 손님에게 안 보여요</span>
           </div>
-          <div style="font-size:12px;font-weight:800;color:#92400e;margin-top:4px;line-height:1.4;">사진 + 원가 + 판매가만 넣으면 바로 등록돼요.<br>아래 빈칸을 두 번 탭하면 사진 촬영으로 들어가요.</div>
+          <div style="font-size:12px;font-weight:800;color:#92400e;margin-top:4px;line-height:1.4;">빈칸 두 번 탭 → 사진 촬영 → 자동 저장 → 원가·판매가만 입력하면 돼요.<br>사진만 찍어 두면 ‘원가 미입력’으로 남아 있고, 나중에 눌러서 고칠 수 있어요.</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;">
             <button type="button" data-rsv-new-cam="1" style="padding:11px 8px;border-radius:11px;border:0;background:#d97706;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;">📸 사진 촬영해서 등록</button>
             <button type="button" data-rsv-new-album="1" style="padding:11px 8px;border-radius:11px;border:1.5px solid #f59e0b;background:#fff;color:#92400e;font-size:13.5px;font-weight:900;cursor:pointer;">🖼️ 앨범에서 고르기</button>
@@ -7985,10 +7992,14 @@
             if (isReserveTab) {
               const rsvCost = Math.max(0, Number(p.costPrice) || 0);
               const rsvPrice = Math.max(0, Number(p.price) || 0);
-              html += `<div data-rsv-tile="${escapeHtml(p.id)}" data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-cat="예약방" style="position:relative;display:${isMatch ? 'block' : 'none'};width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#fffbeb;border:2px solid #fcd34d;box-shadow:0 2px 8px rgba(180,83,9,0.12);">
+              const costMissing = !p.costEntered;
+              const priceMissing = !p.priceEntered;
+              const costText = costMissing ? "원가 미입력" : ("원가 " + rsvCost.toLocaleString("ko-KR") + "원");
+              const priceText = priceMissing ? "가격 미입력" : ("판매 " + rsvPrice.toLocaleString("ko-KR") + "원");
+              html += `<div data-rsv-tile="${escapeHtml(p.id)}" data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-cat="예약방" style="position:relative;display:${isMatch ? 'block' : 'none'};width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#fffbeb;border:2px solid ${(costMissing || priceMissing) ? '#f59e0b' : '#fcd34d'};box-shadow:0 2px 8px rgba(180,83,9,0.12);">
                 ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="${prodIdx < 18 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#92400e;padding:4px;">사진 없음</div>`}
-                <span style="position:absolute;left:4px;top:4px;background:rgba(185,28,28,0.93);color:#fff;font-size:11.5px;font-weight:900;padding:2.5px 7px;border-radius:7px;line-height:1.2;box-shadow:0 2px 6px rgba(0,0,0,0.22);">원가 ${rsvCost.toLocaleString("ko-KR")}원</span>
-                <span style="position:absolute;right:4px;bottom:4px;background:rgba(29,78,216,0.94);color:#fff;font-size:12.5px;font-weight:900;padding:3px 8px;border-radius:8px;line-height:1.2;box-shadow:0 2px 6px rgba(0,0,0,0.24);">판매 ${rsvPrice.toLocaleString("ko-KR")}원</span>
+                <button type="button" data-rsv-edit="${escapeHtml(p.id)}" aria-label="원가 수정" style="position:absolute;left:4px;top:4px;z-index:4;border:0;border-radius:7px;padding:2.5px 7px;line-height:1.2;box-shadow:0 2px 6px rgba(0,0,0,0.22);font-size:11.5px;font-weight:900;cursor:pointer;${costMissing ? 'background:rgba(255,255,255,0.94);color:#b45309;border:1.5px solid #f59e0b;' : 'background:rgba(185,28,28,0.93);color:#fff;'}">${costText}</button>
+                <button type="button" data-rsv-edit="${escapeHtml(p.id)}" aria-label="판매가 수정" style="position:absolute;right:4px;bottom:4px;z-index:4;border:0;border-radius:8px;padding:3px 8px;line-height:1.2;box-shadow:0 2px 6px rgba(0,0,0,0.24);font-size:12.5px;font-weight:900;cursor:pointer;${priceMissing ? 'background:rgba(255,255,255,0.94);color:#b45309;border:1.5px solid #f59e0b;' : 'background:rgba(29,78,216,0.94);color:#fff;'}">${priceText}</button>
                 <span style="position:absolute;left:4px;bottom:4px;background:rgba(255,255,255,0.92);color:#475569;font-size:9.5px;font-weight:900;padding:1.5px 5px;border-radius:6px;line-height:1.2;">${escapeHtml(p.code || "")}</span>
                 <div style="position:absolute;right:4px;top:4px;display:flex;gap:3px;z-index:4;">
                   <button type="button" data-rsv-edit="${escapeHtml(p.id)}" aria-label="예약방 상품 수정" style="width:27px;height:27px;border-radius:8px;border:1px solid #fcd34d;background:rgba(255,255,255,0.95);color:#92400e;font-size:13px;font-weight:900;cursor:pointer;line-height:1;padding:0;">✏️</button>
@@ -22301,6 +22312,31 @@
           if (photoEmpty) photoEmpty.style.display = "block";
         }
       }
+      const parseNum = (v) => Math.max(0, Number(String(v || "").replace(/[^\d]/g, "")) || 0);
+      const isBlankVal = (v) => String(v || "").trim() === "";
+      const nextRsvCode = () => {
+        const _iso = new Date(Date.now() + 9 * 3600000).toISOString();
+        return "RSV-" + _iso.slice(2, 10).replace(/-/g, "") + "-" + _iso.slice(11, 19).replace(/:/g, "");
+      };
+      const rsvConfigArgs = (curP, price, cost, costEntered, priceEntered, imgs) => ([
+        curP ? curP.unit : "1개 단위",
+        price,
+        curP ? curP.stepQty : 1,
+        curP ? curP.boxQty : 0,
+        curP ? curP.stock : undefined,
+        undefined,
+        curP ? curP.title : undefined,
+        curP ? curP.code : undefined,
+        curP ? curP.promoBuy : 0,
+        curP ? curP.promoFree : 0,
+        imgs,
+        curP ? curP.spec : "",
+        curP ? curP.halfBoxQty : 0,
+        "예약방",
+        cost,
+        costEntered,
+        priceEntered
+      ]);
       function openModal(opts) {
         opts = opts || {};
         if (!adminUnlocked) { showToast("관리자만 사용할 수 있어요"); return; }
@@ -22313,14 +22349,15 @@
           const p = getMergedProducts().find(x => String(x.id) === editingId);
           const imgs = p ? getProdImgs(p) : [];
           setImg(opts.img || imgs[0] || (p && p.img) || "");
-          costIn.value = (p && p.costPrice !== undefined && p.costPrice !== null) ? String(p.costPrice) : "";
-          priceIn.value = (p && p.price !== undefined) ? String(p.price) : "";
-          if (titleEl) titleEl.textContent = "🗓️ 예약방 상품 수정";
+          costIn.value = (p && p.costEntered) ? String(Number(p.costPrice) || 0) : "";
+          priceIn.value = (p && p.priceEntered) ? String(Number(p.price) || 0) : "";
+          if (titleEl) titleEl.textContent = opts.askPrice ? "🗓️ 예약방 · 원가 / 판매가 입력" : "🗓️ 예약방 상품 수정";
         } else {
           setImg(opts.img || "");
           if (titleEl) titleEl.textContent = "🗓️ 예약방 빠른 등록";
         }
         modal.classList.add("open");
+        if (opts.focusCost) setTimeout(() => { try { costIn.focus(); } catch (_) {} }, 80);
       }
       function closeModal() {
         modal.classList.remove("open");
@@ -22343,59 +22380,99 @@
         const f = e.target && e.target.files && e.target.files[0];
         try { inputEl.value = ""; } catch (_) {}
         if (!f) return;
-        setMsg("⏳ 사진 준비 중...");
+        // 수정 창이 열려 있으면 그 상품의 사진만 바꿔서 곧바로 저장합니다
+        if (modal.classList.contains("open") && editingId) {
+          setMsg("⏳ 사진 저장 중...");
+          try {
+            const out = await compressReserveImageFile(f);
+            if (!out) throw new Error("사진을 읽지 못했어요");
+            setImg(out);
+            const curP = getMergedProducts().find(x => String(x.id) === editingId);
+            const cBlank = isBlankVal(costIn.value), pBlank = isBlankVal(priceIn.value);
+            const c = cBlank ? 0 : parseNum(costIn.value), pr = pBlank ? 0 : parseNum(priceIn.value);
+            saveProdConfig(editingId, ...rsvConfigArgs(curP, pr, c, !cBlank, !pBlank, [out]));
+            try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
+            setMsg("");
+            showToast("📷 예약방 사진을 바꿨어요");
+            render();
+          } catch (err) {
+            setMsg("⚠️ " + ((err && err.message) || "사진을 읽지 못했어요"));
+          }
+          return;
+        }
+        // 새 사진 → 확인 버튼 없이 곧바로 압축·업로드·자동 저장 → 원가/판매가 입력 창을 차례로 띄웁니다
+        pendingCtx = null;
+        setMsg("⏳ 저장 중...");
+        showToast("⏳ 예약방 사진 저장 중...", 1500);
         try {
           const out = await compressReserveImageFile(f);
           if (!out) throw new Error("사진을 읽지 못했어요");
-          if (modal.classList.contains("open")) {
-            setImg(out);
-            setMsg("");
-          } else {
-            const ctx = pendingCtx || {};
-            pendingCtx = null;
-            openModal({ editId: ctx.editId || "", img: out });
-          }
+          const id = "cp_" + Date.now();
+          pendingNewId = id;
+          const rsvCode = nextRsvCode();
+          const item = {
+            id,
+            code: rsvCode,
+            title: "예약 상품",
+            unit: "1개 단위",
+            stepQty: 1,
+            halfBoxQty: 0,
+            boxQty: 0,
+            spec: "",
+            category: "예약방",
+            price: 0,
+            costPrice: 0,
+            stock: 999,
+            promoBuy: 0,
+            promoFree: 0,
+            img: out,
+            imgs: [],
+            createdAt: Date.now()
+          };
+          localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
+          saveProdConfig(id, "1개 단위", 0, 1, 0, 999, undefined, undefined, undefined, 0, 0, [out], "", 0, "예약방", 0, false, false);
+          try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
+          const kvFailed = !!window.__ordKvFailed;
+          pendingNewId = "";
+          setMsg("");
+          render();
+          if (kvFailed) showToast("⚠️ 사진은 저장됐지만 서버 반영을 다시 시도 중이에요", 2600);
+          else showToast("✅ 자동 저장 완료 · 원가 / 판매가를 적어 주세요", 2600);
+          openModal({ editId: id, askPrice: true, focusCost: true });
         } catch (err) {
           setMsg("⚠️ " + ((err && err.message) || "사진을 읽지 못했어요"));
         }
       };
       if (fileIn) fileIn.onchange = (e) => onReservePhotoPicked(e, fileIn);
       if (camIn) camIn.onchange = (e) => onReservePhotoPicked(e, camIn);
+      // 원가·판매가 칸에서 엔터를 눌러도 바로 저장
+      [costIn, priceIn].forEach((inp) => {
+        if (!inp) return;
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (saveBtn) saveBtn.click();
+          }
+        });
+      });
       if (saveBtn) {
         saveBtn.onclick = async () => {
           if (busy) return;
           if (!adminUnlocked) { setMsg("관리자만 저장할 수 있어요."); return; }
           if (!imgVal) { setMsg("📷 사진을 먼저 올려 주세요."); return; }
-          const cost = Math.max(0, Number(String(costIn.value || "").replace(/[^\d]/g, "")) || 0);
-          const price = Math.max(0, Number(String(priceIn.value || "").replace(/[^\d]/g, "")) || 0);
+          const cBlank = isBlankVal(costIn.value);
+          const pBlank = isBlankVal(priceIn.value);
+          const cost = cBlank ? 0 : parseNum(costIn.value);
+          const price = pBlank ? 0 : parseNum(priceIn.value);
           busy = true;
           const doneBusy = (typeof window.setBtnBusy === "function") ? window.setBtnBusy(saveBtn, "⏳ 저장 중...") : null;
           try {
             if (editingId) {
               const curP = getMergedProducts().find(x => String(x.id) === editingId);
-              saveProdConfig(
-                editingId,
-                curP ? curP.unit : "1개 단위",
-                price,
-                curP ? curP.stepQty : 1,
-                curP ? curP.boxQty : 0,
-                curP ? curP.stock : undefined,
-                undefined,
-                curP ? curP.title : undefined,
-                curP ? curP.code : undefined,
-                curP ? curP.promoBuy : 0,
-                curP ? curP.promoFree : 0,
-                [imgVal],
-                curP ? curP.spec : "",
-                curP ? curP.halfBoxQty : 0,
-                "예약방",
-                cost
-              );
+              saveProdConfig(editingId, ...rsvConfigArgs(curP, price, cost, !cBlank, !pBlank, [imgVal]));
             } else {
-              const id = pendingNewId || ("cp_" + Date.now());
-              pendingNewId = id;
-              const _iso = new Date(Date.now() + 9 * 3600000).toISOString();
-              const rsvCode = "RSV-" + _iso.slice(2, 10).replace(/-/g, "") + "-" + _iso.slice(11, 19).replace(/:/g, "");
+              const id = "cp_" + Date.now();
+              const rsvCode = nextRsvCode();
               const item = {
                 id,
                 code: rsvCode,
@@ -22416,7 +22493,7 @@
                 createdAt: Date.now()
               };
               localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
-              saveProdConfig(id, "1개 단위", price, 1, 0, 999, undefined, undefined, undefined, 0, 0, [imgVal], "", 0, "예약방", cost);
+              saveProdConfig(id, "1개 단위", price, 1, 0, 999, undefined, undefined, undefined, 0, 0, [imgVal], "", 0, "예약방", cost, !cBlank, !pBlank);
             }
             try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
             if (!editingId && window.__ordKvFailed) {
@@ -22428,7 +22505,7 @@
             busy = false;
             if (doneBusy) doneBusy();
             closeModal();
-            showToast(wasEdit ? "✅ 예약방 상품을 수정했어요" : "✅ 예약방 상품을 등록했어요 (관리자만 보임)");
+            showToast(wasEdit ? ((!cBlank || !pBlank) ? "✅ 원가 / 판매가를 저장했어요" : "✅ 예약방 상품을 저장했어요") : "✅ 예약방 상품을 등록했어요 (관리자만 보임)");
             render();
           } catch (err) {
             setMsg("⚠️ 저장 중 오류가 났어요 · " + ((err && err.message) || "다시 시도해 주세요"));
