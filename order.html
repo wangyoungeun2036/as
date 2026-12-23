@@ -8421,7 +8421,7 @@
       const gridColCount = isReserveTab ? 2 : 3;
       const gridColGap = isReserveTab ? 8 : 6;
       html += isGridView
-        ? `<div class="prod-grid-test" style="display:grid;grid-template-columns:repeat(${gridColCount},minmax(0,1fr));gap:${gridColGap}px;">`
+        ? `<div class="prod-grid-test" style="display:grid;grid-template-columns:repeat(${gridColCount},minmax(0,1fr));gap:${gridColGap}px;${isReserveTab ? 'align-items:start;' : ''}">`
         : `<div class="prod-list">`;
       // 🗓️ 예약방 탭 빈 자리 슬롯 — 그리드 맨 위(첫 줄)에 두고, 두 번 탭하면 사진 등록 창이 열립니다
       if (isReserveTab && !qTrim) {
@@ -8497,9 +8497,9 @@
               const rsvBoxN = Math.max(0, Math.round(Number(p.boxQty) || 0));
               // 📝 비고(reserveNote) — 사진 아래 얇은 흰색 영역에 2줄 말줄임, 비어 있으면 줄 자체 숨김 (XSS 방지 escapeHtml)
               const rsvNoteText = String(p.reserveNote || "").replace(/\r\n/g, "\n").trim();
-              html += `<div data-rsv-tile="${escapeHtml(p.id)}" data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-cat="예약방" role="button" tabindex="0" aria-label="시장조사 상품 수정" style="position:relative;display:${isMatch ? 'flex' : 'none'};flex-direction:column;width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#fffbeb;border:1px solid #fcd34d;box-shadow:0 2px 8px rgba(180,83,9,0.12);cursor:pointer;-webkit-tap-highlight-color:transparent;">
-                <div style="position:relative;flex:1 1 0;min-height:0;overflow:hidden;background:#fffbeb;">
-                ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="${prodIdx < 18 ? 'eager' : 'lazy'}" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;" />` : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#92400e;padding:4px;">사진 없음</div>`}
+              html += `<div data-rsv-tile="${escapeHtml(p.id)}" data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-cat="예약방" role="button" tabindex="0" aria-label="시장조사 상품 수정" style="position:relative;display:${isMatch ? 'flex' : 'none'};flex-direction:column;width:100%;border-radius:10px;overflow:hidden;background:#fffbeb;border:1px solid #fcd34d;box-shadow:0 2px 8px rgba(180,83,9,0.12);cursor:pointer;-webkit-tap-highlight-color:transparent;">
+                <div style="position:relative;flex:0 0 auto;width:100%;aspect-ratio:1/1;overflow:hidden;background:#fffbeb;">
+                ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="${prodIdx < 18 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#92400e;padding:4px;">사진 없음</div>`}
                 ${rsvBoxN > 0 ? `<span data-rsv-boxqty="${rsvBoxN}" title="한 박스에 ${rsvBoxN}개" style="position:absolute;left:6px;top:6px;z-index:4;display:inline-flex;align-items:center;max-width:calc(100% - 50px);box-sizing:border-box;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:900;line-height:1.25;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(15,23,42,0.56);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;box-shadow:0 2px 6px rgba(0,0,0,0.22);pointer-events:none;">📦 1박스 ${rsvBoxN}개</span>` : ""}
                 <span data-rsv-guest-vote="${escapeHtml(p.id)}" aria-label="손님 투표 ${rsvGuestN}표 (읽기 전용)" title="손님 투표 ${rsvGuestN}표 (읽기 전용)" style="position:absolute;right:5px;bottom:5px;z-index:4;display:inline-flex;align-items:center;gap:2px;border-radius:999px;padding:3px 8px;font-size:12.5px;font-weight:900;line-height:1.2;letter-spacing:-0.02em;white-space:nowrap;background:#fff1f2;color:#be185d;border:1.5px solid #f472b6;box-shadow:0 2px 6px rgba(0,0,0,0.18);pointer-events:auto;cursor:default;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;">👍 ${rsvGuestN}</span>
                 <div aria-hidden="true" data-rsv-price-badge="1" style="position:absolute;left:5px;bottom:5px;z-index:3;width:fit-content;max-width:calc(100% - 60px);box-sizing:border-box;background:rgba(15,23,42,0.62);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;padding:4px 6px;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,0.24);pointer-events:none;display:flex;flex-direction:column;gap:1px;min-width:0;">
@@ -23929,7 +23929,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-1";
+      const APP_BUILD_VER = "20261224-2";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
