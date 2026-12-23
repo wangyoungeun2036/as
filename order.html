@@ -6825,6 +6825,32 @@
     }
     window.__getRsvFormula = getRsvFormula;
     window.__rsvCalcEstimate = rsvCalcEstimate;
+    // 📉 시장조사(예약방) 탭·손님 화면 미리보기·예약주문서 정렬용: 표시 판매가 오름차순 키
+    //  · price > 0 → price / 없고 costPrice > 0 → 수식 예상가 / 둘 다 없으면 Infinity(가격 미정은 항상 맨 아래)
+    //  · 같은 가격은 원래 순서 그대로(안정 정렬). 일반 상품 탭 정렬에는 쓰지 않습니다.
+    function rsvSalePriceKey(p, fOpt) {
+      const manual = Math.max(0, Number(p && p.price) || 0);
+      if (manual > 0) return manual;
+      const cost = Math.max(0, Number(p && p.costPrice) || 0);
+      if (cost > 0) {
+        const est = rsvCalcEstimate(cost, fOpt);
+        if (est && est.estPrice > 0) return est.estPrice;
+      }
+      return Infinity;
+    }
+    function rsvSortByPriceAsc(list, fOpt) {
+      const arr = Array.isArray(list) ? list : [];
+      const f = fOpt || getRsvFormula();
+      return arr
+        .map((p, i) => ({ p, i, k: rsvSalePriceKey(p, f) }))
+        .sort((a, b) => {
+          if (a.k === b.k) return a.i - b.i;
+          return a.k < b.k ? -1 : 1;
+        })
+        .map(x => x.p);
+    }
+    window.__rsvSalePriceKey = rsvSalePriceKey;
+    window.__rsvSortByPriceAsc = rsvSortByPriceAsc;
     // === 📤 예약주문서 공개 목록 게시 헬퍼 (공개 ORDER_PROD · ord_rsv_pub_list) ===
     //  · 손님용 reserve.html 이 읽는 유일한 공개 데이터입니다.
     //  · 항목은 오직 { id, img, estPrice, boxQty, title } 최소 정보만 — 원가·도착가·수식·비고·RSV- 코드 절대 금지!
@@ -6850,7 +6876,12 @@
             title: String(p.title || "").trim() || "예약 상품"
           };
         });
-      return { guestOpen: true, updatedAt: Date.now(), items: list };
+      return { guestOpen: true, updatedAt: Date.now(), items: list.slice().sort(function (a, b) {
+        const pa = (a.estPrice && a.estPrice > 0) ? a.estPrice : Infinity;
+        const pb = (b.estPrice && b.estPrice > 0) ? b.estPrice : Infinity;
+        if (pa === pb) return 0;
+        return pa < pb ? -1 : 1;
+      }) };
     }
     async function publishReserveCatalog(fOpt) {
       const payload = buildReservePublicCatalog(fOpt);
@@ -8355,6 +8386,12 @@
         .map((p, i) => ({ p, i, out: ((isProdSoldOut(p) || p.id === soldoutReleaseHoldPid) && p.id !== soldoutHoldPreviewPid) ? 1 : 0 }))
         .sort((a, b) => (a.out - b.out) || (a.i - b.i))
         .map(x => x.p);
+      // 📉 시장조사(예약방) 탭은 판매가 낮은 순(오름차순), 가격 미정은 맨 아래 — 일반 상품 탭 정렬은 그대로
+      if (adminUnlocked && activeProdCategory === "예약방" && !focusedProd && typeof rsvSortByPriceAsc === "function") {
+        const sortedRsv = rsvSortByPriceAsc(prods);
+        prods.length = 0;
+        Array.prototype.push.apply(prods, sortedRsv);
+      }
       const qTrim = searchQ.trim().toLowerCase();
       const filterKey = activeProdCategory;
       if (window.__prodFilterKey !== filterKey) {
@@ -23269,7 +23306,9 @@
       }
       function renderPreview() {
         if (!adminUnlocked) return;
-        const all = getMergedProducts().filter(p => String(p.category || "").trim() === "예약방");
+        const all = (typeof rsvSortByPriceAsc === "function")
+          ? rsvSortByPriceAsc(getMergedProducts().filter(p => String(p.category || "").trim() === "예약방"))
+          : getMergedProducts().filter(p => String(p.category || "").trim() === "예약방");
         const pubList = all.filter(p => p.rsvPublic === true);
         const list = showAll ? all : pubList;
         let notice = "";
