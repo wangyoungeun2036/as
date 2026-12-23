@@ -8346,7 +8346,7 @@
               const rsvCostText = rsvCostMissing ? "¥ 미입력" : ("¥" + rsvCost.toFixed(2));
               // 💰 판매가(원): 저장된 판매가 > 0 → 그 가격 / 없고 원가 > 0 → 수식 예상가 / 둘 다 없으면 '가격 미정'
               const rsvSavedPrice = Math.max(0, Number(p.price) || 0);
-              const rsvEstRes = (rsvSavedPrice <= 0 && rsvCost > 0) ? rsvCalcEstimate(rsvCost, rsvF) : null;
+              const rsvEstRes = (rsvSavedPrice <= 0 && rsvCost > 0) ? rsvCalcEstimate(rsvCost) : null;
               let rsvSaleText = "가격 미정";
               if (rsvSavedPrice > 0) {
                 rsvSaleText = rsvSavedPrice.toLocaleString("ko-KR") + "원";
