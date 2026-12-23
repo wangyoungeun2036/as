@@ -179,7 +179,7 @@
     }
     .picked-badge {
       position: absolute;
-      left: 5px;
+      right: 5px;
       top: 5px;
       z-index: 2;
       padding: 2px 6px;
@@ -192,6 +192,36 @@
       pointer-events: none;
     }
     .tile-body { padding: 6px 6px 7px; display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-width: 0; }
+    /* 👍 손님 투표 (1폰 1표 · 누르면 +1, 다시 누르면 -1) — 사진 확대 탭과 분리된 좌상단 알약 버튼 */
+    .vote-pill {
+      position: absolute;
+      left: 5px;
+      top: 5px;
+      z-index: 3;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      background: rgba(15, 23, 42, 0.55);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.25);
+      -webkit-tap-highlight-color: transparent;
+    }
+    .vote-pill.voted {
+      background: #f59e0b;
+      border-color: #fde68a;
+      box-shadow: 0 2px 8px rgba(245, 158, 11, 0.5);
+    }
     .tile-title {
       font-size: 11px;
       font-weight: 800;
@@ -684,7 +714,11 @@
         view: "catalog",
         myOrders: null,
         myPhone: "",
-        lastSeq: ""
+        lastSeq: "",
+        devId: "",
+        votes: {},
+        myVotes: {},
+        voteBusy: {}
       };
 
       function $(id) { return document.getElementById(id); }
@@ -830,6 +864,60 @@
         });
       }
 
+      // ───────── 👍 손님 투표 (1폰 1표) — 기기 ID 는 localStorage(rsv_guest_dev_id) ─────────
+      var DEV_KEY = "rsv_guest_dev_id";
+      function getDeviceId() {
+        try {
+          var saved = localStorage.getItem(DEV_KEY);
+          if (saved && /^rgv_[a-z0-9]+$/i.test(saved)) return saved;
+        } catch (_) {}
+        var id = "rgv_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+        try { localStorage.setItem(DEV_KEY, id); } catch (_) {}
+        return id;
+      }
+      function voteCountOf(id) {
+        return Math.max(0, Math.round(Number(state.votes[id]) || 0));
+      }
+      function paintVotes() {
+        var pills = document.querySelectorAll("[data-vote-id]");
+        for (var i = 0; i < pills.length; i++) {
+          var b = pills[i];
+          var id = b.getAttribute("data-vote-id");
+          var voted = !!state.myVotes[id];
+          b.textContent = "👍 " + voteCountOf(id);
+          if (voted) b.classList.add("voted"); else b.classList.remove("voted");
+          b.setAttribute("aria-pressed", voted ? "true" : "false");
+        }
+      }
+      function loadVotes() {
+        rpc("get_reserve_vote_counts", { p_device_id: state.devId || "" }).then(function (r) {
+          var j = r && r.json;
+          if (!(r && r.ok && j && j.ok)) return;
+          var counts = (j.counts && typeof j.counts === "object") ? j.counts : {};
+          state.votes = {};
+          Object.keys(counts).forEach(function (k) { state.votes[k] = Math.max(0, Math.round(Number(counts[k]) || 0)); });
+          state.myVotes = {};
+          (Array.isArray(j.my_votes) ? j.my_votes : []).forEach(function (k) { state.myVotes[String(k)] = true; });
+          paintVotes();
+        });
+      }
+      function toggleVote(id) {
+        if (!id || state.voteBusy[id]) return;
+        state.voteBusy[id] = true;
+        rpc("toggle_reserve_vote", { p_prod_id: id, p_device_id: state.devId || "" }).then(function (r) {
+          state.voteBusy[id] = false;
+          var j = r && r.json;
+          if (r && r.ok && j && j.ok) {
+            if (j.voted) state.myVotes[id] = true; else delete state.myVotes[id];
+            state.votes[id] = Math.max(0, Math.round(Number(j.count) || 0));
+            paintVotes();
+            return;
+          }
+          if (isMissingFn(r)) { toast("아직 투표 기능을 준비 중이에요."); return; }
+          toast("투표를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+        });
+      }
+
       function renderCatalog() {
         var grid = $("prodGrid");
         var closed = $("closedView");
@@ -849,6 +937,7 @@
 
         grid.innerHTML = state.catalog.map(function (p) {
           var n = Math.max(0, Number(state.boxes[p.id]) || 0);
+          var voted = !!state.myVotes[p.id];
           var priceHtml = (p.estPrice && p.estPrice > 0)
             ? '<div class="tile-price">예상 ' + esc(fmtWon(p.estPrice)) + "</div>"
             : '<div class="tile-price unknown">가격 미정</div>';
@@ -860,6 +949,7 @@
               '<span class="zoom-hint" aria-hidden="true">🔍</span>' +
               (n > 0 ? '<span class="picked-badge">' + n + '박스</span>' : "") +
             "</button>" +
+            '<button type="button" class="vote-pill' + (voted ? " voted" : "") + '" data-vote-id="' + esc(p.id) + '" aria-pressed="' + (voted ? "true" : "false") + '" aria-label="👍 투표하기" title="누르면 추천 +1, 다시 누르면 취소">👍 ' + voteCountOf(p.id) + "</button>" +
             '<div class="tile-body">' +
               '<div class="tile-title">' + esc(p.title) + "</div>" +
               priceHtml +
@@ -1157,6 +1247,8 @@
       $("prodGrid").addEventListener("click", function (e) {
         var t = e.target;
         if (!t || !t.closest) return;
+        var voteBtn = t.closest("[data-vote-id]");
+        if (voteBtn) { toggleVote(voteBtn.getAttribute("data-vote-id")); return; }
         var zoomBtn = t.closest("[data-zoom-id]");
         if (zoomBtn) { openZoom(zoomBtn.getAttribute("data-zoom-id")); return; }
         var plus = t.closest("[data-plus-id]");
@@ -1196,8 +1288,12 @@
         return parsed;
       };
       window.__rsvReloadCatalog = loadCatalog;
+      window.__rsvLoadVotes = loadVotes;
+      window.__rsvToggleVote = toggleVote;
 
+      state.devId = getDeviceId();
       loadCatalog();
+      loadVotes();
     })();
   </script>
 </body>
