@@ -6684,9 +6684,9 @@
           priceEntered: (cfg && cfg.priceEntered !== undefined) ? !!cfg.priceEntered : (((cfg && cfg.price !== undefined) ? Number(cfg.price) : Number(p.price)) > 0)
         };
       });
-      // 🗓️ 예약방은 관리자에게만 존재하는 상품입니다 — 비관리자일 때는 목록·검색·공유·음성·장바구니 어느 경로에도
-      //    상품 데이터 자체가 들어가지 않게 여기서 통째로 걸러냅니다 (앞자리 · 모양 · 가격 모두 노출 차단)
-      if (!adminUnlocked) return mergedList.filter(p => !isReserveProd(p));
+      // 🔒 관리자 전용 상품(🗓️ 예약방 · 🔧 부품 · 📦 입고예정)은 비관리자일 때 목록·검색·공유·음성·장바구니
+      //    어느 경로에도 상품 데이터 자체가 들어가지 않게 여기서 통째로 걸러냅니다 (앞자리 · 모양 · 가격 모두 노출 차단)
+      if (!adminUnlocked) return mergedList.filter(p => !isAdminOnlyProd(p));
       return mergedList;
     }
 
