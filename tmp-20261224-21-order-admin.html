@@ -33,6 +33,10 @@
   ];
   window.__VOTE_CALLS = [];
   window.__VOTERS_CALLS = [];
+  window.__MOCK_FLAGS = { voteSqlReady: true, votersSqlReady: true };
+  function _missingFn(name) {
+    return _mockJson({ code: "PGRST202", message: "Could not find the function public." + name + " in the schema cache" }, 404);
+  }
   _memFor(sessionStorage, {
     ord_admin_pw: "mocktest-not-a-real-password",
     ord_admin_unlocked: "1",
@@ -65,11 +69,15 @@
     }
     if (url.indexOf("/rest/v1/rpc/admin_get_reserve_voters") >= 0) {
       window.__VOTERS_CALLS.push(body);
+      if (!window.__MOCK_FLAGS.votersSqlReady) return _missingFn("admin_get_reserve_voters(text, text)");
       var list = window.__MOCK_VOTERS.filter(function (v) { return !body.p_prod_id || v.prod_id === body.p_prod_id; });
       return _mockJson({ ok: true, voters: list });
     }
     if (url.indexOf("/rest/v1/rpc/toggle_reserve_vote") >= 0) {
       window.__VOTE_CALLS.push(body);
+      if (!window.__MOCK_FLAGS.voteSqlReady && Object.prototype.hasOwnProperty.call(body, "p_voter_who")) {
+        return _missingFn("toggle_reserve_vote(text, text, text)");
+      }
       return _mockJson({ ok: true, voted: true, count: 4 });
     }
     if (url.indexOf("/rest/v1/rpc/") >= 0) return _mockJson({ ok: true });
@@ -25059,7 +25067,7 @@
         req.then(function (r) {
           if (seq !== votersSeq || votersForId !== id) return;
           const j = r && r.json;
-          if (r && r.ok && j && j.ok && Array.isArray(j.voters)) { renderRsvVoters(j.voters); return; }
+          if (r && r.status >= 200 && r.status < 400 && j && j.ok === true && Array.isArray(j.voters)) { renderRsvVoters(j.voters); return; }
           if (rsvVotersRpcMissing(r)) { setVotersMsg("DB 설정(SQL) 실행 후 새 투표부터 기록됩니다.", "#92400e"); return; }
           const emsg = String((j && (j.error || j.message)) || "");
           if (/unauthorized|관리자 인증/i.test(emsg)) { setVotersMsg("관리자 인증이 필요해요. 다시 로그인해 주세요.", "#b91c1c"); return; }
