@@ -1147,7 +1147,7 @@
                 '<div class="tile-boxqty' + (hasBoxQty ? "" : " empty") + '" title="한 박스에 ' + (hasBoxQty ? p.boxQty : 0) + '개">📦 1박스 ' + (hasBoxQty ? p.boxQty : 0) + "개</div>" +
                 '<div class="tile-price-badge' + (priceUnknown ? " unknown" : "") + '" aria-hidden="true">' + esc(priceTxt) + '</div>' +
               '</div>' +
-              (p.capacity ? '<div class="tile-cap" title="용량/사이즈: ' + esc(p.capacity) + '">📏 ' + esc(p.capacity) + '</div>' : "") +
+              (p.capacity ? '<div class="tile-cap" title="용량: ' + esc(p.capacity) + '">용량 ' + esc(p.capacity) + '</div>' : "") +
               '<div class="tile-note" title="' + esc(p.reserveNote || "") + '"><span>' + (p.reserveNote ? "📝 " + esc(p.reserveNote) : "") + "</span></div>" +
             "</div>" +
             '<div class="qty-row">' +
@@ -1572,7 +1572,7 @@
         $("zoomImg").alt = p.title || "";
         var priceTxt = (p.estPrice && p.estPrice > 0) ? ((p.priceFixed ? "" : "예상 ") + fmtWon(p.estPrice)) : "가격 미정";
         var boxTxt = p.boxQty > 0 ? (" · 📦 1박스 " + p.boxQty + "개") : "";
-        var capTxt = p.capacity ? (" · 📏 " + p.capacity) : "";
+        var capTxt = p.capacity ? (" · 용량 " + p.capacity) : "";
         $("zoomCaption").innerHTML = esc(p.title) + '<span class="sub">' + esc(priceTxt + " · 입고 시 변동 가능" + boxTxt + capTxt) + "</span>";
         $("zoomOverlay").classList.add("open");
       }
