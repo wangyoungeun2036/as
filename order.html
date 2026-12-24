@@ -735,6 +735,50 @@
     .rsv-pub-toggle.on {
       background: rgba(22, 163, 74, .92);
     }
+    .rsv-tile-toggles {
+      position: absolute;
+      left: 6px;
+      top: 6px;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: nowrap;
+      pointer-events: none;
+    }
+    .rsv-tile-toggles > .rsv-pub-toggle {
+      position: static;
+      left: auto;
+      top: auto;
+      pointer-events: auto;
+    }
+    .rsv-tumbler-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(255, 255, 255, .9);
+      background: rgba(255, 255, 255, .86);
+      color: #475569;
+      font-size: 9px;
+      font-weight: 900;
+      line-height: 1.3;
+      letter-spacing: -.03em;
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      pointer-events: auto;
+    }
+    .rsv-tumbler-toggle.on {
+      border: 2px solid #fff;
+      background: #2563eb;
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, .45);
+    }
   </style>
 </head>
 <body>
@@ -7351,6 +7395,48 @@
     }
     window.__syncReservePublicCatalog = syncReservePublicCatalog;
     window.__toggleReservePublic = toggleReservePublic;
+    // 🥤 텀블러 1탭 토글 — 카드 좌상단 '● 공개' 바로 옆 버튼. 수정 창 없이 isTumbler 만 반전해 저장하고 공개 목록을 즉시 재게시합니다.
+    const __rsvTumblerToggleBusy = {};
+    async function toggleReserveTumbler(pid, btnEl) {
+      const id = String(pid || "");
+      if (!id || __rsvTumblerToggleBusy[id]) return;
+      const p = getMergedProducts().find(function (x) { return String(x.id) === id; });
+      if (!p) return;
+      const next = !(p.isTumbler === true);
+      __rsvTumblerToggleBusy[id] = true;
+      try {
+        const imgs = (typeof getProdImgs === "function") ? getProdImgs(p) : [];
+        saveProdConfig(
+          p.id, p.unit, Number(p.price) || 0, p.stepQty, Number(p.boxQty) || 0,
+          p.stock, undefined, p.title, p.code, p.promoBuy || 0, p.promoFree || 0,
+          imgs, p.spec || "", p.halfBoxQty || 0, "예약방",
+          Number(p.costPrice) || 0, !!p.costEntered, !!p.priceEntered, p.reserveNote || "",
+          p.rsvPublic === true, p.priceManual === true, p.reserveCapacity || "", next
+        );
+        try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
+        const kvFailed = !!window.__ordKvFailed;
+        let pubOk = true;
+        try { await syncReservePublicCatalog(); } catch (_) { pubOk = false; }
+        const el = btnEl || document.querySelector('[data-rsv-tumbler-toggle="' + id + '"]');
+        if (el) {
+          el.classList.toggle("on", next);
+          el.textContent = next ? "🥤 텀블러" : "텀블러";
+          el.setAttribute("aria-pressed", next ? "true" : "false");
+          el.setAttribute("aria-label", next ? "텀블러 체크됨 · 누르면 해제" : "텀블러로 체크하기");
+          el.setAttribute("title", next ? "텀블러 체크됨 · 누르면 해제" : "텀블러로 체크");
+        }
+        if (kvFailed || !pubOk) {
+          showToast("⚠️ 텀블러를 바꿨지만 서버 반영을 다시 시도 중이에요", 2600);
+        } else {
+          showToast(next ? "🥤 텀블러로 체크했어요" : "텀블러 체크를 해제했어요", 1800);
+        }
+      } catch (_) {
+        showToast("⚠️ 텀블러 저장에 실패했어요", 2400);
+      } finally {
+        __rsvTumblerToggleBusy[id] = false;
+      }
+    }
+    window.__toggleReserveTumbler = toggleReserveTumbler;
     function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree, imgs, spec, halfBoxQty, category, costPrice, costEntered, priceEntered, reserveNote, rsvPublic, priceManual, reserveCapacity, isTumbler) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
@@ -9281,7 +9367,10 @@
                 <div style="position:relative;flex:0 0 auto;width:100%;aspect-ratio:1/1;overflow:hidden;background:#fffbeb;">
                 ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="${prodIdx < 18 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#92400e;padding:4px;">사진 없음</div>`}
                 <button type="button" data-rsv-guest-vote="${escapeHtml(p.id)}" data-rsv-vote-btn="1" class="rsv-vote-btn${rsvGuestVoted(p.id) ? ' voted' : ''}" aria-pressed="${rsvGuestVoted(p.id) ? 'true' : 'false'}" aria-label="👍 투표 ${rsvGuestN}표${rsvGuestVoted(p.id) ? ' · 내가 투표함 (다시 누르면 취소)' : ' · 누르면 추천 +1'}" title="${rsvGuestVoted(p.id) ? '내가 투표함 · 다시 누르면 취소' : '누르면 추천 +1, 다시 누르면 취소'}">👍 ${rsvGuestN}</button>
-                <button type="button" data-rsv-pub-toggle="${escapeHtml(p.id)}" class="rsv-pub-toggle${p.rsvPublic === true ? ' on' : ''}" aria-pressed="${p.rsvPublic === true ? 'true' : 'false'}" aria-label="${p.rsvPublic === true ? '손님 공개됨 · 누르면 비공개로 전환' : '손님 비공개 · 누르면 공개로 전환'}" title="${p.rsvPublic === true ? '손님 공개 중 · 누르면 비공개로 전환' : '비공개 · 누르면 공개로 전환'}">${p.rsvPublic === true ? '● 공개' : '비공개'}</button>
+                <div class="rsv-tile-toggles">
+                  <button type="button" data-rsv-pub-toggle="${escapeHtml(p.id)}" class="rsv-pub-toggle${p.rsvPublic === true ? ' on' : ''}" aria-pressed="${p.rsvPublic === true ? 'true' : 'false'}" aria-label="${p.rsvPublic === true ? '손님 공개됨 · 누르면 비공개로 전환' : '손님 비공개 · 누르면 공개로 전환'}" title="${p.rsvPublic === true ? '손님 공개 중 · 누르면 비공개로 전환' : '비공개 · 누르면 공개로 전환'}">${p.rsvPublic === true ? '● 공개' : '비공개'}</button>
+                  <button type="button" data-rsv-tumbler-toggle="${escapeHtml(p.id)}" class="rsv-tumbler-toggle${p.isTumbler === true ? ' on' : ''}" aria-pressed="${p.isTumbler === true ? 'true' : 'false'}" aria-label="${p.isTumbler === true ? '텀블러 체크됨 · 누르면 해제' : '텀블러로 체크하기'}" title="${p.isTumbler === true ? '텀블러 체크됨 · 누르면 해제' : '텀블러로 체크'}">${p.isTumbler === true ? '🥤 텀블러' : '텀블러'}</button>
+                </div>
                 <button type="button" data-rsv-edit="${escapeHtml(p.id)}" aria-label="시장조사 상품 수정" style="position:absolute;right:8px;top:8px;z-index:4;width:34px;height:34px;border:0;border-radius:999px;background:rgba(15,23,42,0.42);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.25);">✏️</button>
                 </div>
                 <div data-rsv-info="1" style="flex:1 1 auto;background:#fff;border-top:1px solid #fde68a;padding:5px 6px;display:flex;flex-direction:column;align-items:stretch;gap:2px;">
@@ -9523,10 +9612,19 @@
           if (pid && typeof window.__toggleReservePublic === "function") window.__toggleReservePublic(pid, btn);
         };
       });
-      // 🗓️ 예약방 카드 본체(사진)를 탭해도 수정 창이 열립니다 (연필·투표·공개 버튼은 위에서 따로 처리)
+      // 🥤 텀블러 1탭 토글 — 수정 창 없이 isTumbler 반전 저장 + 공개 목록 즉시 재게시
+      document.querySelectorAll("[data-rsv-tumbler-toggle]").forEach(btn => {
+        btn.onclick = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          if (!adminUnlocked) return;
+          const pid = btn.getAttribute("data-rsv-tumbler-toggle");
+          if (pid && typeof window.__toggleReserveTumbler === "function") window.__toggleReserveTumbler(pid, btn);
+        };
+      });
+      // 🗓️ 예약방 카드 본체(사진)를 탭해도 수정 창이 열립니다 (연필·투표·공개·텀블러 버튼은 위에서 따로 처리)
       document.querySelectorAll("[data-rsv-tile]").forEach(tile => {
         tile.onclick = (e) => {
-          if (e.target && e.target.closest && (e.target.closest("[data-rsv-edit]") || e.target.closest("[data-rsv-guest-vote]") || e.target.closest("[data-rsv-pub-toggle]"))) return;
+          if (e.target && e.target.closest && (e.target.closest("[data-rsv-edit]") || e.target.closest("[data-rsv-guest-vote]") || e.target.closest("[data-rsv-pub-toggle]") || e.target.closest("[data-rsv-tumbler-toggle]"))) return;
           if (!adminUnlocked) return;
           const pid = tile.getAttribute("data-rsv-tile");
           if (typeof window.__openReserveQuickModal === "function") window.__openReserveQuickModal({ editId: pid });
