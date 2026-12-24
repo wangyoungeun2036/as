@@ -24509,13 +24509,12 @@
       animation: vaMicPulse 1s infinite !important;
     }
   </style>
-  <!-- 🎤 말로 주소 등록 (테스트 중) 모달 -->
+  <!-- 🎤 말로 주소 등록 모달 -->
   <div id="voiceAddrModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.62);z-index:98;align-items:center;justify-content:center;padding:14px;">
     <div style="width:100%;max-width:410px;background:#fff;border-radius:18px;padding:16px;box-shadow:0 20px 44px rgba(15,23,42,0.36);display:flex;flex-direction:column;gap:10px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <span style="font-size:16px;font-weight:900;color:#0f172a;">🎤 말로 주소 등록</span>
-          <span style="font-size:11px;font-weight:900;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:2px 8px;border-radius:999px;">🧪 테스트 중</span>
         </div>
         <button type="button" id="vaCloseBtn" style="padding:6px 11px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:12.5px;font-weight:800;cursor:pointer;">닫기</button>
       </div>
@@ -27291,7 +27290,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-21";
+      const APP_BUILD_VER = "20261224-22";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
