@@ -7156,11 +7156,13 @@
       return fresh.map(x => x.p).concat(older);
     }
     // 📉 시장조사(예약방) 탭·손님 화면 미리보기·예약주문서 정렬용: 표시 판매가 오름차순 키
-    //  · price > 0 → price / 없고 costPrice > 0 → 수식 예상가 / 둘 다 없으면 Infinity(가격 미정은 항상 맨 아래)
+    //  · price > 0 → price / 수동 '가격 미정' 고정(priceManual === true && price <= 0) → Infinity
+    //  · 없고 costPrice > 0 → 수식 예상가 / 둘 다 없으면 Infinity(가격 미정은 항상 맨 아래)
     //  · 같은 가격은 원래 순서 그대로(안정 정렬). 일반 상품 탭 정렬에는 쓰지 않습니다.
     function rsvSalePriceKey(p, fOpt) {
       const manual = Math.max(0, Number(p && p.price) || 0);
       if (manual > 0) return manual;
+      if (p && p.priceManual === true) return Infinity;
       const cost = Math.max(0, Number(p && p.costPrice) || 0);
       if (cost > 0) {
         const est = rsvCalcEstimate(cost, fOpt);
@@ -7203,8 +7205,10 @@
       const ordered = (typeof rsvSortByPriceAsc === "function") ? rsvSortByPriceAsc(rsvPublicProds, f) : rsvPublicProds;
       const list = ordered.map(p => {
         const manual = Math.max(0, Number(p.price) || 0);
-        const est = rsvCalcEstimate(p.costPrice, f);
-        // 💰 관리자가 직접 입력한 판매가(cfg.price > 0)가 있으면 무조건 그 가격, 없을 때만 수식 예상가
+        // 🔒 수동 '가격 미정' 고정(priceManual === true && price <= 0) — 원가가 있어도 수식 예상가를 채우지 않고 가격 미정으로 게시합니다
+        const manualTbd = p.priceManual === true && manual <= 0;
+        const est = manualTbd ? null : rsvCalcEstimate(p.costPrice, f);
+        // 💰 관리자가 직접 입력한 판매가(cfg.price > 0)가 있으면 무조건 그 가격, 없을 때만 수식 예상가(수동 가격 미정 고정은 null)
         const estPrice = manual > 0 ? Math.round(manual) : ((est && est.estPrice > 0) ? est.estPrice : null);
         const imgs = (typeof getProdImgs === "function" ? getProdImgs(p) : []);
         const img = (Array.isArray(imgs) && imgs[0]) ? String(imgs[0]) : String(p.img || "");
@@ -9196,9 +9200,10 @@
               const rsvCostMissing = !p.costEntered;
               const rsvCost = Math.max(0, Number(p.costPrice) || 0);
               const rsvCostText = rsvCostMissing ? "¥ 미입력" : ("¥" + rsvCost.toFixed(2));
-              // 💰 판매가(원): 저장된 판매가 > 0 → 그 가격 / 없고 원가 > 0 → 수식 예상가 / 둘 다 없으면 '가격 미정'
+              // 💰 판매가(원): 저장된 판매가 > 0 → 그 가격 / 수동 '가격 미정' 고정(priceManual) → 가격 미정 / 없고 원가 > 0 → 수식 예상가 / 둘 다 없으면 '가격 미정'
               const rsvSavedPrice = Math.max(0, Number(p.price) || 0);
-              const rsvEstRes = (rsvSavedPrice <= 0 && rsvCost > 0) ? rsvCalcEstimate(rsvCost) : null;
+              const rsvManualTbd = (p.priceManual === true && rsvSavedPrice <= 0);
+              const rsvEstRes = (!rsvManualTbd && rsvSavedPrice <= 0 && rsvCost > 0) ? rsvCalcEstimate(rsvCost) : null;
               // 📝 비고 · 발주 수량 칸은 값이 없어도 항상 같은 높이로 자리를 유지해 좌우 카드 바닥선을 맞춥니다
               let rsvSaleText = "가격 미정";
               if (rsvSavedPrice > 0) {
@@ -24265,9 +24270,12 @@
           const hasNote = String(noteTxt || "").trim() !== "";
           const rsvPublicVal = !!(publicChk && publicChk.checked);
           // 🔒 판매가를 직접 입력해 수식 계산값과 다르면 수동 고정(true), 비우거나 수식값 그대로면 자동(false)
+          //    · 이미 수동 '가격 미정' 고정(priceManual === true && price === 0)인 상품을 판매가 빈칸 그대로 저장하면 그 고정을 유지합니다
           const calcForManual = cost > 0 ? rsvCalcEstimate(cost) : null;
           const formulaPriceForSave = (calcForManual && calcForManual.estPrice > 0) ? calcForManual.estPrice : 0;
-          const priceManualVal = price > 0 && price !== formulaPriceForSave;
+          const prevPForManual = editingId ? getMergedProducts().find(x => String(x.id) === editingId) : null;
+          const keepManualTbd = price <= 0 && !!(prevPForManual && prevPForManual.priceManual === true && (Number(prevPForManual.price) || 0) <= 0);
+          const priceManualVal = (price > 0 && price !== formulaPriceForSave) || keepManualTbd;
           busy = true;
           const doneBusy = (typeof window.setBtnBusy === "function") ? window.setBtnBusy(saveBtn, "⏳ 저장 중...") : null;
           try {
@@ -24803,9 +24811,10 @@
         if (toggleBtn) toggleBtn.onclick = () => { showAll = !showAll; renderPreview(); };
         if (gridEl) {
           gridEl.innerHTML = list.map((p) => {
-            const res = rsvCalcEstimate(p.costPrice);
             const manualPrice = Math.max(0, Number(p.price) || 0);
-            // 💰 판매가(원): 저장된 판매가 > 0 → 그 가격 / 없고 원가 > 0 → 수식 예상가 / 둘 다 없으면 '가격 미정' (관리자 시장조사 카드와 동일)
+            const manualTbd = (p.priceManual === true && manualPrice <= 0);
+            const res = manualTbd ? null : rsvCalcEstimate(p.costPrice);
+            // 💰 판매가(원): 저장된 판매가 > 0 → 그 가격 / 수동 '가격 미정' 고정(priceManual) → 가격 미정 / 없고 원가 > 0 → 수식 예상가 / 둘 다 없으면 '가격 미정' (관리자 시장조사 카드와 동일)
             const priceTxt = manualPrice > 0 ? fmtEstWon(manualPrice) : (res ? ("예상 " + fmtEstWon(res.estPrice)) : "가격 미정");
             const priceUnknown = (priceTxt === "가격 미정");
             const boxN = Math.max(0, Math.round(Number(p.boxQty) || 0));
@@ -25366,7 +25375,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-12";
+      const APP_BUILD_VER = "20261224-13";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
