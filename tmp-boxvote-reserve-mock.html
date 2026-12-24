@@ -18,25 +18,18 @@
     p.key = function (i) { var m = _stores.get(this); if (!m) return oKey.call(this, i); var ks = Object.keys(m); return (i >= 0 && i < ks.length) ? ks[i] : null; };
     if (oLen && oLen.get) Object.defineProperty(p, "length", { configurable: true, get: function () { var m = _stores.get(this); return m ? Object.keys(m).length : oLen.get.call(this); } });
   })();
+
   _memFor(localStorage, {});
-  var __PAYLOAD = {"guestOpen": true, "updatedAt": 1900000000000, "items": [{"id": "rsvmm01", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_00.jpg", "estPrice": 1200, "boxQty": 24, "reserveNote": "한박스 24개입 · 2월 초 입고 예정", "title": "키티 무드등"}, {"id": "rsvmm02", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_01.jpg", "estPrice": 700, "boxQty": 36, "reserveNote": "", "title": "치이카와 키링"}, {"id": "rsvmm03", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_05.jpg", "estPrice": 1900, "boxQty": 48, "reserveNote": "인기 상품이라 다음 주문 때 추가 입고 예정이고 포장 박스가 커서 퀵 배송은 어렵습니다. 박스 상태 확인 후 발송 일정 다시 안내드릴게요. 색상 랜덤 발송입니다.", "title": "짱구 스탬프 세트"}, {"id": "rsvmm04", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_07.jpg", "estPrice": 2700, "boxQty": 0, "reserveNote": "재고 확인 후 판매가 확정", "title": "포차코 필통"}, {"id": "rsvmm05", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_08.jpg", "estPrice": 3800, "boxQty": 100, "reserveNote": "색상 랜덤 발송", "title": "쿠로미 파우치"}, {"id": "rsvmm06", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_10.jpg", "estPrice": null, "boxQty": 12, "reserveNote": "입고 후 가격 안내", "title": "신상 피규어 (가격 미정)"}]};
+  var __PAYLOAD = {"guestOpen": true, "updatedAt": 1900000000000, "items": [{"id": "rsvmm01", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_00.jpg", "estPrice": 1200, "boxQty": 24, "reserveNote": "한박스 24개입 · 2월 초 입고 예정", "title": "키티 무드등"}, {"id": "rsvmm02", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_01.jpg", "estPrice": 700, "boxQty": 36, "reserveNote": "", "title": "치이카와 키링"}, {"id": "rsvmm03", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_05.jpg", "estPrice": 1900, "boxQty": 48, "reserveNote": "인기 상품이라 다음 주문 때 추가 입고 예정이고 포장 박스가 커서 퀵 배송은 어렵습니다. 박스 상태 확인 후 발송 일정 다시 안내드릴게요. 색상 랜덤 발송입니다.", "title": "짱구 스탬프 세트"}, {"id": "rsvmm04", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_07.jpg", "estPrice": 2700, "boxQty": 0, "reserveNote": "재고 확인 후 판매가 확정", "title": "포차코 필통"}, {"id": "rsvmm05", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_08.jpg", "estPrice": 3800, "boxQty": 100, "reserveNote": "색상 랜덤 발송", "title": "쿠로미 파우치"}, {"id": "rsvmm06", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_10.jpg", "estPrice": null, "boxQty": 12, "reserveNote": "입고 후 가격 안내", "title": "신상 피규어"}]};
   var __VOTES = {"rsvmm01": 12, "rsvmm02": 3, "rsvmm03": 7, "rsvmm04": 0, "rsvmm05": 5, "rsvmm06": 1};
   function _mockJson(obj, status) {
     var s = JSON.stringify(obj);
-    return Promise.resolve({
-      ok: (status || 200) < 400, status: status || 200,
-      json: function () { return Promise.resolve(obj); },
-      text: function () { return Promise.resolve(s); }
-    });
+    return Promise.resolve({ ok: (status||200)<400, status: status||200, json: function(){ return Promise.resolve(obj); }, text: function(){ return Promise.resolve(s); } });
   }
   window.fetch = function (url, opt) {
     url = String(url || "");
-    if (url.indexOf("/rest/v1/kv_store") >= 0) {
-      return _mockJson([{ v: JSON.stringify(__PAYLOAD) }]);
-    }
-    if (url.indexOf("/rest/v1/rpc/get_reserve_vote_counts") >= 0) {
-      return _mockJson({ ok: true, counts: __VOTES, my_votes: [] });
-    }
+    if (url.indexOf("/rest/v1/kv_store") >= 0) return _mockJson([{ v: JSON.stringify(__PAYLOAD) }]);
+    if (url.indexOf("/rest/v1/rpc/get_reserve_vote_counts") >= 0) return _mockJson({ ok: true, counts: __VOTES, my_votes: [] });
     if (url.indexOf("/rest/v1/rpc/") >= 0) return _mockJson({ ok: true });
     return _mockJson([]);
   };
@@ -166,13 +159,14 @@
     }
     .tile {
       position: relative;
-      background: #fff;
-      border: 2px solid var(--border);
-      border-radius: 14px;
+      background: #fffbeb;
+      border: 1.5px solid #fde68a;
+      border-radius: 12px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
       min-width: 0;
+      box-shadow: 0 2px 8px rgba(180, 83, 9, .12);
     }
     .tile.picked { border-color: #f59e0b; box-shadow: 0 2px 10px rgba(245, 158, 11, .22); }
     .thumb-wrap { position: relative; width: 100%; flex: 0 0 auto; }
@@ -183,7 +177,7 @@
       aspect-ratio: 1 / 1;
       padding: 0;
       border: 0;
-      background: #f1f5f9;
+      background: #fffbeb;
       overflow: hidden;
     }
     .thumb img {
@@ -200,23 +194,32 @@
       justify-content: center;
       font-size: 11px;
       font-weight: 800;
-      color: #94a3b8;
+      color: #92400e;
+      padding: 4px;
     }
-    .thumb .zoom-hint {
+    .tile-price-badge {
       position: absolute;
-      left: 6px;
-      bottom: 6px;
-      width: 28px;
-      height: 28px;
-      border-radius: 999px;
-      background: rgba(15, 23, 42, .55);
+      left: 5px;
+      bottom: 5px;
+      z-index: 3;
+      width: max-content;
+      max-width: calc(100% - 64px);
+      box-sizing: border-box;
+      background: rgba(15, 23, 42, .68);
       color: #fff;
-      font-size: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1.25;
+      letter-spacing: -.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .24);
       pointer-events: none;
     }
+    .tile-price-badge.unknown { color: rgba(255, 255, 255, .78); }
     .picked-badge {
       position: absolute;
       left: 6px;
@@ -229,94 +232,84 @@
       font-size: 12px;
       font-weight: 900;
       line-height: 1.3;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .2);
       pointer-events: none;
     }
-    .tile-body { padding: 8px 8px 10px; display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; }
-    /* 👍 손님 투표 (1폰 1표 · 누르면 +1, 다시 누르면 -1) — 오른쪽 하단, 눈에 띄는 바탕색 알약 버튼 */
+    /* 👍 손님 투표 (1폰 1표 · 누르면 +1, 다시 누르면 -1) — 오른쪽 하단 연노랑 알약 버튼 (관리자 시장조사와 동일) */
     .vote-pill {
       position: absolute;
-      right: 6px;
-      bottom: 6px;
+      right: 5px;
+      bottom: 5px;
       left: auto;
       top: auto;
-      z-index: 3;
+      z-index: 4;
       display: inline-flex;
       align-items: center;
-      gap: 3px;
-      padding: 4px 10px;
+      gap: 2px;
+      padding: 3px 8px;
       border-radius: 999px;
-      border: 1.5px solid #d97706;
-      background: rgba(255, 251, 235, 0.97);
-      color: #b45309;
-      font-size: 13.5px;
+      border: 1.5px solid #f59e0b;
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 12.5px;
       font-weight: 900;
-      line-height: 1.25;
-      letter-spacing: -0.02em;
+      line-height: 1.2;
+      letter-spacing: -.02em;
       cursor: pointer;
       white-space: nowrap;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .18);
       -webkit-tap-highlight-color: transparent;
     }
     .vote-pill.voted {
       background: #db2777;
       border-color: #be185d;
       color: #fff;
-      box-shadow: 0 2px 8px rgba(219, 39, 119, 0.45);
+      box-shadow: 0 2px 8px rgba(219, 39, 119, .45);
     }
-    .tile-title {
-      font-size: 13px;
-      font-weight: 800;
-      color: #334155;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      line-height: 1.3;
-    }
-    .tile-price {
-      font-size: 16px;
-      font-weight: 900;
-      color: var(--primary);
-      letter-spacing: -0.03em;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      line-height: 1.25;
-    }
-    .tile-price.unknown { color: #64748b; }
-    .tile-small {
-      font-size: 11.5px;
-      font-weight: 800;
-      color: #94a3b8;
-      line-height: 1.25;
-      white-space: nowrap;
+    .tile-info {
+      flex: 0 0 auto;
+      background: #fff;
+      border-top: 1px solid #fde68a;
+      padding: 5px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
     }
     .tile-boxqty {
-      font-size: 12px;
-      font-weight: 900;
-      color: var(--amber-dark);
-      background: var(--amber-soft);
-      border: 1px solid var(--amber-line);
+      display: inline-flex;
+      align-items: center;
+      max-width: 100%;
+      box-sizing: border-box;
       border-radius: 999px;
-      padding: 2px 8px;
-      align-self: flex-start;
-      white-space: nowrap;
+      padding: 1px 7px;
+      font-size: 11px;
+      font-weight: 800;
       line-height: 1.35;
+      letter-spacing: -.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      background: #fef3c7;
+      border: 1px solid #fcd34d;
+      color: #92400e;
     }
     .tile-note {
-      max-height: 33px;
-      overflow: hidden;
       align-self: stretch;
+      min-width: 0;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.3;
+      letter-spacing: -.02em;
+      color: #334155;
     }
     .tile-note > span {
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
       overflow: hidden;
-      font-size: 11.5px;
-      font-weight: 800;
-      color: #475569;
-      line-height: 1.4;
       word-break: break-word;
+      overflow-wrap: anywhere;
     }
     .qty-row {
       display: flex;
@@ -324,7 +317,9 @@
       justify-content: space-between;
       gap: 6px;
       margin-top: auto;
-      padding-top: 4px;
+      padding: 5px 6px 6px;
+      background: #fff;
+      border-top: 1px solid #fef3c7;
     }
     .qty-btn {
       flex: 0 0 auto;
@@ -1003,31 +998,30 @@
         grid.innerHTML = state.catalog.map(function (p) {
           var n = Math.max(0, Number(state.boxes[p.id]) || 0);
           var voted = !!state.myVotes[p.id];
-          var priceHtml = (p.estPrice && p.estPrice > 0)
-            ? '<div class="tile-price">예상 ' + esc(fmtWon(p.estPrice)) + "</div>"
-            : '<div class="tile-price unknown">가격 미정</div>';
+          var priceTxt = (p.estPrice && p.estPrice > 0) ? ("예상 " + fmtWon(p.estPrice)) : "가격 미정";
+          var priceUnknown = priceTxt === "가격 미정";
+          var hasInfo = (p.boxQty > 0) || !!p.reserveNote;
           return '<div class="tile' + (n > 0 ? " picked" : "") + '" data-tile-id="' + esc(p.id) + '">' +
             '<div class="thumb-wrap">' +
             '<button type="button" class="thumb" data-zoom-id="' + esc(p.id) + '" aria-label="' + esc(p.title) + ' 사진 크게 보기">' +
               (p.img
                 ? '<img src="' + esc(p.img) + '" alt="' + esc(p.title) + '" loading="lazy" decoding="async" />'
                 : '<span class="noimg">사진 없음</span>') +
-              '<span class="zoom-hint" aria-hidden="true">🔍</span>' +
-              (n > 0 ? '<span class="picked-badge">' + n + '박스</span>' : "") +
             "</button>" +
+            '<div class="tile-price-badge' + (priceUnknown ? " unknown" : "") + '" aria-hidden="true">' + esc(priceTxt) + '</div>' +
             '<button type="button" class="vote-pill' + (voted ? " voted" : "") + '" data-vote-id="' + esc(p.id) + '" aria-pressed="' + (voted ? "true" : "false") + '" aria-label="👍 투표하기" title="누르면 추천 +1, 다시 누르면 취소">👍 ' + voteCountOf(p.id) + "</button>" +
+            (n > 0 ? '<span class="picked-badge">' + n + '박스</span>' : "") +
             "</div>" +
-            '<div class="tile-body">' +
-              '<div class="tile-title">' + esc(p.title) + "</div>" +
-              priceHtml +
-              '<div class="tile-small">입고 시 변동 가능</div>' +
-              (p.boxQty > 0 ? '<div class="tile-boxqty">📦 1박스 ' + p.boxQty + "개</div>" : "") +
-              (p.reserveNote ? '<div class="tile-note"><span>📝 ' + esc(p.reserveNote) + "</span></div>" : "") +
-              '<div class="qty-row">' +
-                '<button type="button" class="qty-btn minus" data-minus-id="' + esc(p.id) + '"' + (n <= 0 ? " disabled" : "") + ' aria-label="박스 빼기">−</button>' +
-                '<span class="qty-num" data-qty-num="' + esc(p.id) + '">' + n + "박스</span>" +
-                '<button type="button" class="qty-btn plus" data-plus-id="' + esc(p.id) + '" aria-label="박스 추가">+</button>' +
-              "</div>" +
+            (hasInfo
+              ? '<div class="tile-info">' +
+                  (p.boxQty > 0 ? '<div class="tile-boxqty" title="한 박스에 ' + p.boxQty + '개">📦 1박스 ' + p.boxQty + "개</div>" : "") +
+                  (p.reserveNote ? '<div class="tile-note" title="' + esc(p.reserveNote) + '"><span>📝 ' + esc(p.reserveNote) + "</span></div>" : "") +
+                "</div>"
+              : "") +
+            '<div class="qty-row">' +
+              '<button type="button" class="qty-btn minus" data-minus-id="' + esc(p.id) + '"' + (n <= 0 ? " disabled" : "") + ' aria-label="박스 빼기">−</button>' +
+              '<span class="qty-num" data-qty-num="' + esc(p.id) + '">' + n + "박스</span>" +
+              '<button type="button" class="qty-btn plus" data-plus-id="' + esc(p.id) + '" aria-label="박스 추가">+</button>' +
             "</div>" +
           "</div>";
         }).join("");
@@ -1063,8 +1057,8 @@
             if (!badge) {
               badge = document.createElement("span");
               badge.className = "picked-badge";
-              var thumb = tile.querySelector(".thumb");
-              if (thumb) thumb.appendChild(badge);
+              var wrap = tile.querySelector(".thumb-wrap");
+              if (wrap) wrap.appendChild(badge);
             }
             badge.textContent = next + "박스";
           } else if (badge) {
