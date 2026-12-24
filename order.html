@@ -677,6 +677,64 @@
       animation: searchStepGlow 1s ease-in-out infinite !important;
       border-width: 2px !important;
     }
+    /* 🗓️ 시장조사 카드 — 👍 클릭 투표(1폰 1표 · reserve.html 과 같은 톤) · 좌상단 ● 공개/비공개 1탭 토글 */
+    .rsv-vote-btn {
+      position: absolute;
+      right: 5px;
+      bottom: 5px;
+      z-index: 4;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1.5px solid #f59e0b;
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 12px;
+      font-weight: 900;
+      line-height: 1.25;
+      letter-spacing: -.02em;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .18);
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .rsv-vote-btn.voted {
+      background: #db2777;
+      border-color: #be185d;
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(219, 39, 119, .45);
+    }
+    .rsv-pub-toggle {
+      position: absolute;
+      left: 6px;
+      top: 6px;
+      z-index: 4;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      border: 0;
+      background: rgba(51, 65, 85, .72);
+      color: #fff;
+      font-size: 9px;
+      font-weight: 900;
+      line-height: 1.3;
+      letter-spacing: -.03em;
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .rsv-pub-toggle.on {
+      background: rgba(22, 163, 74, .92);
+    }
   </style>
 </head>
 <body>
@@ -6773,15 +6831,32 @@
       if (!cd) cd = String((cpObj && cpObj.code) || "").trim();
       return leadingAdminCat(c) || leadingAdminCode(cd);
     }
-    // === 👍 손님 투표 집계 (손님용 reserve.html · Supabase reserve_votes) ===
-    //  · 공개 RPC get_reserve_vote_counts('') → { ok:true, counts:{ [상품ID]: N }, my_votes:[] }
-    //  · 관리자 화면에서는 손님 표수만 읽기 전용(👍 N)으로 표시합니다. (직원 투표 없음)
+    // === 👍 손님 투표 (손님용 reserve.html · Supabase reserve_votes) ===
+    //  · 공개 RPC get_reserve_vote_counts(p_device_id) → { ok:true, counts:{ [상품ID]: N }, my_votes:[] }
+    //  · 관리자 시장조사 카드의 👍 N 도 reserve.html 과 같은 기기 ID(rsv_guest_dev_id · rgv_…)로
+    //    toggle_reserve_vote 를 호출하는 1폰 1표 클릭 투표입니다. (레거시 직원 투표 ord_rsv_vote_* 는 사용하지 않음)
     let __rsvGuestVoteCounts = {};
+    let __rsvGuestMyVotes = {};
+    let __rsvGuestVoteBusy = {};
     let __rsvGuestVoteLoadedAt = 0;
     let __rsvGuestVoteLoading = false;
+    const RSV_GUEST_DEV_KEY = "rsv_guest_dev_id";
+    // 📱 reserve.html 과 같은 localStorage 키·형식(rgv_…)을 써야 같은 폰에서 1표가 연동됩니다
+    function rsvGuestDeviceId() {
+      try {
+        const saved = localStorage.getItem(RSV_GUEST_DEV_KEY);
+        if (saved && /^rgv_[a-z0-9]+$/i.test(saved)) return saved;
+      } catch (_) {}
+      const id = "rgv_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      try { localStorage.setItem(RSV_GUEST_DEV_KEY, id); } catch (_) {}
+      return id;
+    }
     function rsvGuestVoteCount(pid) {
       const k = String(pid || "");
       return Math.max(0, Math.round(Number(__rsvGuestVoteCounts && __rsvGuestVoteCounts[k]) || 0));
+    }
+    function rsvGuestVoted(pid) {
+      return !!__rsvGuestMyVotes[String(pid || "")];
     }
     function loadRsvGuestVoteCounts(force, cb) {
       const now = Date.now();
@@ -6791,11 +6866,13 @@
       fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/get_reserve_vote_counts", {
         method: "POST",
         headers: { "Content-Type": "application/json", "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key },
-        body: JSON.stringify({ p_device_id: "" })
+        body: JSON.stringify({ p_device_id: rsvGuestDeviceId() })
       }).then(function (res) { return res.json().catch(function () { return null; }); }).then(function (j) {
         __rsvGuestVoteLoading = false;
         if (j && j.ok && j.counts && typeof j.counts === "object") {
           __rsvGuestVoteCounts = j.counts;
+          __rsvGuestMyVotes = {};
+          (Array.isArray(j.my_votes) ? j.my_votes : []).forEach(function (k) { __rsvGuestMyVotes[String(k)] = true; });
           __rsvGuestVoteLoadedAt = Date.now();
         }
         if (typeof cb === "function") cb(__rsvGuestVoteCounts);
@@ -6804,9 +6881,35 @@
         if (typeof cb === "function") cb(__rsvGuestVoteCounts);
       });
     }
+    // 👍 시장조사 카드 투표 버튼 — reserve.html 과 같은 공용 toggle_reserve_vote(1폰 1표) 호출, 다시 누르면 취소
+    function toggleRsvGuestVote(pid) {
+      const id = String(pid || "");
+      if (!id || __rsvGuestVoteBusy[id]) return;
+      __rsvGuestVoteBusy[id] = true;
+      fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/toggle_reserve_vote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key },
+        body: JSON.stringify({ p_prod_id: id, p_device_id: rsvGuestDeviceId() })
+      }).then(function (res) { return res.json().catch(function () { return null; }); }).then(function (j) {
+        __rsvGuestVoteBusy[id] = false;
+        if (j && j.ok) {
+          if (j.voted) __rsvGuestMyVotes[id] = true; else delete __rsvGuestMyVotes[id];
+          __rsvGuestVoteCounts[id] = Math.max(0, Math.round(Number(j.count) || 0));
+          __rsvGuestVoteLoadedAt = Date.now();
+          refreshRsvGuestVoteDom();
+          return;
+        }
+        showToast("투표를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.", 2400);
+      }).catch(function () {
+        __rsvGuestVoteBusy[id] = false;
+        showToast("투표를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.", 2400);
+      });
+    }
     window.__rsvGuestVoteCount = rsvGuestVoteCount;
+    window.__rsvGuestVoted = rsvGuestVoted;
     window.__loadRsvGuestVoteCounts = loadRsvGuestVoteCounts;
-    // 📊 시장조사 카드·수정 창의 읽기 전용 손님 투표 표시(👍 N)만 갱신합니다
+    window.__toggleRsvGuestVote = toggleRsvGuestVote;
+    // 📊 시장조사 카드의 👍 N 버튼 · 손님 미리보기 읽기 전용 표시만 갱신합니다
     function refreshRsvGuestVoteDom() {
       try {
         document.querySelectorAll("[data-rsv-guest-vote]").forEach(function (el) {
@@ -6814,8 +6917,16 @@
           if (!pid) return;
           const n = rsvGuestVoteCount(pid);
           el.textContent = "👍 " + n;
-          el.setAttribute("aria-label", "손님 투표 " + n + "표 (읽기 전용)");
-          el.setAttribute("title", "손님 투표 " + n + "표 (읽기 전용)");
+          if (el.hasAttribute("data-rsv-vote-btn")) {
+            const voted = rsvGuestVoted(pid);
+            if (voted) el.classList.add("voted"); else el.classList.remove("voted");
+            el.setAttribute("aria-pressed", voted ? "true" : "false");
+            el.setAttribute("aria-label", "👍 투표 " + n + "표" + (voted ? " · 내가 투표함 (다시 누르면 취소)" : " · 누르면 추천 +1"));
+            el.setAttribute("title", voted ? "내가 투표함 · 다시 누르면 취소" : "누르면 추천 +1, 다시 누르면 취소");
+          } else {
+            el.setAttribute("aria-label", "손님 투표 " + n + "표 (읽기 전용)");
+            el.setAttribute("title", "손님 투표 " + n + "표 (읽기 전용)");
+          }
         });
       } catch (_) {}
       try {
@@ -6982,6 +7093,53 @@
     }
     window.__buildReservePublicCatalog = buildReservePublicCatalog;
     window.__publishReserveCatalog = publishReserveCatalog;
+    // ✅ 시장조사 카드 좌상단 '● 공개 / 비공개' 1탭 토글 — rsvPublic 만 반전해 저장(ORDER_ADMIN)하고
+    //    손님용 ord_rsv_pub_list 를 즉시 갱신합니다. 기존 guestOpen 상태는 그대로 유지합니다.
+    const __rsvPubToggleBusy = {};
+    async function syncReservePublicCatalog() {
+      const f = getRsvFormula();
+      return await publishReserveCatalog(f);
+    }
+    async function toggleReservePublic(pid, btnEl) {
+      const id = String(pid || "");
+      if (!id || __rsvPubToggleBusy[id]) return;
+      const p = getMergedProducts().find(function (x) { return String(x.id) === id; });
+      if (!p) return;
+      const nextPub = !(p.rsvPublic === true);
+      __rsvPubToggleBusy[id] = true;
+      try {
+        const imgs = (typeof getProdImgs === "function") ? getProdImgs(p) : [];
+        saveProdConfig(
+          p.id, p.unit, Number(p.price) || 0, p.stepQty, Number(p.boxQty) || 0,
+          p.stock, undefined, p.title, p.code, p.promoBuy || 0, p.promoFree || 0,
+          imgs, p.spec || "", p.halfBoxQty || 0, "예약방",
+          Number(p.costPrice) || 0, !!p.costEntered, !!p.priceEntered, p.reserveNote || "",
+          nextPub, p.priceManual === true
+        );
+        try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
+        const kvFailed = !!window.__ordKvFailed;
+        let pubOk = true;
+        try { await syncReservePublicCatalog(); } catch (_) { pubOk = false; }
+        // 카드 좌상단 버튼만 즉시 갱신 (재렌더·모달 없음)
+        const el = btnEl || document.querySelector('[data-rsv-pub-toggle="' + id + '"]');
+        if (el) {
+          el.classList.toggle("on", nextPub);
+          el.textContent = nextPub ? "● 공개" : "비공개";
+          el.setAttribute("aria-pressed", nextPub ? "true" : "false");
+          el.setAttribute("aria-label", nextPub ? "손님 공개됨 · 누르면 비공개로 전환" : "손님 비공개 · 누르면 공개로 전환");
+          el.setAttribute("title", nextPub ? "손님 공개 중 · 누르면 비공개로 전환" : "비공개 · 누르면 공개로 전환");
+        }
+        if (kvFailed || !pubOk) {
+          showToast("⚠️ " + (nextPub ? "공개" : "비공개") + "로 바꿨지만 서버 반영을 다시 시도 중이에요", 2600);
+        } else {
+          showToast(nextPub ? "✅ 공개로 전환" : "🔒 비공개로 전환", 1800);
+        }
+      } finally {
+        __rsvPubToggleBusy[id] = false;
+      }
+    }
+    window.__syncReservePublicCatalog = syncReservePublicCatalog;
+    window.__toggleReservePublic = toggleReservePublic;
     function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree, imgs, spec, halfBoxQty, category, costPrice, costEntered, priceEntered, reserveNote, rsvPublic, priceManual) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
@@ -8675,7 +8833,8 @@
               html += `<div data-rsv-tile="${escapeHtml(p.id)}" data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-cat="예약방" role="button" tabindex="0" aria-label="시장조사 상품 수정" style="position:relative;display:${isMatch ? 'flex' : 'none'};flex-direction:column;width:100%;border-radius:10px;overflow:hidden;background:#fffbeb;border:1px solid #fcd34d;box-shadow:0 2px 8px rgba(180,83,9,0.12);cursor:pointer;-webkit-tap-highlight-color:transparent;">
                 <div style="position:relative;flex:0 0 auto;width:100%;aspect-ratio:1/1;overflow:hidden;background:#fffbeb;">
                 ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="${prodIdx < 18 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#92400e;padding:4px;">사진 없음</div>`}
-                <span data-rsv-guest-vote="${escapeHtml(p.id)}" aria-label="손님 투표 ${rsvGuestN}표 (읽기 전용)" title="손님 투표 ${rsvGuestN}표 (읽기 전용)" style="position:absolute;right:5px;bottom:5px;z-index:4;display:inline-flex;align-items:center;gap:2px;border-radius:999px;padding:3px 8px;font-size:12.5px;font-weight:900;line-height:1.2;letter-spacing:-0.02em;white-space:nowrap;background:#fff1f2;color:#be185d;border:1.5px solid #f472b6;box-shadow:0 2px 6px rgba(0,0,0,0.18);pointer-events:auto;cursor:default;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;">👍 ${rsvGuestN}</span>
+                <button type="button" data-rsv-guest-vote="${escapeHtml(p.id)}" data-rsv-vote-btn="1" class="rsv-vote-btn${rsvGuestVoted(p.id) ? ' voted' : ''}" aria-pressed="${rsvGuestVoted(p.id) ? 'true' : 'false'}" aria-label="👍 투표 ${rsvGuestN}표${rsvGuestVoted(p.id) ? ' · 내가 투표함 (다시 누르면 취소)' : ' · 누르면 추천 +1'}" title="${rsvGuestVoted(p.id) ? '내가 투표함 · 다시 누르면 취소' : '누르면 추천 +1, 다시 누르면 취소'}">👍 ${rsvGuestN}</button>
+                <button type="button" data-rsv-pub-toggle="${escapeHtml(p.id)}" class="rsv-pub-toggle${p.rsvPublic === true ? ' on' : ''}" aria-pressed="${p.rsvPublic === true ? 'true' : 'false'}" aria-label="${p.rsvPublic === true ? '손님 공개됨 · 누르면 비공개로 전환' : '손님 비공개 · 누르면 공개로 전환'}" title="${p.rsvPublic === true ? '손님 공개 중 · 누르면 비공개로 전환' : '비공개 · 누르면 공개로 전환'}">${p.rsvPublic === true ? '● 공개' : '비공개'}</button>
                 <button type="button" data-rsv-edit="${escapeHtml(p.id)}" aria-label="시장조사 상품 수정" style="position:absolute;right:8px;top:8px;z-index:4;width:34px;height:34px;border:0;border-radius:999px;background:rgba(15,23,42,0.42);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.25);">✏️</button>
                 </div>
                 <div data-rsv-info="1" style="flex:1 1 auto;background:#fff;border-top:1px solid #fde68a;padding:5px 6px;display:flex;flex-direction:column;align-items:stretch;gap:2px;">
@@ -8683,7 +8842,6 @@
                     <div data-rsv-boxqty="${rsvBoxN}" title="한 박스에 ${rsvBoxN}개" style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;max-width:100%;box-sizing:border-box;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;${rsvBoxN > 0 ? '' : 'visibility:hidden;'}">📦 1박스 ${rsvBoxN}개</div>
                     <div style="flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;">
                       <span data-rsv-cost="1" title="원가(¥)" style="font-size:10.5px;font-weight:800;line-height:1.2;color:#64748b;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;white-space:nowrap;">${escapeHtml(rsvCostText)}</span>
-                      ${p.rsvPublic === true ? `<span aria-hidden="true" style="flex:0 0 auto;display:inline-flex;align-items:center;background:rgba(22,163,74,0.92);color:#fff;font-size:8.5px;font-weight:900;padding:1px 4px;border-radius:999px;line-height:1.2;letter-spacing:-0.03em;white-space:nowrap;">● 공개</span>` : ""}
                     </div>
                   </div>
                   <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:4px;min-width:0;">
@@ -8899,10 +9057,28 @@
           if (typeof window.__openReserveQuickModal === "function") window.__openReserveQuickModal({ editId: pid });
         };
       });
-      // 🗓️ 예약방 카드 본체(사진)를 탭해도 수정 창이 열립니다 (연필은 위에서 따로 처리 · 손님 투표 👍 표시는 읽기 전용이라 아무 동작 없음)
+      // 👍 시장조사 카드 투표 버튼 — 클릭 시 수정 창을 열지 않고 toggle_reserve_vote(1폰 1표)만 호출
+      document.querySelectorAll("[data-rsv-vote-btn]").forEach(btn => {
+        btn.onclick = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          if (!adminUnlocked) return;
+          const pid = btn.getAttribute("data-rsv-guest-vote");
+          if (pid && typeof window.__toggleRsvGuestVote === "function") window.__toggleRsvGuestVote(pid);
+        };
+      });
+      // ● 공개 / 비공개 1탭 토글 — 클릭 시 수정 창을 열지 않고 rsvPublic 만 반전 저장 + ord_rsv_pub_list 즉시 갱신
+      document.querySelectorAll("[data-rsv-pub-toggle]").forEach(btn => {
+        btn.onclick = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          if (!adminUnlocked) return;
+          const pid = btn.getAttribute("data-rsv-pub-toggle");
+          if (pid && typeof window.__toggleReservePublic === "function") window.__toggleReservePublic(pid, btn);
+        };
+      });
+      // 🗓️ 예약방 카드 본체(사진)를 탭해도 수정 창이 열립니다 (연필·투표·공개 버튼은 위에서 따로 처리)
       document.querySelectorAll("[data-rsv-tile]").forEach(tile => {
         tile.onclick = (e) => {
-          if (e.target && e.target.closest && (e.target.closest("[data-rsv-edit]") || e.target.closest("[data-rsv-guest-vote]"))) return;
+          if (e.target && e.target.closest && (e.target.closest("[data-rsv-edit]") || e.target.closest("[data-rsv-guest-vote]") || e.target.closest("[data-rsv-pub-toggle]"))) return;
           if (!adminUnlocked) return;
           const pid = tile.getAttribute("data-rsv-tile");
           if (typeof window.__openReserveQuickModal === "function") window.__openReserveQuickModal({ editId: pid });
@@ -24459,7 +24635,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-6";
+      const APP_BUILD_VER = "20261224-7";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
