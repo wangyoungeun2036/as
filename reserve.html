@@ -1272,10 +1272,61 @@
           paintVotes();
         });
       }
+      // 🙋 투표자 표시값 — 이 손님이 아는 자기 이름만(주문서 로그인 상호 또는 예약 신청 시 입력한 이름) + 마스킹 번호
+      function voterWho() {
+        try {
+          function maskOf(phone) {
+            var d = digitsOnly(phone);
+            if (d.length === 10 && d.indexOf("10") === 0) d = "0" + d;
+            return d.length >= 8 ? (d.slice(0, 3) + "-****-" + d.slice(-4)) : d;
+          }
+          function nameFromAddrs(phone) {
+            var d = digitsOnly(phone).replace(/^0+/, "");
+            var list = [];
+            try { list = JSON.parse(localStorage.getItem("ord_addrs") || "[]"); } catch (_) { list = []; }
+            if (!Array.isArray(list)) return "";
+            var own = list.filter(function (a) {
+              if (!a || a.kind) return false;
+              var ap = digitsOnly(a.phone).replace(/^0+/, "");
+              return !ap || ap === d;
+            });
+            own.sort(function (a, b) { return (b && b.isDefault ? 1 : 0) - (a && a.isDefault ? 1 : 0); });
+            for (var i = 0; i < own.length; i++) {
+              var nm = String(own[i].nick || own[i].biz || own[i].name || "").trim();
+              if (nm && nm !== "배송지") return nm.slice(0, 14);
+            }
+            return "";
+          }
+          var auth = null;
+          try { auth = JSON.parse(localStorage.getItem("ord_customer_auth") || "null"); } catch (_) { auth = null; }
+          if (auth && auth.phone) {
+            var masked1 = maskOf(auth.phone);
+            var nm1 = nameFromAddrs(auth.phone);
+            return (nm1 ? (nm1 + " (" + masked1 + ")") : masked1).slice(0, 80);
+          }
+          var gi = null;
+          try { gi = JSON.parse(localStorage.getItem("rsv_guest_info") || "null"); } catch (_) { gi = null; }
+          if (gi && gi.phone) {
+            var masked2 = maskOf(gi.phone);
+            var nm2 = String(gi.name || "").trim().slice(0, 14);
+            return (nm2 ? (nm2 + " (" + masked2 + ")") : masked2).slice(0, 80);
+          }
+        } catch (_) {}
+        return "";
+      }
       function toggleVote(id) {
         if (!id || state.voteBusy[id]) return;
         state.voteBusy[id] = true;
-        rpc("toggle_reserve_vote", { p_prod_id: id, p_device_id: state.devId || "" }).then(function (r) {
+        var devId = state.devId || "";
+        var who = voterWho();
+        function sendVote(withWho) {
+          return rpc("toggle_reserve_vote", withWho ? { p_prod_id: id, p_device_id: devId, p_voter_who: who } : { p_prod_id: id, p_device_id: devId });
+        }
+        sendVote(true).then(function (r) {
+          // 🔁 SQL 실행 전(3인자 함수 미설치)이어도 기존 2인자 투표는 그대로 동작하게 자동 폴백
+          if (!(r && r.ok && r.json && r.json.ok) && isMissingFn(r)) return sendVote(false);
+          return r;
+        }).then(function (r) {
           state.voteBusy[id] = false;
           var j = r && r.json;
           if (r && r.ok && j && j.ok) {
@@ -1285,6 +1336,9 @@
             return;
           }
           if (isMissingFn(r)) { toast("아직 투표 기능을 준비 중이에요."); return; }
+          toast("투표를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+        }).catch(function () {
+          state.voteBusy[id] = false;
           toast("투표를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
         });
       }

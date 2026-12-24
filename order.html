@@ -1382,6 +1382,13 @@
       </label>
       <div style="font-size:11px;font-weight:800;color:#64748b;line-height:1.35;margin-top:6px;">체크한 상품만 손님 주문서 🗓️ 시장조사 탭·예약주문서에 보여요 (체크 안 하면 관리자만 보임)</div>
       <div id="rsvQuickGuestVote" style="display:none;font-size:11.5px;font-weight:900;color:#be185d;margin-top:4px;line-height:1.3;">손님 👍 0표</div>
+      <div id="rsvQuickVotersCard" style="display:none;margin-top:8px;border:1.5px solid #fbcfe8;background:#fdf2f8;border-radius:12px;overflow:hidden;">
+        <button type="button" id="rsvQuickVotersToggle" aria-expanded="true" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 10px;border:0;background:#fce7f3;color:#9d174d;font-size:12.5px;font-weight:900;cursor:pointer;text-align:left;">
+          <span id="rsvQuickVotersTitle" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">👍 좋아요 누른 사람 (0명)</span>
+          <span id="rsvQuickVotersArrow" style="flex:0 0 auto;font-size:11px;color:#be185d;">▾</span>
+        </button>
+        <div id="rsvQuickVotersBody" style="padding:2px 10px 8px;border-top:1px dashed #f9a8d4;"></div>
+      </div>
       <div id="rsvQuickMsg" style="display:none;font-size:12px;font-weight:800;color:#b45309;margin-top:8px;line-height:1.35;"></div>
       <div style="display:flex;gap:8px;margin-top:12px;align-items:stretch;">
         <button type="button" id="rsvQuickDeleteBtn" style="display:none;flex:0 0 auto;padding:11px 12px;border-radius:11px;border:1.5px solid #fca5a5;background:#fef2f2;color:#dc2626;font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;">🗑️ 삭제</button>
@@ -7221,18 +7228,51 @@
         if (typeof cb === "function") cb(__rsvGuestVoteCounts);
       });
     }
+    // 🙋 투표자 표시값 — getVisitWho() 와 같은 "상호 (010-****-뒷4)" 문자열(마스킹 번호만, 관리자만 조회 가능)
+    function rsvGuestVoterWho() {
+      try {
+        if (typeof window.__getVisitWho === "function") return String(window.__getVisitWho() || "").trim().slice(0, 80);
+      } catch (_) {}
+      return "";
+    }
+    // 🔁 SQL 실행 전(3번째 인자 p_voter_who 없음)에도 기존 2인자 투표가 깨지지 않게 폴백 판별
+    function rsvVoteFnMissing(r) {
+      if (!r) return false;
+      if (r.status === 404) return true;
+      const j = (r.json && typeof r.json === "object") ? r.json : null;
+      const code = String((j && j.code) || "");
+      const msg = String((j && (j.message || j.error)) || r.text || "");
+      if (code === "PGRST202" || code === "42883") return true;
+      return /could not find the function|function .*does not exist|schema cache/i.test(msg);
+    }
     // 👍 시장조사 카드 투표 버튼 — reserve.html 과 같은 공용 toggle_reserve_vote(1폰 1표) 호출, 다시 누르면 취소
     function toggleRsvGuestVote(pid) {
       const id = String(pid || "");
       if (!id || __rsvGuestVoteBusy[id]) return;
       __rsvGuestVoteBusy[id] = true;
-      fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/toggle_reserve_vote", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key },
-        body: JSON.stringify({ p_prod_id: id, p_device_id: rsvGuestDeviceId() })
-      }).then(function (res) { return res.json().catch(function () { return null; }); }).then(function (j) {
+      const devId = rsvGuestDeviceId();
+      const who = rsvGuestVoterWho();
+      const sendVote = function (withWho) {
+        const payload = withWho ? { p_prod_id: id, p_device_id: devId, p_voter_who: who } : { p_prod_id: id, p_device_id: devId };
+        return fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/toggle_reserve_vote", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key },
+          body: JSON.stringify(payload)
+        }).then(function (res) {
+          return res.text().then(function (txt) {
+            let json = null;
+            try { json = txt ? JSON.parse(txt) : null; } catch (_) { json = null; }
+            return { status: res.status, ok: res.ok, json: json, text: txt };
+          });
+        });
+      };
+      sendVote(true).then(function (r) {
+        if (!(r && r.ok && r.json && r.json.ok) && rsvVoteFnMissing(r)) return sendVote(false);
+        return r;
+      }).then(function (r) {
         __rsvGuestVoteBusy[id] = false;
-        if (j && j.ok) {
+        const j = r && r.json;
+        if (r && r.ok && j && j.ok) {
           if (j.voted) __rsvGuestMyVotes[id] = true; else delete __rsvGuestMyVotes[id];
           __rsvGuestVoteCounts[id] = Math.max(0, Math.round(Number(j.count) || 0));
           __rsvGuestVoteLoadedAt = Date.now();
@@ -17048,6 +17088,8 @@
           const rec = visitNameIndex.info[keys[0]] || {};
           return { name: String(rec.nick || rec.name || "").trim(), last4: last4 };
         };
+        // 🧑‍🤝‍🧑 투표자 이름 표시(관리자 전용)에서도 같은 유일 뒷4자리 조회를 쓸 수 있게 공유
+        try { window.__resolveVisitWho = resolveVisitWho; } catch (_) {}
         const calcStats = function (list, now) {
           // 전날 23:49 마감 기준 하루 경계 (+11분 오프셋)
           const kstFmt = function (ms) { return new Date(ms + 9 * 3600 * 1000 + 11 * 60 * 1000).toISOString().slice(0, 10); };
@@ -23484,7 +23526,7 @@
             const masked = dPh.length >= 8 ? (dPh.slice(0, 3) + "-****-" + dPh.slice(-4)) : dPh;
             let biz = "";
             try {
-              const addrs = (typeof loadSavedAddrs === "function") ? loadSavedAddrs() : [];
+              const addrs = (typeof loadAddrs === "function") ? loadAddrs() : ((typeof loadSavedAddrs === "function") ? loadSavedAddrs() : []);
               if (Array.isArray(addrs)) {
                 // 🏷️ 기본 배송지 → 최근 등록 순으로 상호(닉네임) → 받는분 이름을 씁니다
                 const ordered = addrs.filter(function (a) { return a && typeof a === "object"; }).slice().sort(function (a, b) {
@@ -23501,6 +23543,8 @@
             return biz ? (biz + " (" + masked + ")") : masked;
           } catch (_) { return ""; }
         };
+        // 🙋 예약 투표 호출에서도 같은 표시값을 쓸 수 있게 공유 (개인정보는 마스킹 번호만)
+        try { window.__getVisitWho = getVisitWho; } catch (_) {}
         window.__trackOrdSearch = function (q) {
           try {
             if (isOwnerVisitor()) return;
@@ -24823,16 +24867,131 @@
       const codeEl = document.getElementById("rsvQuickCode");
       const deleteBtn = document.getElementById("rsvQuickDeleteBtn");
       const guestVoteEl = document.getElementById("rsvQuickGuestVote");
+      const votersCard = document.getElementById("rsvQuickVotersCard");
+      const votersToggle = document.getElementById("rsvQuickVotersToggle");
+      const votersTitle = document.getElementById("rsvQuickVotersTitle");
+      const votersBody = document.getElementById("rsvQuickVotersBody");
+      const votersArrow = document.getElementById("rsvQuickVotersArrow");
       let editingId = "";
       let imgVal = "";
       let pendingCtx = null;
       let pendingNewId = "";
       let busy = false;
+      let votersSeq = 0;
+      let votersForId = "";
+
+      // 👍 좋아요 누른 사람 (관리자 상세 창 전용 · admin_get_reserve_voters)
+      const escV = function (s) {
+        if (typeof escapeHtml === "function") return escapeHtml(s);
+        return String(s === undefined || s === null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      };
+      const fmtVoterWhen = function (v) {
+        if (!v) return "";
+        const d = new Date(v);
+        if (isNaN(d.getTime())) return "";
+        const iso = new Date(d.getTime() + 9 * 3600 * 1000).toISOString();
+        return iso.slice(5, 7).replace(/^0/, "") + "/" + iso.slice(8, 10) + " " + iso.slice(11, 16);
+      };
+      const setVotersTitle = function (n) {
+        if (votersTitle) votersTitle.textContent = "👍 좋아요 누른 사람 (" + Math.max(0, Math.round(Number(n) || 0)) + "명)";
+      };
+      const setVotersBody = function (html) { if (votersBody) votersBody.innerHTML = html; };
+      const setVotersMsg = function (msg, color) {
+        setVotersBody('<div style="padding:8px 0 2px;text-align:center;font-size:11.5px;font-weight:800;line-height:1.4;color:' + (color || "#be185d") + ';">' + escV(msg) + '</div>');
+      };
+      // 🧑‍🤝‍🧑 투표자 한 명 표시값 — voter_who 있음: "상호 ·뒷4" (없으면 유일 뒷4자리로 이름 조회) / 없음: "이전/익명 (#xxxx)"
+      const voterLabel = function (v) {
+        const raw = String((v && v.voter_who) || "").trim();
+        const tail = String((v && v.device_id_tail) || "").trim();
+        if (!raw) return { name: "이전/익명", sub: tail ? ("#" + tail) : "", old: true };
+        let name = "", masked = raw, last4 = "";
+        const pIdx = raw.lastIndexOf("(");
+        if (pIdx > 0 && /\)\s*$/.test(raw)) {
+          name = raw.slice(0, pIdx).trim();
+          masked = raw.slice(pIdx + 1).replace(/\)\s*$/, "").trim();
+        }
+        const m4 = masked.match(/(\d{4})\s*$/);
+        if (m4) last4 = m4[1];
+        if (!name && typeof window.__resolveVisitWho === "function") {
+          try {
+            const rw = window.__resolveVisitWho(raw);
+            if (rw && rw.name) { name = String(rw.name).trim(); if (!last4 && rw.last4) last4 = String(rw.last4); }
+          } catch (_) {}
+        }
+        if (name) return { name: name, sub: last4 ? ("·" + last4) : "", old: false };
+        return { name: masked || ("#" + (tail || "????")), sub: "", old: false };
+      };
+      const renderRsvVoters = function (arr) {
+        const list = Array.isArray(arr) ? arr : [];
+        setVotersTitle(list.length);
+        if (!list.length) { setVotersMsg("아직 좋아요가 없어요.", "#9d174d"); return; }
+        setVotersBody(list.map(function (v) {
+          const lb = voterLabel(v);
+          const when = fmtVoterWhen(v && v.created_at);
+          const nameHtml = lb.old
+            ? '<span style="color:#64748b;font-size:12px;font-weight:800;">이전/익명</span>' + (lb.sub ? ' <span style="color:#94a3b8;font-size:10.5px;font-weight:800;">(' + escV(lb.sub) + ')</span>' : '')
+            : '<span style="color:#831843;font-size:12.5px;font-weight:900;">' + escV(lb.name) + '</span>' + (lb.sub ? ' <span style="color:#64748b;font-size:10.5px;font-weight:800;">' + escV(lb.sub) + '</span>' : '');
+          return '<div style="display:flex;align-items:center;gap:5px;padding:6px 0;border-bottom:1px dashed #fbcfe8;min-width:0;">' +
+            '<span style="flex:0 0 auto;font-size:12px;">👍</span>' +
+            '<span style="flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + nameHtml + '</span>' +
+            (when ? '<span style="flex:0 0 auto;font-size:10.5px;color:#9d174d;font-weight:800;white-space:nowrap;">' + escV(when) + '</span>' : '') +
+            '</div>';
+        }).join(""));
+      };
+      const rsvVotersRpcMissing = function (r) {
+        if (!r) return false;
+        if (r.status === 404) return true;
+        const j = (r.json && typeof r.json === "object") ? r.json : null;
+        const code = String((j && j.code) || "");
+        const msg = String((j && (j.message || j.error)) || r.text || "");
+        if (code === "PGRST202" || code === "42883") return true;
+        return /could not find the function|function .*does not exist|schema cache/i.test(msg);
+      };
+      window.__loadRsvQuickVoters = function (pid) {
+        const id = String(pid || "");
+        votersForId = id;
+        const seq = ++votersSeq;
+        if (!votersCard) return;
+        if (!id || !adminUnlocked) { votersCard.style.display = "none"; return; }
+        votersCard.style.display = "block";
+        try {
+          if (votersBody) votersBody.style.display = "";
+          if (votersArrow) votersArrow.textContent = "▾";
+          if (votersToggle) votersToggle.setAttribute("aria-expanded", "true");
+        } catch (_) {}
+        const cnt0 = (typeof window.__rsvGuestVoteCount === "function") ? window.__rsvGuestVoteCount(id) : 0;
+        setVotersTitle(cnt0);
+        setVotersMsg("불러오는 중...", "#be185d");
+        const pw = String(sessionStorage.getItem("ord_admin_pw") || "").trim();
+        if (!pw) { setVotersMsg("관리자 인증이 필요해요.", "#b91c1c"); return; }
+        const req = (typeof FS !== "undefined" && FS && typeof FS.rpc === "function")
+          ? FS.rpc("admin_get_reserve_voters", { p_pw: pw, p_prod_id: id })
+          : Promise.resolve(null);
+        req.then(function (r) {
+          if (seq !== votersSeq || votersForId !== id) return;
+          const j = r && r.json;
+          if (r && r.ok && j && j.ok && Array.isArray(j.voters)) { renderRsvVoters(j.voters); return; }
+          if (rsvVotersRpcMissing(r)) { setVotersMsg("DB 설정(SQL) 실행 후 새 투표부터 기록됩니다.", "#92400e"); return; }
+          const emsg = String((j && (j.error || j.message)) || "");
+          if (/unauthorized|관리자 인증/i.test(emsg)) { setVotersMsg("관리자 인증이 필요해요. 다시 로그인해 주세요.", "#b91c1c"); return; }
+          setVotersMsg("불러오지 못했어요" + (emsg ? (" · " + emsg) : ((r && r.status) ? (" (HTTP " + r.status + ")") : "")), "#b91c1c");
+        }).catch(function () {
+          if (seq !== votersSeq || votersForId !== id) return;
+          setVotersMsg("불러오지 못했어요 · 인터넷을 확인해 주세요.", "#b91c1c");
+        });
+      };
+      if (votersToggle) votersToggle.onclick = function () {
+        if (!votersBody) return;
+        const open = votersBody.style.display !== "none";
+        votersBody.style.display = open ? "none" : "";
+        if (votersArrow) votersArrow.textContent = open ? "▸" : "▾";
+        votersToggle.setAttribute("aria-expanded", open ? "false" : "true");
+      };
 
       // 📊 수정 모달의 손님 투표 수 — 읽기 전용 한 줄 텍스트만 표시합니다 (직원 투표 없음)
       window.__refreshRsvQuickGuestVote = function () {
         if (!guestVoteEl) return;
-        if (!editingId || !adminUnlocked) { guestVoteEl.style.display = "none"; return; }
+        if (!editingId || !adminUnlocked) { guestVoteEl.style.display = "none"; if (votersCard) votersCard.style.display = "none"; return; }
         guestVoteEl.textContent = "손님 👍 " + rsvGuestVoteCount(editingId) + "표";
         guestVoteEl.style.display = "block";
       };
@@ -25138,6 +25297,7 @@
         updateRsvQuickCalc();
         modal.classList.add("open");
         try { window.__refreshRsvQuickGuestVote(); } catch (_) {}
+        try { if (editingId) window.__loadRsvQuickVoters(editingId); else if (votersCard) votersCard.style.display = "none"; } catch (_) {}
         if (opts.focusCost) setTimeout(() => { try { costIn.focus(); } catch (_) {} }, 80);
       }
       function closeModal() {
@@ -26886,7 +27046,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-20";
+      const APP_BUILD_VER = "20261224-21";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
