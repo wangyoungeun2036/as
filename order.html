@@ -416,6 +416,57 @@
       border-color: #38bdf8;
       font-weight: 900;
     }
+    /* 📂 관리자 상품 올리기 — 카테고리 분류 필터 바 (390px 2줄 균등 배치 · 잘림 없음) */
+    .admin-pcat-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 8px;
+      padding: 5px 4px;
+      background: #f8fafc;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+    }
+    .admin-pcat-row {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 3px;
+    }
+    .admin-pcat-chip {
+      flex: 1 1 0;
+      min-width: 0;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      border: 1.5px solid #e2e8f0;
+      background: #fff;
+      color: #334155;
+      border-radius: 9px;
+      padding: 5px 1px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: -0.045em;
+      line-height: 1.12;
+      white-space: nowrap;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .admin-pcat-chip .lbl { max-width: 100%; overflow: hidden; text-overflow: clip; }
+    .admin-pcat-chip .cnt { font-size: 9.5px; font-weight: 800; color: #64748b; letter-spacing: -0.03em; }
+    .admin-pcat-chip.active {
+      background: #1d4ed8;
+      color: #fff;
+      border-color: #1d4ed8;
+      font-weight: 900;
+      box-shadow: 0 1px 4px rgba(29, 78, 216, 0.3);
+    }
+    .admin-pcat-chip.active .cnt { color: #dbeafe; }
+    .admin-pcat-chip:active { transform: scale(0.96); }
+    .admin-pcat-row2 .admin-pcat-chip { padding: 6px 2px; font-size: 11.5px; }
+    .admin-pcat-row2 .admin-pcat-chip .cnt { font-size: 10px; }
     .cart-sum { font-size: 13px; line-height: 1.35; }
     .cart-sum strong { font-size: 16px; color: #38bdf8; }
     /* 💻 PC/태블릿 넓은 화면: 장바구니 바 내용 가운데 정렬 + 왼쪽 요약 폭 고정(버튼이 숫자에 따라 좌우로 튀지 않게) + 반짝임 애니메이션 끔 */
@@ -15889,16 +15940,39 @@
       ordersHtml += `</div>`;
 
       // ➕ 상품 올리기 (기존 상품 가격·재고 관리)
+      // 📂 카테고리 분류 필터 — 손님 하단 탭과 같은 PROD_CATEGORIES·normalizeProdCategory 기준을 그대로 재사용
+      const ADMIN_PCAT_LABEL = { "부품": "🔧 부품", "입고예정": "📦 입고예정", "예약방": "🗓️ 시장조사" };
+      const adminPcatCommon = ["전체"].concat(PROD_CATEGORIES.filter(c => c !== "부품" && c !== "입고예정" && c !== "예약방"));
+      const adminPcatAdminOnly = PROD_CATEGORIES.filter(c => c === "부품" || c === "입고예정" || c === "예약방");
+      const adminPcatCounts = { "전체": prods.length };
+      PROD_CATEGORIES.forEach(c => { adminPcatCounts[c] = 0; });
+      prods.forEach(p => {
+        const c = normalizeProdCategory(p && p.category);
+        adminPcatCounts[c] = (adminPcatCounts[c] || 0) + 1;
+      });
+      let adminPcatCur = String(window.__adminProdCatFilter || "전체");
+      if (adminPcatCur !== "전체" && !PROD_CATEGORIES.includes(adminPcatCur)) adminPcatCur = "전체";
+      window.__adminProdCatFilter = adminPcatCur;
+      const adminPcatChipHtml = (c) => {
+        const lbl = ADMIN_PCAT_LABEL[c] || c;
+        const on = (adminPcatCur === c);
+        return `<button type="button" class="admin-pcat-chip${on ? " active" : ""}" data-admin-pcat-chip="${escapeHtml(c)}" aria-pressed="${on ? "true" : "false"}" title="${escapeHtml(lbl)} ${adminPcatCounts[c] || 0}개"><span class="lbl">${escapeHtml(lbl)}</span><span class="cnt">(${adminPcatCounts[c] || 0})</span></button>`;
+      };
       let uploadHtml = `
         <div class="card-box">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
             <h2 style="margin:0;">💰 상품별 묶음단위 · 개당가격 설정</h2>
             <span id="adminProdCountBadge" style="font-size:12px;font-weight:900;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:3px 10px;">총 ${prods.length}개</span>
           </div>
+          <div id="adminProdCatBar" class="admin-pcat-bar" role="group" aria-label="상품 카테고리 분류 필터">
+            <div class="admin-pcat-row">${adminPcatCommon.map(adminPcatChipHtml).join("")}</div>
+            <div class="admin-pcat-row admin-pcat-row2">${adminPcatAdminOnly.map(adminPcatChipHtml).join("")}</div>
+          </div>
           <div style="position:relative;margin-bottom:10px;">
             <input type="text" id="adminProdSearchIn" value="${escapeHtml(window.__adminProdSearchQuery || "")}" placeholder="🔍 상품코드 · 상품명 · 규격 검색" style="width:100%;box-sizing:border-box;padding:9px 34px 9px 12px;border:1.5px solid #94a3b8;border-radius:10px;font-size:13px;font-weight:800;background:#f8fafc;" />
             ${window.__adminProdSearchQuery ? `<button type="button" id="adminProdSearchClear" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);border:none;background:#cbd5e1;color:#1e293b;border-radius:999px;width:20px;height:20px;font-size:12px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;">×</button>` : ""}
           </div>
+          <div id="adminProdFilterEmpty" style="display:none;padding:16px 8px;text-align:center;font-size:12.5px;font-weight:800;color:#64748b;">조건에 맞는 상품이 없어요.</div>
           <div id="priceList">
       `;
       prods.forEach((p, idx) => {
@@ -15908,8 +15982,9 @@
         const _soldLeft = _soldNow && _soldAt ? Math.max(0, Math.ceil((SOLD_OUT_AUTO_DEL_MS - (Date.now() - _soldAt)) / 86400000)) : 0;
         const _pImgs = getProdImgs(p);
         const pSearchHay = [p.code, p.title, p.spec, p.price, p.unit].filter(Boolean).join(" ").toLowerCase();
+        const pCatNorm = normalizeProdCategory(p.category);
         uploadHtml += `
-          <div class="admin-prod-card" data-admin-psearch="${escapeHtml(pSearchHay)}" style="border:1.5px solid ${_soldNow ? '#ef4444' : '#94a3b8'};border-radius:14px;padding:12px;margin-bottom:12px;background:${_soldNow ? '#fef2f2' : (idx % 2 === 0 ? '#ffffff' : '#f8fafc')};box-shadow:0 2px 6px rgba(15,23,42,0.06);">
+          <div class="admin-prod-card" data-admin-psearch="${escapeHtml(pSearchHay)}" data-admin-pcat="${escapeHtml(pCatNorm)}" style="border:1.5px solid ${_soldNow ? '#ef4444' : '#94a3b8'};border-radius:14px;padding:12px;margin-bottom:12px;background:${_soldNow ? '#fef2f2' : (idx % 2 === 0 ? '#ffffff' : '#f8fafc')};box-shadow:0 2px 6px rgba(15,23,42,0.06);">
             <div style="display:flex;align-items:flex-start;gap:8px;min-width:0;margin-bottom:5px;">
               <div style="flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;">
                 ${_pImgs[0] ? `<img src="${escapeHtml(_pImgs[0])}" alt="" loading="lazy" data-up-zoom="1" data-up-zoom-title="${escapeHtml(String(p.title || p.code || ""))}" title="누르면 크게 보기" style="width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;cursor:zoom-in;" />` : `<div style="width:44px;height:44px;border-radius:8px;border:1px dashed #cbd5e1;background:#f8fafc;"></div>`}
@@ -19818,28 +19893,49 @@
         };
       });
 
-      // 🔍 관리자 상품 검색 이벤트 연결
+      // 🔍 관리자 상품 검색 + 📂 카테고리 분류 필터 이벤트 연결 (AND 조건 · 즉시 표시 전환)
       const aSearchIn = document.getElementById("adminProdSearchIn");
       const aSearchClear = document.getElementById("adminProdSearchClear");
       const filterAdminProds = () => {
         const q = String((aSearchIn && aSearchIn.value) || "").trim().toLowerCase();
         window.__adminProdSearchQuery = q;
+        let cat = String(window.__adminProdCatFilter || "전체");
+        if (cat !== "전체" && !PROD_CATEGORIES.includes(cat)) cat = "전체";
+        window.__adminProdCatFilter = cat;
         let visibleCnt = 0;
         document.querySelectorAll(".admin-prod-card").forEach(el => {
           const hay = el.getAttribute("data-admin-psearch") || "";
-          const match = !q || prodSearchMatch(hay, q);
+          const pcat = el.getAttribute("data-admin-pcat") || "기타";
+          const match = (!q || prodSearchMatch(hay, q)) && (cat === "전체" || pcat === cat);
           el.style.display = match ? "" : "none";
           if (match) visibleCnt++;
         });
+        document.querySelectorAll("[data-admin-pcat-chip]").forEach(btn => {
+          const on = btn.getAttribute("data-admin-pcat-chip") === cat;
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+        const total = prods.length;
         const badge = document.getElementById("adminProdCountBadge");
         if (badge) {
-          badge.textContent = q ? `검색결과 ${visibleCnt}개 / 전체 ${prods.length}개` : `총 ${prods.length}개`;
+          if (q && cat !== "전체") badge.textContent = `검색+분류 ${visibleCnt}개 / 전체 ${total}개`;
+          else if (q) badge.textContent = `검색결과 ${visibleCnt}개 / 전체 ${total}개`;
+          else if (cat !== "전체") badge.textContent = `${visibleCnt} / ${total}개`;
+          else badge.textContent = `총 ${total}개`;
         }
+        const emptyEl = document.getElementById("adminProdFilterEmpty");
+        if (emptyEl) emptyEl.style.display = (visibleCnt === 0 && total > 0) ? "block" : "none";
       };
+      document.querySelectorAll("[data-admin-pcat-chip]").forEach(btn => {
+        btn.onclick = () => {
+          window.__adminProdCatFilter = btn.getAttribute("data-admin-pcat-chip") || "전체";
+          filterAdminProds();
+        };
+      });
       if (aSearchIn) {
         aSearchIn.oninput = filterAdminProds;
-        filterAdminProds();
       }
+      filterAdminProds();
       if (aSearchClear) {
         aSearchClear.onclick = () => {
           if (aSearchIn) aSearchIn.value = "";
@@ -25979,7 +26075,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-15";
+      const APP_BUILD_VER = "20261224-16";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
