@@ -1086,6 +1086,25 @@
     </div>
   </div>
 
+  <!-- 🧾 예약주문서 접수증 미리보기 (관리자 · 손님 예약 통합) -->
+  <div class="modal-bg" id="rsvReceiptModal" style="z-index:99;align-items:center;padding:10px;">
+    <div class="modal-sheet" style="max-width:460px;width:100%;border:2px solid #fcd34d;max-height:94vh;overflow-y:auto;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <h2 id="rsvReceiptModalTitle" style="margin:0;font-size:16px;font-weight:900;color:#92400e;">🧾 예약주문서 접수증</h2>
+        <button type="button" class="mini-btn" id="rsvReceiptCloseBtn" style="padding:5px 10px;font-size:12px;font-weight:800;">닫기</button>
+      </div>
+      <div style="background:#f1f5f9;padding:10px;border-radius:12px;text-align:center;border:1px solid #cbd5e1;">
+        <div style="position:relative;display:inline-block;width:100%;max-width:340px;">
+          <img id="rsvReceiptImg" src="" alt="예약주문서 접수증" style="display:block;width:100%;height:auto;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,0.12);" />
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <a id="rsvReceiptDlLink" download="예약주문서_접수증.jpg" href="#" class="btn btn-primary" style="flex:1;text-decoration:none;display:flex;align-items:center;justify-content:center;padding:12px 10px;font-size:14px;font-weight:900;">📥 JPG 저장</a>
+        <button type="button" class="btn" id="rsvReceiptPrintBtn" style="flex:1;padding:12px 10px;font-size:14px;font-weight:900;background:#f8fafc;color:#0f172a;border:1px solid #cbd5e1;">🖨️ 인쇄</button>
+      </div>
+    </div>
+  </div>
+
   <div id="imgZoomModal" style="display:none;position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.94);flex-direction:column;align-items:center;justify-content:center;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom));overflow:hidden;touch-action:none;">
     <span id="zoomTitle" style="color:#fff;font-size:14px;font-weight:800;margin-bottom:8px;text-align:center;z-index:2;"></span>
     <div id="zoomStageRow" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;width:100%;max-width:1280px;max-height:calc(100vh - 110px);overflow:hidden;">
@@ -7820,19 +7839,18 @@
       const receiptDiscAmt = Math.max(0, Number(orderObj && orderObj.discountAmt) || 0); // 🎉 3% 할인 주문만 > 0 (과거 주문은 0 → 기존과 동일)
       H += 16 + 34 + 44 + 16 + 24;                        // 구분선 · 총수량 · 합계 · 구분선 · 감사문구(아래 여백 최소)
       if (receiptDiscAmt > 0) H += 34 + 34;               // 합계금액 줄 + 3% 할인 줄 (기존 합계 자리가 3% 할인합계)
-      // 🖨️ 영수증 하단 「준비 □ / 발송 □ / 입금완료 □」 체크 칸 치수 (취소된 주문에는 그리지 않음)
-      const CHECK_LABEL_FONT = "bold 46px 'Pretendard', sans-serif";
-      const CHECK_LABEL_H = 50;                           // '준비'·'발송'·'입금완료' 글자 영역 높이
-      const CHECK_LABEL_GAP = 10;                         // 글자와 네모 상자 사이 간격
-      const CHECK_BOX = 68;                               // 체크 네모 상자 한 변
-      const CHECK_BOX_LW = 5;                             // 체크 네모 상자 테두리 두께
-      const CHECK_TOP_GAP = 16;                           // 감사문구 아래 여백
-      const CHECK_ROW_GAP = 24;                           // 1행(준비·발송)과 2행(입금완료) 사이 여백
-      const CHECK_BOTTOM_PAD = 40;                        // 영수증 맨 아래 여백(펜으로 체크하기 편하게)
+      // 🖨️ 영수증 하단 「준비 □   발송 □   입금완료 □」 체크 칸 — 가로 1줄 3칸 균등 배치 (취소된 주문에는 그리지 않음)
+      const CHECK_LABEL_FONT = "bold 36px 'Pretendard', sans-serif";
+      const CHECK_LABEL_H = 42;                           // '준비'·'발송'·'입금완료' 글자 영역 높이
+      const CHECK_LABEL_GAP = 8;                          // 글자와 네모 상자 사이 간격
+      const CHECK_BOX = 58;                               // 체크 네모 상자 한 변
+      const CHECK_BOX_LW = 4.5;                           // 체크 네모 상자 테두리 두께
+      const CHECK_TOP_GAP = 30;                           // 감사문구 아래 여백 (문구가 절대 가리지 않게)
+      const CHECK_BOTTOM_PAD = 36;                        // 영수증 맨 아래 여백(펜으로 체크하기 편하게)
       const CHECK_ROW_H = CHECK_LABEL_H + CHECK_LABEL_GAP + CHECK_BOX;
-      const CHECK_AREA_H = CHECK_TOP_GAP + CHECK_ROW_H * 2 + CHECK_ROW_GAP + CHECK_BOTTOM_PAD;
+      const CHECK_AREA_H = CHECK_TOP_GAP + CHECK_ROW_H + CHECK_BOTTOM_PAD;
       if (isCanceled) H += 12;                            // 바닥 여백 12px — 종이가 불필요하게 길어지지 않게
-      else H += CHECK_AREA_H;                             // 준비·발송·입금완료 체크 칸 + 넉넉한 하단 여백
+      else H += CHECK_AREA_H;                             // 준비·발송·입금완료 가로 1줄 체크 칸 + 넉넉한 하단 여백
 
       const canvas = document.createElement("canvas");
       canvas.width = W;
@@ -8127,28 +8145,26 @@
       ctx.font = "18px 'Pretendard', sans-serif";
       ctx.fillText("이용해 주셔서 감사합니다.", W / 2, y + 6);
       ctx.textAlign = "left";
-      // 🖨️ 인쇄 후 볼펜으로 체크하는 「준비 □ / 발송 □」 1행 + 「입금완료 □」 2행 — 취소된 주문에는 그리지 않습니다
+      // 🖨️ 인쇄 후 볼펜으로 체크하는 「준비 □   발송 □   입금완료 □」 가로 1줄 3칸 — 취소된 주문에는 그리지 않습니다
       if (!isCanceled) {
-        const checkLabelY = y + 24 + CHECK_TOP_GAP;
-        const row2LabelY = checkLabelY + CHECK_ROW_H + CHECK_ROW_GAP;
+        const checkLabelY = y + 24 + CHECK_TOP_GAP;        // 감사문구 아래로 넉넉히 띄워 겹침 없음
         const checkBoxY = Math.round(checkLabelY + CHECK_LABEL_H + CHECK_LABEL_GAP);
-        const checkBoxY2 = Math.round(row2LabelY + CHECK_LABEL_H + CHECK_LABEL_GAP);
-        const colLeft = W / 2 - 110;                      // 왼쪽 칸 중심 (준비)
-        const colRight = W / 2 + 110;                     // 오른쪽 칸 중심 (발송)
-        const colMid = W / 2;                             // 가운데 (입금완료)
+        const col1 = Math.round(W * 0.20);                 // 준비
+        const col2 = Math.round(W * 0.50);                 // 발송
+        const col3 = Math.round(W * 0.80);                 // 입금완료
         ctx.save();
         ctx.fillStyle = "#000000";
         ctx.strokeStyle = "#000000";
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
         ctx.font = CHECK_LABEL_FONT;
-        ctx.fillText("준비", colLeft, checkLabelY);
-        ctx.fillText("발송", colRight, checkLabelY);
-        ctx.fillText("입금완료", colMid, row2LabelY);
+        ctx.fillText("준비", col1, checkLabelY);
+        ctx.fillText("발송", col2, checkLabelY);
+        ctx.fillText("입금완료", col3, checkLabelY);
         ctx.lineWidth = CHECK_BOX_LW;
-        ctx.strokeRect(Math.round(colLeft - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
-        ctx.strokeRect(Math.round(colRight - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
-        ctx.strokeRect(Math.round(colMid - CHECK_BOX / 2), checkBoxY2, CHECK_BOX, CHECK_BOX);
+        ctx.strokeRect(Math.round(col1 - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
+        ctx.strokeRect(Math.round(col2 - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
+        ctx.strokeRect(Math.round(col3 - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
         ctx.restore();
       }
       // 🚫 취소 도장 — 취소된 주문 영수증에만 빨간 테두리 · 큰 대각선 X · 가운데 ❌ 주문취소 도장을 찍습니다
@@ -23812,6 +23828,209 @@
       modal.addEventListener("click", (e) => { if (e.target === modal) closePreview(); });
     })();
 
+    // === 🧾 예약주문서 접수증 (80mm 흑백 열전사 · 일반 영수증 generatePosReceiptJpg 와 같은 디자인) ===
+    //  · 상단 제목 '예약주문서 접수증' · 예약번호/접수일시/상호/전화번호/비고
+    //  · 품목별 품목명 · 1박스 입수 · 예약 박스 수 (+ 예상 단가 · 예상 합계)
+    //  · 하단 총 N박스 · 예상 합계 · ※ 예상 금액이며 입고 시 변동될 수 있습니다. (선입금 없음)
+    //  · 최하단 가로 1줄 3칸 체크박스(준비 □  발송 □  입금완료 □) — opts.showChecks === false 면 생략(손님용)
+    function generateReserveReceiptJpg(rsvOrder, opts) {
+      const W = 576;
+      const pad = 28;
+      const innerW = W - pad * 2;
+      const o = rsvOrder || {};
+      const showChecks = !(opts && opts.showChecks === false);
+      const items = Array.isArray(o.items) ? o.items : [];
+      const tmp = document.createElement("canvas");
+      const tctx = tmp.getContext("2d");
+      const wrapLines = (text, maxW, font) => {
+        tctx.font = font;
+        const out = [];
+        let line = "";
+        for (const ch of String(text || "")) {
+          if (ch === "\n") { out.push(line); line = ""; continue; }
+          if (tctx.measureText(line + ch).width > maxW && line) { out.push(line); line = ch; }
+          else line += ch;
+        }
+        if (line) out.push(line);
+        return out.length ? out : [""];
+      };
+      const itemBlocks = items.map(function (it) {
+        const boxes = Math.max(0, Math.round(Number(it && it.boxes) || 0));
+        const boxQty = Math.max(0, Math.round(Number(it && it.boxQty) || 0));
+        const estPrice = Number(it && it.estPrice) > 0 ? Math.round(Number(it.estPrice)) : 0;
+        const nameLines = wrapLines(String((it && it.title) || "예약 상품"), innerW, "bold 21px 'Pretendard', sans-serif");
+        const specTxt = "1박스 " + (boxQty > 0 ? boxQty + "개" : "입수 미정") + " · 예약 " + boxes + "박스" + (estPrice > 0 ? " · 예상 단가 " + estPrice.toLocaleString("ko-KR") + "원" : "");
+        const specLines = wrapLines(specTxt, innerW - 116, "17px 'Pretendard', sans-serif");
+        const amtTxt = estPrice > 0 ? (estPrice * boxes).toLocaleString("ko-KR") + "원" : "가격 미정";
+        return { nameLines: nameLines, specLines: specLines, amtTxt: amtTxt, boxes: boxes, estPrice: estPrice };
+      });
+      let totalBoxes = 0, estTotal = 0, hasPriced = false;
+      itemBlocks.forEach(function (b) { totalBoxes += b.boxes; if (b.estPrice > 0) { hasPriced = true; estTotal += b.estPrice * b.boxes; } });
+      const whenTxt = ((typeof displayKst24 === "function" ? displayKst24(o.createdAt) : "") || String(o.createdAt || "")).trim() || "-";
+      const nameTxt = String(o.name || "").trim() || "(이름 없음)";
+      const phoneTxt = ((typeof displayPhone === "function" ? displayPhone(o.phone) : "") || String(o.phone || "")).trim() || "-";
+      const idTxt = String(o.id || "").trim() || "-";
+      const statusTxt = String(o.status || "").trim();
+      const memoLines = o.memo ? wrapLines("비고: " + String(o.memo), innerW, "18px 'Pretendard', sans-serif") : [];
+
+      const CHECK_LABEL_FONT = "bold 36px 'Pretendard', sans-serif";
+      const CHECK_LABEL_H = 42, CHECK_LABEL_GAP = 8, CHECK_BOX = 58, CHECK_BOX_LW = 4.5;
+      const CHECK_TOP_GAP = 30, CHECK_BOTTOM_PAD = 36;
+
+      function draw(ctx, H) {
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#111827"; ctx.textBaseline = "top";
+        let y = 30;
+        ctx.textAlign = "center";
+        ctx.font = "bold 32px 'Pretendard', sans-serif";
+        ctx.fillText("예약주문서 접수증", W / 2, y);
+        y += 46;
+        const drawRule = () => { ctx.strokeStyle = "#334155"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke(); y += 16; };
+        drawRule();
+        ctx.textAlign = "left"; ctx.fillStyle = "#111827";
+        ctx.font = "18px 'Pretendard', sans-serif";
+        ctx.fillText("예약번호: " + idTxt, pad, y); y += 26;
+        ctx.fillText("접수일시: " + whenTxt, pad, y); y += 28;
+        ctx.font = "bold 22px 'Pretendard', sans-serif";
+        ctx.fillText("상    호: " + nameTxt, pad, y); y += 32;
+        ctx.font = "bold 20px 'Pretendard', sans-serif";
+        ctx.fillText("전화번호: " + phoneTxt, pad, y); y += 30;
+        ctx.font = "18px 'Pretendard', sans-serif";
+        if (statusTxt) { ctx.fillText("상    태: " + statusTxt, pad, y); y += 26; }
+        if (memoLines.length) {
+          ctx.fillStyle = "#334155";
+          memoLines.forEach(function (ln) { ctx.fillText(ln, pad, y); y += 24; });
+          ctx.fillStyle = "#111827";
+        }
+        y += 10;
+        drawRule();
+        ctx.font = "bold 18px 'Pretendard', sans-serif";
+        ctx.fillText("상품명", pad, y);
+        ctx.textAlign = "right";
+        ctx.fillText("예상 합계", W - pad, y);
+        ctx.textAlign = "left";
+        y += 30;
+        drawRule();
+        if (!itemBlocks.length) {
+          ctx.font = "18px 'Pretendard', sans-serif";
+          ctx.fillText("담은 상품 없음", pad, y);
+          y += 30;
+        }
+        itemBlocks.forEach(function (b) {
+          ctx.textAlign = "left";
+          ctx.font = "bold 21px 'Pretendard', sans-serif";
+          ctx.fillStyle = "#111827";
+          b.nameLines.forEach(function (ln) { ctx.fillText(ln, pad, y); y += 28; });
+          const amtY = y;
+          ctx.font = "17px 'Pretendard', sans-serif";
+          ctx.fillStyle = "#475569";
+          b.specLines.forEach(function (ln) { ctx.fillText(ln, pad, y); y += 23; });
+          ctx.textAlign = "right";
+          ctx.font = "bold 20px 'Pretendard', sans-serif";
+          ctx.fillStyle = b.estPrice > 0 ? "#111827" : "#94a3b8";
+          ctx.fillText(b.amtTxt, W - pad, amtY);
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#111827";
+          y += 12;
+        });
+        drawRule();
+        ctx.textAlign = "left";
+        ctx.font = "bold 24px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#111827";
+        ctx.fillText("총 " + totalBoxes + "박스", pad, y + 4);
+        ctx.textAlign = "right";
+        ctx.font = "bold 28px 'Pretendard', sans-serif";
+        ctx.fillText("예상 합계 " + (hasPriced ? estTotal.toLocaleString("ko-KR") + "원" : "가격 미정"), W - pad, y);
+        ctx.textAlign = "left";
+        y += 40;
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#b91c1c";
+        ctx.font = "bold 17px 'Pretendard', sans-serif";
+        ctx.fillText("※ 예상 금액이며 입고 시 변동될 수 있습니다.", W / 2, y); y += 24;
+        ctx.fillText("(선입금 없음)", W / 2, y); y += 26;
+        ctx.textAlign = "left"; ctx.fillStyle = "#111827";
+        drawRule();
+        ctx.textAlign = "center"; ctx.fillStyle = "#475569";
+        ctx.font = "18px 'Pretendard', sans-serif";
+        ctx.fillText("이용해 주셔서 감사합니다.", W / 2, y + 6);
+        ctx.textAlign = "left";
+        if (showChecks) {
+          const checkLabelY = y + 24 + CHECK_TOP_GAP;
+          const checkBoxY = Math.round(checkLabelY + CHECK_LABEL_H + CHECK_LABEL_GAP);
+          const col1 = Math.round(W * 0.20), col2 = Math.round(W * 0.50), col3 = Math.round(W * 0.80);
+          ctx.save();
+          ctx.fillStyle = "#000000"; ctx.strokeStyle = "#000000";
+          ctx.textAlign = "center"; ctx.textBaseline = "top";
+          ctx.font = CHECK_LABEL_FONT;
+          ctx.fillText("준비", col1, checkLabelY);
+          ctx.fillText("발송", col2, checkLabelY);
+          ctx.fillText("입금완료", col3, checkLabelY);
+          ctx.lineWidth = CHECK_BOX_LW;
+          ctx.strokeRect(Math.round(col1 - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
+          ctx.strokeRect(Math.round(col2 - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
+          ctx.strokeRect(Math.round(col3 - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
+          ctx.restore();
+          y = checkBoxY + CHECK_BOX + CHECK_BOTTOM_PAD;
+        } else {
+          y += 22;
+        }
+        return y;
+      }
+
+      // 1차: 높이를 재고 / 2차: 정확한 높이의 캔버스에 다시 그려 한 픽셀도 잘리지 않게
+      const probe = document.createElement("canvas");
+      probe.width = W; probe.height = 4000;
+      const endY = draw(probe.getContext("2d"), 4000);
+      const H = Math.max(120, Math.ceil(endY));
+      const canvas = document.createElement("canvas");
+      canvas.width = W; canvas.height = H;
+      draw(canvas.getContext("2d"), H);
+      return canvas.toDataURL("image/jpeg", 0.98);
+    }
+    window.generateReserveReceiptJpg = generateReserveReceiptJpg;
+
+    function openReserveReceiptPreview(rsvOrder) {
+      const modal = document.getElementById("rsvReceiptModal");
+      if (!modal) return;
+      const o = rsvOrder || {};
+      let jpgUrl = "";
+      try { jpgUrl = generateReserveReceiptJpg(o, { showChecks: true }); } catch (_) { showToast("예약 접수증을 만들지 못했어요"); return; }
+      const img = document.getElementById("rsvReceiptImg");
+      if (img) img.src = jpgUrl;
+      const dl = document.getElementById("rsvReceiptDlLink");
+      if (dl) {
+        const safeName = String(o.name || "예약").replace(/[\\/:*?"<>|]/g, "").trim() || "예약";
+        const dRaw = String(o.createdAt || "").replace(/\D/g, "").slice(0, 8) || formatKst24().replace(/\D/g, "").slice(0, 8);
+        dl.href = jpgUrl;
+        dl.download = "예약주문서_접수증_" + safeName + "_" + dRaw + ".jpg";
+      }
+      modal.classList.add("open");
+    }
+    window.openReserveReceiptPreview = openReserveReceiptPreview;
+    (function setupRsvReceiptModal() {
+      const modal = document.getElementById("rsvReceiptModal");
+      if (!modal) return;
+      const closeBtn = document.getElementById("rsvReceiptCloseBtn");
+      const printBtn = document.getElementById("rsvReceiptPrintBtn");
+      if (closeBtn) closeBtn.onclick = function () { modal.classList.remove("open"); };
+      modal.addEventListener("click", function (e) { if (e.target === modal) modal.classList.remove("open"); });
+      if (printBtn) printBtn.onclick = function () {
+        const img = document.getElementById("rsvReceiptImg");
+        const src = img ? img.src : "";
+        if (!src) return;
+        let w = null;
+        try { w = window.open("", "_blank", "width=480,height=720"); } catch (_) {}
+        if (w) {
+          try {
+            w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>예약주문서 접수증</title><style>${RECEIPT_PRINT_CSS}</style></head><body><img src="${src}" alt="예약주문서 접수증" onload="setTimeout(function(){window.focus();window.print();},150);" /></body></html>`);
+            w.document.close();
+            return;
+          } catch (_) {}
+        }
+        window.print();
+      };
+    })();
+
     // === 📦 예약 주문 관리 (관리자 전용 · 상품별 합계 / 손님별 명단) ===
     //  · admin_get_reserve_orders(p_pw) 로 예약 주문을 불러와
     //    1) 상품별 합계: 취소 제외 전체 예약에서 상품별 "총 N박스 (M명 신청)" 내림차순
@@ -24010,9 +24229,10 @@
             '<div style="font-size:12px;font-weight:800;color:#475569;margin-top:2px;">📞 ' + esc(fmtPhone(o.phone)) + ' · 총 ' + totalBoxes + '박스</div>' +
             '<div style="margin-top:6px;">' + itemsHtml + '</div>' +
             (o.memo ? '<div style="margin-top:5px;padding:6px 8px;border-radius:8px;background:#f8fafc;font-size:11.5px;font-weight:700;color:#475569;line-height:1.4;white-space:pre-wrap;word-break:break-word;">📝 ' + esc(o.memo) + '</div>' : '') +
-            '<div style="display:flex;align-items:center;gap:6px;margin-top:8px;">' +
-              '<select data-rsv-status-id="' + esc(o.id) + '" aria-label="예약 상태 변경" style="flex:1 1 auto;min-width:0;padding:8px 8px;border-radius:9px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:12.5px;font-weight:900;">' + opts + '</select>' +
-              '<button type="button" data-rsv-del-id="' + esc(o.id) + '" style="flex:0 0 auto;padding:8px 11px;border-radius:9px;border:1.5px solid #fca5a5;background:#fef2f2;color:#dc2626;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🗑️ 삭제</button>' +
+            '<div style="display:flex;align-items:center;gap:5px;margin-top:8px;">' +
+              '<select data-rsv-status-id="' + esc(o.id) + '" aria-label="예약 상태 변경" style="flex:1 1 auto;min-width:0;padding:8px 6px;border-radius:9px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:12.5px;font-weight:900;">' + opts + '</select>' +
+              '<button type="button" data-rsv-receipt-id="' + esc(o.id) + '" style="flex:0 0 auto;padding:8px 9px;border-radius:9px;border:1.5px solid #fcd34d;background:#fffbeb;color:#92400e;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🧾 영수증</button>' +
+              '<button type="button" data-rsv-del-id="' + esc(o.id) + '" style="flex:0 0 auto;padding:8px 9px;border-radius:9px;border:1.5px solid #fca5a5;background:#fef2f2;color:#dc2626;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🗑️ 삭제</button>' +
             '</div>' +
           '</div>';
         }).join("");
@@ -24090,6 +24310,13 @@
           if (!t || !t.closest) return;
           const retry = t.closest("[data-rsv-retry]");
           if (retry) { load(); return; }
+          const receiptBtn = t.closest("[data-rsv-receipt-id]");
+          if (receiptBtn) {
+            const rid = receiptBtn.getAttribute("data-rsv-receipt-id");
+            const ord = st.orders.filter(function (x) { return x.id === rid; })[0];
+            if (ord && typeof window.openReserveReceiptPreview === "function") window.openReserveReceiptPreview(ord);
+            return;
+          }
           const del = t.closest("[data-rsv-del-id]");
           if (del) { deleteOrder(del.getAttribute("data-rsv-del-id")); return; }
         });
