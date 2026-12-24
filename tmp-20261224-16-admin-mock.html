@@ -63,6 +63,13 @@
     return { saved: window.__SAVED_KV, errs: window.__ERRS, reqCount: window.__REQ_LOG.length };
   };
   window.__memGet = function (k) { var ls = _stores.get(localStorage) || {}; return ls[String(k)]; };
+  // 🔗 ?cat=텀블러 · ?q=검색어 — 목업 첫 화면 상태 지정 (스크린샷·검증용)
+  try {
+    var _mCat = /[?&]cat=([^&]+)/.exec(location.search);
+    if (_mCat) window.__adminProdCatFilter = decodeURIComponent(_mCat[1]);
+    var _mQ = /[?&]q=([^&]+)/.exec(location.search);
+    if (_mQ) window.__adminProdSearchQuery = decodeURIComponent(_mQ[1]);
+  } catch (_) {}
 })();
 </script>
 
