@@ -25,7 +25,7 @@
   window.__ERRS = [];
   window.addEventListener("error", function (e) { try { window.__ERRS.push(String((e && e.message) || e)); } catch (_) {} });
   window.addEventListener("unhandledrejection", function (e) { try { window.__ERRS.push("rejection: " + String((e && e.reason && e.reason.message) || (e && e.reason) || e)); } catch (_) {} });
-  window.__PUB = {"guestOpen": true, "updatedAt": 1798100000000, "items": [{"id": "cp_179809001", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/1798090342720_gjk4k.jpg", "estPrice": 11700, "priceFixed": true, "boxQty": 48, "reserveNote": "A-6916", "capacity": "", "title": "예약 상품", "isTumbler": true}, {"id": "cp_179809002", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/1798089427831_fcf5e.jpg", "estPrice": 8900, "priceFixed": true, "boxQty": 48, "reserveNote": "A-7032-T", "capacity": "", "title": "예약 상품", "isTumbler": true}, {"id": "cp_mock_tbd", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/1798089427831_fcf5e.jpg", "estPrice": null, "priceFixed": false, "boxQty": 24, "reserveNote": "B-1101", "capacity": "500ml", "title": "예약 상품", "isTumbler": false}]};
+  window.__PUB = {"guestOpen": true, "updatedAt": 1798100000000, "items": [{"id": "cp_179809001", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/1798090342720_gjk4k.jpg", "estPrice": 11700, "priceFixed": true, "boxQty": 48, "reserveNote": "A-6916", "capacity": "", "title": "예약 상품", "isTumbler": true, "confirmed": true}, {"id": "cp_179809002", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/1798089427831_fcf5e.jpg", "estPrice": 8900, "priceFixed": true, "boxQty": 48, "reserveNote": "A-7032-T", "capacity": "", "title": "예약 상품", "isTumbler": true}, {"id": "cp_mock_tbd", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/1798089427831_fcf5e.jpg", "estPrice": null, "priceFixed": false, "boxQty": 24, "reserveNote": "B-1101", "capacity": "500ml", "title": "예약 상품", "isTumbler": false}]};
   window.__REMOTE_ADDRS = [{"id": "a_saved_1", "nick": "토이즈팝 리드전자", "name": "왕영은", "phone": "01040014433", "addr": "서울 강서구 국회대로7길 126", "zip": "07528", "memo": "", "isDefault": true}, {"id": "a_saved_2", "nick": "토이즈팝 2호점", "name": "김하나", "phone": "01011112222", "addr": "서울 마포구 월드컵로 100", "zip": "03925", "memo": "", "isDefault": false}];
   window.__SUBMITTED = [];
   window.__SUBMITTED_ORDERS = [];
@@ -78,8 +78,8 @@
       return _mockJson({ ok: false, error: "PIN 번호가 일치하지 않습니다." });
     }
     if (url.indexOf("/rest/v1/rpc/get_client_links") >= 0) return _mockJson([]);
-    if (url.indexOf("/rest/v1/rpc/get_reserve_vote_counts") >= 0) return _mockJson({ ok: true, counts: {}, my_votes: [] });
-    if (url.indexOf("/rest/v1/rpc/toggle_reserve_vote") >= 0) return _mockJson({ ok: true, voted: true, count: 1 });
+    if (url.indexOf("/rest/v1/rpc/get_reserve_vote_counts") >= 0) return _mockJson({ ok: true, counts: {"cp_179809001": 3, "cp_179809002": 1}, my_votes: [] });
+    if (url.indexOf("/rest/v1/rpc/toggle_reserve_vote") >= 0) return _mockJson({ ok: true, voted: true, count: 4 });
     if (url.indexOf("/rest/v1/rpc/") >= 0) return _mockJson({ ok: true });
     if (url.indexOf("/rest/v1/kv_store") >= 0) {
       if (url.indexOf("ord_rsv_pub_list") >= 0) return _mockJson([{ k: "ord_rsv_pub_list", v: JSON.stringify(window.__PUB) }]);
@@ -1902,6 +1902,9 @@
       } catch (_) {}
     }
     let rsvCart = loadRsvSavedCart(); // 예약 상품 id -> 박스 수 (일반 cart 와 분리)
+    // 🗓️ 예약 상품 상세페이지 (20261224-17) — 손님 시장조사 탭에서 사진 탭 → 일반 상품 상세페이지와 같은 화면
+    let rsvDetailId = "";
+    let rsvDetailSavedY = 0;
     try {
       const savedAdmPw = localStorage.getItem("ord_admin_pw") || "";
       if (savedAdmPw && !sessionStorage.getItem("ord_admin_pw")) {
@@ -9323,7 +9326,8 @@
         sumEl.innerHTML = `담긴 상품 ${totalQty}개 · <strong>${totalAmt.toLocaleString("ko-KR")}원</strong>${hasUnpriced ? ' <span style="font-size:11px;color:#cbd5e1;">(미입력 단가 포함)</span>' : ''}`;
       }
       const isAddrTab = (activeTab === "address" || activeTab === "addr");
-      const showCartBar = activeTab === "order" || (isAddrTab && (totalQty > 0 || _addrFromOrderModal));
+      const onRsvDetail = (activeTab === "order" && !adminUnlocked && activeProdCategory === "예약방" && !!rsvDetailId);
+      const showCartBar = (activeTab === "order" && !onRsvDetail) || (isAddrTab && (totalQty > 0 || _addrFromOrderModal));
       const _cbEl = document.getElementById("cartBar");
       _cbEl.style.display = showCartBar ? "flex" : "none";
       const isSingleFocus = (activeTab === "order" && !!focusItemCode);
@@ -9354,7 +9358,7 @@
       const rsvFabEl = document.getElementById("guestRsvApplyFab");
       if (rsvFabEl) {
         const rsvTotalBoxes = (typeof rsvCartTotalBoxes === "function") ? rsvCartTotalBoxes() : 0;
-        const showRsvFab = activeTab === "order" && !isSingleFocus && !adminUnlocked && activeProdCategory === "예약방" && rsvTotalBoxes > 0;
+        const showRsvFab = activeTab === "order" && !isSingleFocus && !adminUnlocked && activeProdCategory === "예약방" && rsvTotalBoxes > 0 && !onRsvDetail;
         rsvFabEl.style.display = showRsvFab ? "block" : "none";
         if (showRsvFab) {
           rsvFabEl.textContent = "📅 예약 신청하기 (" + rsvTotalBoxes + "박스)";
@@ -9435,9 +9439,192 @@
     //  · 원가(¥)·수식·RSV- 코드·비공개 상품·관리자 UI 는 절대 그리지 않습니다.
     //  · 👍 N 은 reserve.html 과 같은 공용 toggle_reserve_vote(1폰 1표) — 누르면 +1, 다시 누르면 취소
     //  · 🥤 텀블러 필터(guestMarketTumblerOnly) — 탭을 옮기거나 다시 그려도 선택 유지
+    // 🗓️ 예약 상품 상세페이지 (20261224-17) — 시장조사 및 예약주문 목록에서 사진을 누르면 일반 상품 상세페이지와 같은 디자인으로 열립니다
+    //  · 손님 화면에는 원가(¥)·RSV- 코드·관리자 전용 값 0건 / 관리자 로그인 시에만 ✏️ 수정하기(→ #rsvQuickModal)
+    function guestRsvDetailSummary() {
+      const items = (typeof rsvCartSelectedItems === "function") ? rsvCartSelectedItems() : [];
+      const totals = (typeof rsvOrderTotals === "function") ? rsvOrderTotals(items) : { subtotal: 0, discount: 0, finalTotal: 0, hasUnknown: false, hasPriced: false };
+      return { boxes: items.reduce(function (s, x) { return s + x.boxes; }, 0), totals: totals };
+    }
+    function refreshRsvDetailBar() {
+      const qEl = document.getElementById("rsvDetailQtyBox");
+      if (!qEl) return;
+      const pid = String(rsvDetailId || "");
+      const picked = pid ? Math.max(0, Math.round(Number(rsvCart[pid]) || 0)) : 0;
+      qEl.textContent = picked + "박스";
+      const minusBtn = document.getElementById("rsvDetailMinusBtn");
+      if (minusBtn) { minusBtn.disabled = picked <= 0; minusBtn.style.opacity = picked <= 0 ? "0.4" : "1"; }
+      const s = guestRsvDetailSummary();
+      const sumEl = document.getElementById("rsvDetailSummary");
+      const amtEl = document.getElementById("rsvDetailSummaryAmt");
+      const applyBtn = document.getElementById("rsvDetailApplyBtn");
+      if (sumEl) sumEl.textContent = "담긴 박스 " + s.boxes + "박스" + (s.totals.hasUnknown ? " · 가격 미정 포함" : "");
+      if (amtEl) amtEl.textContent = "예상금액 " + Math.round(Number(s.totals.finalTotal) || 0).toLocaleString("ko-KR") + "원 (3% 할인)";
+      if (applyBtn) applyBtn.textContent = "📅 예약 신청하기 (" + s.boxes + "박스)";
+    }
+    window.__refreshRsvDetailBar = refreshRsvDetailBar;
+    function restoreGuestMarketScroll(y) {
+      const apply = function () { try { const el = document.getElementById("appScrollWrap"); if (el) el.scrollTo(0, y); else window.scrollTo(0, y); } catch (_) {} };
+      requestAnimationFrame(apply); setTimeout(apply, 30); setTimeout(apply, 100);
+    }
+    function closeGuestRsvDetail() {
+      const savedY = Number(rsvDetailSavedY) || 0;
+      const lyr = window.__rsvDetailNavLayer;
+      window.__rsvDetailNavLayer = null;
+      rsvDetailId = "";
+      if (lyr && typeof window.__ordNavConsume === "function") window.__ordNavConsume(lyr);
+      try { render(); } catch (_) {}
+      restoreGuestMarketScroll(savedY);
+    }
+    function openGuestRsvDetail(pid) {
+      const id = String(pid || "");
+      if (!id) return;
+      const scWrapEl = document.getElementById("appScrollWrap");
+      rsvDetailSavedY = scWrapEl ? scWrapEl.scrollTop : window.scrollY;
+      rsvDetailId = id;
+      if (window.__rsvDetailNavLayer && typeof window.__ordNavDrop === "function") {
+        window.__ordNavDrop(window.__rsvDetailNavLayer);
+        window.__rsvDetailNavLayer = null;
+      }
+      window.__rsvDetailNavLayer = (typeof window.__ordNavPush === "function") ? window.__ordNavPush({
+        kind: "rsvDetail",
+        close: function () {
+          window.__rsvDetailNavLayer = null;
+          const y = Number(rsvDetailSavedY) || 0;
+          rsvDetailId = "";
+          try { render(); } catch (_) {}
+          restoreGuestMarketScroll(y);
+        }
+      }) : null;
+      try { render(); } catch (_) {}
+      setTimeout(function () { try { const el = document.getElementById("appScrollWrap"); if (el) el.scrollTo(0, 0); else window.scrollTo(0, 0); } catch (_) {} }, 20);
+    }
+    window.__openGuestRsvDetail = openGuestRsvDetail;
+    function renderGuestRsvDetailView(p) {
+      const root = document.getElementById("mainRoot");
+      if (!root || !p) return;
+      const fmtWonD = (n) => Math.round(Number(n) || 0).toLocaleString("ko-KR") + "원";
+      const escD = (s) => escapeHtml(String(s == null ? "" : s));
+      const boxN = Math.max(0, Math.round(Number(p.boxQty) || 0));
+      const capTxt = String(p.capacity || "").replace(/\r\n/g, "\n").trim();
+      const nameTxt = String(p.reserveNote || "").replace(/\r\n/g, "\n").trim() || String(p.title || "").trim() || "예약 상품";
+      const priceUnknown = !(p.estPrice && Number(p.estPrice) > 0);
+      const priceTxt = priceUnknown ? "가격 미정" : ((p.priceFixed ? "" : "예상 ") + fmtWonD(p.estPrice));
+      const img = String(p.img || "");
+      const voted = (typeof rsvGuestVoted === "function") ? rsvGuestVoted(p.id) : false;
+      const voteN = (typeof rsvGuestVoteCount === "function") ? rsvGuestVoteCount(p.id) : 0;
+      const pickedBoxes = Math.max(0, Math.round(Number(rsvCart[p.id]) || 0));
+      const sum = guestRsvDetailSummary();
+      const totalBoxes = sum.boxes;
+      const caption = nameTxt + " · " + priceTxt + (boxN > 0 ? (" · 📦 1박스 " + boxN + "개") : "") + (capTxt ? (" · 용량 " + capTxt) : "") + " · 입고 시 가격이 변동될 수 있어요";
+      let html = `<div id="guestRsvDetail" style="display:flex;flex-direction:column;gap:10px;padding-bottom:10px;">` +
+        `<div style="position:relative;border-radius:18px;overflow:hidden;background:#fff;border:1.5px solid #cbd5e1;box-shadow:0 12px 28px rgba(15,23,42,0.16);">` +
+          `<div style="position:relative;width:100%;aspect-ratio:1/1;overflow:hidden;background:#f1f5f9;">` +
+            `<button type="button" id="guestRsvDetailPhotoBtn" aria-label="${escD(nameTxt)} 사진 크게 보기" style="display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:zoom-in;overflow:hidden;-webkit-tap-highlight-color:transparent;">` +
+              (img ? `<img src="${escD(img)}" alt="${escD(nameTxt)}" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#94a3b8;">사진 없음</span>`) +
+            `</button>` +
+            (p.confirmed === true ? `<span data-rsv-detail-confirmed="1" aria-label="입고확정된 상품" style="position:absolute;left:10px;top:10px;z-index:4;display:inline-flex;align-items:center;gap:2px;padding:4px 10px;border-radius:999px;background:#7c3aed;color:#fff;font-size:11.5px;font-weight:900;line-height:1.2;letter-spacing:-0.02em;white-space:nowrap;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(124,58,237,0.45);pointer-events:none;">✅ 입고확정</span>` : "") +
+          `</div>` +
+          `<div style="padding:12px 14px 12px;background:#fff;border-top:1px solid #e2e8f0;display:flex;flex-direction:column;gap:7px;">` +
+            `<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">` +
+              `<div style="min-width:0;flex:1 1 auto;">` +
+                `<div style="font-size:16px;font-weight:900;color:#0f172a;letter-spacing:-0.03em;line-height:1.3;word-break:keep-all;">${escD(nameTxt)}</div>` +
+                `<div style="margin-top:5px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">` +
+                  (boxN > 0 ? `<span style="display:inline-flex;align-items:center;box-sizing:border-box;border-radius:999px;padding:2px 7px;font-size:10.5px;font-weight:800;line-height:1.3;letter-spacing:-0.02em;white-space:nowrap;background:#f1f5f9;color:#475569;">📦 1박스 ${boxN}개</span>` : "") +
+                  (capTxt ? `<span style="display:inline-flex;align-items:center;box-sizing:border-box;border-radius:999px;padding:2px 7px;font-size:10.5px;font-weight:800;line-height:1.3;letter-spacing:-0.02em;white-space:nowrap;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;">용량 ${escD(capTxt)}</span>` : "") +
+                `</div>` +
+              `</div>` +
+              `<div style="flex:0 0 auto;text-align:right;">` +
+                `<div style="color:${priceUnknown ? "#64748b" : "#1d4ed8"};font-size:20px;font-weight:900;letter-spacing:-0.03em;line-height:1.2;white-space:nowrap;">${escD(priceTxt)}</div>` +
+                `<div style="margin-top:2px;font-size:10.5px;font-weight:700;color:#94a3b8;white-space:nowrap;">입고 시 변동 가능</div>` +
+              `</div>` +
+            `</div>` +
+            `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">` +
+              `<span style="font-size:11.5px;font-weight:900;color:#e11d48;">🎉 예약주문 3% 할인</span>` +
+              `<button type="button" data-rsv-guest-vote="${escD(p.id)}" data-rsv-vote-btn="1" class="rsv-vote-btn guest-modern-vote${voted ? " voted" : ""}" aria-pressed="${voted ? "true" : "false"}" aria-label="👍 투표 ${voteN}표${voted ? " · 내가 투표함 (다시 누르면 취소)" : " · 누르면 추천 +1"}" title="${voted ? "내가 투표함 · 다시 누르면 취소" : "누르면 추천 +1, 다시 누르면 취소"}">👍 ${voteN}</button>` +
+            `</div>` +
+            (adminUnlocked ? `<button type="button" id="guestRsvDetailEditBtn" data-rsv-detail-edit="${escD(p.id)}" style="margin-top:2px;width:100%;padding:10px 12px;border-radius:11px;border:1.5px solid #f59e0b;background:#fffbeb;color:#92400e;font-size:13.5px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 2px 6px rgba(180,83,9,0.14);">✏️ 수정하기</button>` : "") +
+          `</div>` +
+        `</div>` +
+        `<button type="button" id="guestRsvDetailMoreBtn" style="width:100%;margin-top:2px;padding:11px 14px;border-radius:16px;background:linear-gradient(135deg,#ffffff 0%,#f1f5f9 100%);border:1.5px solid #93c5fd;box-shadow:0 8px 20px rgba(37,99,235,0.14),0 2px 6px rgba(15,23,42,0.06);display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;animation:addrSparkle 1.35s ease-in-out infinite;">` +
+          `<span style="width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border:1px solid #bfdbfe;display:flex;align-items:center;justify-content:center;font-size:17px;flex:0 0 auto;">🛍️</span>` +
+          `<span style="display:flex;flex-direction:column;gap:1px;min-width:0;text-align:center;">` +
+            `<span style="font-size:14.5px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;">다른 예약 상품 더 보기</span>` +
+            `<span style="font-size:11px;font-weight:700;color:#475569;letter-spacing:-0.01em;">시장조사 및 예약주문 목록으로 이동</span>` +
+          `</span>` +
+        `</button>` +
+        `<div id="rsvDetailBottomBar" style="position:fixed;left:0;right:0;bottom:0;z-index:36;background:#0f172a;color:#fff;padding:8px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(15,23,42,0.25);">` +
+          `<div style="max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:7px;">` +
+            `<div style="display:grid;grid-template-columns:0.95fr 0.7fr 1.1fr 0.7fr;gap:6px;align-items:stretch;">` +
+              `<button type="button" id="rsvDetailResetBtn" style="min-height:46px;border-radius:11px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap;">초기화</button>` +
+              `<button type="button" id="rsvDetailMinusBtn" aria-label="박스 빼기" style="min-height:46px;border-radius:11px;border:1.5px solid #818cf8;background:#e0e7ff;color:#3730a3;font-size:22px;font-weight:900;line-height:1;cursor:pointer;">−</button>` +
+              `<div id="rsvDetailQtyBox" style="display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:11px;background:#1e293b;border:1.5px solid #475569;color:#fff;font-size:15px;font-weight:900;white-space:nowrap;letter-spacing:-0.02em;">${pickedBoxes}박스</div>` +
+              `<button type="button" id="rsvDetailPlusBtn" aria-label="박스 추가" style="min-height:46px;border-radius:11px;border:1.5px solid #f59e0b;background:#fef3c7;color:#92400e;font-size:22px;font-weight:900;line-height:1;cursor:pointer;">+</button>` +
+            `</div>` +
+            `<div style="display:flex;align-items:stretch;justify-content:space-between;gap:8px;">` +
+              `<div style="display:flex;flex-direction:column;justify-content:center;min-width:0;flex:1 1 auto;">` +
+                `<div id="rsvDetailSummary" style="font-size:12px;font-weight:800;color:#cbd5e1;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">담긴 박스 ${totalBoxes}박스</div>` +
+                `<div id="rsvDetailSummaryAmt" style="font-size:15px;font-weight:900;color:#38bdf8;line-height:1.3;white-space:nowrap;">예상금액 ${fmtWonD(sum.totals.finalTotal)} (3% 할인)</div>` +
+              `</div>` +
+              `<button type="button" id="rsvDetailApplyBtn" class="rsv-fancy-btn" style="flex:0 0 auto;padding:12px 14px;border-radius:13px;font-size:14.5px;font-weight:900;cursor:pointer;white-space:nowrap;">📅 예약 신청하기 (${totalBoxes}박스)</button>` +
+            `</div>` +
+          `</div>` +
+        `</div>` +
+      `</div>`;
+      root.innerHTML = html;
+      try { updateCartBar(); } catch (_) {}
+      refreshRsvDetailBar();
+      const photoBtn = document.getElementById("guestRsvDetailPhotoBtn");
+      if (photoBtn) photoBtn.onclick = function () {
+        if (!img) return;
+        if (typeof window.openImgZoom === "function") window.openImgZoom([img], 0, caption);
+      };
+      const moreBtn = document.getElementById("guestRsvDetailMoreBtn");
+      if (moreBtn) moreBtn.onclick = function () { closeGuestRsvDetail(); };
+      const voteBtn = root.querySelector("#guestRsvDetail [data-rsv-guest-vote]");
+      if (voteBtn) voteBtn.onclick = function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (typeof window.__toggleRsvGuestVote === "function") window.__toggleRsvGuestVote(p.id);
+      };
+      const editBtn = document.getElementById("guestRsvDetailEditBtn");
+      if (editBtn) editBtn.onclick = function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (!adminUnlocked) return;
+        if (typeof window.__openReserveQuickModal === "function") window.__openReserveQuickModal({ editId: String(p.id) });
+      };
+      const resetBtn = document.getElementById("rsvDetailResetBtn");
+      if (resetBtn) resetBtn.onclick = function () {
+        const cur = Math.max(0, Math.round(Number(rsvCart[p.id]) || 0));
+        if (cur <= 0) return;
+        changeGuestRsvBoxes(p.id, -cur);
+        refreshRsvDetailBar();
+      };
+      const minusBtn = document.getElementById("rsvDetailMinusBtn");
+      if (minusBtn) minusBtn.onclick = function () {
+        changeGuestRsvBoxes(p.id, -1);
+        refreshRsvDetailBar();
+      };
+      const plusBtn = document.getElementById("rsvDetailPlusBtn");
+      if (plusBtn) plusBtn.onclick = function () {
+        changeGuestRsvBoxes(p.id, 1);
+        refreshRsvDetailBar();
+      };
+      const applyBtn = document.getElementById("rsvDetailApplyBtn");
+      if (applyBtn) applyBtn.onclick = function () {
+        if (typeof window.__openRsvApplyModal === "function") window.__openRsvApplyModal();
+      };
+      if (typeof loadRsvGuestVoteCounts === "function") {
+        loadRsvGuestVoteCounts(false, function () { try { refreshRsvGuestVoteDom(); } catch (_) {} });
+      }
+    }
     let guestMarketTumblerOnly = false;
     function renderGuestMarketTab(items) {
       const allList = Array.isArray(items) ? items : [];
+      if (rsvDetailId) {
+        const detItem = allList.find(function (p) { return p && String(p.id) === String(rsvDetailId); });
+        if (detItem) { renderGuestRsvDetailView(detItem); return; }
+        rsvDetailId = "";
+      }
       const tumblerTotal = allList.filter(function (p) { return p && p.isTumbler === true; }).length;
       const list = guestMarketTumblerOnly ? allList.filter(function (p) { return p && p.isTumbler === true; }) : allList;
       const fmtWon = (n) => Math.round(Number(n) || 0).toLocaleString("ko-KR") + "원";
@@ -9493,7 +9680,7 @@
           const hay = (String(p.title || "") + " " + String(p.reserveNote || "") + " " + String(p.capacity || "") + " " + String(p.id || "")).toLowerCase();
           html += `<div data-guest-market-tile="${escapeHtml(p.id)}" data-search="${escapeHtml(hay)}" style="position:relative;display:flex;flex-direction:column;width:100%;min-width:0;border-radius:14px;overflow:hidden;background:#fff;border:1px solid ${pickedBoxes > 0 ? '#2563eb' : '#e5e7eb'};box-shadow:${pickedBoxes > 0 ? '0 0 0 1.5px #2563eb' : '0 2px 8px rgba(15,23,42,0.05)'};">
             <div style="position:relative;flex:0 0 auto;width:100%;aspect-ratio:1/1;overflow:hidden;background:#f1f5f9;">
-              <button type="button" data-guest-market-zoom="1" data-src="${escapeHtml(img)}" data-caption="${escapeHtml(caption)}" aria-label="${escapeHtml(p.title)} 사진 크게 보기" style="display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:zoom-in;overflow:hidden;-webkit-tap-highlight-color:transparent;">
+              <button type="button" data-guest-rsv-open="${escapeHtml(p.id)}" aria-label="${escapeHtml(noteTxt || p.title)} 예약 상세 보기" style="display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer;overflow:hidden;-webkit-tap-highlight-color:transparent;">
                 ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(p.title)}" loading="${idx < 6 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#94a3b8;padding:4px;">사진 없음</span>`}
               </button>
               <button type="button" data-rsv-guest-vote="${escapeHtml(p.id)}" data-rsv-vote-btn="1" class="rsv-vote-btn guest-modern-vote${voted ? ' voted' : ''}" aria-pressed="${voted ? 'true' : 'false'}" aria-label="👍 투표 ${voteN}표${voted ? ' · 내가 투표함 (다시 누르면 취소)' : ' · 누르면 추천 +1'}" title="${voted ? '내가 투표함 · 다시 누르면 취소' : '누르면 추천 +1, 다시 누르면 취소'}">👍 ${voteN}</button>
@@ -9541,13 +9728,11 @@
       // 📋 내 예약 조회 모달 열기
       const myRsvBtn = document.getElementById("guestMarketMyRsvBtn");
       if (myRsvBtn) myRsvBtn.onclick = () => { try { if (typeof window.__openRsvMyModal === "function") window.__openRsvMyModal(); } catch (_) {} };
-      // 사진 클릭 → 확대 보기
-      document.querySelectorAll("[data-guest-market-zoom]").forEach(btn => {
-        btn.onclick = () => {
-          const src = btn.getAttribute("data-src") || "";
-          if (!src) return;
-          const cap = btn.getAttribute("data-caption") || "입고 시 변동 가능";
-          if (typeof window.openImgZoom === "function") window.openImgZoom([src], 0, cap);
+      // 사진 클릭 → 예약 상품 상세페이지 (확대는 상세페이지 안 사진을 누르면 열림)
+      document.querySelectorAll("#guestMarketGrid [data-guest-rsv-open]").forEach(btn => {
+        btn.onclick = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          openGuestRsvDetail(btn.getAttribute("data-guest-rsv-open"));
         };
       });
       // 👍 투표 — reserve.html 과 같은 공용 toggle_reserve_vote(1폰 1표)
@@ -25687,7 +25872,7 @@
         applyModal.classList.add("open");
         if (applySheet) { try { applySheet.scrollTop = 0; } catch (_) {} }
       }
-      function closeApply() { applyModal.classList.remove("open"); }
+      function closeApply() { applyModal.classList.remove("open"); try { if (typeof window.__refreshRsvDetailBar === "function") window.__refreshRsvDetailBar(); } catch (_) {} }
       function isMissingFn(r, j) {
         if (!r) return false;
         if (r.status === 404) return true;
@@ -25805,6 +25990,7 @@
             if (applyMemo) applyMemo.value = "";
             showDone(doneItems, phone, name, { id: pid, createdAt: new Date().toISOString(), memo: memo });
             try { render(); } catch (_) {}
+            try { if (typeof window.__refreshRsvDetailBar === "function") window.__refreshRsvDetailBar(); } catch (_) {}
             return;
           }
           if (isMissingFn(r, j)) { setApplyMsg("err", "지금은 예약 접수가 준비 중이에요. 잠시 후 다시 시도해 주세요."); return; }
