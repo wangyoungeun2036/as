@@ -72,9 +72,9 @@
     }
     if (url.indexOf("/rest/v1/rpc/get_my_reserve_orders") >= 0) return _mockJson({ ok: true, orders: [] });
     if (url.indexOf("/rest/v1/rpc/get_addresses") >= 0) {
-      var ph = String(body.p_phone || "").replace(/\D/g, "");
+      var ph = String(body.p_phone || "").replace(/\D/g, "").replace(/^0+/, "");
       var pn = String(body.p_pin || "");
-      if (ph === "01040014433" && pn === "1234") return _mockJson({ ok: true, addrs: window.__REMOTE_ADDRS });
+      if (ph === "1040014433" && pn === "1234") return _mockJson({ ok: true, addrs: window.__REMOTE_ADDRS });
       return _mockJson({ ok: false, error: "PIN 번호가 일치하지 않습니다." });
     }
     if (url.indexOf("/rest/v1/rpc/get_client_links") >= 0) return _mockJson([]);
