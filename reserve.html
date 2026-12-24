@@ -890,7 +890,7 @@
           if (Array.isArray(val.items)) rawItems = val.items;
           else if (Array.isArray(val.list)) rawItems = val.list;
         }
-        // 최소 필드만 사용 — 공개 항목: id, img, estPrice, boxQty, reserveNote, title
+        // 최소 필드만 사용 — 공개 항목: id, img, estPrice, priceManual, boxQty, reserveNote, title
         var safe = [];
         rawItems.forEach(function (x) {
           if (!x || typeof x !== "object") return;
@@ -902,18 +902,14 @@
             id: id,
             img: x.img ? String(x.img) : "",
             estPrice: (isFinite(ep) && ep > 0) ? Math.round(ep) : null,
+            priceManual: x.priceManual === true,
             boxQty: (isFinite(bq) && bq > 0) ? Math.round(bq) : 0,
             reserveNote: String(x.reserveNote || "").trim(),
             title: String(x.title || "").trim() || "예약 상품"
           });
         });
-        // 📉 가격 낮은 순(오름차순) — 가격 미정(null)은 항상 맨 아래. 같은 가격은 원래 순서 유지(안정 정렬)
-        safe.sort(function (a, b) {
-          var pa = (a.estPrice && a.estPrice > 0) ? a.estPrice : Infinity;
-          var pb = (b.estPrice && b.estPrice > 0) ? b.estPrice : Infinity;
-          if (pa === pb) return 0;
-          return pa < pb ? -1 : 1;
-        });
+        // 📉 게시할 때 order.html이 이미 정렬한 순서 그대로 표시합니다
+        //    (기준 시각 이후 새로 올린 상품이 맨 위 최신순, 그 아래 기존 상품은 판매가 오름차순·가격 미정 맨 아래)
         var isOpen = guestOpen === true && safe.length > 0;
         return { open: isOpen, items: isOpen ? safe : [] };
       }
@@ -1020,7 +1016,7 @@
         grid.innerHTML = state.catalog.map(function (p) {
           var n = Math.max(0, Number(state.boxes[p.id]) || 0);
           var voted = !!state.myVotes[p.id];
-          var priceTxt = (p.estPrice && p.estPrice > 0) ? ("예상 " + fmtWon(p.estPrice)) : "가격 미정";
+          var priceTxt = (p.estPrice && p.estPrice > 0) ? ((p.priceManual ? "" : "예상 ") + fmtWon(p.estPrice)) : "가격 미정";
           var priceUnknown = priceTxt === "가격 미정";
           var hasBoxQty = (p.boxQty > 0);
           return '<div class="tile' + (n > 0 ? " picked" : "") + '" data-tile-id="' + esc(p.id) + '">' +
@@ -1458,7 +1454,7 @@
         if (!p || !p.img) return;
         $("zoomImg").src = p.img;
         $("zoomImg").alt = p.title || "";
-        var priceTxt = (p.estPrice && p.estPrice > 0) ? ("예상 " + fmtWon(p.estPrice)) : "가격 미정";
+        var priceTxt = (p.estPrice && p.estPrice > 0) ? ((p.priceManual ? "" : "예상 ") + fmtWon(p.estPrice)) : "가격 미정";
         var boxTxt = p.boxQty > 0 ? (" · 📦 1박스 " + p.boxQty + "개") : "";
         $("zoomCaption").innerHTML = esc(p.title) + '<span class="sub">' + esc(priceTxt + " · 입고 시 변동 가능" + boxTxt) + "</span>";
         $("zoomOverlay").classList.add("open");

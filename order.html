@@ -6839,18 +6839,11 @@
     }
     // === 🧮 예약방 가격 수식 (관리자 전용 ORDER_ADMIN의 ord_rsv_formula 한 키에만 저장) ===
     //  · 도착가 = 원가(¥) × 환율 × (1 + 경비% / 100)   (기본: 원가 × 259.6)
-    //  · 판매가(정확) = 도착가 / (1 - 순이익률% / 100) — 순이익률은 원가 구간별 단계 적용:
-    //      원가 ≤ ¥10 → 35% (도착가 / 0.65) · 원가 > ¥10 → 23% (도착가 / 0.77)
+    //  · 판매가(정확) = 도착가 / (1 - 순이익률% / 100) — 전 품목 단일 순이익률 23%:
+    //      도착가 / 0.77 (= 원가 × 337.1429… ; 220 × 1.18 = 259.6 → 259.6 ÷ 0.77 = 337.142857…)
     //  · 예상 판매가 = 100원 단위 (50원 이하 내림 · 50원 초과 올림) — 4,350→4,300 / 4,351→4,400
     //  · guestOpen 은 손님 오픈 마스터 스위치 — 기본 false, 이번 배포에서는 true로 쓰지 않습니다
-    const RSV_MARGIN_CUTOFF = 10;   // 원가(¥) 구간 기준
-    const RSV_MARGIN_LOW = 35;      // 원가 ≤ ¥10 → 순이익률 35%
-    const RSV_MARGIN_HIGH = 23;     // 원가 > ¥10 → 순이익률 23%
-    const RSV_FORMULA_DEFAULT = { rate: 220, feePct: 18, marginPct: 35, roundUnit: 100, guestOpen: false };
-    function rsvMarginForCost(costYuan) {
-      const c = Number(costYuan);
-      return (isFinite(c) && c > RSV_MARGIN_CUTOFF) ? RSV_MARGIN_HIGH : RSV_MARGIN_LOW;
-    }
+    const RSV_FORMULA_DEFAULT = { rate: 220, feePct: 18, marginPct: 23, roundUnit: 100, guestOpen: false };
     function getRsvFormula() {
       let o = null;
       try { o = JSON.parse(localStorage.getItem("ord_rsv_formula") || "null"); } catch (_) { o = null; }
@@ -6873,19 +6866,44 @@
       const c = Number(costYuan);
       if (!isFinite(c) || c <= 0) return null;
       const f = fOpt || getRsvFormula();
-      // 💰 원가 구간별 단계 순이익률: ≤ ¥10 → 35% / > ¥10 → 23%
-      const margin = rsvMarginForCost(c);
-      const tierLabel = (c > RSV_MARGIN_CUTOFF) ? (">¥" + RSV_MARGIN_CUTOFF + " " + RSV_MARGIN_HIGH + "%") : ("≤¥" + RSV_MARGIN_CUTOFF + " " + RSV_MARGIN_LOW + "%");
+      // 💰 전 품목 단일 순이익률 (기본 23% — 도착가 / 0.77 = 원가 × 337.1429…)
+      const margin = Math.min(99, Math.max(0, Number(f.marginPct) || 0));
       const landed = c * f.rate * (1 + f.feePct / 100);
       const sellRaw = landed / (1 - margin / 100);
       const unit = f.roundUnit || 100;
       const base = Math.floor(sellRaw / unit) * unit;
       const rem = sellRaw - base;
       const estPrice = (rem > (unit / 2) + 1e-6) ? (base + unit) : base;
-      return { landed: Math.round(landed * 100) / 100, sellRaw: Math.round(sellRaw * 100) / 100, estPrice: estPrice, marginPct: margin, tierLabel: tierLabel };
+      return { landed: Math.round(landed * 100) / 100, sellRaw: Math.round(sellRaw * 100) / 100, estPrice: estPrice, marginPct: margin };
     }
     window.__getRsvFormula = getRsvFormula;
     window.__rsvCalcEstimate = rsvCalcEstimate;
+    // === 🆕 새로 올린 상품 맨 위 정렬 ===
+    //  · 2026-12-24 09:25(+08:00) 이후 새로 등록된 상품(ord_cprod_ createdAt)만 최신 등록순으로 맨 위에 올립니다.
+    //  · 그 전에 있던 상품은 상대 순서를 바꾸지 않습니다(안정 분할).
+    const NEW_PROD_TOP_SINCE = Date.parse("2026-12-24T09:25:00+08:00");
+    function newProdTimeMs(p) {
+      if (!p) return 0;
+      const raw = p.createdAt;
+      if (typeof raw === "number" && isFinite(raw) && raw > 0) return raw;
+      const s = String(raw === undefined || raw === null ? "" : raw).trim();
+      if (/^\d+$/.test(s)) return Number(s);
+      const d = s ? Date.parse(s) : NaN;
+      if (isFinite(d) && d > 0) return d;
+      const m = /^cp_(\d{10,})$/.exec(String(p.id || ""));
+      return m ? Number(m[1]) : 0;
+    }
+    function isNewlyUploadedProd(p) {
+      return newProdTimeMs(p) >= NEW_PROD_TOP_SINCE;
+    }
+    function putNewProdOnTop(list) {
+      const arr = Array.isArray(list) ? list : [];
+      const fresh = [];
+      const older = [];
+      arr.forEach((p, i) => { if (isNewlyUploadedProd(p)) fresh.push({ p: p, i: i }); else older.push(p); });
+      fresh.sort((a, b) => (newProdTimeMs(b.p) - newProdTimeMs(a.p)) || (a.i - b.i));
+      return fresh.map(x => x.p).concat(older);
+    }
     // 📉 시장조사(예약방) 탭·손님 화면 미리보기·예약주문서 정렬용: 표시 판매가 오름차순 키
     //  · price > 0 → price / 없고 costPrice > 0 → 수식 예상가 / 둘 다 없으면 Infinity(가격 미정은 항상 맨 아래)
     //  · 같은 가격은 원래 순서 그대로(안정 정렬). 일반 상품 탭 정렬에는 쓰지 않습니다.
@@ -6902,48 +6920,55 @@
     function rsvSortByPriceAsc(list, fOpt) {
       const arr = Array.isArray(list) ? list : [];
       const f = fOpt || getRsvFormula();
-      return arr
-        .map((p, i) => ({ p, i, k: rsvSalePriceKey(p, f) }))
-        .sort((a, b) => {
-          if (a.k === b.k) return a.i - b.i;
-          return a.k < b.k ? -1 : 1;
-        })
-        .map(x => x.p);
+      const fresh = [];
+      const older = [];
+      arr.forEach((p, i) => {
+        const row = { p: p, i: i, k: rsvSalePriceKey(p, f) };
+        if (isNewlyUploadedProd(p)) fresh.push(row);
+        else older.push(row);
+      });
+      // 🆕 기준 시각 이후 새로 올린 상품만 최신 등록순으로 맨 위 (첫 줄 빈칸 2개 바로 아래)
+      fresh.sort((a, b) => (newProdTimeMs(b.p) - newProdTimeMs(a.p)) || (a.i - b.i));
+      // 기존 상품은 판매가 낮은 순(오름차순), 가격 미정은 맨 아래 — 같은 가격은 원래 순서 유지(안정 정렬)
+      older.sort((a, b) => {
+        if (a.k === b.k) return a.i - b.i;
+        return a.k < b.k ? -1 : 1;
+      });
+      return fresh.concat(older).map(x => x.p);
     }
     window.__rsvSalePriceKey = rsvSalePriceKey;
     window.__rsvSortByPriceAsc = rsvSortByPriceAsc;
     // === 📤 예약주문서 공개 목록 게시 헬퍼 (공개 ORDER_PROD · ord_rsv_pub_list) ===
     //  · 손님용 reserve.html 이 읽는 유일한 공개 데이터입니다.
-    //  · 항목은 오직 { id, img, estPrice, boxQty, reserveNote, title } 최소 정보만 — 원가·도착가·수식·RSV- 코드 절대 금지!
+    //  · 항목은 오직 { id, img, estPrice, priceManual, boxQty, reserveNote, title } 최소 정보만 — 원가·도착가·수식·RSV- 코드 절대 금지!
     //  · guestOpen !== true 이면 items 는 항상 빈 배열 [] → 손님 화면은 "예약 준비 중" 안내만 표시됩니다.
     //  · ⚠️ 이번 배포에서는 자동 호출하지 않습니다 (실서버 ORDER_PROD 에 아무것도 쓰지 않음).
     function buildReservePublicCatalog(fOpt) {
       const f = fOpt || getRsvFormula();
       const guestOpen = (f && f.guestOpen === true);
       if (!guestOpen) return { guestOpen: false, updatedAt: Date.now(), items: [] };
-      const list = getMergedProducts()
-        .filter(p => String((p && p.category) || "").trim() === "예약방" && p.rsvPublic === true)
-        .map(p => {
-          const manual = Math.max(0, Number(p.price) || 0);
-          const est = rsvCalcEstimate(p.costPrice, f);
-          const estPrice = manual > 0 ? Math.round(manual) : ((est && est.estPrice > 0) ? est.estPrice : null);
-          const imgs = (typeof getProdImgs === "function" ? getProdImgs(p) : []);
-          const img = (Array.isArray(imgs) && imgs[0]) ? String(imgs[0]) : String(p.img || "");
-          return {
-            id: String(p.id),
-            img: img,
-            estPrice: estPrice,
-            boxQty: Math.max(0, Math.round(Number(p.boxQty) || 0)),
-            reserveNote: String(p.reserveNote || "").trim(),
-            title: String(p.title || "").trim() || "예약 상품"
-          };
-        });
-      return { guestOpen: true, updatedAt: Date.now(), items: list.slice().sort(function (a, b) {
-        const pa = (a.estPrice && a.estPrice > 0) ? a.estPrice : Infinity;
-        const pb = (b.estPrice && b.estPrice > 0) ? b.estPrice : Infinity;
-        if (pa === pb) return 0;
-        return pa < pb ? -1 : 1;
-      }) };
+      const rsvPublicProds = getMergedProducts()
+        .filter(p => String((p && p.category) || "").trim() === "예약방" && p.rsvPublic === true);
+      // 📉 게시 순서도 화면과 동일 — 기준 시각 이후 새로 올린 상품이 맨 위(최신순), 기존 상품은 판매가 오름차순
+      const ordered = (typeof rsvSortByPriceAsc === "function") ? rsvSortByPriceAsc(rsvPublicProds, f) : rsvPublicProds;
+      const list = ordered.map(p => {
+        const manual = Math.max(0, Number(p.price) || 0);
+        const est = rsvCalcEstimate(p.costPrice, f);
+        // 💰 관리자가 직접 입력한 판매가(cfg.price > 0)가 있으면 무조건 그 가격, 없을 때만 수식 예상가
+        const estPrice = manual > 0 ? Math.round(manual) : ((est && est.estPrice > 0) ? est.estPrice : null);
+        const imgs = (typeof getProdImgs === "function" ? getProdImgs(p) : []);
+        const img = (Array.isArray(imgs) && imgs[0]) ? String(imgs[0]) : String(p.img || "");
+        return {
+          id: String(p.id),
+          img: img,
+          estPrice: estPrice,
+          priceManual: manual > 0,
+          boxQty: Math.max(0, Math.round(Number(p.boxQty) || 0)),
+          reserveNote: String(p.reserveNote || "").trim(),
+          title: String(p.title || "").trim() || "예약 상품"
+        };
+      });
+      return { guestOpen: true, updatedAt: Date.now(), items: list };
     }
     async function publishReserveCatalog(fOpt) {
       const payload = buildReservePublicCatalog(fOpt);
@@ -7179,6 +7204,8 @@
         listed.sort((a, b) => orderIdx[a.id] - orderIdx[b.id]);
         combined = [...unlisted, ...listed];
       }
+      // 🆕 상품 올리는 순 위로 — 기준 시각 이후 새로 올린 상품만 최신 등록순으로 맨 위, 기존 상품 순서는 그대로 유지
+      combined = putNewProdOnTop(combined);
       const mergedList = combined.map(p => {
         const cfg = getProdConfig(p.id);
         const mergedFallbackImgs = [];
@@ -8533,7 +8560,7 @@
             <span style="white-space:nowrap;">🧮 수식</span>
             <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">환율<input type="number" id="rsvFormulaRate" inputmode="decimal" step="0.01" min="0.01" value="${escapeHtml(String(rsvF.rate))}" style="width:48px;padding:4px 3px;border:1.5px solid #fcd34d;border-radius:7px;font-size:11.5px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" /></label>
             <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">경비<input type="number" id="rsvFormulaFee" inputmode="decimal" step="0.1" min="0" value="${escapeHtml(String(rsvF.feePct))}" style="width:36px;padding:4px 2px;border:1.5px solid #fcd34d;border-radius:7px;font-size:11.5px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" />%</label>
-            <span id="rsvFormulaMarginInfo" title="원가 구간별 순이익률 단계 적용" style="white-space:nowrap;background:#fff;border:1.5px solid #fcd34d;border-radius:7px;padding:4px 6px;color:#92400e;">순이익률 ≤¥10: 35% / &gt;¥10: 23%</span>
+            <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">순이익률<input type="number" id="rsvFormulaMargin" inputmode="decimal" step="0.1" min="0" max="99" value="${escapeHtml(String(rsvF.marginPct))}" style="width:36px;padding:4px 2px;border:1.5px solid #fcd34d;border-radius:7px;font-size:11.5px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" />%</label>
             <button type="button" id="rsvFormulaSaveBtn" style="padding:5px 7px;border-radius:8px;border:0;background:#d97706;color:#fff;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap;">설정 저장</button>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:6px;">
@@ -23272,7 +23299,7 @@
           calcText.textContent = "도착가: - · 예상 판매가: 가격 미정";
           return;
         }
-        calcText.textContent = "도착가: " + fmtWonRound(res.landed) + " · 예상 판매가: " + fmtWonRound(res.estPrice) + " (정확 " + fmtWonRound(res.sellRaw) + ") · 순이익률 " + res.marginPct + "% (" + res.tierLabel + " · ≤¥10: 35% / >¥10: 23%)";
+        calcText.textContent = "도착가: " + fmtWonRound(res.landed) + " · 예상 판매가: " + fmtWonRound(res.estPrice) + " (정확 " + fmtWonRound(res.sellRaw) + ") · 순이익률 " + res.marginPct + "%";
       }
       if (costIn) costIn.addEventListener("input", updateRsvQuickCalc);
       if (applyPriceBtn) {
@@ -24350,7 +24377,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-5";
+      const APP_BUILD_VER = "20261224-6";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
