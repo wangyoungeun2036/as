@@ -7155,11 +7155,13 @@
     }
     // === 🧮 예약방 가격 수식 (관리자 전용 ORDER_ADMIN의 ord_rsv_formula 한 키에만 저장) ===
     //  · 도착가 = 원가(¥) × 환율 × (1 + 경비% / 100)   (기본: 원가 × 259.6)
-    //  · 판매가(정확) = 도착가 / (1 - 순이익률% / 100) — 전 품목 단일 순이익률 23%:
-    //      도착가 / 0.77 (= 원가 × 337.1429… ; 220 × 1.18 = 259.6 → 259.6 ÷ 0.77 = 337.142857…)
+    //  · 판매가(정확) = 도착가 / (1 - 순이익률% / 100)
+    //      · 일반 품목: 기본 순이익률 23% — 도착가 / 0.77 (= 원가 × 337.1429…)
+    //      · 🥤 텀블러(isTumbler === true): 전용 순이익률 tumblerMarginPct(기본 25%) — 도착가 / 0.75 (= 원가 × 346.1333…)
+    //      · ord_rsv_formula 에 tumblerMarginPct 가 없어도 기본 25% 로 즉시 동작합니다
     //  · 예상 판매가 = 100원 단위 (50원 이하 내림 · 50원 초과 올림) — 4,350→4,300 / 4,351→4,400
     //  · guestOpen 은 하위 호환용 값 — 실제 손님 공개 여부는 ord_rsv_pub_list.items.length > 0 으로 자동 결정합니다
-    const RSV_FORMULA_DEFAULT = { rate: 220, feePct: 18, marginPct: 23, roundUnit: 100, guestOpen: false };
+    const RSV_FORMULA_DEFAULT = { rate: 220, feePct: 18, marginPct: 23, tumblerMarginPct: 25, roundUnit: 100, guestOpen: false };
     function getRsvFormula() {
       let o = null;
       try { o = JSON.parse(localStorage.getItem("ord_rsv_formula") || "null"); } catch (_) { o = null; }
@@ -7169,28 +7171,40 @@
         return (isFinite(n) && n >= min) ? n : d;
       };
       const rawMargin = pick(o && o.marginPct, RSV_FORMULA_DEFAULT.marginPct, 0);
+      const rawTumblerMargin = pick(o && o.tumblerMarginPct, RSV_FORMULA_DEFAULT.tumblerMarginPct, 0);
       return {
         rate: pick(o && o.rate, RSV_FORMULA_DEFAULT.rate, 0.01),
         feePct: pick(o && o.feePct, RSV_FORMULA_DEFAULT.feePct, 0),
         // 순이익률은 0 ~ 99% 로 클램프 (100% 이상이면 0으로 나누므로 방지)
         marginPct: Math.min(99, Math.max(0, rawMargin)),
+        // 🥤 텀블러 전용 순이익률 — 예전 저장값에 없으면 기본 25% 폴백
+        tumblerMarginPct: Math.min(99, Math.max(0, rawTumblerMargin)),
         roundUnit: pick(o && o.roundUnit, RSV_FORMULA_DEFAULT.roundUnit, 1),
         guestOpen: !!(o && o.guestOpen === true)
       };
     }
-    function rsvCalcEstimate(costYuan, fOpt) {
+    function rsvMarginPctFor(f, isTumbler) {
+      const ff = f || RSV_FORMULA_DEFAULT;
+      const useTumbler = (isTumbler === true);
+      const raw = useTumbler ? ff.tumblerMarginPct : ff.marginPct;
+      const def = useTumbler ? RSV_FORMULA_DEFAULT.tumblerMarginPct : RSV_FORMULA_DEFAULT.marginPct;
+      const n = (raw === null || raw === undefined || raw === "") ? def : Number(raw);
+      return Math.min(99, Math.max(0, isFinite(n) ? n : def));
+    }
+    function rsvCalcEstimate(costYuan, fOpt, isTumbler) {
       const c = Number(costYuan);
       if (!isFinite(c) || c <= 0) return null;
       const f = fOpt || getRsvFormula();
-      // 💰 전 품목 단일 순이익률 (기본 23% — 도착가 / 0.77 = 원가 × 337.1429…)
-      const margin = Math.min(99, Math.max(0, Number(f.marginPct) || 0));
+      // 💰 일반 기본 23% · 🥤 텀블러 전용(기본 25%) 순이익률
+      const isTum = (isTumbler === true);
+      const margin = rsvMarginPctFor(f, isTum);
       const landed = c * f.rate * (1 + f.feePct / 100);
       const sellRaw = landed / (1 - margin / 100);
       const unit = f.roundUnit || 100;
       const base = Math.floor(sellRaw / unit) * unit;
       const rem = sellRaw - base;
       const estPrice = (rem > (unit / 2) + 1e-6) ? (base + unit) : base;
-      return { landed: Math.round(landed * 100) / 100, sellRaw: Math.round(sellRaw * 100) / 100, estPrice: estPrice, marginPct: margin };
+      return { landed: Math.round(landed * 100) / 100, sellRaw: Math.round(sellRaw * 100) / 100, estPrice: estPrice, marginPct: margin, isTumbler: isTum };
     }
     window.__getRsvFormula = getRsvFormula;
     window.__rsvCalcEstimate = rsvCalcEstimate;
@@ -7230,7 +7244,7 @@
       if (p && p.priceManual === true) return Infinity;
       const cost = Math.max(0, Number(p && p.costPrice) || 0);
       if (cost > 0) {
-        const est = rsvCalcEstimate(cost, fOpt);
+        const est = rsvCalcEstimate(cost, fOpt, p && p.isTumbler === true);
         if (est && est.estPrice > 0) return est.estPrice;
       }
       return Infinity;
@@ -7272,7 +7286,7 @@
         const manual = Math.max(0, Number(p.price) || 0);
         // 🔒 수동 '가격 미정' 고정(priceManual === true && price <= 0) — 원가가 있어도 수식 예상가를 채우지 않고 가격 미정으로 게시합니다
         const manualTbd = p.priceManual === true && manual <= 0;
-        const est = manualTbd ? null : rsvCalcEstimate(p.costPrice, f);
+        const est = manualTbd ? null : rsvCalcEstimate(p.costPrice, f, p.isTumbler === true);
         // 💰 관리자가 직접 입력한 판매가(cfg.price > 0)가 있으면 무조건 그 가격, 없을 때만 수식 예상가(수동 가격 미정 고정은 null)
         const estPrice = manual > 0 ? Math.round(manual) : ((est && est.estPrice > 0) ? est.estPrice : null);
         const imgs = (typeof getProdImgs === "function" ? getProdImgs(p) : []);
@@ -9285,11 +9299,12 @@
         const rsvAllChipStyle = adminRsvTumblerOnly ? (rsvChipBase + "border:1.5px solid #fcd34d;background:#fff;color:#92400e;") : (rsvChipBase + "border:1.5px solid #b45309;background:#b45309;color:#fff;");
         const rsvTumblerChipStyle = adminRsvTumblerOnly ? (rsvChipBase + "border:1.5px solid #2563eb;background:#2563eb;color:#fff;") : (rsvChipBase + "border:1.5px solid #fcd34d;background:#fff;color:#92400e;");
         html += `<div id="rsvFormulaBar" style="margin:0 0 6px;padding:6px 8px;border-radius:12px;border:1.5px solid #fcd34d;background:#fffbeb;display:flex;flex-direction:column;gap:5px;">
-          <div style="display:flex;align-items:center;gap:5px;flex-wrap:nowrap;font-size:11px;font-weight:900;color:#92400e;white-space:nowrap;">
-            <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">환율<input type="number" id="rsvFormulaRate" inputmode="decimal" step="0.01" min="0.01" value="${escapeHtml(String(rsvF.rate))}" style="width:46px;padding:3px 2px;border:1.5px solid #fcd34d;border-radius:7px;font-size:11px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" /></label>
-            <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">경비<input type="number" id="rsvFormulaFee" inputmode="decimal" step="0.1" min="0" value="${escapeHtml(String(rsvF.feePct))}" style="width:32px;padding:3px 2px;border:1.5px solid #fcd34d;border-radius:7px;font-size:11px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" />%</label>
-            <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">이익<input type="number" id="rsvFormulaMargin" inputmode="decimal" step="0.1" min="0" max="99" value="${escapeHtml(String(rsvF.marginPct))}" style="width:32px;padding:3px 2px;border:1.5px solid #fcd34d;border-radius:7px;font-size:11px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" />%</label>
-            <button type="button" id="rsvFormulaSaveBtn" style="margin-left:auto;padding:4px 8px;border-radius:8px;border:0;background:#d97706;color:#fff;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap;">변경</button>
+          <div id="rsvFormulaRow" style="display:flex;align-items:center;gap:4px;flex-wrap:nowrap;font-size:10.5px;font-weight:900;color:#92400e;white-space:nowrap;min-width:0;">
+            <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">환율<input type="number" id="rsvFormulaRate" inputmode="decimal" step="0.01" min="0.01" value="${escapeHtml(String(rsvF.rate))}" style="width:44px;padding:3px 2px;border:1.5px solid #fcd34d;border-radius:7px;font-size:10.5px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" /></label>
+            <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">경비<input type="number" id="rsvFormulaFee" inputmode="decimal" step="0.1" min="0" value="${escapeHtml(String(rsvF.feePct))}" style="width:30px;padding:3px 1px;border:1.5px solid #fcd34d;border-radius:7px;font-size:10.5px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" />%</label>
+            <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">일반<input type="number" id="rsvFormulaMargin" inputmode="decimal" step="0.1" min="0" max="99" value="${escapeHtml(String(rsvF.marginPct))}" style="width:30px;padding:3px 1px;border:1.5px solid #fcd34d;border-radius:7px;font-size:10.5px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" />%</label>
+            <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;color:#1d4ed8;">텀블러<input type="number" id="rsvFormulaTumbler" inputmode="decimal" step="0.1" min="0" max="99" value="${escapeHtml(String(rsvF.tumblerMarginPct))}" style="width:30px;padding:3px 1px;border:1.5px solid #93c5fd;border-radius:7px;font-size:10.5px;font-weight:900;text-align:center;background:#eff6ff;color:#1d4ed8;" />%</label>
+            <button type="button" id="rsvFormulaSaveBtn" style="margin-left:auto;padding:4px 7px;border-radius:8px;border:0;background:#d97706;color:#fff;font-size:10.5px;font-weight:900;cursor:pointer;white-space:nowrap;">변경</button>
           </div>
           <div style="display:flex;align-items:center;gap:3px;flex-wrap:nowrap;white-space:nowrap;min-width:0;">
             <span id="rsvGuestStateBadge" title="${rsvBadgeOn ? ('공개 상품 ' + rsvPubCount + '개가 손님 시장조사 탭과 예약주문서에 보입니다') : '공개 상품이 없어 손님 시장조사 탭이 숨겨집니다'}" style="flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:10px;font-weight:900;color:${rsvBadgeOn ? '#166534' : '#64748b'};background:${rsvBadgeOn ? '#dcfce7' : '#f1f5f9'};border:1px solid ${rsvBadgeOn ? '#86efac' : '#cbd5e1'};border-radius:999px;padding:3px 5px;white-space:nowrap;letter-spacing:-0.03em;">${rsvGuestBadge}</span>
@@ -9386,7 +9401,7 @@
               // 💰 판매가(원): 저장된 판매가 > 0 → 그 가격 / 수동 '가격 미정' 고정(priceManual) → 가격 미정 / 없고 원가 > 0 → 수식 예상가 / 둘 다 없으면 '가격 미정'
               const rsvSavedPrice = Math.max(0, Number(p.price) || 0);
               const rsvManualTbd = (p.priceManual === true && rsvSavedPrice <= 0);
-              const rsvEstRes = (!rsvManualTbd && rsvSavedPrice <= 0 && rsvCost > 0) ? rsvCalcEstimate(rsvCost) : null;
+              const rsvEstRes = (!rsvManualTbd && rsvSavedPrice <= 0 && rsvCost > 0) ? rsvCalcEstimate(rsvCost, null, p.isTumbler === true) : null;
               // 📝 비고 · 발주 수량 칸은 값이 없어도 항상 같은 높이로 자리를 유지해 좌우 카드 바닥선을 맞춥니다
               let rsvSaleText = "가격 미정";
               if (rsvSavedPrice > 0) {
@@ -9713,6 +9728,8 @@
             feePct: pickF("rsvFormulaFee", RSV_FORMULA_DEFAULT.feePct, 0),
             // 순이익률은 0 ~ 99% 로 클램프 (100% 이상은 0으로 나누므로 방지)
             marginPct: Math.min(99, Math.max(0, pickF("rsvFormulaMargin", RSV_FORMULA_DEFAULT.marginPct, 0))),
+            // 🥤 텀블러 전용 순이익률 — 일반(marginPct)과 따로 저장・수정합니다
+            tumblerMarginPct: Math.min(99, Math.max(0, pickF("rsvFormulaTumbler", RSV_FORMULA_DEFAULT.tumblerMarginPct, 0))),
             roundUnit: 100,
             guestOpen: false
           };
@@ -9725,7 +9742,8 @@
               const cost = Math.max(0, Number(p && p.costPrice) || 0);
               if (cost <= 0) { noCost++; return; }
               if (p && p.priceManual === true) { manualKept++; return; }
-              const est = rsvCalcEstimate(cost, nextF);
+              // 🥤 텀블러(isTumbler === true)는 tumblerMarginPct, 일반은 marginPct 로 계산합니다
+              const est = rsvCalcEstimate(cost, nextF, p && p.isTumbler === true);
               if (!est || !(est.estPrice > 0)) { noCost++; return; }
               const prevCfg = getProdConfig(p.id) || {
                 unit: p.unit || "1개 단위", stepQty: p.stepQty || 1, halfBoxQty: p.halfBoxQty || 0, boxQty: p.boxQty || 0,
@@ -9752,6 +9770,7 @@
           setF("rsvFormulaRate", nextF.rate);
           setF("rsvFormulaFee", nextF.feePct);
           setF("rsvFormulaMargin", nextF.marginPct);
+          setF("rsvFormulaTumbler", nextF.tumblerMarginPct);
           let msg = "✅ 수식 변경 완료 · 자동 " + updated + "건 갱신";
           if (manualKept > 0 || noCost > 0) msg += " (수동 유지 " + manualKept + "건 · 원가 미입력 " + noCost + "건)";
           showToast(msg, 3400);
@@ -24132,11 +24151,12 @@
       // 🧮 원가(¥)를 입력하면 바로 아래 한 줄로 도착가 · 예상 판매가(100원 반올림) · 정확값을 보여 줍니다
       const fmtWonRound = (n) => Math.round(Number(n) || 0).toLocaleString("ko-KR") + "원";
       let lastCalcEst = null;
+      const isRsvQuickTumbler = () => !!(tumblerChk && tumblerChk.checked);
       // 🔒 현재 입력값 기준 수동 가격 여부 — 원가 > 0, 판매가 > 0, 수식 계산값과 다르면 수동 고정
       function rsvQuickFormulaPriceFor(cost) {
         const c = Number(cost) || 0;
         if (c <= 0) return 0;
-        const est = rsvCalcEstimate(c);
+        const est = rsvCalcEstimate(c, null, isRsvQuickTumbler());
         return (est && est.estPrice > 0) ? est.estPrice : 0;
       }
       function rsvQuickManualState() {
@@ -24179,7 +24199,8 @@
         updateRsvQuickManualRow();
         if (!costIn) return;
         const raw = String(costIn.value || "").trim();
-        const res = raw === "" ? null : rsvCalcEstimate(parseDecimalCost(raw));
+        const quickTum = isRsvQuickTumbler();
+        const res = raw === "" ? null : rsvCalcEstimate(parseDecimalCost(raw), null, quickTum);
         lastCalcEst = res;
         if (applyPriceBtn) {
           applyPriceBtn.disabled = !res;
@@ -24193,10 +24214,12 @@
           calcText.textContent = "도착가: - · 예상 판매가: 가격 미정";
           return;
         }
-        calcText.textContent = "도착가: " + fmtWonRound(res.landed) + " · 예상 판매가: " + fmtWonRound(res.estPrice) + " (정확 " + fmtWonRound(res.sellRaw) + ") · 순이익률 " + res.marginPct + "%";
+        calcText.textContent = "도착가: " + fmtWonRound(res.landed) + " · 예상 판매가: " + fmtWonRound(res.estPrice) + " (정확 " + fmtWonRound(res.sellRaw) + ") · 순이익률 " + res.marginPct + "% " + (quickTum ? "(텀블러)" : "(일반)");
       }
       if (costIn) costIn.addEventListener("input", updateRsvQuickCalc);
       if (priceIn) priceIn.addEventListener("input", updateRsvQuickCalc);
+      // 🥤 텀블러 체크를 켜고 끄면 즉시 순이익률 25%(텀블러) ↔ 23%(일반) 로 실시간 전환
+      if (tumblerChk) tumblerChk.addEventListener("change", updateRsvQuickCalc);
       if (applyPriceBtn) {
         applyPriceBtn.onclick = () => {
           if (!lastCalcEst || !priceIn) return;
@@ -24206,7 +24229,7 @@
       }
       if (resetAutoBtn) resetAutoBtn.onclick = () => {
         const st = rsvQuickManualState();
-        const est = st.cost > 0 ? rsvCalcEstimate(st.cost) : null;
+        const est = st.cost > 0 ? rsvCalcEstimate(st.cost, null, isRsvQuickTumbler()) : null;
         if (priceIn) priceIn.value = (est && est.estPrice > 0) ? String(est.estPrice) : "";
         updateRsvQuickCalc();
         // 수정 중인 상품이면 바로 저장해 priceManual: false + 수식 가격을 반영합니다
@@ -24480,7 +24503,7 @@
           const rsvTumblerVal = !!(tumblerChk && tumblerChk.checked);
           // 🔒 판매가를 직접 입력해 수식 계산값과 다르면 수동 고정(true), 비우거나 수식값 그대로면 자동(false)
           //    · 이미 수동 '가격 미정' 고정(priceManual === true && price === 0)인 상품을 판매가 빈칸 그대로 저장하면 그 고정을 유지합니다
-          const calcForManual = cost > 0 ? rsvCalcEstimate(cost) : null;
+          const calcForManual = cost > 0 ? rsvCalcEstimate(cost, null, rsvTumblerVal) : null;
           const formulaPriceForSave = (calcForManual && calcForManual.estPrice > 0) ? calcForManual.estPrice : 0;
           const prevPForManual = editingId ? getMergedProducts().find(x => String(x.id) === editingId) : null;
           const keepManualTbd = price <= 0 && !!(prevPForManual && prevPForManual.priceManual === true && (Number(prevPForManual.price) || 0) <= 0);
@@ -25022,7 +25045,7 @@
           gridEl.innerHTML = list.map((p) => {
             const manualPrice = Math.max(0, Number(p.price) || 0);
             const manualTbd = (p.priceManual === true && manualPrice <= 0);
-            const res = manualTbd ? null : rsvCalcEstimate(p.costPrice);
+            const res = manualTbd ? null : rsvCalcEstimate(p.costPrice, null, p.isTumbler === true);
             // 💰 판매가(원): 저장된 판매가 > 0 → 그 가격 / 수동 '가격 미정' 고정(priceManual) → 가격 미정 / 없고 원가 > 0 → 수식 예상가 / 둘 다 없으면 '가격 미정' (관리자 시장조사 카드와 동일)
             const priceTxt = manualPrice > 0 ? fmtEstWon(manualPrice) : (res ? ("예상 " + fmtEstWon(res.estPrice)) : "가격 미정");
             const priceUnknown = (priceTxt === "가격 미정");
@@ -25586,7 +25609,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-13";
+      const APP_BUILD_VER = "20261224-14";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
