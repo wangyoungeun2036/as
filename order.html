@@ -1089,6 +1089,7 @@
       <div id="rsvQuickManualRow" style="display:none;margin-top:6px;padding:6px 8px;border-radius:9px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:11.5px;font-weight:900;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
         <span>🔒 수동 가격 적용 중</span>
         <button type="button" id="rsvQuickResetAutoBtn" style="flex:0 0 auto;padding:4px 8px;border-radius:8px;border:1px solid #93c5fd;background:#fff;color:#1d4ed8;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap;">자동 수식으로 되돌리기</button>
+        <div id="rsvQuickManualMargin" style="display:none;flex:1 0 100%;padding-top:4px;margin-top:2px;border-top:1px dashed #93c5fd;font-size:12px;font-weight:900;color:#1d4ed8;line-height:1.35;"></div>
       </div>
       <div style="margin-top:8px;">
         <label style="font-size:11.5px;font-weight:900;color:#7c2d12;">📦 박스 수량(한 박스에 몇 개)</label>
@@ -23415,6 +23416,7 @@
       const calcText = document.getElementById("rsvQuickCalcText");
       const applyPriceBtn = document.getElementById("rsvQuickApplyPriceBtn");
       const manualRow = document.getElementById("rsvQuickManualRow");
+      const manualMarginEl = document.getElementById("rsvQuickManualMargin");
       const resetAutoBtn = document.getElementById("rsvQuickResetAutoBtn");
       const publicChk = document.getElementById("rsvQuickPublic");
       const msgEl = document.getElementById("rsvQuickMsg");
@@ -23518,9 +23520,35 @@
         const fPrice = rsvQuickFormulaPriceFor(cost);
         return { cost: cost, price: price, formulaPrice: fPrice, manual: price > 0 && price !== fPrice };
       }
+      // 🧮 수동 판매가 기준 실시간 마진 — 도착가 대비 이익/손해 · 순이익률(판매가 기준) · 도착가 대비 마진율
+      function updateRsvQuickManualMargin(st) {
+        if (!manualMarginEl) return;
+        const cost = st ? Number(st.cost) || 0 : 0;
+        const sell = st ? Number(st.price) || 0 : 0;
+        if (!(cost > 0) || !(sell > 0)) { manualMarginEl.style.display = "none"; manualMarginEl.textContent = ""; return; }
+        const f = getRsvFormula();
+        const landed = cost * f.rate * (1 + f.feePct / 100);
+        if (!(landed > 0)) { manualMarginEl.style.display = "none"; manualMarginEl.textContent = ""; return; }
+        const profit = sell - landed;
+        const netPct = (profit / sell) * 100;
+        const markupPct = (profit / landed) * 100;
+        const rounded = Math.round(profit);
+        const loss = profit < 0;
+        const fmtPct1 = (v, plus) => {
+          const r = Math.round(v * 10) / 10;
+          const s = (r === 0 ? "0.0" : r.toFixed(1)) + "%";
+          return (plus && r > 0 ? "+" : "") + s;
+        };
+        const fmtWon = (n) => (n > 0 ? "+" : (n === 0 ? "" : "-")) + Math.abs(n).toLocaleString("ko-KR") + "원";
+        manualMarginEl.textContent = (loss ? "손해 " : "이익 ") + fmtWon(rounded) + " · 순이익률 " + fmtPct1(netPct, false) + " (도착가 대비 " + fmtPct1(markupPct, true) + ")";
+        manualMarginEl.style.color = loss ? "#dc2626" : "#1d4ed8";
+        manualMarginEl.style.display = "block";
+      }
       function updateRsvQuickManualRow() {
         if (!manualRow) return;
-        manualRow.style.display = rsvQuickManualState().manual ? "flex" : "none";
+        const st = rsvQuickManualState();
+        manualRow.style.display = st.manual ? "flex" : "none";
+        updateRsvQuickManualMargin(st);
       }
       function updateRsvQuickCalc() {
         updateRsvQuickManualRow();
@@ -24635,7 +24663,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-7";
+      const APP_BUILD_VER = "20261224-8";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
