@@ -1063,6 +1063,7 @@
         <span style="color:#64748b;">손님 화면에는 사진 · 예상 판매가 · 박스 수량 · 비고 · 투표 버튼이 보여요 (투표는 미리보기에서 눌리지 않아요 · 입고 시 가격이 변동될 수 있어요)</span>
       </div>
       <div id="rsvGuestPreviewNotice"></div>
+      <div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12px;font-weight:800;text-align:center;padding:6px 10px;border-radius:8px;margin-bottom:8px;">⚠️ 가격변동 있을 수 있습니다.</div>
       <div id="rsvGuestPreviewGrid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;"></div>
     </div>
   </div>
@@ -1707,11 +1708,38 @@
         o.deliveryType = String(extra.deliveryType || row.deliv_type || extra.delivType || "택배");
         o.total = Number(row.total != null ? row.total : extra.total) || 0;
         o.items = Array.isArray(row.items_json) ? row.items_json : (Array.isArray(extra.items) ? extra.items : []);
+        // 🎉 200만원 초과 3% 할인 주문 복원:
+        //   서버 orders.total 컬럼은 트리거(_calc_order_total)가 상품 합계로 다시 계산하므로,
+        //   extra 에 함께 저장된 할인 내역(subtotal·discountAmt)으로 실제 결제금액(3% 할인합계)을 되새깁니다.
+        const exSubtotal = Number(extra.subtotal) || 0;
+        const exDiscount = Math.max(0, Number(extra.discountAmt) || 0);
+        if (exDiscount > 0 && exSubtotal > 0) {
+          o.subtotal = exSubtotal;
+          o.discountRate = Number(extra.discountRate) || 3;
+          o.discountAmt = exDiscount;
+          o.total = Math.max(0, exSubtotal - exDiscount);
+        } else {
+          if (exSubtotal > 0) o.subtotal = exSubtotal;
+          o.discountRate = 0;
+          o.discountAmt = 0;
+        }
         // ✏️ 관리자가 수량을 바꾼 기록이 있으면 그 값이 화면·영수증·CSV 의 기준입니다 (orders.extra.itemsEdit)
         const ordEdit = (extra.itemsEdit && typeof extra.itemsEdit === "object") ? extra.itemsEdit : null;
         if (ordEdit && Array.isArray(ordEdit.items) && ordEdit.items.length) {
           o.items = ordEdit.items;
           o.total = Number(ordEdit.total) || 0;
+          const edSub = Number(ordEdit.subtotal) || 0;
+          const edDisc = Math.max(0, Number(ordEdit.discountAmt) || 0);
+          if (edDisc > 0 && edSub > 0) {
+            o.subtotal = edSub;
+            o.discountRate = Number(ordEdit.discountRate) || 3;
+            o.discountAmt = edDisc;
+            o.total = Math.max(0, edSub - edDisc);
+          } else {
+            if (edSub > 0) o.subtotal = edSub;
+            o.discountRate = 0;
+            o.discountAmt = 0;
+          }
           o.itemsEdited = true;
           o.itemsEditAt = String(ordEdit.at || "");
           o.itemsText = "";
@@ -2739,12 +2767,17 @@
         err.userMessage = "주문 수량이 0개인 상품은 접수할 수 없어요.";
         throw err;
       }
-      const total = items.reduce(function (s, it) { return s + (Number(it.price || 0) * Number(it.qty || 0)); }, 0);
+      const subtotal = items.reduce(function (s, it) { return s + (Number(it.price || 0) * Number(it.qty || 0)); }, 0);
+      const disc = calcOrderDiscount(subtotal);
+      const total = disc.finalTotal;
       const itemsText = items.map(function (it) { return "[" + (it.code || it.id) + "] " + it.title + " x " + it.qty; }).join(" / ");
       const id = String((order && order.id) || ("o_" + Date.now()));
       const createdAt = (order && (order.date || order.createdAt)) || formatKst24();
       // 재고 확인·차감·주문 저장·주문번호 증가는 DB 함수(submit_order)가 한 번에 처리합니다
       //  → 300명이 동시에 눌러도 재고보다 많이 팔리지 않고, 같은 주문이 두 번 들어가지 않습니다
+      //  🎉 할인: total 에는 실제 결제금액(finalTotal)을 넣고, 상품 합계·할인 내역을 함께 보냅니다.
+      //     서버 orders.total 컬럼은 트리거가 상품 합계로 재계산하므로 extra(JSON)에 남은 할인 내역을
+      //     orderFromRow 가 읽어 화면·영수증·CSV 모두 할인합계로 복원합니다 (DB 스키마 변경 없음).
       const payload = {
         id: id,
         items: items,
@@ -2754,6 +2787,9 @@
         deliveryType: (order && order.deliveryType) || (order && order.delivType) || "택배",
         taxInvoice: (order && order.taxInvoice) || null,
         total: total,
+        subtotal: disc.subtotal,
+        discountRate: disc.discountRate,
+        discountAmt: disc.discountAmt,
         date: createdAt,
         dateStr: createdAt,
         createdAt: createdAt,
@@ -2926,8 +2962,15 @@
         if (hintEl) hintEl.textContent = ordQtyStockHint(r.it, r.qty, r.base);
       });
       const box = document.getElementById("ordQtyTotalBox");
-      if (box) box.innerHTML = '변경 후 합계 <span style="color:#b45309;">' + total.toLocaleString("ko-KR") + '원</span>' +
-        (total !== baseTotal ? '<span style="font-size:12px;color:#64748b;font-weight:800;"> · 처음 ' + baseTotal.toLocaleString("ko-KR") + '원</span>' : "");
+      if (box) {
+        const dq = calcOrderDiscount(total);
+        box.innerHTML = (dq.applied
+          ? '변경 후 합계금액 <span style="color:#b45309;">' + dq.subtotal.toLocaleString("ko-KR") + '원</span>' +
+            '<span style="font-size:12px;color:#dc2626;font-weight:900;"> · 3% 할인 -' + dq.discountAmt.toLocaleString("ko-KR") + '원</span>' +
+            '<span style="font-size:13px;color:#0f172a;font-weight:900;"> · 3% 할인합계 ' + dq.finalTotal.toLocaleString("ko-KR") + '원</span>'
+          : '변경 후 합계금액 <span style="color:#b45309;">' + total.toLocaleString("ko-KR") + '원</span>') +
+          (total !== baseTotal ? '<span style="font-size:12px;color:#64748b;font-weight:800;"> · 처음 ' + baseTotal.toLocaleString("ko-KR") + '원</span>' : "");
+      }
       const saveBtn = document.getElementById("ordQtySaveBtn");
       if (saveBtn && !saveBtn.disabled) saveBtn.textContent = st.rows.every(r => !Number(r.qty)) ? "❌ 주문 취소로 진행" : "💾 수량 저장";
     }
@@ -3015,7 +3058,9 @@
       const newItems = st.rows.filter(r => Number(r.qty) > 0).map(r => Object.assign({}, r.it, { qty: Number(r.qty) }));
       const deltas = st.rows.map(r => ({ it: r.it, delta: Number(r.qty) - Number(r.base) })).filter(d => d.delta);
       if (!deltas.length) { closeOrdQtyModal(); showToast("수량이 그대로예요."); return; }
-      const total = newItems.reduce((s2, it) => s2 + Number(it.price || 0) * Number(it.qty || 0), 0);
+      const subtotal = newItems.reduce((s2, it) => s2 + Number(it.price || 0) * Number(it.qty || 0), 0);
+      const disc = calcOrderDiscount(subtotal);
+      const total = disc.finalTotal;
       if (btn) { btn.disabled = true; btn.textContent = "저장 중..."; }
       setMsg("");
       const stockRes = await applyOrderStockDeltas(deltas);
@@ -3025,7 +3070,7 @@
         return;
       }
       const at = formatKst24();
-      const pr = await saveOrderPatchToServer(oid, { itemsEdit: { items: newItems, total: total, at: at } });
+      const pr = await saveOrderPatchToServer(oid, { itemsEdit: { items: newItems, total: total, subtotal: disc.subtotal, discountRate: disc.discountRate, discountAmt: disc.discountAmt, at: at } });
       if (!pr || !pr.ok) {
         // 저장이 실패했으면 재고도 원래대로 되돌립니다
         try { await applyOrderStockDeltas(deltas.map(d => ({ it: d.it, delta: -d.delta }))); } catch (_) {}
@@ -3038,6 +3083,9 @@
       if (t2) {
         t2.items = newItems;
         t2.total = total;
+        t2.subtotal = disc.subtotal;
+        t2.discountRate = disc.discountRate;
+        t2.discountAmt = disc.discountAmt;
         t2.itemsEdited = true;
         t2.itemsEditAt = at;
         t2.itemsText = newItems.map(it => "[" + (it.code || it.id) + "] " + it.title + " x " + it.qty).join(" / ");
@@ -3065,7 +3113,9 @@
         ((opts && opts.fromZero) ? '<div style="font-size:12.5px;color:#b45309;font-weight:800;margin-bottom:6px;">수량을 모두 0으로 바꾸셔서 주문 취소로 진행합니다.</div>' : "") +
         '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;font-size:12.5px;color:#475569;line-height:1.6;margin-bottom:9px;word-break:keep-all;">' +
           '<b>' + escapeHtml((o.addr && o.addr.nick) || "") + '</b> · ' + escapeHtml(displayPhone(o.addr && o.addr.phone)) + '<br>' +
-          escapeHtml(itemsTxt) + '<br>합계 ' + total.toLocaleString("ko-KR") + '원</div>' +
+          escapeHtml(itemsTxt) + '<br>' + (calcOrderDiscount(total).applied
+            ? '합계금액 ' + total.toLocaleString("ko-KR") + '원 · 3% 할인 -' + calcOrderDiscount(total).discountAmt.toLocaleString("ko-KR") + '원 · 3% 할인합계 ' + calcOrderDiscount(total).finalTotal.toLocaleString("ko-KR") + '원'
+            : '합계금액 ' + total.toLocaleString("ko-KR") + '원') + '</div>' +
         '<div style="font-size:12.5px;line-height:1.75;">· 재고가 잡힌 상품은 <b>주문한 수량만큼 재고가 되살아납니다</b>.<br>· 취소한 주문은 관리자 <b>🚫 취소</b> 목록에 남고, 손님 🧾 주문내역에는 <b>🚫 주문취소</b>로 보여요.<br>· <b>미처리</b> 건수·미처리 일괄 인쇄·장부/송장 CSV 에서는 빠집니다.</div>';
       const yes = document.getElementById("ordCancelYesBtn");
       if (yes) { yes.disabled = false; yes.textContent = "이 주문 취소"; }
@@ -7767,7 +7817,9 @@
         if (b.barValue && barModW) H += BARCODE_BLOCK_H;  // 🏷️ 상품코드 바코드 자리도 높이에 더합니다
         if (isAdminPrint && bIdx < itemBlocks.length - 1) H += 14; // 관리자 영수증 상품별 얇은 구분선 여백
       });
+      const receiptDiscAmt = Math.max(0, Number(orderObj && orderObj.discountAmt) || 0); // 🎉 3% 할인 주문만 > 0 (과거 주문은 0 → 기존과 동일)
       H += 16 + 34 + 44 + 16 + 24;                        // 구분선 · 총수량 · 합계 · 구분선 · 감사문구(아래 여백 최소)
+      if (receiptDiscAmt > 0) H += 34 + 34;               // 합계금액 줄 + 3% 할인 줄 (기존 합계 자리가 3% 할인합계)
       // 🖨️ 영수증 하단 「준비 □ / 발송 □ / 입금완료 □」 체크 칸 치수 (취소된 주문에는 그리지 않음)
       const CHECK_LABEL_FONT = "bold 46px 'Pretendard', sans-serif";
       const CHECK_LABEL_H = 50;                           // '준비'·'발송'·'입금완료' 글자 영역 높이
@@ -8018,20 +8070,54 @@
       ctx.textAlign = "left";
       y += 34;
 
-      ctx.font = "bold 28px 'Pretendard', sans-serif";
-      ctx.fillText("합계금액", pad, y);
-      ctx.textAlign = "right";
-      const totalAmtText = totalAmt.toLocaleString("ko-KR") + "원" + (hasUnpriced ? " +" : "");
-      ctx.fillText(totalAmtText, W - pad, y);
-      const totalAmtW = ctx.measureText(totalAmtText).width;
-      window.__lastReceiptTotalRect = {
-        leftPct: Math.max(0, ((W - pad - totalAmtW - 14) / W) * 100),
-        topPct: Math.max(0, ((y - 6) / H) * 100),
-        widthPct: ((totalAmtW + 24) / W) * 100,
-        heightPct: (40 / H) * 100
-      };
-      ctx.textAlign = "left";
-      y += 44;
+      if (receiptDiscAmt > 0) {
+        // 🎉 200만원 초과 3% 할인 주문: 합계금액 → 3% 할인 → 3% 할인합계 3줄
+        const discFinal = Math.max(0, totalAmt - receiptDiscAmt);
+        ctx.font = "bold 22px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#111827";
+        ctx.fillText("합계금액", pad, y);
+        ctx.textAlign = "right";
+        ctx.fillText(totalAmt.toLocaleString("ko-KR") + "원", W - pad, y);
+        ctx.textAlign = "left";
+        y += 34;
+        ctx.font = "bold 22px 'Pretendard', sans-serif";
+        ctx.fillStyle = "#dc2626";
+        ctx.fillText("3% 할인", pad, y);
+        ctx.textAlign = "right";
+        ctx.fillText("-" + receiptDiscAmt.toLocaleString("ko-KR") + "원", W - pad, y);
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#111827";
+        y += 34;
+        ctx.font = "bold 30px 'Pretendard', sans-serif";
+        ctx.fillText("3% 할인합계", pad, y);
+        ctx.textAlign = "right";
+        const totalAmtTextD = discFinal.toLocaleString("ko-KR") + "원";
+        ctx.fillText(totalAmtTextD, W - pad, y);
+        const totalAmtWD = ctx.measureText(totalAmtTextD).width;
+        window.__lastReceiptTotalRect = {
+          leftPct: Math.max(0, ((W - pad - totalAmtWD - 14) / W) * 100),
+          topPct: Math.max(0, ((y - 6) / H) * 100),
+          widthPct: ((totalAmtWD + 24) / W) * 100,
+          heightPct: (40 / H) * 100
+        };
+        ctx.textAlign = "left";
+        y += 44;
+      } else {
+        ctx.font = "bold 28px 'Pretendard', sans-serif";
+        ctx.fillText("합계금액", pad, y);
+        ctx.textAlign = "right";
+        const totalAmtText = totalAmt.toLocaleString("ko-KR") + "원" + (hasUnpriced ? " +" : "");
+        ctx.fillText(totalAmtText, W - pad, y);
+        const totalAmtW = ctx.measureText(totalAmtText).width;
+        window.__lastReceiptTotalRect = {
+          leftPct: Math.max(0, ((W - pad - totalAmtW - 14) / W) * 100),
+          topPct: Math.max(0, ((y - 6) / H) * 100),
+          widthPct: ((totalAmtW + 24) / W) * 100,
+          heightPct: (40 / H) * 100
+        };
+        ctx.textAlign = "left";
+        y += 44;
+      }
 
       // (입금 계좌 안내는 영수증에서 표시하지 않습니다)
 
@@ -8300,6 +8386,18 @@
       return displayKst24(raw);
     }
 
+    // 🎉 주문 합계금액이 200만원을 초과하면 3% 자동 할인 (10원 미만 버림)
+    //  · 2,000,000원 이하: 할인 없음 · applied:false
+    //  · 2,000,001원 이상: discountAmt = floor(subtotal * 0.03 / 10) * 10, finalTotal = subtotal - discountAmt
+    function calcOrderDiscount(subtotal) {
+      const sub = Math.max(0, Math.round(Number(subtotal) || 0));
+      if (sub > 2000000) {
+        const discountAmt = Math.floor((sub * 0.03) / 10) * 10;
+        return { subtotal: sub, discountRate: 3, discountAmt: discountAmt, finalTotal: sub - discountAmt, applied: discountAmt > 0 };
+      }
+      return { subtotal: sub, discountRate: 0, discountAmt: 0, finalTotal: sub, applied: false };
+    }
+
     function updateCartBar() {
       ensureCartNotExpired(true);
       saveCartToStorage(false);
@@ -8316,7 +8414,12 @@
         }
       });
       const sumEl = document.getElementById("cartSummary");
-      sumEl.innerHTML = `담긴 상품 ${totalQty}개 · <strong>${totalAmt.toLocaleString("ko-KR")}원</strong>${hasUnpriced ? ' <span style="font-size:11px;color:#cbd5e1;">(미입력 단가 포함)</span>' : ''}`;
+      const cartDisc = calcOrderDiscount(totalAmt);
+      if (cartDisc.applied) {
+        sumEl.innerHTML = `담긴 상품 ${totalQty}개 · <strong>${cartDisc.finalTotal.toLocaleString("ko-KR")}원</strong> <span style="font-size:11px;color:#fecaca;font-weight:800;">(3% 할인)</span>${hasUnpriced ? ' <span style="font-size:11px;color:#cbd5e1;">(미입력 단가 포함)</span>' : ''}`;
+      } else {
+        sumEl.innerHTML = `담긴 상품 ${totalQty}개 · <strong>${totalAmt.toLocaleString("ko-KR")}원</strong>${hasUnpriced ? ' <span style="font-size:11px;color:#cbd5e1;">(미입력 단가 포함)</span>' : ''}`;
+      }
       const isAddrTab = (activeTab === "address" || activeTab === "addr");
       const showCartBar = activeTab === "order" || (isAddrTab && (totalQty > 0 || _addrFromOrderModal));
       const _cbEl = document.getElementById("cartBar");
@@ -12787,10 +12890,17 @@
       orders.forEach(o => {
         const cc = effectiveClientCode(o);
         if (!cc) ccMissing++;
-        const note = (o.deliveryType === "퀵" ? "[퀵요청] " : "") + (o.memo || "");
+        const dAmt = Math.max(0, Number(o.discountAmt) || 0);
+        const subTotal = Number(o.subtotal) > 0 ? Number(o.subtotal) : o.items.reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 0), 0);
+        const discNote = dAmt > 0 ? `3% 할인 -${dAmt.toLocaleString("ko-KR")}원 · 3% 할인합계 ${Math.max(0, subTotal - dAmt).toLocaleString("ko-KR")}원` : "";
+        const note = (o.deliveryType === "퀵" ? "[퀵요청] " : "") + (o.memo || "") + (discNote ? " [" + discNote + "]" : "");
         o.items.forEach(it => {
           rows.push([displayKst24(o.date), cc, o.addr.nick, o.addr.name, o.addr.phone, it.code || it.id, it.title, it.unit, it.qty, it.price, it.qty * it.price, note.trim()]);
         });
+        if (dAmt > 0) {
+          // 🎉 3% 할인 줄을 음수 금액으로 한 줄 더 넣어 장부 합계가 실제 결제금액(3% 할인합계)과 맞게 합니다
+          rows.push([displayKst24(o.date), cc, o.addr.nick, o.addr.name, o.addr.phone, "DISCOUNT", "3% 할인", "", 1, -dAmt, -dAmt, discNote]);
+        }
       });
       downloadCsv(`장부변환용_${formatKstDate()}.csv`, rows);
       showToast(ccMissing
@@ -12901,7 +13011,9 @@
         const destName = String(a.name || a.nick || "").trim();
         const destPhone = courierDigitsPhone(a.phone);
         const ordererHp = courierHyphenPhone(o.ordererPhone || a.phone || "");
-        const reqMsg = ((o.deliveryType === "퀵" ? "[퀵요청] " : "") + String(o.memo || a.memo || "")).trim();
+        const dAmtInv = Math.max(0, Number(o.discountAmt) || 0);
+        const discInvNote = dAmtInv > 0 ? ` [3% 할인 -${dAmtInv.toLocaleString("ko-KR")}원 · 3% 할인합계 ${Number(o.total || 0).toLocaleString("ko-KR")}원]` : "";
+        const reqMsg = ((o.deliveryType === "퀵" ? "[퀵요청] " : "") + String(o.memo || a.memo || "") + discInvNote).trim();
         const items = (Array.isArray(o.items) && o.items.length) ? o.items : [{ title: "", qty: "" }];
         items.forEach(it => {
           rows.push([
@@ -14712,7 +14824,16 @@
                 const tNum = myOrdTotal(o);
                 const hasInquiry = (o.items || []).some(it => !(Number(it.price) > 0));
                 const tTxt = (tNum > 0 && !hasInquiry) ? tNum.toLocaleString("ko-KR") + "원" : "가격 문의";
-                return `<div style="margin-top:5px;font-size:14px;font-weight:900;color:#1d4ed8;">합계: ${tTxt}</div>`;
+                const dAmt = Math.max(0, Number(o.discountAmt) || 0);
+                if (dAmt > 0 && !hasInquiry) {
+                  const subNum = Number(o.subtotal) > 0 ? Number(o.subtotal) : (tNum + dAmt);
+                  return `<div style="margin-top:5px;line-height:1.45;">
+                    <div style="font-size:12.5px;font-weight:800;color:#475569;">합계금액 ${subNum.toLocaleString("ko-KR")}원</div>
+                    <div style="font-size:12.5px;font-weight:900;color:#dc2626;">3% 할인 -${dAmt.toLocaleString("ko-KR")}원</div>
+                    <div style="font-size:14px;font-weight:900;color:#1d4ed8;">3% 할인합계 ${tTxt}</div>
+                  </div>`;
+                }
+                return `<div style="margin-top:5px;font-size:14px;font-weight:900;color:#1d4ed8;">합계금액: ${tTxt}</div>`;
               })()}
               ${o.doneAt ? `<div style="margin-top:4px;font-size:11.5px;color:#15803d;">처리시각: ${escapeHtml(displayKst24(o.doneAt))}</div>` : ''}
               ${(o.shipped && !o.canceled) ? `<div style="margin-top:3px;font-size:12px;font-weight:900;color:#1d4ed8;">🚚 발송완료${o.shippedAt ? " · " + escapeHtml(displayKst24(o.shippedAt)) : ""}</div>` : ''}
@@ -16127,7 +16248,7 @@
               supply,
               vat,
               total,
-              o.memo || ""
+              (o.memo || "") + (Number(o.discountAmt) > 0 ? ` [합계금액 ${(Number(o.subtotal) > 0 ? Number(o.subtotal) : (Number(o.total || 0) + Number(o.discountAmt))).toLocaleString("ko-KR")}원 · 3% 할인 -${Number(o.discountAmt).toLocaleString("ko-KR")}원]` : "")
             ]);
           });
           const sLabel = (tStartEl && tStartEl.value) || "전체";
@@ -19269,6 +19390,7 @@
         `;
       });
 
+      const modalDisc = calcOrderDiscount(total);
       const prevMemo = document.getElementById("orderMemoInput")?.value;
       const memoVal = prevMemo !== undefined ? prevMemo : (selAddr?.memo || "");
       // 🔑 전화번호+PIN 은 한 번만 받습니다 — 이미 기억된 기기면 PIN 칸 없이 바로 주문합니다
@@ -19354,8 +19476,12 @@
 
       _guestOrderMode = false;
       document.getElementById("orderModalBody").innerHTML = isStep2 ? `
-        <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:2px 0 10px;">
-          <div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-left:auto;">선택 ${picked.length}종 · ${total.toLocaleString("ko-KR")}원</div>
+        <div style="display:flex;align-items:flex-start;justify-content:flex-end;gap:8px;margin:2px 0 10px;">
+          <div style="margin-left:auto;text-align:right;">
+            <div style="font-size:14.5px;font-weight:900;color:#0f172a;">선택 ${picked.length}종 · ${modalDisc.applied ? ("합계금액 " + modalDisc.subtotal.toLocaleString("ko-KR") + "원") : (total.toLocaleString("ko-KR") + "원")}</div>
+            ${modalDisc.applied ? `<div style="margin-top:2px;font-size:12.5px;font-weight:900;color:#dc2626;">3% 할인 -${modalDisc.discountAmt.toLocaleString("ko-KR")}원</div>
+            <div style="margin-top:2px;font-size:15px;font-weight:900;color:#0f172a;">3% 할인합계 ${modalDisc.finalTotal.toLocaleString("ko-KR")}원</div>` : ""}
+          </div>
         </div>
         ${addrHtml}
 
@@ -19381,7 +19507,11 @@
         </div>
         ${upsellHtml}
         <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:10px 0 4px;">
-          <div style="font-size:21px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;">합계: ${total.toLocaleString("ko-KR")}원</div>
+          ${modalDisc.applied ? `<div style="margin-left:auto;text-align:right;line-height:1.4;">
+            <div style="font-size:14px;font-weight:900;color:#475569;">합계금액 ${modalDisc.subtotal.toLocaleString("ko-KR")}원</div>
+            <div style="font-size:14px;font-weight:900;color:#dc2626;">3% 할인 -${modalDisc.discountAmt.toLocaleString("ko-KR")}원</div>
+            <div style="font-size:21px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;">3% 할인합계 ${modalDisc.finalTotal.toLocaleString("ko-KR")}원</div>
+          </div>` : `<div style="font-size:21px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;">합계금액 ${total.toLocaleString("ko-KR")}원</div>`}
         </div>
       `;
 
@@ -20052,6 +20182,9 @@
         `배송지: ${orderObj.addr.nick} / ${orderObj.addr.name} (${displayPhone(orderObj.addr.phone)})`,
         `주소: ${orderObj.addr.addr}`,
         ...orderObj.items.map(it => `- ${it.title} [${it.unit}] × ${it.qty} = ${it.price > 0 ? (it.qty * it.price).toLocaleString("ko-KR") + "원" : "가격문의"}`),
+        ...(Number(orderObj.discountAmt) > 0
+          ? [`합계금액: ${(Number(orderObj.subtotal) || (Number(orderObj.total) + Number(orderObj.discountAmt))).toLocaleString("ko-KR")}원`, `3% 할인: -${Number(orderObj.discountAmt).toLocaleString("ko-KR")}원`, `3% 할인합계: ${Number(orderObj.total || 0).toLocaleString("ko-KR")}원`]
+          : [`합계금액: ${Number(orderObj.total || 0).toLocaleString("ko-KR")}원`]),
         orderObj.memo ? `메모: ${orderObj.memo}` : ""
       ].filter(Boolean).join("\n");
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -20412,6 +20545,15 @@
         showToast("장바구니가 비었어요 · 상품을 다시 담아 주세요");
         return;
       }
+      // 🎉 합계금액 200만원 초과 3% 자동 할인 — 주문서·영수증·저장 모두 같은 금액을 씁니다
+      {
+        const _sub = orderObj.items.reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 0), 0);
+        const _disc = calcOrderDiscount(_sub);
+        orderObj.subtotal = _disc.subtotal;
+        orderObj.discountRate = _disc.discountRate;
+        orderObj.discountAmt = _disc.discountAmt;
+        orderObj.total = _disc.finalTotal;
+      }
       // 여기서는 서버에 저장하지 않습니다. 영수증 미리보기만 띄웁니다(관리자 알림 없음).
       _pendingOrder = orderObj;
       document.getElementById("orderModal").classList.remove("open");
@@ -20688,7 +20830,18 @@
               </div>
               <div style="margin-top:6px;font-size:13.5px;font-weight:800;color:#0f172a;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere;">${itemsTxt}</div>
               <div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                <span style="font-size:14px;font-weight:900;color:#1d4ed8;">합계: ${total.toLocaleString("ko-KR")}원</span>
+                ${(() => {
+                  const dAmt = Math.max(0, Number(o.discountAmt) || 0);
+                  if (dAmt > 0) {
+                    const subNum = Number(o.subtotal) > 0 ? Number(o.subtotal) : (total + dAmt);
+                    return `<div style="line-height:1.45;">
+                      <div style="font-size:12px;font-weight:800;color:#475569;">합계금액 ${subNum.toLocaleString("ko-KR")}원</div>
+                      <div style="font-size:12.5px;font-weight:900;color:#dc2626;">3% 할인 -${dAmt.toLocaleString("ko-KR")}원</div>
+                      <div style="font-size:14px;font-weight:900;color:#1d4ed8;">3% 할인합계 ${total.toLocaleString("ko-KR")}원</div>
+                    </div>`;
+                  }
+                  return `<span style="font-size:14px;font-weight:900;color:#1d4ed8;">합계금액 ${total.toLocaleString("ko-KR")}원</span>`;
+                })()}
                 ${!o.canceled && myOrdBankDigits ? `<button type="button" class="mini-btn" data-myord-copy-bank="1" style="padding:4px 9px;font-size:11.5px;font-weight:900;background:#eff6ff;color:#1d4ed8;border:1.5px solid #93c5fd;border-radius:8px;white-space:nowrap;">📋 계좌번호 복사</button>` : ""}
               </div>
               ${(o.taxInvoice && o.taxInvoice.want) ? `<div style="margin-top:5px;padding:5px 8px;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:7px;font-size:11.5px;font-weight:800;color:#065f46;">🧾 세금계산서: ${escapeHtml(o.taxInvoice.bizName || o.taxInvoice.label || "발행 요청")}${o.taxInvoice.bizNo ? ` (${escapeHtml(o.taxInvoice.bizNo)})` : ""}</div>` : ""}
@@ -23957,7 +24110,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-4";
+      const APP_BUILD_VER = "20261224-5";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
