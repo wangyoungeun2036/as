@@ -21071,10 +21071,12 @@
       // PIN 칸은 창을 다시 그려도 입력하던 값이 남아 있게 합니다 (기기 저장 없음)
       const prevOrderPin = document.getElementById("orderPinInput")?.value;
       const orderPinVal = prevOrderPin !== undefined ? prevOrderPin : _orderPinDraft;
-      // 🧾 세금계산서 요청(선택) — 창을 다시 그려도 입력하던 상호·사업자번호가 남아 있게 합니다
+      // 🧾 세금계산서 요청(선택) — 직접 입력한 적이 있으면 그 값을 유지하고, 아니면 이 배송지에 저장해 둔 상호·사업자번호를 자동으로 채웁니다
       const taxDraft = window.__taxManual || {};
-      const taxBizNameVal = String(taxDraft.bizName || "");
-      const taxBizNoVal = String(taxDraft.bizNo || "");
+      const taxAuto = (window.__taxTouched === true) ? null : getSavedTaxForAddr(selAddr);
+      const taxSaved = taxAuto || { bizName: taxDraft.bizName || "", bizNo: taxDraft.bizNo || "" };
+      const taxBizNameVal = String(taxSaved.bizName || "");
+      const taxBizNoVal = String(taxSaved.bizNo || "");
 
       // 처음 온 손님(저장된 배송지 0개): 탭을 옮기지 않고 이 자리에서 바로 주소를 등록합니다
       const inlineAddrHtml = addrs.length ? "" : `
@@ -21227,6 +21229,9 @@
           bizName: taxBizNameEl ? String(taxBizNameEl.value || "").trim() : "",
           bizNo: taxBizNoEl ? String(taxBizNoEl.value || "").trim() : ""
         };
+        window.__taxTouched = true;
+        // 🧾 입력·변경하는 대로 이 배송지(배송지 객체 + 기기 키)에 자동 저장합니다 (다 지우면 저장값도 지움)
+        try { queueTaxSave(selAddr, window.__taxManual); } catch (_) {}
       };
       if (taxBizNameEl) taxBizNameEl.addEventListener("input", syncTaxDraft);
       if (taxBizNoEl) taxBizNoEl.addEventListener("input", () => {
@@ -21328,7 +21333,7 @@
             const memoNow = document.getElementById("orderMemoInput");
             const taxNameNow = document.getElementById("taxBizNameInput");
             const taxNoNow = document.getElementById("taxBizNoInput");
-            if (memoNow || taxNameNow || taxNoNow) {
+            if ((memoNow || taxNameNow || taxNoNow) && window.__taxTouched === true) {
               window.__taxManual = {
                 bizName: taxNameNow ? String(taxNameNow.value || "").trim() : String((window.__taxManual || {}).bizName || ""),
                 bizNo: taxNoNow ? String(taxNoNow.value || "").trim() : String((window.__taxManual || {}).bizNo || "")
@@ -21530,6 +21535,8 @@
       if (pickOtherBtn) {
         pickOtherBtn.onclick = () => {
           window.__modalForceNewAddr = true;
+          window.__taxTouched = false;
+          window.__taxManual = { bizName: "", bizNo: "" };
           if (!window.__ordForceNewAddrLayer && typeof window.__ordNavPush === "function") {
             const l = {
               kind: "orderForceNewAddr",
@@ -21576,6 +21583,9 @@
       document.querySelectorAll("[data-modal-addr]").forEach(btn => {
         btn.onclick = () => {
           setSelectedAddrId(btn.getAttribute("data-modal-addr"));
+          // 🧾 다른 배송지를 고르면 그 배송지에 저장된 세금계산서 상호·사업자번호를 다시 자동으로 채웁니다
+          window.__taxTouched = false;
+          window.__taxManual = { bizName: "", bizNo: "" };
           renderOrderModalBody();
         };
       });
@@ -21589,6 +21599,137 @@
       if (d.length <= 5) return d.slice(0, 3) + "-" + d.slice(3);
       return d.slice(0, 3) + "-" + d.slice(3, 5) + "-" + d.slice(5);
     }
+
+    // 🧾 세금계산서 상호·사업자번호 자동 저장 — 배송지 객체(taxBizName/taxBizNo) + 기기 키(ord_taxinfo_<전화번호>) 양쪽에 보관
+    //    · 손님 화면에서는 본인 기기 저장값 / PIN 로그인한 본인 배송지 객체 / 본인 번호로 접수된 내 주문의 것만 읽습니다
+    const TAX_INFO_PREFIX = "ord_taxinfo_";
+    function taxPhoneDigits(phone) {
+      const d = String(phone || "").replace(/\D/g, "");
+      return (d.length === 10 && d.indexOf("10") === 0) ? ("0" + d) : d;
+    }
+    function normTaxInfo(obj) {
+      const bizName = String((obj && obj.bizName) || "").trim().slice(0, 40);
+      const rawNo = String((obj && obj.bizNo) || "").trim();
+      const digits = rawNo.replace(/\D/g, "").slice(0, 10);
+      const bizNo = digits ? formatTaxBizNo(digits) : rawNo.slice(0, 14);
+      return { bizName: bizName, bizNo: bizNo };
+    }
+    function readDeviceTaxInfo(phone) {
+      try {
+        const k = taxPhoneDigits(phone);
+        if (!k) return null;
+        const raw = localStorage.getItem(TAX_INFO_PREFIX + k);
+        if (raw === null) return null;
+        return normTaxInfo(JSON.parse(raw || "{}"));
+      } catch (_) { return null; }
+    }
+    function saveDeviceTaxInfo(phone, info) {
+      try {
+        const k = taxPhoneDigits(phone);
+        if (!k) return;
+        const n = normTaxInfo(info);
+        // 🧹 둘 다 지웠을 때도 빈 값으로 남겨 둡니다 — 나중에 과거 주문 기록에서 옛 사업자번호를 다시 채우지 않게
+        localStorage.setItem(TAX_INFO_PREFIX + k, JSON.stringify(n));
+      } catch (_) {}
+    }
+    // 🧾 이 배송지 번호로 접수된 내 주문(ord_orders · 손님 기기에는 내 번호 주문만 내려옴)에 세금계산서 요청이 있으면 참고
+    function loadTaxInfoFromMyOrders(addr) {
+      try {
+        if (!addr) return null;
+        const ph = taxPhoneDigits(addr.phone);
+        const aid = String(addr.id || "");
+        const list = (typeof loadOrders === "function") ? loadOrders() : [];
+        if (!Array.isArray(list)) return null;
+        const matched = list.filter(function (o) {
+          if (!o || !o.taxInvoice || !o.taxInvoice.want) return false;
+          const ti = o.taxInvoice || {};
+          const nm = String(ti.bizName || ti.label || "").trim();
+          const no = String(ti.bizNo || "").trim();
+          if (!nm && !no) return false;
+          const sameId = aid && o.addr && String(o.addr.id || "") === aid;
+          const samePh = ph && taxPhoneDigits(o.addr && o.addr.phone) === ph;
+          return !!(sameId || samePh);
+        });
+        if (!matched.length) return null;
+        matched.sort(function (a, b) { return orderTimeMs(b) - orderTimeMs(a); });
+        const ti = matched[0].taxInvoice || {};
+        const t = normTaxInfo({ bizName: ti.bizName || ti.label || "", bizNo: ti.bizNo || "" });
+        return (t.bizName || t.bizNo) ? t : null;
+      } catch (_) { return null; }
+    }
+    function getSavedTaxForAddr(addr) {
+      if (!addr || typeof addr !== "object") return { bizName: "", bizNo: "" };
+      const own = normTaxInfo({ bizName: addr.taxBizName || "", bizNo: addr.taxBizNo || "" });
+      if (own.bizName || own.bizNo) return own;
+      // 기기 저장값이 있으면 그 값을 따릅니다 — 빈 값이면 손님이 지운 것이므로 과거 주문에서 다시 채우지 않습니다
+      const dev = readDeviceTaxInfo(addr.phone);
+      if (dev) return dev;
+      const past = loadTaxInfoFromMyOrders(addr);
+      if (past) return past;
+      return { bizName: "", bizNo: "" };
+    }
+    // 🧾 배송지 객체에 taxBizName/taxBizNo 를 넣고(둘 다 비우면 삭제) 로컬에 저장합니다
+    function applyTaxInfoToAddrs(addrId, phone, info) {
+      let changed = 0;
+      try {
+        const list = loadAddrs();
+        const n = normTaxInfo(info);
+        const empty = !n.bizName && !n.bizNo;
+        const phKey = taxPhoneDigits(phone);
+        list.forEach(function (a) {
+          if (!a || typeof a !== "object" || isBizAddr(a) || a.isMetaBlocked) return;
+          const sameId = addrId && String(a.id || "") === String(addrId);
+          const samePhone = !addrId && phKey && taxPhoneDigits(a.phone) === phKey;
+          if (!sameId && !samePhone) return;
+          const curName = String(a.taxBizName || "").trim();
+          const curNo = String(a.taxBizNo || "").trim();
+          if (empty) {
+            if (curName || curNo) { delete a.taxBizName; delete a.taxBizNo; changed++; }
+          } else if (curName !== n.bizName || curNo !== n.bizNo) {
+            a.taxBizName = n.bizName; a.taxBizNo = n.bizNo; changed++;
+          }
+        });
+        if (changed) saveAddrs(list);
+      } catch (_) {}
+      return changed;
+    }
+    async function saveTaxNow(addr, info) {
+      try {
+        if (!addr) return;
+        const n = normTaxInfo(info);
+        saveDeviceTaxInfo(addr.phone, n);
+        const changed = applyTaxInfoToAddrs(String(addr.id || ""), addr.phone, n);
+        if (changed) {
+          // PIN 이 저장된 내 기기면 서버 배송지 목록에도 함께 저장 → 다른 기기에서 PIN 로그인해도 자동으로 채워짐
+          const auth = loadCustomerAuth();
+          if (auth && auth.phone && String(auth.pin || "").length === 4) {
+            try { await remoteSaveAddrs(auth.phone, auth.pin, loadAddrs()); } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
+    let _taxSaveTimer = null;
+    let _taxSaveQueue = null;
+    function queueTaxSave(addr, info, immediate) {
+      if (!addr || typeof addr !== "object") return;
+      _taxSaveQueue = { addr: addr, info: normTaxInfo(info) };
+      if (immediate) {
+        if (_taxSaveTimer) { clearTimeout(_taxSaveTimer); _taxSaveTimer = null; }
+        const q = _taxSaveQueue; _taxSaveQueue = null;
+        try { saveTaxNow(q.addr, q.info); } catch (_) {}
+        return;
+      }
+      if (_taxSaveTimer) clearTimeout(_taxSaveTimer);
+      _taxSaveTimer = setTimeout(function () {
+        _taxSaveTimer = null;
+        const q = _taxSaveQueue; _taxSaveQueue = null;
+        if (q) { try { saveTaxNow(q.addr, q.info); } catch (_) {} }
+      }, 350);
+    }
+    window.__flushTaxSave = function () {
+      if (_taxSaveTimer) { clearTimeout(_taxSaveTimer); _taxSaveTimer = null; }
+      if (_taxSaveQueue) { const q = _taxSaveQueue; _taxSaveQueue = null; try { saveTaxNow(q.addr, q.info); } catch (_) {} }
+    };
 
     function buildCurrentTaxInvoice() {
       const elName = document.getElementById("taxBizNameInput");
@@ -21649,6 +21790,7 @@
       window.__startedAsGuestFirstOrder = false;
       window.__selectedDeliveryType = "택배";
       window.__taxManual = { bizName: "", bizNo: "" };
+      window.__taxTouched = false;
       renderOrderModalBody();
       document.getElementById("orderModal").classList.add("open");
       if (typeof window.__trackOrdStep === "function") window.__trackOrdStep("장바구니");
@@ -21858,6 +22000,7 @@
       cart = {};
       saveCartToStorage(true);
       window.__taxManual = { bizName: "", bizNo: "" };
+      window.__taxTouched = false;
       window.__lastSubmittedOrder = orderObj;
       _pendingOrder = null;
       _receiptDone = true;
@@ -21976,6 +22119,7 @@
       }
       orderObj.deliveryType = window.__selectedDeliveryType || orderObj.deliveryType || "택배";
       orderObj.taxInvoice = buildCurrentTaxInvoice(orderObj.addr);
+      try { queueTaxSave(orderObj.addr, orderObj.taxInvoice ? { bizName: orderObj.taxInvoice.bizName, bizNo: orderObj.taxInvoice.bizNo } : {}, true); } catch (_) {}
       if (_orderSubmitting) return;
       _orderSubmitting = true;
       const btn = document.getElementById("receiptSubmitBtn");
@@ -22187,6 +22331,8 @@
       const dateStr = formatKst24();
 
       const taxInvoice = buildCurrentTaxInvoice();
+      // 🧾 다음 주문 때 자동으로 채울 수 있게 이 배송지에 세금계산서 상호·사업자번호를 저장 (다 지웠으면 저장값도 지움)
+      try { queueTaxSave(selAddr, taxInvoice ? { bizName: taxInvoice.bizName, bizNo: taxInvoice.bizNo } : {}, true); } catch (_) {}
       const orderObj = {
         id: "o_" + Date.now(),
         isGuest: !!(_guestOrderMode || window.__startedAsGuestFirstOrder),
