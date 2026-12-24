@@ -16868,6 +16868,26 @@
             <div id="visitorsUpdatedAt" style="font-size:11px;color:#94a3b8;text-align:right;margin-top:8px;"></div>
           </div>
         </div>
+        <div class="card-box" id="serverUsageCard" style="margin-top:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h2 style="margin:0;font-size:15px;">📊 서버 사용량 (실측)</h2>
+            <button type="button" class="mini-btn" id="serverUsageToggleBtn" aria-expanded="false" style="padding:6px 10px;background:#f8fafc;color:#334155;border-color:#cbd5e1;font-weight:900;">펼치기 ▾</button>
+          </div>
+          <div id="serverUsageBody" style="display:none;margin-top:10px;">
+            <div style="font-size:11.5px;font-weight:800;color:#475569;line-height:1.5;margin-bottom:8px;">
+              관리자 인증 상태에서 <b>🔄 새로 조회</b>를 누를 때만 서버에서 실제 값을 읽습니다 · 실서버 쓰기 0건
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              <button type="button" class="mini-btn" id="serverUsageRefreshBtn" style="padding:8px 12px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">🔄 새로 조회</button>
+              <a href="https://supabase.com/dashboard/project/yvzxpfmymtiartxdqgam/reports/usage" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;padding:8px 12px;border-radius:10px;border:1.5px solid #86efac;background:#f0fdf4;color:#15803d;font-size:12.5px;font-weight:900;text-decoration:none;">🔗 Supabase 공식 사용량 열기</a>
+            </div>
+            <div id="serverUsageOut" style="font-size:12px;font-weight:800;color:#334155;line-height:1.55;">펼친 뒤 🔄 새로 조회를 눌러 실제 사용량을 불러오세요.</div>
+            <div style="margin-top:8px;padding:8px 10px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;font-size:11px;font-weight:800;color:#92400e;line-height:1.5;">
+              Pro 한도: DB 8 GB · Storage 100 GB · 월 Egress 250 GB<br>
+              ⚠️ 누적 Egress(월 전송량)는 여기서 추정하지 않습니다 — <b>🔗 Supabase 공식 사용량</b>에서 직접 확인하세요.
+            </div>
+          </div>
+        </div>
       `;
 
       const html = (adminSubTab === "ledger") ? ledgerHtml
@@ -17368,6 +17388,188 @@
         const reloadBtn = document.getElementById("visitorsReloadBtn");
         if (reloadBtn) reloadBtn.onclick = refreshVisitorImgs;
         refreshVisitorImgs();
+
+        // 📊 서버 사용량 (실측) — 관리자 인증 상태에서 [🔄 새로 조회]를 누를 때만 서버에서 읽습니다 (실서버 쓰기 0건)
+        const usageToggleBtn = document.getElementById("serverUsageToggleBtn");
+        const usageBodyEl = document.getElementById("serverUsageBody");
+        if (usageToggleBtn && usageBodyEl) {
+          usageToggleBtn.onclick = function () {
+            const open = usageBodyEl.style.display !== "none";
+            usageBodyEl.style.display = open ? "none" : "block";
+            usageToggleBtn.textContent = open ? "펼치기 ▾" : "접기 ▴";
+            usageToggleBtn.setAttribute("aria-expanded", open ? "false" : "true");
+          };
+        }
+        const usageRefreshBtn = document.getElementById("serverUsageRefreshBtn");
+        const usageOutEl = document.getElementById("serverUsageOut");
+        const usageEsc = function (x) { return escapeHtml(String(x == null ? "" : x)); };
+        const usageKb = function (b) { return (Number(b || 0) / 1024).toFixed(1) + " KB"; };
+        const usageMb = function (b) { return (Number(b || 0) / 1048576).toFixed(2) + " MB"; };
+        const usageBytes = function (v) {
+          try { return new TextEncoder().encode((typeof v === "string") ? v : JSON.stringify(v)).length; } catch (_) {}
+          try { return unescape(encodeURIComponent((typeof v === "string") ? v : JSON.stringify(v))).length; } catch (__) { return 0; }
+        };
+        const usageLine = function (label, value, sub, color) {
+          const c = color || "#0f172a";
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed #e2e8f0;">' +
+            '<span style="font-weight:800;color:#475569;">' + label +
+            (sub ? ' <span style="font-size:10.5px;color:#94a3b8;font-weight:700;">' + usageEsc(sub) + '</span>' : '') + '</span>' +
+            '<span style="font-weight:900;color:' + c + ';text-align:right;white-space:nowrap;">' + value + '</span></div>';
+        };
+        if (usageRefreshBtn && usageOutEl) {
+          usageRefreshBtn.onclick = async function () {
+            const pw = (typeof FS !== "undefined" && FS && typeof FS.adminPw === "function") ? FS.adminPw() : "";
+            if (!pw) {
+              usageOutEl.innerHTML = '<div style="color:#b91c1c;font-weight:900;">관리자 인증이 필요해요. 다시 로그인해 주세요.</div>';
+              return;
+            }
+            if (usageRefreshBtn.disabled) return;
+            usageRefreshBtn.disabled = true;
+            const prevLabel = usageRefreshBtn.textContent;
+            usageRefreshBtn.textContent = "⏳ 조회 중...";
+            usageOutEl.innerHTML = '<div style="color:#64748b;font-weight:800;padding:6px 0;">실서버에서 읽는 중...</div>';
+            const rpcSafe = async function (fn, args) {
+              try {
+                const r = await FS.rpc(fn, args);
+                return { ok: !!(r && r.json && r.json.ok === true), status: (r && r.status) || 0, json: (r && r.json) || null, error: "" };
+              } catch (e) {
+                return { ok: false, status: 0, json: null, error: String((e && e.message) || e) };
+              }
+            };
+            const missFn = function (r) {
+              if (!r) return true;
+              if (r.status === 404) return true;
+              const j = r.json || {};
+              const code = String(j.code || "");
+              const msg = String(j.message || j.error || "");
+              return code === "PGRST202" || code === "42883" || /could not find the function|does not exist|schema cache/i.test(msg);
+            };
+            const failTxt = function (r) {
+              if (r && r.error) return r.error;
+              const j = (r && r.json) || {};
+              if (j.error || j.message) return String(j.error || j.message);
+              return "HTTP " + ((r && r.status) || "?");
+            };
+            try {
+              const results = await Promise.all([
+                rpcSafe("admin_get_addresses", { p_pw: pw }),
+                rpcSafe("admin_get_orders", { p_pw: pw }),
+                rpcSafe("admin_get_reserve_orders", { p_pw: pw }),
+                rpcSafe("admin_get_reserve_voters", { p_pw: pw, p_prod_id: null }),
+                rpcSafe("admin_get_kv", { p_pw: pw, p_ns: "ORDER_PROD" }),
+                rpcSafe("admin_get_kv", { p_pw: pw, p_ns: "ORDER_ADMIN" })
+              ]);
+              const addrR = results[0], ordR = results[1], rsvOrdR = results[2], voteR = results[3], prodR = results[4], adminR = results[5];
+
+              // 1) 진짜 등록 배송지 — zip 또는 addr 이 실제로 있는 항목만 (방문기록 st/last/stay/ph/vc 등 비배송지 항목은 절대 합산하지 않음)
+              let addrPeople = 0, addrReal = 0, addrLog = 0, addrFail = "";
+              if (addrR.ok && Array.isArray(addrR.json.addresses)) {
+                const ppl = Object.create(null);
+                addrR.json.addresses.forEach(function (row) {
+                  let arr = (row && row.addrs) || [];
+                  if (typeof arr === "string") { try { arr = JSON.parse(arr); } catch (_) { arr = []; } }
+                  if (!Array.isArray(arr)) return;
+                  let hasReal = false;
+                  arr.forEach(function (a) {
+                    if (!a || typeof a !== "object") { addrLog++; return; }
+                    const z = String(a.zip || "").trim();
+                    const ad = String(a.addr || "").trim();
+                    if (z || ad) { addrReal++; hasReal = true; } else { addrLog++; }
+                  });
+                  if (hasReal) ppl[String(row.phone || "")] = 1;
+                });
+                addrPeople = Object.keys(ppl).length;
+              } else { addrFail = failTxt(addrR); }
+
+              // 2) 일반 주문 orders
+              let ordTotal = 0, ordActive = 0, ordCancel = 0, ordBytes = 0, ordFail = "";
+              if (ordR.ok && Array.isArray(ordR.json.orders)) {
+                const rows = ordR.json.orders;
+                ordTotal = rows.length;
+                rows.forEach(function (row) {
+                  const ex = (row && row.extra && typeof row.extra === "object") ? row.extra : {};
+                  if (ex.canceled === true) ordCancel++; else ordActive++;
+                });
+                ordBytes = usageBytes(rows);
+              } else { ordFail = failTxt(ordR); }
+
+              // 3) 예약 주문 reserve_orders
+              let rsvOrdTxt = "";
+              if (rsvOrdR.ok && Array.isArray(rsvOrdR.json.orders)) rsvOrdTxt = rsvOrdR.json.orders.length + "건";
+              else if (missFn(rsvOrdR)) rsvOrdTxt = "RPC 없음 · 건너뜀";
+              else rsvOrdTxt = "조회 실패";
+
+              // 4) 투표 reserve_votes
+              let voteTxt = "";
+              if (voteR.ok && Array.isArray(voteR.json.voters)) {
+                const n = voteR.json.voters.length;
+                voteTxt = n >= 500 ? "500+건" : (n + "건");
+              } else if (missFn(voteR)) voteTxt = "RPC 없음 · 건너뜀";
+              else voteTxt = "조회 실패";
+
+              // 5) ORDER_PROD (손님 공개 KV)
+              let prodRows = 0, prodBytes = 0, prodPub = 0, prodFail = "";
+              if (prodR.ok && prodR.json.entries && typeof prodR.json.entries === "object") {
+                const e = prodR.json.entries;
+                prodRows = Object.keys(e).length;
+                prodBytes = usageBytes(e);
+                let pub = e["ord_rsv_pub_list"];
+                if (typeof pub === "string") { try { pub = JSON.parse(pub); } catch (_) { pub = null; } }
+                if (Array.isArray(pub)) prodPub = pub.length;
+                else if (pub && typeof pub === "object" && Array.isArray(pub.items)) prodPub = pub.items.length;
+              } else { prodFail = failTxt(prodR); }
+
+              // 6) ORDER_ADMIN (관리자 전용 KV)
+              let admRows = 0, admBytes = 0, admFail = "";
+              if (adminR.ok && adminR.json.entries && typeof adminR.json.entries === "object") {
+                const e2 = adminR.json.entries;
+                admRows = Object.keys(e2).length;
+                admBytes = usageBytes(e2);
+              } else { admFail = failTxt(adminR); }
+
+              // 7) media 버킷 — storage list 실측 (권한/CORS 실패 시 정직하게 공식 대시보드 안내)
+              let mediaCnt = 0, mediaBytes = 0, mediaFail = "";
+              try {
+                const listMedia = async function (prefix, depth, offset) {
+                  if (depth > 4) return;
+                  const res = await fetch(SUPABASE_CONFIG.url + "/storage/v1/object/list/media", {
+                    method: "POST",
+                    headers: { "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key, "Content-Type": "application/json" },
+                    body: JSON.stringify({ prefix: prefix, limit: 1000, offset: offset || 0 })
+                  });
+                  if (!res.ok) throw new Error("HTTP " + res.status);
+                  const items = await res.json();
+                  if (!Array.isArray(items)) throw new Error("list 응답 오류");
+                  for (let i = 0; i < items.length; i++) {
+                    const it = items[i];
+                    if (!it) continue;
+                    const md = it.metadata;
+                    if (md && typeof md === "object" && md.size != null) { mediaCnt++; mediaBytes += Number(md.size) || 0; }
+                    else if (it.name) await listMedia(prefix ? (prefix + "/" + it.name) : it.name, depth + 1, 0);
+                  }
+                  if (items.length >= 1000) await listMedia(prefix, depth, (offset || 0) + 1000);
+                };
+                await listMedia("", 0, 0);
+              } catch (e) { mediaFail = String((e && e.message) || e); }
+
+              const parts = [];
+              parts.push(usageLine("🏠 진짜 등록 배송지", "<b>손님 " + addrPeople + "명 · 배송지 " + addrReal + "개</b>", addrFail ? ("조회 실패 · " + addrFail) : ("방문기록 등 비배송지 " + addrLog + "건 제외"), addrFail ? "#b91c1c" : "#15803d"));
+              parts.push(usageLine("🧾 일반 주문 (orders)", ordFail ? ("조회 실패 · " + ordFail) : ("전체 <b>" + ordTotal + "건</b> · 활성 " + ordActive + " · 취소 " + ordCancel), ordFail ? "" : usageKb(ordBytes) + " JSON", ordFail ? "#b91c1c" : "#1d4ed8"));
+              parts.push(usageLine("📦 예약 주문 (reserve_orders)", rsvOrdTxt, "", rsvOrdTxt.indexOf("실패") >= 0 ? "#b91c1c" : "#7c3aed"));
+              parts.push(usageLine("👍 투표 (reserve_votes)", voteTxt, "", voteTxt.indexOf("실패") >= 0 ? "#b91c1c" : "#be185d"));
+              parts.push(usageLine("🛒 ORDER_PROD (손님 공개 KV)", prodFail ? ("조회 실패 · " + prodFail) : (prodRows + "행 · " + usageKb(prodBytes)), prodFail ? "" : ("공개 상품 " + prodPub + "개"), prodFail ? "#b91c1c" : "#0369a1"));
+              parts.push(usageLine("🔒 ORDER_ADMIN (관리자 전용 KV)", admFail ? ("조회 실패 · " + admFail) : (admRows + "행 · " + usageKb(admBytes)), "", admFail ? "#b91c1c" : "#475569"));
+              parts.push(usageLine("🖼️ 사진·파일 (media 버킷)", mediaFail ? "공식 대시보드에서 확인" : (mediaCnt + "개 · " + usageMb(mediaBytes)), mediaFail ? ("list 불가 · " + mediaFail) : "storage list 실측", mediaFail ? "#b45309" : "#0f766e"));
+
+              usageOutEl.innerHTML = parts.join("") +
+                '<div style="margin-top:6px;font-size:10.5px;color:#94a3b8;font-weight:800;text-align:right;">조회 시각 ' + usageEsc(new Date().toLocaleTimeString("ko-KR")) + ' · 실서버 쓰기 0건</div>';
+            } catch (e) {
+              usageOutEl.innerHTML = '<div style="color:#b91c1c;font-weight:900;">조회하지 못했어요 · ' + usageEsc((e && e.message) || e) + '</div>';
+            }
+            usageRefreshBtn.disabled = false;
+            usageRefreshBtn.textContent = prevLabel;
+          };
+        }
       }
 
       const alertBtn = document.getElementById("orderAlertBtn");
