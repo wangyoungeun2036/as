@@ -735,6 +735,77 @@
       font-size: 13.5px;
       font-weight: 900;
     }
+
+    /* ───────── 20261224-13 손님창 모던 리뉴얼 (화이트·슬레이트) ───────── */
+    .topbar { padding-bottom: 10px; }
+    .wrap { padding-top: 12px; }
+    .rsv-topcard {
+      display: flex; flex-direction: column; gap: 8px;
+      background: #fff; border: 1px solid #e5e7eb; border-radius: 14px;
+      padding: 10px 12px; margin-bottom: 10px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
+    }
+    .rsv-topline { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; flex-wrap: nowrap; }
+    .rsv-price-notice {
+      font-size: 11.5px; font-weight: 600; color: #64748b; letter-spacing: -.02em; line-height: 1.3;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+    }
+    .rsv-my-link {
+      flex: 0 0 auto; padding: 5px 10px; border-radius: 999px; border: 1px solid #e2e8f0;
+      background: #fff; color: #334155; font-size: 11.5px; font-weight: 800; white-space: nowrap; letter-spacing: -.02em;
+    }
+    .rsv-my-link.active { background: #0f172a; border-color: #0f172a; color: #fff; }
+    .rsv-topline2 { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; }
+    .rsv-back-link {
+      flex: 0 0 auto; padding: 5px 9px; border-radius: 999px; border: 1px solid #e2e8f0;
+      background: #fff; color: #334155; font-size: 11.5px; font-weight: 800; white-space: nowrap; letter-spacing: -.02em; text-decoration: none;
+    }
+    .tumbler-filter { gap: 6px; margin-bottom: 0; }
+    .tumbler-filter button {
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: -.02em;
+      border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; white-space: nowrap;
+    }
+    .tumbler-filter button[data-tumbler-filter="all"].on,
+    .tumbler-filter button[data-tumbler-filter="tumbler"].on { border-color: #0f172a; background: #0f172a; color: #fff; }
+    .tumbler-empty { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; color: #64748b; font-weight: 700; }
+    .grid { gap: 10px; }
+    .tile { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 2px 8px rgba(15, 23, 42, .05); }
+    .tile.picked { border-color: #2563eb; box-shadow: 0 0 0 1.5px #2563eb; }
+    .thumb { background: #f1f5f9; }
+    .thumb .noimg { color: #94a3b8; font-weight: 700; }
+    .vote-pill {
+      background: rgba(255, 255, 255, .92); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+      border: 1px solid rgba(15, 23, 42, .08); color: #334155; box-shadow: 0 1px 4px rgba(15, 23, 42, .12);
+    }
+    .vote-pill.voted { background: #15803d; border: 2px solid #fff; color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); }
+    .tile-info { padding: 8px 8px 8px; border-top: 0; gap: 5px; }
+    .tile-row1 { display: flex; align-items: center; justify-content: flex-start; gap: 4px; flex-wrap: nowrap; min-width: 0; }
+    .tile-row1 .tile-boxqty { flex: 0 1 auto; min-width: 0; }
+    .tile-row1 .tile-cap { flex: 0 1 auto; min-width: 0; align-self: center; }
+    .tile-row2 { display: flex; justify-content: space-between; align-items: flex-end; gap: 4px; min-width: 0; }
+    .tile-row2 .tile-note { flex: 1 1 auto; min-width: 0; }
+    .tile-boxqty { padding: 2px 6px; font-size: 9.5px; font-weight: 800; line-height: 1.3; background: #f1f5f9; border: 0; color: #475569; }
+    .tile-cap { padding: 2px 6px; font-size: 9.5px; font-weight: 800; line-height: 1.3; background: #f1f5f9; border: 0; color: #475569; }
+    .tile-note { color: #64748b; font-weight: 600; font-size: 11px; min-height: 16px; }
+    .tile-price-badge {
+      flex: 0 0 auto; width: max-content; max-width: 65%; background: transparent; color: #0f172a;
+      padding: 0; border-radius: 0; font-size: 14px; font-weight: 800; line-height: 1.2;
+      letter-spacing: -.03em; box-shadow: none; overflow: visible; font-variant-numeric: tabular-nums;
+    }
+    .tile-price-badge.unknown { color: #64748b; font-size: 12.5px; font-weight: 600; }
+    .qty-row { margin-top: 1px; padding: 0 3px; gap: 4px; background: #f3f4f6; border-top: 0; border-radius: 10px; height: 34px; }
+    .qty-btn { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: #1e293b; font-size: 18px; font-weight: 700; }
+    .qty-btn.plus { border: 0; background: transparent; color: #1e293b; }
+    .qty-num { font-size: 12.5px; font-weight: 800; color: #0f172a; }
+    .tile.picked .qty-row { background: #eff6ff; }
+    .tile.picked .qty-num { color: #2563eb; }
+    .tile.picked .qty-btn, .tile.picked .qty-btn.plus { color: #2563eb; }
+    .cart-sum .value.on { color: #2563eb; }
+    .apply-btn { background: #0f172a; box-shadow: 0 6px 16px rgba(15, 23, 42, .22); border-radius: 14px; }
+    .apply-btn:disabled { background: #cbd5e1; box-shadow: none; }
+    .closed-box { border: 1px solid #e5e7eb; box-shadow: 0 2px 8px rgba(15, 23, 42, .05); }
+    .closed-box h2 { color: #0f172a; }
+    .closed-box .closed-btns button.refresh { border-color: #0f172a; background: #0f172a; color: #fff; }
   </style>
 </head>
 <body>
@@ -744,18 +815,23 @@
       <h1>🗓️ 예약주문서</h1>
       <div class="sub" id="topSub">입고 예정 상품을 미리 신청해 두세요</div>
     </div>
-    <div class="top-actions">
-      <a class="top-back" id="backToOrderBtn" href="./order.html" onclick="try{sessionStorage.setItem('ord_prod_cat','전체');sessionStorage.setItem('ord_active_tab','order');}catch(e){}">← 일반 주문서</a>
-      <button type="button" class="top-btn" id="myReserveTabBtn">📅 내 예약 조회</button>
-    </div>
   </header>
 
   <main class="wrap">
     <!-- 예약 상품 목록 -->
     <section id="viewCatalog">
-      <div class="notice" id="catalogNotice">
-        <span aria-hidden="true">💡</span>
-        <span>표시된 가격은 예상가격이며 입고 시 환율·운임에 따라 변동될 수 있습니다. 선입금은 없습니다.</span>
+      <div id="rsvTopCard" class="rsv-topcard hidden">
+        <div class="rsv-topline">
+          <span id="priceNotice" class="rsv-price-notice">※ 가격은 입고 시 변동될 수 있습니다.</span>
+          <button type="button" class="rsv-my-link" id="myReserveTabBtn">내 예약 조회</button>
+        </div>
+        <div class="rsv-topline2">
+          <div id="tumblerFilter" class="tumbler-filter">
+            <button type="button" data-tumbler-filter="all" id="tumblerFilterAll" aria-pressed="true">전체</button>
+            <button type="button" data-tumbler-filter="tumbler" id="tumblerFilterTumbler" aria-pressed="false">🥤 텀블러</button>
+          </div>
+          <a class="rsv-back-link" id="backToOrderBtn" href="./order.html" onclick="try{sessionStorage.setItem('ord_prod_cat','전체');sessionStorage.setItem('ord_active_tab','order');}catch(e){}">일반 상품</a>
+        </div>
       </div>
       <div id="catalogLoading" class="my-status">불러오는 중...</div>
       <div id="closedView" class="closed-box hidden">
@@ -768,11 +844,6 @@
         </div>
       </div>
       <div id="catalogError" class="my-status hidden"></div>
-      <div id="priceNotice" class="price-notice hidden">⚠️ 가격변동 있을 수 있습니다.</div>
-      <div id="tumblerFilter" class="tumbler-filter hidden">
-        <button type="button" data-tumbler-filter="all" id="tumblerFilterAll" aria-pressed="true">전체</button>
-        <button type="button" data-tumbler-filter="tumbler" id="tumblerFilterTumbler" aria-pressed="false">🥤 텀블러</button>
-      </div>
       <div id="tumblerEmpty" class="tumbler-empty hidden">텀블러로 체크된 상품이 아직 없어요.</div>
       <div id="prodGrid" class="grid hidden"></div>
       <div id="doneWrap"></div>
@@ -1028,6 +1099,8 @@
           $("catalogError").classList.remove("hidden");
           $("catalogError").innerHTML = "목록을 불러오지 못했어요.<br>잠시 후 <b>새로고침</b>을 눌러 주세요.";
           $("bottomBar").classList.add("hidden");
+          $("rsvTopCard").classList.add("hidden");
+          $("tumblerEmpty").classList.add("hidden");
         });
       }
 
@@ -1092,20 +1165,21 @@
           grid.classList.add("hidden");
           closed.classList.remove("hidden");
           $("bottomBar").classList.add("hidden");
-          $("catalogNotice").classList.add("hidden");
-          $("priceNotice").classList.add("hidden");
-          $("tumblerFilter").classList.add("hidden");
+          $("rsvTopCard").classList.add("hidden");
           $("tumblerEmpty").classList.add("hidden");
           $("catalogError").classList.add("hidden");
           return;
         }
         closed.classList.add("hidden");
         $("catalogError").classList.add("hidden");
-        $("catalogNotice").classList.remove("hidden");
-        $("priceNotice").classList.remove("hidden");
-        $("tumblerFilter").classList.remove("hidden");
+        $("rsvTopCard").classList.remove("hidden");
         $("bottomBar").classList.remove("hidden");
-        // 🥤 텀블러 필터 — 선택에 따라 보여 줄 목록만 바꾸고 담은 박스(state.boxes)는 그대로 유지합니다
+        // 🥤 텀블러 필터 — 선택에 따라 보여 줄 목록만 바꾸고 담은 박스(state.boxes)는 그대로 유지합니다 + 개수 표시
+        var tumN = state.catalog.filter(function (p) { return p && p.isTumbler === true; }).length;
+        var tAllEl = $("tumblerFilterAll");
+        var tTumEl = $("tumblerFilterTumbler");
+        if (tAllEl) tAllEl.textContent = "전체 (" + state.catalog.length + ")";
+        if (tTumEl) tTumEl.textContent = "🥤 텀블러 (" + tumN + ")";
         var fBtns = document.querySelectorAll("#tumblerFilter [data-tumbler-filter]");
         for (var fi = 0; fi < fBtns.length; fi++) {
           var on = (fBtns[fi].getAttribute("data-tumbler-filter") === "tumbler") === !!state.tumblerOnly;
@@ -1145,10 +1219,12 @@
             '<div class="tile-info">' +
               '<div class="tile-row1">' +
                 '<div class="tile-boxqty' + (hasBoxQty ? "" : " empty") + '" title="한 박스에 ' + (hasBoxQty ? p.boxQty : 0) + '개">📦 1박스 ' + (hasBoxQty ? p.boxQty : 0) + "개</div>" +
+                (p.capacity ? '<div class="tile-cap" title="용량: ' + esc(p.capacity) + '">용량 ' + esc(p.capacity) + '</div>' : "") +
+              '</div>' +
+              '<div class="tile-row2">' +
+                '<div class="tile-note" title="' + esc(p.reserveNote || "") + '"><span>' + (p.reserveNote ? esc(p.reserveNote) : "") + "</span></div>" +
                 '<div class="tile-price-badge' + (priceUnknown ? " unknown" : "") + '" aria-hidden="true">' + esc(priceTxt) + '</div>' +
               '</div>' +
-              (p.capacity ? '<div class="tile-cap" title="용량: ' + esc(p.capacity) + '">용량 ' + esc(p.capacity) + '</div>' : "") +
-              '<div class="tile-note" title="' + esc(p.reserveNote || "") + '"><span>' + (p.reserveNote ? "📝 " + esc(p.reserveNote) : "") + "</span></div>" +
             "</div>" +
             '<div class="qty-row">' +
               '<button type="button" class="qty-btn minus" data-minus-id="' + esc(p.id) + '"' + (n <= 0 ? " disabled" : "") + ' aria-label="박스 빼기">−</button>' +
@@ -1320,7 +1396,7 @@
         $("viewMy").classList.toggle("hidden", !isMy);
         $("bottomBar").classList.toggle("hidden", isMy || !state.open);
         $("myReserveTabBtn").classList.toggle("active", isMy);
-        $("myReserveTabBtn").textContent = isMy ? "🛒 예약 상품 보기" : "📅 내 예약 조회";
+        $("myReserveTabBtn").textContent = isMy ? "상품 보기" : "내 예약 조회";
         window.scrollTo(0, 0);
       }
 

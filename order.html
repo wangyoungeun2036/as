@@ -708,6 +708,21 @@
       color: #fff;
       box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
     }
+    /* 🗓️ 손님 시장조사 탭 — 모던 화이트/슬레이트 투표 버튼 */
+    .rsv-vote-btn.guest-modern-vote {
+      background: rgba(255, 255, 255, .92);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1px solid rgba(15, 23, 42, .08);
+      color: #334155;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, .12);
+    }
+    .rsv-vote-btn.guest-modern-vote.voted {
+      background: #15803d;
+      border: 2px solid #fff;
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .3);
+    }
     .rsv-pub-toggle {
       position: absolute;
       left: 6px;
@@ -891,7 +906,7 @@
   </div>
 
   <!-- 📅 손님 🗓️ 시장조사 예약 박스가 있을 때만 하단 바 위에 뜨는 [예약 신청하기 (N박스)] 버튼 -->
-  <button type="button" id="guestRsvApplyFab" style="display:none;position:fixed;left:12px;right:12px;bottom:160px;z-index:60;max-width:520px;margin:0 auto;padding:13px 14px;border-radius:14px;border:2px solid #fbbf24;background:#d97706;color:#fff;font-size:15px;font-weight:900;cursor:pointer;box-shadow:0 10px 24px rgba(180,83,9,.35);letter-spacing:-0.02em;">📅 예약 신청하기 (0박스)</button>
+  <button type="button" id="guestRsvApplyFab" style="display:none;position:fixed;left:12px;right:12px;bottom:160px;z-index:60;max-width:520px;margin:0 auto;padding:13px 14px;border-radius:14px;border:2px solid #0f172a;background:#0f172a;color:#fff;font-size:15px;font-weight:900;cursor:pointer;box-shadow:0 8px 20px rgba(15,23,42,.25);letter-spacing:-0.02em;">📅 예약 신청하기 (0박스)</button>
 
   <div class="cart-bar" id="cartBar">
     <div class="cat-tabs" id="prodCatTabs">
@@ -7377,13 +7392,14 @@
           const badgeEl = document.getElementById("rsvGuestStateBadge");
           if (badgeEl) {
             const nextCount = getMergedProducts().filter(function (x) { return String((x && x.category) || "").trim() === "예약방" && x.rsvPublic === true; }).length;
-            badgeEl.textContent = nextCount > 0 ? ("● 손님 공개 " + nextCount + "개") : "공개 상품 0개";
+            badgeEl.textContent = nextCount > 0 ? ("공개 " + nextCount) : "공개 0";
             badgeEl.title = nextCount > 0 ? ("공개 상품 " + nextCount + "개가 손님 시장조사 탭과 예약주문서에 보입니다") : "공개 상품이 없어 손님 시장조사 탭이 숨겨집니다";
             badgeEl.style.color = nextCount > 0 ? "#166534" : "#64748b";
             badgeEl.style.background = nextCount > 0 ? "#dcfce7" : "#f1f5f9";
             badgeEl.style.borderColor = nextCount > 0 ? "#86efac" : "#cbd5e1";
           }
         } catch (_) {}
+        refreshRsvAdminFilterCounts();
         if (kvFailed || !pubOk) {
           showToast("⚠️ " + (nextPub ? "공개" : "비공개") + "로 바꿨지만 서버 반영을 다시 시도 중이에요", 2600);
         } else {
@@ -7425,11 +7441,13 @@
           el.setAttribute("aria-label", next ? "텀블러 체크됨 · 누르면 해제" : "텀블러로 체크하기");
           el.setAttribute("title", next ? "텀블러 체크됨 · 누르면 해제" : "텀블러로 체크");
         }
+        refreshRsvAdminFilterCounts();
         if (kvFailed || !pubOk) {
           showToast("⚠️ 텀블러를 바꿨지만 서버 반영을 다시 시도 중이에요", 2600);
         } else {
           showToast(next ? "🥤 텀블러로 체크했어요" : "텀블러 체크를 해제했어요", 1800);
         }
+        if (adminRsvTumblerOnly) { try { render(); } catch (_) {} }
       } catch (_) {
         showToast("⚠️ 텀블러 저장에 실패했어요", 2400);
       } finally {
@@ -7437,6 +7455,17 @@
       }
     }
     window.__toggleReserveTumbler = toggleReserveTumbler;
+    // 🔢 관리자 시장조사 필터 버튼 개수 즉시 갱신 (전체 N · 텀블러 N)
+    function refreshRsvAdminFilterCounts() {
+      try {
+        const all = getMergedProducts().filter(function (x) { return String((x && x.category) || "").trim() === "예약방"; });
+        const aBtn = document.querySelector('[data-rsv-admin-filter="all"]');
+        const tBtn = document.querySelector('[data-rsv-admin-filter="tumbler"]');
+        if (aBtn) aBtn.textContent = "전체 (" + all.length + ")";
+        if (tBtn) tBtn.textContent = "🥤 텀블러 (" + all.filter(function (x) { return x.isTumbler === true; }).length + ")";
+      } catch (_) {}
+    }
+    window.__refreshRsvAdminFilterCounts = refreshRsvAdminFilterCounts;
     function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree, imgs, spec, halfBoxQty, category, costPrice, costEntered, priceEntered, reserveNote, rsvPublic, priceManual, reserveCapacity, isTumbler) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
@@ -9026,11 +9055,13 @@
       saveRsvCartToStorage();
       try {
         const sel = (window.CSS && CSS.escape) ? CSS.escape(id) : id;
-        document.querySelectorAll('[data-guest-rsv-qty="' + sel + '"]').forEach(function (el) { el.textContent = next + "박스"; });
-        document.querySelectorAll('[data-guest-rsv-minus="' + sel + '"]').forEach(function (el) { el.disabled = next <= 0; el.style.opacity = next <= 0 ? "0.45" : "1"; });
+        document.querySelectorAll('[data-guest-rsv-qty="' + sel + '"]').forEach(function (el) { el.textContent = next + "박스"; el.style.color = next > 0 ? "#2563eb" : "#0f172a"; });
+        document.querySelectorAll('[data-guest-rsv-minus="' + sel + '"]').forEach(function (el) { el.disabled = next <= 0; el.style.opacity = next <= 0 ? "0.35" : "1"; el.style.color = next > 0 ? "#2563eb" : "#1e293b"; });
+        document.querySelectorAll('[data-guest-rsv-plus="' + sel + '"]').forEach(function (el) { el.style.color = next > 0 ? "#2563eb" : "#1e293b"; });
+        document.querySelectorAll('[data-guest-rsv-qty-row="' + sel + '"]').forEach(function (el) { el.style.background = next > 0 ? "#eff6ff" : "#f3f4f6"; });
         document.querySelectorAll('[data-guest-market-tile="' + sel + '"]').forEach(function (tile) {
-          tile.style.borderColor = next > 0 ? "#f59e0b" : "#fde68a";
-          tile.style.boxShadow = next > 0 ? "0 0 0 2.5px #f59e0b, 0 4px 14px rgba(180,83,9,0.28)" : "0 2px 8px rgba(180,83,9,0.12)";
+          tile.style.borderColor = next > 0 ? "#2563eb" : "#e5e7eb";
+          tile.style.boxShadow = next > 0 ? "0 0 0 1.5px #2563eb" : "0 2px 8px rgba(15,23,42,0.05)";
         });
       } catch (_) {}
       try { updateCartBar(); } catch (_) {}
@@ -9043,34 +9074,37 @@
     let guestMarketTumblerOnly = false;
     function renderGuestMarketTab(items) {
       const allList = Array.isArray(items) ? items : [];
+      const tumblerTotal = allList.filter(function (p) { return p && p.isTumbler === true; }).length;
       const list = guestMarketTumblerOnly ? allList.filter(function (p) { return p && p.isTumbler === true; }) : allList;
       const fmtWon = (n) => Math.round(Number(n) || 0).toLocaleString("ko-KR") + "원";
       const qTrim = String(searchQ || "").trim().toLowerCase();
       const visible = !qTrim ? list : list.filter(function (p) {
         return (String(p.title || "") + " " + String(p.reserveNote || "") + " " + String(p.capacity || "") + " " + String(p.id || "")).toLowerCase().indexOf(qTrim) >= 0;
       });
-      const chipBase = "flex:0 0 auto;padding:5px 11px;border-radius:999px;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;";
+      const chipBase = "flex:0 0 auto;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;letter-spacing:-0.02em;border:1px solid #e2e8f0;";
       const allChipStyle = guestMarketTumblerOnly
-        ? (chipBase + "border:1.5px solid #fcd34d;background:#fff;color:#92400e;")
-        : (chipBase + "border:1.5px solid #b45309;background:#b45309;color:#fff;");
+        ? (chipBase + "background:#f8fafc;color:#475569;")
+        : (chipBase + "background:#0f172a;border-color:#0f172a;color:#fff;");
       const tumblerChipStyle = guestMarketTumblerOnly
-        ? (chipBase + "border:1.5px solid #2563eb;background:#2563eb;color:#fff;")
-        : (chipBase + "border:1.5px solid #fcd34d;background:#fff;color:#92400e;");
-      let html = `<div id="guestMarketWrap" style="display:flex;flex-direction:column;gap:8px;">
-        <div id="guestMarketTopBar" style="display:flex;flex-direction:column;gap:6px;background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:6px 8px;">
-          <div style="font-size:12px;font-weight:900;color:#b91c1c;line-height:1.3;min-width:0;white-space:nowrap;letter-spacing:-0.03em;">⚠️ 가격변동 있을 수 있습니다.</div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:nowrap;">
-            <button type="button" id="guestMarketBackAllBtn" aria-label="일반 상품 주문으로 돌아가기" style="flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:3px;padding:6px 9px;border-radius:9px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;">🛒 일반 상품 보기</button>
-            <button type="button" id="guestMarketMyRsvBtn" style="flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:3px;padding:6px 9px;border-radius:9px;border:1.5px solid #fcd34d;background:#fffbeb;color:#92400e;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;">📋 내 예약 조회</button>
+        ? (chipBase + "background:#0f172a;border-color:#0f172a;color:#fff;")
+        : (chipBase + "background:#f8fafc;color:#475569;");
+      let html = `<div id="guestMarketWrap" style="display:flex;flex-direction:column;gap:10px;">
+        <div id="guestMarketTopBar" style="display:flex;flex-direction:column;gap:8px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:10px 12px;box-shadow:0 2px 8px rgba(15,23,42,0.04);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:nowrap;min-width:0;">
+            <span style="font-size:11.5px;font-weight:600;color:#64748b;line-height:1.3;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-0.02em;">※ 가격은 입고 시 변동될 수 있습니다.</span>
+            <button type="button" id="guestMarketMyRsvBtn" style="flex:0 0 auto;padding:5px 10px;border-radius:999px;border:1px solid #e2e8f0;background:#fff;color:#334155;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;letter-spacing:-0.02em;">내 예약 조회</button>
           </div>
-          <div id="guestMarketFilterRow" style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;">
-            <button type="button" data-guest-market-filter="all" aria-pressed="${guestMarketTumblerOnly ? 'false' : 'true'}" style="${allChipStyle}">전체</button>
-            <button type="button" data-guest-market-filter="tumbler" aria-pressed="${guestMarketTumblerOnly ? 'true' : 'false'}" style="${tumblerChipStyle}">🥤 텀블러</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:nowrap;">
+            <div id="guestMarketFilterRow" style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;">
+              <button type="button" data-guest-market-filter="all" aria-pressed="${guestMarketTumblerOnly ? 'false' : 'true'}" style="${allChipStyle}">전체 (${allList.length})</button>
+              <button type="button" data-guest-market-filter="tumbler" aria-pressed="${guestMarketTumblerOnly ? 'true' : 'false'}" style="${tumblerChipStyle}">🥤 텀블러 (${tumblerTotal})</button>
+            </div>
+            <button type="button" id="guestMarketBackAllBtn" aria-label="일반 상품 주문으로 돌아가기" style="flex:0 0 auto;padding:5px 9px;border-radius:999px;border:1px solid #e2e8f0;background:#fff;color:#334155;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;letter-spacing:-0.02em;">일반 상품</button>
           </div>
         </div>`;
       if (!visible.length) {
         const emptyTxt = qTrim ? "검색 결과가 없습니다" : (guestMarketTumblerOnly ? "텀블러로 체크된 상품이 아직 없어요." : "공개된 시장조사 상품이 없습니다");
-        html += `<div style="padding:24px 12px;text-align:center;font-size:13px;font-weight:800;color:#64748b;background:#fffbeb;border:1px dashed #fcd34d;border-radius:12px;">${emptyTxt}</div>`;
+        html += `<div style="padding:24px 12px;text-align:center;font-size:13px;font-weight:700;color:#64748b;background:#fff;border:1px solid #e5e7eb;border-radius:14px;">${emptyTxt}</div>`;
       } else {
         html += `<div id="guestMarketGrid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch;">`;
         visible.forEach(function (p, idx) {
@@ -9090,24 +9124,26 @@
           const caption = priceTxt + (boxN > 0 ? " · 📦 1박스 " + boxN + "개" : "") + (capTxt ? " · 용량 " + capTxt : "") + (noteTxt ? " · 📝 " + noteTxt : "") + " · 입고 시 가격이 변동될 수 있어요";
           const img = String(p.img || "");
           const hay = (String(p.title || "") + " " + String(p.reserveNote || "") + " " + String(p.capacity || "") + " " + String(p.id || "")).toLowerCase();
-          html += `<div data-guest-market-tile="${escapeHtml(p.id)}" data-search="${escapeHtml(hay)}" style="position:relative;display:flex;flex-direction:column;width:100%;min-width:0;border-radius:12px;overflow:hidden;background:#fffbeb;border:1.5px solid ${pickedBoxes > 0 ? '#f59e0b' : '#fde68a'};box-shadow:${pickedBoxes > 0 ? '0 0 0 2.5px #f59e0b, 0 4px 14px rgba(180,83,9,0.28)' : '0 2px 8px rgba(180,83,9,0.12)'};">
-            <div style="position:relative;flex:0 0 auto;width:100%;aspect-ratio:1/1;overflow:hidden;background:#fffbeb;">
+          html += `<div data-guest-market-tile="${escapeHtml(p.id)}" data-search="${escapeHtml(hay)}" style="position:relative;display:flex;flex-direction:column;width:100%;min-width:0;border-radius:14px;overflow:hidden;background:#fff;border:1px solid ${pickedBoxes > 0 ? '#2563eb' : '#e5e7eb'};box-shadow:${pickedBoxes > 0 ? '0 0 0 1.5px #2563eb' : '0 2px 8px rgba(15,23,42,0.05)'};">
+            <div style="position:relative;flex:0 0 auto;width:100%;aspect-ratio:1/1;overflow:hidden;background:#f1f5f9;">
               <button type="button" data-guest-market-zoom="1" data-src="${escapeHtml(img)}" data-caption="${escapeHtml(caption)}" aria-label="${escapeHtml(p.title)} 사진 크게 보기" style="display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:zoom-in;overflow:hidden;-webkit-tap-highlight-color:transparent;">
-                ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(p.title)}" loading="${idx < 6 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#92400e;padding:4px;">사진 없음</span>`}
+                ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(p.title)}" loading="${idx < 6 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#94a3b8;padding:4px;">사진 없음</span>`}
               </button>
-              <button type="button" data-rsv-guest-vote="${escapeHtml(p.id)}" data-rsv-vote-btn="1" class="rsv-vote-btn${voted ? ' voted' : ''}" aria-pressed="${voted ? 'true' : 'false'}" aria-label="👍 투표 ${voteN}표${voted ? ' · 내가 투표함 (다시 누르면 취소)' : ' · 누르면 추천 +1'}" title="${voted ? '내가 투표함 · 다시 누르면 취소' : '누르면 추천 +1, 다시 누르면 취소'}">👍 ${voteN}</button>
+              <button type="button" data-rsv-guest-vote="${escapeHtml(p.id)}" data-rsv-vote-btn="1" class="rsv-vote-btn guest-modern-vote${voted ? ' voted' : ''}" aria-pressed="${voted ? 'true' : 'false'}" aria-label="👍 투표 ${voteN}표${voted ? ' · 내가 투표함 (다시 누르면 취소)' : ' · 누르면 추천 +1'}" title="${voted ? '내가 투표함 · 다시 누르면 취소' : '누르면 추천 +1, 다시 누르면 취소'}">👍 ${voteN}</button>
             </div>
-            <div style="flex:1 1 auto;background:#fff;border-top:1px solid #fde68a;padding:5px 6px;display:flex;flex-direction:column;align-items:stretch;gap:3px;">
-              <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:4px;min-width:0;">
-                <div style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;max-width:100%;box-sizing:border-box;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;${hasBoxQty ? '' : 'visibility:hidden;'}">📦 1박스 ${boxN}개</div>
-                <div style="flex:0 0 auto;white-space:nowrap;background:rgba(15,23,42,0.68);color:${priceUnknown ? 'rgba(255,255,255,0.78)' : '#fff'};padding:1px 7px;border-radius:999px;font-size:11.5px;font-weight:900;line-height:1.35;letter-spacing:-0.02em;box-shadow:0 1px 4px rgba(0,0,0,0.18);">${escapeHtml(priceTxt)}</div>
+            <div style="flex:1 1 auto;background:#fff;padding:8px 8px 8px;display:flex;flex-direction:column;align-items:stretch;gap:5px;">
+              <div style="display:flex;align-items:center;justify-content:flex-start;gap:4px;min-width:0;flex-wrap:nowrap;">
+                <div style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;box-sizing:border-box;border-radius:999px;padding:2px 6px;font-size:9.5px;font-weight:800;line-height:1.3;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#f1f5f9;border:0;color:#475569;${hasBoxQty ? '' : 'visibility:hidden;'}">📦 1박스 ${boxN}개</div>
+                ${capTxt ? `<div data-guest-market-cap="1" title="용량: ${escapeHtml(capTxt)}" style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;box-sizing:border-box;border-radius:999px;padding:2px 6px;font-size:9.5px;font-weight:800;line-height:1.3;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#f1f5f9;border:0;color:#475569;">용량 ${escapeHtml(capTxt)}</div>` : ""}
               </div>
-              ${capTxt ? `<div data-guest-market-cap="1" title="용량: ${escapeHtml(capTxt)}" style="align-self:flex-start;max-width:100%;box-sizing:border-box;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;">용량 ${escapeHtml(capTxt)}</div>` : ""}
-              <div title="${escapeHtml(noteTxt)}" style="align-self:stretch;min-width:0;min-height:17px;font-size:11px;font-weight:700;line-height:1.3;letter-spacing:-0.02em;color:#334155;"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${noteTxt ? '📝 ' + escapeHtml(noteTxt) : ''}</span></div>
-              <div data-rsv-qty-row="1" style="margin-top:2px;display:flex;align-items:center;justify-content:space-between;gap:4px;background:#fffbeb;border:1.5px solid #fcd34d;border-radius:9px;padding:3px 4px;">
-                <button type="button" data-guest-rsv-minus="${escapeHtml(p.id)}" ${pickedBoxes <= 0 ? 'disabled' : ''} aria-label="박스 빼기" style="flex:0 0 auto;width:34px;height:32px;border-radius:8px;border:1.5px solid #fcd34d;background:#fff;color:#92400e;font-size:18px;font-weight:900;line-height:1;cursor:pointer;${pickedBoxes <= 0 ? 'opacity:0.45;' : ''}">−</button>
-                <span data-guest-rsv-qty="${escapeHtml(p.id)}" style="flex:1 1 auto;min-width:0;text-align:center;font-size:12.5px;font-weight:900;color:#92400e;white-space:nowrap;">${pickedBoxes}박스</span>
-                <button type="button" data-guest-rsv-plus="${escapeHtml(p.id)}" aria-label="박스 추가" style="flex:0 0 auto;width:34px;height:32px;border-radius:8px;border:1.5px solid #f59e0b;background:#fef3c7;color:#92400e;font-size:18px;font-weight:900;line-height:1;cursor:pointer;">+</button>
+              <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:4px;min-width:0;">
+                <div title="${escapeHtml(noteTxt)}" style="flex:1 1 auto;min-width:0;min-height:16px;font-size:11px;font-weight:600;line-height:1.3;letter-spacing:-0.02em;color:#64748b;"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${noteTxt ? escapeHtml(noteTxt) : ''}</span></div>
+                <div style="flex:0 0 auto;white-space:nowrap;${priceUnknown ? 'color:#64748b;font-size:12.5px;font-weight:600;' : 'color:#0f172a;font-size:14px;font-weight:800;'}line-height:1.2;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;">${escapeHtml(priceTxt)}</div>
+              </div>
+              <div data-guest-rsv-qty-row="${escapeHtml(p.id)}" style="margin-top:1px;display:flex;align-items:center;justify-content:space-between;gap:4px;background:${pickedBoxes > 0 ? '#eff6ff' : '#f3f4f6'};border:0;border-radius:10px;height:34px;padding:0 3px;box-sizing:border-box;">
+                <button type="button" data-guest-rsv-minus="${escapeHtml(p.id)}" ${pickedBoxes <= 0 ? 'disabled' : ''} aria-label="박스 빼기" style="flex:0 0 auto;width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:${pickedBoxes > 0 ? '#2563eb' : '#1e293b'};font-size:18px;font-weight:700;line-height:1;cursor:pointer;${pickedBoxes <= 0 ? 'opacity:0.35;' : ''}">−</button>
+                <span data-guest-rsv-qty="${escapeHtml(p.id)}" style="flex:1 1 auto;min-width:0;text-align:center;font-size:12.5px;font-weight:800;color:${pickedBoxes > 0 ? '#2563eb' : '#0f172a'};white-space:nowrap;">${pickedBoxes}박스</span>
+                <button type="button" data-guest-rsv-plus="${escapeHtml(p.id)}" aria-label="박스 추가" style="flex:0 0 auto;width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:${pickedBoxes > 0 ? '#2563eb' : '#1e293b'};font-size:18px;font-weight:700;line-height:1;cursor:pointer;">+</button>
               </div>
             </div>
           </div>`;
@@ -9237,8 +9273,11 @@
       if (isReserveTab) {
         const rsvF = getRsvFormula();
         // 📊 실제 공개 상태 — 공개 상품이 1개 이상이면 '● 손님 공개 N개'(초록), 0개면 '공개 상품 0개'(회색)
-        const rsvPubCount = getMergedProducts().filter(p => String((p && p.category) || "").trim() === "예약방" && p.rsvPublic === true).length;
-        const rsvGuestBadge = rsvPubCount > 0 ? ("● 손님 공개 " + rsvPubCount + "개") : "공개 상품 0개";
+        const rsvAllProds = getMergedProducts().filter(p => String((p && p.category) || "").trim() === "예약방");
+        const rsvAllCount = rsvAllProds.length;
+        const rsvTumblerCount = rsvAllProds.filter(p => p.isTumbler === true).length;
+        const rsvPubCount = rsvAllProds.filter(p => p.rsvPublic === true).length;
+        const rsvGuestBadge = rsvPubCount > 0 ? ("공개 " + rsvPubCount) : "공개 0";
         const rsvBadgeOn = rsvPubCount > 0;
         const rsvChipBase = "flex:0 0 auto;padding:4px 11px;border-radius:999px;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;";
         const rsvAllChipStyle = adminRsvTumblerOnly ? (rsvChipBase + "border:1.5px solid #fcd34d;background:#fff;color:#92400e;") : (rsvChipBase + "border:1.5px solid #b45309;background:#b45309;color:#fff;");
@@ -9250,15 +9289,15 @@
             <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">이익<input type="number" id="rsvFormulaMargin" inputmode="decimal" step="0.1" min="0" max="99" value="${escapeHtml(String(rsvF.marginPct))}" style="width:32px;padding:3px 2px;border:1.5px solid #fcd34d;border-radius:7px;font-size:11px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" />%</label>
             <button type="button" id="rsvFormulaSaveBtn" style="margin-left:auto;padding:4px 8px;border-radius:8px;border:0;background:#d97706;color:#fff;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap;">변경</button>
           </div>
-          <div style="display:flex;align-items:center;gap:4px;flex-wrap:nowrap;white-space:nowrap;">
-            <span id="rsvGuestStateBadge" title="${rsvBadgeOn ? ('공개 상품 ' + rsvPubCount + '개가 손님 시장조사 탭과 예약주문서에 보입니다') : '공개 상품이 없어 손님 시장조사 탭이 숨겨집니다'}" style="flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:10.5px;font-weight:900;color:${rsvBadgeOn ? '#166534' : '#64748b'};background:${rsvBadgeOn ? '#dcfce7' : '#f1f5f9'};border:1px solid ${rsvBadgeOn ? '#86efac' : '#cbd5e1'};border-radius:999px;padding:3px 6px;white-space:nowrap;letter-spacing:-0.03em;">${rsvGuestBadge}</span>
-            <button type="button" id="rsvGuestPreviewBtn" aria-label="손님 화면 미리보기" title="손님 화면 미리보기" style="flex:0 0 auto;padding:4px 6px;border-radius:8px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:10.5px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;">👀 미리보기</button>
-            <button type="button" id="rsvCopyFormLinkBtn" aria-label="예약주문서 링크 복사" title="예약주문서 링크 복사" style="flex:0 0 auto;padding:4px 6px;border-radius:8px;border:1.5px solid #86efac;background:#f0fdf4;color:#166534;font-size:10.5px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;">📋 링크</button>
-            <button type="button" id="rsvOrderMgrBtn" aria-label="예약 주문 관리" title="예약 주문 관리" style="flex:0 0 auto;padding:4px 6px;border-radius:8px;border:1.5px solid #c4b5fd;background:#f5f3ff;color:#6d28d9;font-size:10.5px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;">📦 예약관리</button>
+          <div style="display:flex;align-items:center;gap:3px;flex-wrap:nowrap;white-space:nowrap;min-width:0;">
+            <span id="rsvGuestStateBadge" title="${rsvBadgeOn ? ('공개 상품 ' + rsvPubCount + '개가 손님 시장조사 탭과 예약주문서에 보입니다') : '공개 상품이 없어 손님 시장조사 탭이 숨겨집니다'}" style="flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:10px;font-weight:900;color:${rsvBadgeOn ? '#166534' : '#64748b'};background:${rsvBadgeOn ? '#dcfce7' : '#f1f5f9'};border:1px solid ${rsvBadgeOn ? '#86efac' : '#cbd5e1'};border-radius:999px;padding:3px 5px;white-space:nowrap;letter-spacing:-0.03em;">${rsvGuestBadge}</span>
+            <button type="button" id="rsvGuestPreviewBtn" aria-label="손님 화면 미리보기" title="손님 화면 미리보기" style="flex:0 0 auto;padding:3px 5px;border-radius:8px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;">👀 미리보기</button>
+            <button type="button" id="rsvCopyFormLinkBtn" aria-label="예약주문서 링크 복사" title="예약주문서 링크 복사" style="flex:0 0 auto;padding:3px 5px;border-radius:8px;border:1.5px solid #86efac;background:#f0fdf4;color:#166534;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;">📋 링크</button>
+            <button type="button" id="rsvOrderMgrBtn" aria-label="예약 주문 관리" title="예약 주문 관리" style="flex:0 0 auto;padding:3px 5px;border-radius:8px;border:1.5px solid #c4b5fd;background:#f5f3ff;color:#6d28d9;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;">📦 예약관리</button>
           </div>
           <div id="rsvAdminFilterRow" style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;">
-            <button type="button" data-rsv-admin-filter="all" aria-pressed="${adminRsvTumblerOnly ? 'false' : 'true'}" style="${rsvAllChipStyle}">전체</button>
-            <button type="button" data-rsv-admin-filter="tumbler" aria-pressed="${adminRsvTumblerOnly ? 'true' : 'false'}" style="${rsvTumblerChipStyle}">🥤 텀블러</button>
+            <button type="button" data-rsv-admin-filter="all" aria-pressed="${adminRsvTumblerOnly ? 'false' : 'true'}" style="${rsvAllChipStyle}">전체 (${rsvAllCount})</button>
+            <button type="button" data-rsv-admin-filter="tumbler" aria-pressed="${adminRsvTumblerOnly ? 'true' : 'false'}" style="${rsvTumblerChipStyle}">🥤 텀블러 (${rsvTumblerCount})</button>
           </div>
         </div>`;
       }
@@ -9374,16 +9413,16 @@
                 <button type="button" data-rsv-edit="${escapeHtml(p.id)}" aria-label="시장조사 상품 수정" style="position:absolute;right:8px;top:8px;z-index:4;width:34px;height:34px;border:0;border-radius:999px;background:rgba(15,23,42,0.42);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.25);">✏️</button>
                 </div>
                 <div data-rsv-info="1" style="flex:1 1 auto;background:#fff;border-top:1px solid #fde68a;padding:5px 6px;display:flex;flex-direction:column;align-items:stretch;gap:2px;">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;">
-                    <div data-rsv-boxqty="${rsvBoxN}" title="한 박스에 ${rsvBoxN}개" style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;max-width:100%;box-sizing:border-box;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;${rsvBoxN > 0 ? '' : 'visibility:hidden;'}">📦 1박스 ${rsvBoxN}개</div>
-                    <div style="flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;">
-                      <span data-rsv-cost="1" title="원가(¥)" style="font-size:10.5px;font-weight:800;line-height:1.2;color:#64748b;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;white-space:nowrap;">${escapeHtml(rsvCostText)}</span>
-                    </div>
+                  <div style="display:flex;align-items:center;justify-content:flex-start;gap:3px;min-width:0;flex-wrap:nowrap;">
+                    <div data-rsv-boxqty="${rsvBoxN}" title="한 박스에 ${rsvBoxN}개" style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;box-sizing:border-box;border-radius:999px;padding:1px 5px;font-size:10px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;${rsvBoxN > 0 ? '' : 'visibility:hidden;'}">📦 1박스 ${rsvBoxN}개</div>
+                    ${rsvCapText ? `<div data-rsv-cap="1" title="용량: ${escapeHtml(rsvCapText)}" style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;box-sizing:border-box;border-radius:999px;padding:1px 5px;font-size:10px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;">용량 ${escapeHtml(rsvCapText)}</div>` : ""}
                   </div>
-                  ${rsvCapText ? `<div data-rsv-cap="1" title="용량: ${escapeHtml(rsvCapText)}" style="align-self:flex-start;max-width:100%;box-sizing:border-box;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;">용량 ${escapeHtml(rsvCapText)}</div>` : ""}
                   <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:4px;min-width:0;">
                     <div data-rsv-note="1" title="${escapeHtml(rsvNoteText)}" style="flex:1 1 auto;min-width:0;min-height:17px;font-size:11px;font-weight:700;line-height:1.3;letter-spacing:-0.02em;color:#334155;"><span data-rsv-note-text="1" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${rsvNoteText ? '📝 ' + escapeHtml(rsvNoteText) : ''}</span></div>
-                    <div data-rsv-sale="1" style="flex:0 0 auto;white-space:nowrap;font-weight:900;font-size:11.5px;line-height:1.2;letter-spacing:-0.035em;font-variant-numeric:tabular-nums;${rsvIsManualPrice ? 'background:#1d4ed8;color:#fff;padding:1px 7px;border-radius:999px;box-shadow:0 1px 4px rgba(29,78,216,0.28);' : ('color:' + (rsvSaleUnknown ? '#94a3b8' : '#0f172a') + ';')}">${escapeHtml(rsvSaleText)}</div>
+                    <div style="flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:1px;white-space:nowrap;">
+                      <span data-rsv-cost="1" title="원가(¥)" style="font-size:10px;font-weight:800;line-height:1.2;color:#64748b;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;white-space:nowrap;">${escapeHtml(rsvCostText)}</span>
+                      <div data-rsv-sale="1" style="flex:0 0 auto;white-space:nowrap;font-weight:900;font-size:11px;line-height:1.2;letter-spacing:-0.035em;font-variant-numeric:tabular-nums;${rsvIsManualPrice ? 'background:#1d4ed8;color:#fff;padding:1px 6px;border-radius:999px;box-shadow:0 1px 4px rgba(29,78,216,0.28);' : ('color:' + (rsvSaleUnknown ? '#94a3b8' : '#0f172a') + ';')}">${escapeHtml(rsvSaleText)}</div>
+                    </div>
                   </div>
                 </div>
               </div>`;
@@ -25001,12 +25040,14 @@
                 <span data-rsv-guest-vote="${escapeHtml(String(p.id))}" aria-label="손님 투표 ${voteN}표 (읽기 전용)" title="손님 투표 ${voteN}표 (읽기 전용)" style="position:absolute;right:5px;bottom:5px;z-index:4;display:inline-flex;align-items:center;gap:2px;border-radius:999px;padding:2px 7px;font-size:12px;font-weight:900;line-height:1.25;letter-spacing:-0.02em;white-space:nowrap;background:#fef3c7;border:1.5px solid #f59e0b;color:#92400e;box-shadow:0 2px 6px rgba(0,0,0,0.18);pointer-events:none;user-select:none;-webkit-user-select:none;">👍 ${voteN}</span>
               </div>
               <div data-rsv-info="1" style="flex:1 1 auto;background:#fff;border-top:1px solid #fde68a;padding:5px 6px;display:flex;flex-direction:column;align-items:stretch;gap:2px;">
-                <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:4px;min-width:0;">
-                  <div title="한 박스에 ${boxN}개" style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;max-width:100%;box-sizing:border-box;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;${boxN > 0 ? '' : 'visibility:hidden;'}">📦 1박스 ${boxN}개</div>
-                  <div data-rsv-gp-price="1" style="flex:0 0 auto;white-space:nowrap;background:rgba(15,23,42,0.68);color:${priceUnknown ? 'rgba(255,255,255,0.78)' : '#fff'};padding:1px 7px;border-radius:999px;font-size:11.5px;font-weight:900;line-height:1.35;letter-spacing:-0.02em;box-shadow:0 1px 4px rgba(0,0,0,0.18);">${escapeHtml(priceTxt)}</div>
+                <div style="display:flex;align-items:center;justify-content:flex-start;gap:3px;min-width:0;flex-wrap:nowrap;">
+                  <div title="한 박스에 ${boxN}개" style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;box-sizing:border-box;border-radius:999px;padding:1px 5px;font-size:10px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;${boxN > 0 ? '' : 'visibility:hidden;'}">📦 1박스 ${boxN}개</div>
+                  ${capTxt ? `<div data-rsv-gp-cap="1" title="용량: ${escapeHtml(capTxt)}" style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;box-sizing:border-box;border-radius:999px;padding:1px 5px;font-size:10px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;">용량 ${escapeHtml(capTxt)}</div>` : ""}
                 </div>
-                ${capTxt ? `<div data-rsv-gp-cap="1" title="용량: ${escapeHtml(capTxt)}" style="align-self:flex-start;max-width:100%;box-sizing:border-box;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;">용량 ${escapeHtml(capTxt)}</div>` : ""}
-                <div title="${escapeHtml(noteTxt)}" style="align-self:stretch;min-width:0;min-height:17px;font-size:11px;font-weight:700;line-height:1.3;letter-spacing:-0.02em;color:#334155;"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${noteTxt ? '📝 ' + escapeHtml(noteTxt) : ''}</span></div>
+                <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:4px;min-width:0;">
+                  <div title="${escapeHtml(noteTxt)}" style="flex:1 1 auto;min-width:0;min-height:17px;font-size:11px;font-weight:700;line-height:1.3;letter-spacing:-0.02em;color:#334155;"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${noteTxt ? '📝 ' + escapeHtml(noteTxt) : ''}</span></div>
+                  <div data-rsv-gp-price="1" style="flex:0 0 auto;white-space:nowrap;background:rgba(15,23,42,0.68);color:${priceUnknown ? 'rgba(255,255,255,0.78)' : '#fff'};padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:900;line-height:1.35;letter-spacing:-0.02em;box-shadow:0 1px 4px rgba(0,0,0,0.18);">${escapeHtml(priceTxt)}</div>
+                </div>
               </div>
             </div>`;
           }).join("");
