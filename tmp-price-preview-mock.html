@@ -23924,7 +23924,10 @@
       itemBlocks.forEach(function (b) { totalBoxes += b.boxes; if (b.estPrice > 0) { hasPriced = true; estTotal += b.estPrice * b.boxes; } });
       const whenTxt = ((typeof displayKst24 === "function" ? displayKst24(o.createdAt) : "") || String(o.createdAt || "")).trim() || "-";
       const nameTxt = String(o.name || "").trim() || "(이름 없음)";
-      const phoneTxt = ((typeof displayPhone === "function" ? displayPhone(o.phone) : "") || String(o.phone || "")).trim() || "-";
+      const phoneRaw = ((typeof displayPhone === "function" ? displayPhone(o.phone) : "") || String(o.phone || "")).trim();
+      const phoneDigits = phoneRaw.replace(/\D/g, "");
+      const phoneTxt = phoneDigits.length === 11 ? phoneDigits.slice(0, 3) + "-" + phoneDigits.slice(3, 7) + "-" + phoneDigits.slice(7)
+        : (phoneDigits.length === 10 ? phoneDigits.slice(0, 3) + "-" + phoneDigits.slice(3, 6) + "-" + phoneDigits.slice(6) : (phoneRaw || "-"));
       const idTxt = String(o.id || "").trim() || "-";
       const statusTxt = String(o.status || "").trim();
       const memoLines = o.memo ? wrapLines("비고: " + String(o.memo), innerW, "18px 'Pretendard', sans-serif") : [];
