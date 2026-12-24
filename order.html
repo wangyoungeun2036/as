@@ -1060,7 +1060,7 @@
       </div>
       <div style="font-size:11.5px;font-weight:800;color:#92400e;background:#fffbeb;border:1px solid #fcd34d;border-radius:9px;padding:6px 8px;line-height:1.4;margin-bottom:8px;">
         만약 손님에게 열면 이렇게 보임 · 실제 손님에게는 아직 안 보여요<br>
-        <span style="color:#64748b;">손님 화면에는 사진과 예상 판매가만 보여요</span>
+        <span style="color:#64748b;">손님 화면에는 사진 · 예상 판매가 · 박스 수량 · 비고 · 투표 버튼이 보여요 (투표는 미리보기에서 눌리지 않아요)</span>
       </div>
       <div id="rsvGuestPreviewNotice"></div>
       <div id="rsvGuestPreviewGrid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;"></div>
@@ -6836,7 +6836,7 @@
     window.__rsvSortByPriceAsc = rsvSortByPriceAsc;
     // === 📤 예약주문서 공개 목록 게시 헬퍼 (공개 ORDER_PROD · ord_rsv_pub_list) ===
     //  · 손님용 reserve.html 이 읽는 유일한 공개 데이터입니다.
-    //  · 항목은 오직 { id, img, estPrice, boxQty, title } 최소 정보만 — 원가·도착가·수식·비고·RSV- 코드 절대 금지!
+    //  · 항목은 오직 { id, img, estPrice, boxQty, reserveNote, title } 최소 정보만 — 원가·도착가·수식·RSV- 코드 절대 금지!
     //  · guestOpen !== true 이면 items 는 항상 빈 배열 [] → 손님 화면은 "예약 준비 중" 안내만 표시됩니다.
     //  · ⚠️ 이번 배포에서는 자동 호출하지 않습니다 (실서버 ORDER_PROD 에 아무것도 쓰지 않음).
     function buildReservePublicCatalog(fOpt) {
@@ -6856,6 +6856,7 @@
             img: img,
             estPrice: estPrice,
             boxQty: Math.max(0, Math.round(Number(p.boxQty) || 0)),
+            reserveNote: String(p.reserveNote || "").trim(),
             title: String(p.title || "").trim() || "예약 상품"
           };
         });
@@ -23577,7 +23578,7 @@
     })();
 
     // === 👀 예약방 손님 화면 미리보기 (관리자 전용 테스트 · 실제 손님에게는 아직 안 보임) ===
-    //  · 예상 판매가(100원 반올림)와 사진만 노출 — 원가·도착가·수식·비고·투표·RSV- 코드는 절대 그리지 않습니다
+    //  · 예상 판매가(100원 반올림) · 사진 · 박스 수량 · 비고 · 손님 투표수(읽기 전용)만 노출 — 원가·도착가·수식·RSV- 코드는 절대 그리지 않습니다
     (function initRsvGuestPreview() {
       const modal = document.getElementById("rsvGuestPreviewModal");
       if (!modal) return;
@@ -23614,15 +23615,23 @@
             const res = rsvCalcEstimate(p.costPrice);
             const manualPrice = Math.max(0, Number(p.price) || 0);
             const priceTxt = res ? ("예상 " + fmtEstWon(res.estPrice)) : (manualPrice > 0 ? fmtEstWon(manualPrice) : "가격 미정");
-            const caption = priceTxt + " · 입고 시 변동 가능";
+            const boxN = Math.max(0, Math.round(Number(p.boxQty) || 0));
+            const noteTxt = String(p.reserveNote || "").trim();
+            const voteN = (typeof rsvGuestVoteCount === "function") ? rsvGuestVoteCount(p.id) : 0;
+            const caption = priceTxt + (boxN > 0 ? " · 📦 1박스 " + boxN + "개" : "") + (noteTxt ? " · 📝 " + noteTxt : "") + " · 입고 시 변동 가능";
             const img = (typeof getProdImgs === "function" ? getProdImgs(p) : [])[0] || p.img || "";
             return `<div style="border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;background:#fff;">
-              <button type="button" data-rsv-gp-zoom="1" data-src="${escapeHtml(img)}" data-caption="${escapeHtml(caption)}" aria-label="사진 크게 보기" style="display:block;width:100%;aspect-ratio:1/1;padding:0;border:0;background:#f1f5f9;cursor:zoom-in;overflow:hidden;">
-                ${img ? `<img src="${escapeHtml(img)}" alt="" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;color:#64748b;">사진 없음</span>`}
-              </button>
+              <div style="position:relative;">
+                <button type="button" data-rsv-gp-zoom="1" data-src="${escapeHtml(img)}" data-caption="${escapeHtml(caption)}" aria-label="사진 크게 보기" style="display:block;width:100%;aspect-ratio:1/1;padding:0;border:0;background:#f1f5f9;cursor:zoom-in;overflow:hidden;">
+                  ${img ? `<img src="${escapeHtml(img)}" alt="" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;color:#64748b;">사진 없음</span>`}
+                </button>
+                <span data-rsv-guest-vote="${escapeHtml(String(p.id))}" aria-label="손님 투표 ${voteN}표 (읽기 전용)" title="손님 투표 ${voteN}표 (읽기 전용)" style="position:absolute;right:6px;bottom:6px;z-index:3;display:inline-flex;align-items:center;gap:3px;padding:4px 10px;border-radius:999px;border:1.5px solid #d97706;background:rgba(255,251,235,0.97);color:#b45309;font-size:13.5px;font-weight:900;line-height:1.25;letter-spacing:-0.02em;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.24);pointer-events:none;user-select:none;-webkit-user-select:none;">👍 ${voteN}</span>
+              </div>
               <div style="padding:8px 6px 9px;text-align:center;">
                 <div style="font-size:15.5px;font-weight:900;color:${priceTxt === "가격 미정" ? '#64748b' : '#1d4ed8'};letter-spacing:-0.02em;white-space:nowrap;">${escapeHtml(priceTxt)}</div>
-                <div style="font-size:11px;font-weight:800;color:#64748b;margin-top:2px;white-space:nowrap;">입고 시 변동 가능</div>
+                ${boxN > 0 ? `<div style="display:inline-block;margin-top:4px;font-size:12px;font-weight:900;color:#b45309;background:#fef3c7;border:1px solid #fcd34d;border-radius:999px;padding:2px 8px;line-height:1.35;white-space:nowrap;">📦 1박스 ${boxN}개</div>` : ""}
+                ${noteTxt ? `<div style="margin:5px 2px 0;max-height:31px;overflow:hidden;text-align:left;"><span style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:11px;font-weight:800;color:#475569;line-height:1.4;word-break:break-word;">📝 ${escapeHtml(noteTxt)}</span></div>` : ""}
+                <div style="font-size:11px;font-weight:800;color:#64748b;margin-top:3px;white-space:nowrap;">입고 시 변동 가능</div>
               </div>
             </div>`;
           }).join("");
@@ -23641,6 +23650,9 @@
         showAll = false;
         renderPreview();
         modal.classList.add("open");
+        if (typeof loadRsvGuestVoteCounts === "function") {
+          loadRsvGuestVoteCounts(false, function () { try { refreshRsvGuestVoteDom(); } catch (_) {} });
+        }
       };
       if (closeBtn) closeBtn.onclick = closePreview;
       modal.addEventListener("click", (e) => { if (e.target === modal) closePreview(); });
