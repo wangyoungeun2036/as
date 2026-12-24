@@ -747,7 +747,7 @@
     }
     .rsv-topline { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; flex-wrap: nowrap; }
     .rsv-price-notice {
-      font-size: 11.5px; font-weight: 600; color: #64748b; letter-spacing: -.02em; line-height: 1.3;
+      font-size: 11px; font-weight: 600; color: #64748b; letter-spacing: -.02em; line-height: 1.3;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
     }
     .rsv-my-link {
@@ -801,8 +801,43 @@
     .tile.picked .qty-num { color: #2563eb; }
     .tile.picked .qty-btn, .tile.picked .qty-btn.plus { color: #2563eb; }
     .cart-sum .value.on { color: #2563eb; }
-    .apply-btn { background: #0f172a; box-shadow: 0 6px 16px rgba(15, 23, 42, .22); border-radius: 14px; }
-    .apply-btn:disabled { background: #cbd5e1; box-shadow: none; }
+    /* ✨ 예약 신청하기 버튼 — 1박스 이상 활성 상태일 때만 화려한 그라데이션·반짝임 (0박스 비활성은 차분한 연회색 유지) (20261224-15) */
+    @keyframes rsvApplyShimmer {
+      0% { transform: translateX(-130%) skewX(-20deg); opacity: 0; }
+      10% { opacity: .95; }
+      36% { transform: translateX(250%) skewX(-20deg); opacity: 0; }
+      100% { transform: translateX(250%) skewX(-20deg); opacity: 0; }
+    }
+    @keyframes rsvApplyGlow {
+      0%, 100% { box-shadow: 0 8px 20px rgba(124, 58, 237, .45), 0 0 0 1.5px rgba(236, 72, 153, .25), inset 0 1px 0 rgba(255, 255, 255, .35); }
+      50% { box-shadow: 0 10px 26px rgba(124, 58, 237, .62), 0 0 14px rgba(236, 72, 153, .45), inset 0 1px 0 rgba(255, 255, 255, .45); }
+    }
+    .apply-btn { position: relative; overflow: hidden; isolation: isolate; border-radius: 14px; }
+    .apply-btn::after {
+      content: "";
+      position: absolute;
+      top: -45%; bottom: -45%; left: 0; width: 42%;
+      background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .65) 50%, rgba(255, 255, 255, 0) 100%);
+      transform: translateX(-130%) skewX(-20deg);
+      animation: rsvApplyShimmer 2.6s ease-in-out infinite;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .apply-btn:not(:disabled) {
+      border: 1.5px solid rgba(255, 255, 255, .45);
+      background: linear-gradient(110deg, #2563eb 0%, #7c3aed 50%, #ec4899 100%);
+      color: #fff;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      text-shadow: 0 1px 2px rgba(15, 23, 42, .28);
+      animation: rsvApplyGlow 1.9s ease-in-out infinite;
+    }
+    .apply-btn:not(:disabled):active { transform: scale(0.98); filter: brightness(.96) saturate(1.06); }
+    .apply-btn:disabled { background: #cbd5e1; border: 1.5px solid transparent; box-shadow: none; color: #fff; animation: none; }
+    .apply-btn:disabled::after { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .apply-btn, .apply-btn::after { animation: none !important; }
+    }
     .closed-box { border: 1px solid #e5e7eb; box-shadow: 0 2px 8px rgba(15, 23, 42, .05); }
     .closed-box h2 { color: #0f172a; }
     .closed-box .closed-btns button.refresh { border-color: #0f172a; background: #0f172a; color: #fff; }
@@ -822,7 +857,10 @@
     <section id="viewCatalog">
       <div id="rsvTopCard" class="rsv-topcard hidden">
         <div class="rsv-topline">
-          <span id="priceNotice" class="rsv-price-notice">※ 가격은 입고 시 변동될 수 있습니다.</span>
+          <div style="min-width:0;flex:1 1 auto;display:flex;flex-direction:column;gap:2px;">
+            <span id="priceNotice" class="rsv-price-notice">※ 가격은 입고 시 변동될 수 있습니다.</span>
+            <span id="discountNotice" style="font-size:13px;font-weight:900;color:#e11d48;line-height:1.3;letter-spacing:-0.02em;white-space:nowrap;">🎉 예약주문 3% 할인</span>
+          </div>
           <button type="button" class="rsv-my-link" id="myReserveTabBtn">내 예약 조회</button>
         </div>
         <div class="rsv-topline2">
@@ -890,7 +928,7 @@
         <label for="applyMemo">메모 <span style="color:#94a3b8;font-weight:700;">(선택)</span></label>
         <textarea id="applyMemo" rows="2" maxlength="300" placeholder="요청사항이 있으면 적어 주세요"></textarea>
       </div>
-      <div class="modal-notice">예상가격이며 입고 시 환율·운임에 따라 변동될 수 있습니다. 선입금은 없습니다.</div>
+      <div class="modal-notice">※ 예상가격이며 입고 시 환율·운임에 따라 변동될 수 있습니다. 예약주문 시 3% 할인이 적용됩니다.</div>
       <div id="applyMsg" class="msg"></div>
       <div class="modal-btns">
         <button type="button" class="cancel" id="applyCancelBtn">취소</button>
@@ -915,7 +953,7 @@
         <a id="rsvReceiptDlLink" download="예약주문서_접수증.jpg" href="#" style="flex:1;text-decoration:none;display:flex;align-items:center;justify-content:center;padding:12px 10px;border-radius:12px;background:#1d4ed8;color:#fff;font-size:14px;font-weight:900;">📥 JPG 저장</a>
         <button type="button" id="rsvReceiptBottomCloseBtn" style="flex:1;padding:12px 10px;border-radius:12px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:14px;font-weight:900;">닫기</button>
       </div>
-      <div class="modal-notice" style="margin-top:10px;">예상가격이며 입고 시 환율·운임에 따라 변동될 수 있습니다. 선입금은 없습니다.</div>
+      <div class="modal-notice" style="margin-top:10px;">※ 예상가격이며 입고 시 환율·운임에 따라 변동될 수 있습니다. 예약주문 시 3% 할인이 적용됩니다.</div>
     </div>
   </div>
 
@@ -1276,11 +1314,44 @@
         updateBottomBar();
       }
 
+      // 🧮 예약 주문 합계·3% 할인 계산 (20261224-15) — 가격 확정 품목만 합산
+      //  · boxQty > 0 이면 개당가 × 박스당개수 × 박스수, boxQty === 0 이면 개당가 × 박스수
+      //  · 할인 = 10원 미만 버림(subtotal × 3%) · 1박스부터 무조건 적용
+      function rsvOrderTotals(items) {
+        var subtotal = 0, hasUnknown = false;
+        (items || []).forEach(function (x) {
+          var boxes = Math.max(0, Math.round(Number(x && x.boxes) || 0));
+          var bq = Math.max(0, Math.round(Number(x && x.boxQty) || 0));
+          var ep = Number(x && x.estPrice) > 0 ? Math.round(Number(x.estPrice)) : 0;
+          if (ep > 0) subtotal += ep * (bq > 0 ? bq : 1) * boxes;
+          else if (boxes > 0) hasUnknown = true;
+        });
+        var discount = Math.max(0, Math.floor((subtotal * 0.03) / 10) * 10);
+        return { subtotal: subtotal, discount: discount, finalTotal: Math.max(0, subtotal - discount), hasUnknown: hasUnknown, hasPriced: subtotal > 0 };
+      }
+      // 예약 품목 표시 이름 — reserveNote(예: A-7032-T) 우선, 없으면 상품명(보통 '예약 상품')
+      function rsvItemDisplayName(p) {
+        var note = String((p && p.reserveNote) || "").replace(/\r\n/g, "\n").trim();
+        if (note) return note;
+        var t = String((p && p.title) || "").trim();
+        return t || "예약 상품";
+      }
+      // 🧾 합계금액 / 예약 3% 할인 / 3% 할인합계 3줄 (모달·완료 화면 공용)
+      function rsvTotalsRowsHtml(items) {
+        var totals = rsvOrderTotals(items);
+        return '<div style="display:flex;justify-content:space-between;padding:2px 0;color:#334155;"><span>합계금액</span><span>' + fmtWon(totals.subtotal) + '</span></div>' +
+          '<div style="display:flex;justify-content:space-between;padding:2px 0;color:#1d4ed8;font-weight:900;"><span>예약 3% 할인</span><span>-' + fmtWon(totals.discount) + '</span></div>' +
+          '<div style="display:flex;justify-content:space-between;padding:5px 0 2px;margin-top:2px;border-top:1px solid #e2e8f0;color:#0f172a;font-size:16px;font-weight:900;"><span>3% 할인합계</span><span>' + fmtWon(totals.finalTotal) + '</span></div>' +
+          (totals.hasUnknown ? '<div style="padding:5px 0 0;font-size:11px;font-weight:700;color:#94a3b8;">※ 가격 미정 상품은 금액 확정 후 3% 할인 적용</div>' : '');
+      }
+      function rsvTotalsHtml(items) {
+        return '<div style="border:1px solid #e2e8f0;border-radius:10px;background:#fff;padding:8px 10px;font-size:13px;font-weight:800;margin-top:8px;text-align:left;">' + rsvTotalsRowsHtml(items) + '</div>';
+      }
       function selectedItems() {
         var out = [];
         state.catalog.forEach(function (p) {
           var n = Math.max(0, Number(state.boxes[p.id]) || 0);
-          if (n > 0) out.push({ id: p.id, title: p.title, boxes: n, boxQty: p.boxQty, estPrice: p.estPrice });
+          if (n > 0) out.push({ id: p.id, title: rsvItemDisplayName(p), reserveNote: String(p.reserveNote || "").trim(), boxes: n, boxQty: p.boxQty, estPrice: p.estPrice, img: p.img || "" });
         });
         return out;
       }
@@ -1291,8 +1362,11 @@
         if (!items.length) return;
         var boxTotal = items.reduce(function (s, x) { return s + x.boxes; }, 0);
         $("applySummary").innerHTML = items.map(function (x) {
-          return '<div class="sum-item"><span class="nm">' + esc(x.title) + '</span><span class="bs">' + x.boxes + "박스</span></div>";
-        }).join("") + '<div class="sum-total"><span>총 ' + items.length + "개 상품</span><span>총 " + boxTotal + "박스</span></div>";
+          var priceTxt = (x.estPrice && Number(x.estPrice) > 0) ? fmtWon(x.estPrice) : "가격 미정";
+          var bq = Math.max(0, Math.round(Number(x.boxQty) || 0));
+          return '<div class="sum-item"><span class="nm" style="display:flex;flex-direction:column;gap:1px;min-width:0;white-space:normal;"><span style="font-size:13.5px;font-weight:900;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(x.title) + '</span><span style="font-size:11.5px;font-weight:700;color:#64748b;white-space:nowrap;">' + esc(priceTxt) + (bq > 0 ? ' · 1박스 (' + bq + '개)' : '') + '</span></span><span class="bs" style="color:#1d4ed8;">' + x.boxes + "박스</span></div>";
+        }).join("") + '<div class="sum-total" style="background:#f8fafc;color:#334155;"><span>총 ' + items.length + '개 상품</span><span>총 ' + boxTotal + '박스</span></div>' +
+          '<div style="padding:8px 11px 10px;background:#fff;border-top:1px solid #f1f5f9;font-size:13px;font-weight:800;">' + rsvTotalsRowsHtml(items) + '</div>';
         $("applyMsg").className = "msg";
         $("applyMsg").textContent = "";
         try {
@@ -1337,7 +1411,7 @@
 
         var pid = "rsv_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
         var payloadItems = items.map(function (x) {
-          return { id: x.id, title: x.title, boxes: x.boxes, boxQty: x.boxQty, estPrice: x.estPrice };
+          return { id: x.id, title: x.title, reserveNote: x.reserveNote || "", boxes: x.boxes, boxQty: x.boxQty, estPrice: x.estPrice };
         });
         rpc("submit_reserve_order", {
           p_id: pid,
@@ -1351,7 +1425,7 @@
           var j = r && r.json;
           if (r && r.ok && j && j.ok === true) {
             try { localStorage.setItem("rsv_guest_info", JSON.stringify({ phone: formatPhone(phone), name: name })); } catch (_) {}
-            var doneItems = payloadItems.map(function (x) { return { title: x.title, boxes: x.boxes, boxQty: x.boxQty }; });
+            var doneItems = payloadItems.map(function (x) { return { title: x.title, reserveNote: x.reserveNote, boxes: x.boxes, boxQty: x.boxQty, estPrice: x.estPrice }; });
             state.boxes = {};
             closeApplyModal();
             $("applyMemo").value = "";
@@ -1375,12 +1449,13 @@
           '<div class="icon" aria-hidden="true">✅</div>' +
           "<h2>예약이 접수되었어요</h2>" +
           "<p>" + esc(name) + " · " + esc(formatPhone(phone)) + "<br>총 " + t + "박스</p>" +
-          '<div class="sum-list" style="margin-top:12px;text-align:left;">' +
+          '<div class="sum-list" style="margin-top:12px;text-align:left;background:#fff;">' +
             items.map(function (x) {
-              return '<div class="sum-item"><span class="nm">' + esc(x.title) + '</span><span class="bs">' + x.boxes + "박스</span></div>";
+              return '<div class="sum-item"><span class="nm">' + esc(x.title) + '</span><span class="bs" style="color:#1d4ed8;">' + x.boxes + "박스</span></div>";
             }).join("") +
           "</div>" +
-          "<p>예상가격이며 입고 시 환율·운임에 따라 변동될 수 있습니다.<br>선입금은 없습니다. 상태는 내 예약 조회에서 볼 수 있어요.</p>" +
+          rsvTotalsHtml(items) +
+          "<p style=\"margin-top:10px;\">※ 예상가격이며 입고 시 환율·운임에 따라 변동될 수 있습니다.<br>예약주문 시 3% 할인이 적용됩니다. 상태는 내 예약 조회에서 볼 수 있어요.</p>" +
           '<button type="button" id="doneMyBtn">📅 내 예약 조회</button>' +
           "</div>";
         $("doneWrap").innerHTML = html;
@@ -1427,7 +1502,8 @@
               var boxes = Number(x.boxes !== undefined ? x.boxes : (x.qty !== undefined ? x.qty : (x.boxCount !== undefined ? x.boxCount : 0)));
               if (!isFinite(boxes)) boxes = 0;
               return {
-                title: String(x.title || x.name || "예약 상품"),
+                title: String(x.reserveNote || x.title || x.name || "예약 상품"),
+                reserveNote: String(x.reserveNote || "").trim(),
                 boxes: Math.max(0, Math.round(boxes)),
                 boxQty: Math.max(0, Math.round(Number(x.boxQty) || 0)),
                 estPrice: (Number(x.estPrice) > 0) ? Math.round(Number(x.estPrice)) : null
@@ -1496,14 +1572,17 @@
           var boxes = Math.max(0, Math.round(Number(it && it.boxes) || 0));
           var boxQty = Math.max(0, Math.round(Number(it && it.boxQty) || 0));
           var estPrice = Number(it && it.estPrice) > 0 ? Math.round(Number(it.estPrice)) : 0;
-          var nameLines = wrapLines(String((it && it.title) || "예약 상품"), innerW, "bold 21px 'Pretendard', sans-serif");
+          var nameTxt = String((it && (it.reserveNote || it.title)) || "").trim() || "예약 상품";
+          var nameLines = wrapLines(nameTxt, innerW, "bold 21px 'Pretendard', sans-serif");
           var specTxt = "1박스 " + (boxQty > 0 ? boxQty + "개" : "입수 미정") + " · 예약 " + boxes + "박스" + (estPrice > 0 ? " · 예상 단가 " + won(estPrice) : "");
           var specLines = wrapLines(specTxt, innerW - 116, "17px 'Pretendard', sans-serif");
-          var amtTxt = estPrice > 0 ? won(estPrice * boxes) : "가격 미정";
+          var amtTxt = estPrice > 0 ? won(estPrice * (boxQty > 0 ? boxQty : 1) * boxes) : "가격 미정";
           return { nameLines: nameLines, specLines: specLines, amtTxt: amtTxt, boxes: boxes, estPrice: estPrice };
         });
-        var totalBoxes = 0, estTotal = 0, hasPriced = false;
-        blocks.forEach(function (b) { totalBoxes += b.boxes; if (b.estPrice > 0) { hasPriced = true; estTotal += b.estPrice * b.boxes; } });
+        var totalBoxes = 0;
+        blocks.forEach(function (b) { totalBoxes += b.boxes; });
+        var totals = rsvOrderTotals(items);
+        var hasPriced = totals.hasPriced;
         var whenTxt = fmtKst(o.createdAt) || "-";
         var nameTxt = String(o.name || "").trim() || "(이름 없음)";
         var phoneTxt = formatPhone(o.phone || (state && state.myPhone) || "") || "-";
@@ -1540,7 +1619,7 @@
           ctx.font = "bold 18px 'Pretendard', sans-serif";
           ctx.fillText("상품명", pad, y);
           ctx.textAlign = "right";
-          ctx.fillText("예상 합계", W - pad, y);
+          ctx.fillText("예상 금액", W - pad, y);
           ctx.textAlign = "left";
           y += 30;
           drawRule();
@@ -1564,13 +1643,23 @@
           drawRule();
           ctx.textAlign = "left"; ctx.font = "bold 24px 'Pretendard', sans-serif"; ctx.fillStyle = "#111827";
           ctx.fillText("총 " + totalBoxes + "박스", pad, y + 4);
-          ctx.textAlign = "right"; ctx.font = "bold 28px 'Pretendard', sans-serif";
-          ctx.fillText("예상 합계 " + (hasPriced ? won(estTotal) : "가격 미정"), W - pad, y);
-          ctx.textAlign = "left";
-          y += 40;
+          // 🧮 합계금액 → 예약 3% 할인 → 3% 할인합계 (20261224-15)
+          ctx.textAlign = "right"; ctx.font = "bold 20px 'Pretendard', sans-serif";
+          ctx.fillStyle = "#334155";
+          ctx.fillText("합계금액 " + (hasPriced ? won(totals.subtotal) : "가격 미정"), W - pad, y);
+          y += 30;
+          ctx.font = "bold 21px 'Pretendard', sans-serif";
+          ctx.fillStyle = "#1d4ed8";
+          ctx.fillText("예약 3% 할인 -" + won(totals.discount), W - pad, y);
+          y += 32;
+          ctx.font = "bold 27px 'Pretendard', sans-serif";
+          ctx.fillStyle = "#111827";
+          ctx.fillText("3% 할인합계 " + (hasPriced ? won(totals.finalTotal) : "가격 미정"), W - pad, y);
+          y += 44;
           ctx.textAlign = "center"; ctx.fillStyle = "#b91c1c"; ctx.font = "bold 17px 'Pretendard', sans-serif";
-          ctx.fillText("※ 예상 금액이며 입고 시 변동될 수 있습니다.", W / 2, y); y += 24;
-          ctx.fillText("(선입금 없음)", W / 2, y); y += 26;
+          ctx.fillText("※ 예상가격이며 입고 시 환율·운임에 따라 변동될 수 있습니다.", W / 2, y); y += 24;
+          ctx.fillText("※ 예약주문 시 3% 할인이 적용됩니다.", W / 2, y); y += 24;
+          if (totals.hasUnknown) { ctx.fillStyle = "#64748b"; ctx.fillText("※ 가격 미정 상품은 금액 확정 후 3% 할인 적용", W / 2, y); y += 24; }
           ctx.textAlign = "left"; ctx.fillStyle = "#111827";
           drawRule();
           ctx.textAlign = "center"; ctx.fillStyle = "#475569"; ctx.font = "18px 'Pretendard', sans-serif";
