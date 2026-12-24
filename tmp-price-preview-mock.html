@@ -8201,22 +8201,22 @@
       ctx.font = "18px 'Pretendard', sans-serif";
       ctx.fillText("이용해 주셔서 감사합니다.", W / 2, y + 6);
       ctx.textAlign = "left";
-      // 🖨️ 인쇄 후 볼펜으로 체크하는 「준비 □   발송 □   입금완료 □」 가로 1줄 3칸 — 취소된 주문에는 그리지 않습니다
+      // 🖨️ 인쇄 후 볼펜으로 체크하는 「입금완료 □   준비 □   발송 □」 가로 1줄 3칸 — 취소된 주문에는 그리지 않습니다
       if (!isCanceled) {
         const checkLabelY = y + 24 + CHECK_TOP_GAP;        // 감사문구 아래로 넉넉히 띄워 겹침 없음
         const checkBoxY = Math.round(checkLabelY + CHECK_LABEL_H + CHECK_LABEL_GAP);
-        const col1 = Math.round(W * 0.20);                 // 준비
-        const col2 = Math.round(W * 0.50);                 // 발송
-        const col3 = Math.round(W * 0.80);                 // 입금완료
+        const col1 = Math.round(W * 0.20);                 // 입금완료 (1번째)
+        const col2 = Math.round(W * 0.50);                 // 준비 (2번째)
+        const col3 = Math.round(W * 0.80);                 // 발송 (3번째)
         ctx.save();
         ctx.fillStyle = "#000000";
         ctx.strokeStyle = "#000000";
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
         ctx.font = CHECK_LABEL_FONT;
-        ctx.fillText("준비", col1, checkLabelY);
-        ctx.fillText("발송", col2, checkLabelY);
-        ctx.fillText("입금완료", col3, checkLabelY);
+        ctx.fillText("입금완료", col1, checkLabelY);
+        ctx.fillText("준비", col2, checkLabelY);
+        ctx.fillText("발송", col3, checkLabelY);
         ctx.lineWidth = CHECK_BOX_LW;
         ctx.strokeRect(Math.round(col1 - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
         ctx.strokeRect(Math.round(col2 - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
@@ -24021,9 +24021,9 @@
           ctx.fillStyle = "#000000"; ctx.strokeStyle = "#000000";
           ctx.textAlign = "center"; ctx.textBaseline = "top";
           ctx.font = CHECK_LABEL_FONT;
-          ctx.fillText("준비", col1, checkLabelY);
-          ctx.fillText("발송", col2, checkLabelY);
-          ctx.fillText("입금완료", col3, checkLabelY);
+          ctx.fillText("입금완료", col1, checkLabelY);
+          ctx.fillText("준비", col2, checkLabelY);
+          ctx.fillText("발송", col3, checkLabelY);
           ctx.lineWidth = CHECK_BOX_LW;
           ctx.strokeRect(Math.round(col1 - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
           ctx.strokeRect(Math.round(col2 - CHECK_BOX / 2), checkBoxY, CHECK_BOX, CHECK_BOX);
