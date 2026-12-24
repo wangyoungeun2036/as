@@ -1185,6 +1185,25 @@
         return { open: isOpen, items: isOpen ? safe : [] };
       }
 
+      // 🥤 텀블러(isTumbler) + ✅ 입고확정(confirmed) 상품을 맨 위로 · 그 안에서 표시가(estPrice) 낮은 순 · 가격 미정은 그룹 맨 뒤 · 동가격은 원래 순서
+      function sortCatalogTumblerConfirmed(list) {
+        var arr = Array.isArray(list) ? list : [];
+        var top = [], rest = [];
+        arr.forEach(function (p, i) {
+          if (p && p.isTumbler === true && p.confirmed === true) {
+            var n = Math.max(0, Number(p.estPrice) || 0);
+            top.push({ p: p, i: i, k: n > 0 ? n : Infinity });
+          } else {
+            rest.push(p);
+          }
+        });
+        top.sort(function (a, b) {
+          if (a.k === b.k) return a.i - b.i;
+          return a.k < b.k ? -1 : 1;
+        });
+        return top.map(function (x) { return x.p; }).concat(rest);
+      }
+
       function loadCatalog() {
         $("catalogLoading").classList.remove("hidden");
         $("closedView").classList.add("hidden");
@@ -1325,6 +1344,8 @@
           if (state.tumblerOnly && p.isTumbler !== true) return false;
           return rsvMatchSearch(p, qSel);
         });
+        // 📉 정렬: 🥤 텀블러+✅ 입고확정 상품을 맨 위에 표시가(estPrice) 낮은 순으로 (가격 미정은 그룹 맨 뒤) · 나머지는 기존 게시 순서
+        shown = sortCatalogTumblerConfirmed(shown);
         if (!shown.length) {
           grid.classList.add("hidden");
           grid.innerHTML = "";

@@ -7414,15 +7414,28 @@
       }
       return Infinity;
     }
+    // 🥤+✅ 텀블러 입고확정 판별 — 관리자 상품은 rsvConfirmed, 공개 항목은 confirmed
+    function rsvIsTumblerConfirmed(p) {
+      if (!p || typeof p !== "object") return false;
+      return p.isTumbler === true && (p.rsvConfirmed === true || p.confirmed === true);
+    }
     function rsvSortByPriceAsc(list, fOpt) {
       const arr = Array.isArray(list) ? list : [];
       const f = fOpt || getRsvFormula();
+      const top = [];
       const fresh = [];
       const older = [];
       arr.forEach((p, i) => {
         const row = { p: p, i: i, k: rsvSalePriceKey(p, f) };
-        if (isNewlyUploadedProd(p)) fresh.push(row);
+        // 1순위: 🥤 텀블러 + ✅ 입고확정 상품 — 최상단 그룹
+        if (rsvIsTumblerConfirmed(p)) top.push(row);
+        else if (isNewlyUploadedProd(p)) fresh.push(row);
         else older.push(row);
+      });
+      // 🥤+✅ 그룹 내부: 표시 판매가 오름차순 · 가격 미정/0원/미입력(Infinity)은 그룹 맨 뒤 · 동가격은 원래 순서
+      top.sort((a, b) => {
+        if (a.k === b.k) return a.i - b.i;
+        return a.k < b.k ? -1 : 1;
       });
       // 🆕 기준 시각 이후 새로 올린 상품만 최신 등록순으로 맨 위 (첫 줄 빈칸 2개 바로 아래)
       fresh.sort((a, b) => (newProdTimeMs(b.p) - newProdTimeMs(a.p)) || (a.i - b.i));
@@ -7431,10 +7444,30 @@
         if (a.k === b.k) return a.i - b.i;
         return a.k < b.k ? -1 : 1;
       });
-      return fresh.concat(older).map(x => x.p);
+      return top.concat(fresh, older).map(x => x.p);
+    }
+    // 📌 공개 목록(손님 시장조사 탭)용 정렬 — 1순위 🥤 텀블러+✅ 입고확정(estPrice 낮은 순·가격 미정 맨 뒤), 나머지는 게시된 기존 순서 유지
+    function rsvPubPriceKey(p) {
+      const n = Math.max(0, Number(p && p.estPrice) || 0);
+      return n > 0 ? n : Infinity;
+    }
+    function rsvSortPublicItems(list) {
+      const arr = Array.isArray(list) ? list : [];
+      const top = [];
+      const rest = [];
+      arr.forEach((p, i) => {
+        if (rsvIsTumblerConfirmed(p)) top.push({ p: p, i: i, k: rsvPubPriceKey(p) });
+        else rest.push(p);
+      });
+      top.sort((a, b) => {
+        if (a.k === b.k) return a.i - b.i;
+        return a.k < b.k ? -1 : 1;
+      });
+      return top.map(x => x.p).concat(rest);
     }
     window.__rsvSalePriceKey = rsvSalePriceKey;
     window.__rsvSortByPriceAsc = rsvSortByPriceAsc;
+    window.__rsvSortPublicItems = rsvSortPublicItems;
     // === 📤 예약주문서 공개 목록 게시 헬퍼 (공개 ORDER_PROD · ord_rsv_pub_list) ===
     //  · 손님용 reserve.html 과 손님 주문서의 🗓️ 시장조사 탭이 읽는 유일한 공개 데이터입니다.
     //  · 항목은 오직 { id, img, estPrice, priceFixed, boxQty, reserveNote, capacity, title, isTumbler } 최소 정보만 — 원가·도착가·수식·RSV- 코드 절대 금지!
@@ -9558,8 +9591,10 @@
         if (detItem) { renderGuestRsvDetailView(detItem); return; }
         rsvDetailId = "";
       }
-      const tumblerTotal = allList.filter(function (p) { return p && p.isTumbler === true; }).length;
-      const list = guestMarketTumblerOnly ? allList.filter(function (p) { return p && p.isTumbler === true; }) : allList;
+      // 📉 정렬: 🥤 텀블러+✅ 입고확정 상품을 맨 위에 낮은 가격순으로 · 나머지는 기존 순서 (전체·텀블러 필터 모두 동일)
+      const orderedAll = (typeof rsvSortPublicItems === "function") ? rsvSortPublicItems(allList) : allList;
+      const tumblerTotal = orderedAll.filter(function (p) { return p && p.isTumbler === true; }).length;
+      const list = guestMarketTumblerOnly ? orderedAll.filter(function (p) { return p && p.isTumbler === true; }) : orderedAll;
       const fmtWon = (n) => Math.round(Number(n) || 0).toLocaleString("ko-KR") + "원";
       const smTrim = String(guestMarketSearchQ || "").trim();
       // 표시 대상은 텀블러 필터만 적용해 그려 두고, 검색어(전용·하단 공통)는 applyGuestMarketSearch 가 즉시 걸러 냅니다
@@ -26764,7 +26799,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-18";
+      const APP_BUILD_VER = "20261224-19";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
