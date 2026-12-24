@@ -7543,17 +7543,7 @@
           el.setAttribute("title", nextPub ? "손님 공개 중 · 누르면 비공개로 전환" : "비공개 · 누르면 공개로 전환");
         }
         // 상단 상태 배지도 실제 공개 개수로 즉시 갱신
-        try {
-          const badgeEl = document.getElementById("rsvGuestStateBadge");
-          if (badgeEl) {
-            const nextCount = getMergedProducts().filter(function (x) { return String((x && x.category) || "").trim() === "예약방" && x.rsvPublic === true; }).length;
-            badgeEl.textContent = nextCount > 0 ? ("공개 " + nextCount) : "공개 0";
-            badgeEl.title = nextCount > 0 ? ("공개 상품 " + nextCount + "개가 손님 시장조사 탭과 예약주문서에 보입니다") : "공개 상품이 없어 손님 시장조사 탭이 숨겨집니다";
-            badgeEl.style.color = nextCount > 0 ? "#166534" : "#64748b";
-            badgeEl.style.background = nextCount > 0 ? "#dcfce7" : "#f1f5f9";
-            badgeEl.style.borderColor = nextCount > 0 ? "#86efac" : "#cbd5e1";
-          }
-        } catch (_) {}
+        refreshRsvGuestStateBadge();
         refreshRsvAdminFilterCounts();
         if (kvFailed || !pubOk) {
           showToast("⚠️ " + (nextPub ? "공개" : "비공개") + "로 바꿨지만 서버 반영을 다시 시도 중이에요", 2600);
@@ -7610,7 +7600,7 @@
       }
     }
     window.__toggleReserveTumbler = toggleReserveTumbler;
-    // 🔢 관리자 시장조사 필터 버튼 개수 즉시 갱신 (전체 N · 텀블러 N)
+    // 🔢 관리자 시장조사 필터 버튼 개수 즉시 갱신 (전체 N · 텀블러 N) + 상단 '공개 N' 배지
     function refreshRsvAdminFilterCounts() {
       try {
         const all = getMergedProducts().filter(function (x) { return String((x && x.category) || "").trim() === "예약방"; });
@@ -7619,8 +7609,23 @@
         if (aBtn) aBtn.textContent = "전체 (" + all.length + ")";
         if (tBtn) tBtn.textContent = "🥤 텀블러 (" + all.filter(function (x) { return x.isTumbler === true; }).length + ")";
       } catch (_) {}
+      refreshRsvGuestStateBadge();
+    }
+    // 🟢🟠 상단 '공개 N' 배지 — 바둑판 토글·상세 모달 저장 직후 항상 최신 공개 개수로 갱신
+    function refreshRsvGuestStateBadge() {
+      try {
+        const badgeEl = document.getElementById("rsvGuestStateBadge");
+        if (!badgeEl) return;
+        const nextCount = getMergedProducts().filter(function (x) { return String((x && x.category) || "").trim() === "예약방" && x.rsvPublic === true; }).length;
+        badgeEl.textContent = nextCount > 0 ? ("공개 " + nextCount) : "공개 0";
+        badgeEl.title = nextCount > 0 ? ("공개 상품 " + nextCount + "개가 손님 시장조사 탭과 예약주문서에 보입니다") : "공개 상품이 없어 손님 시장조사 탭이 숨겨집니다";
+        badgeEl.style.color = nextCount > 0 ? "#166534" : "#64748b";
+        badgeEl.style.background = nextCount > 0 ? "#dcfce7" : "#f1f5f9";
+        badgeEl.style.borderColor = nextCount > 0 ? "#86efac" : "#cbd5e1";
+      } catch (_) {}
     }
     window.__refreshRsvAdminFilterCounts = refreshRsvAdminFilterCounts;
+    window.__refreshRsvGuestStateBadge = refreshRsvGuestStateBadge;
     function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree, imgs, spec, halfBoxQty, category, costPrice, costEntered, priceEntered, reserveNote, rsvPublic, priceManual, reserveCapacity, isTumbler) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
@@ -24510,8 +24515,12 @@
           // 📏 용량/사이즈 — 예전 저장값에 없어도 빈칸으로 안전하게 시작
           if (capIn) capIn.value = (p && p.reserveCapacity) ? String(p.reserveCapacity) : "";
           if (noteIn) noteIn.value = (p && p.reserveNote) ? String(p.reserveNote) : "";
-          if (publicChk) publicChk.checked = !!(p && p.rsvPublic === true);
-          if (tumblerChk) tumblerChk.checked = !!(p && p.isTumbler === true);
+          // ✅ 20261224-15: 항상 최신 saved cfg 에서 rsvPublic · isTumbler 를 읽어 체크 상태를 맞춥니다 (바둑판 토글 직후에도 최신)
+          const cfgNow = (typeof getProdConfig === "function") ? (getProdConfig(editingId) || {}) : {};
+          const pubNow = (cfgNow.rsvPublic !== undefined) ? (cfgNow.rsvPublic === true) : !!(p && p.rsvPublic === true);
+          const tumblerNow = (cfgNow.isTumbler !== undefined) ? (cfgNow.isTumbler === true) : !!(p && p.isTumbler === true);
+          if (publicChk) publicChk.checked = pubNow;
+          if (tumblerChk) tumblerChk.checked = tumblerNow;
           // 🔖 상품코드(RSV-...)는 목록 카드가 아니라 이 수정 창 안에만 작게 표시합니다
           if (codeEl && p && p.code) { codeEl.textContent = String(p.code); codeEl.style.display = "inline-block"; }
           if (titleEl) titleEl.textContent = opts.askPrice ? "🗓️ 시장조사 · 원가 / 판매가 / 박스 수량 입력" : "🗓️ 시장조사 상품 수정";
@@ -24591,6 +24600,10 @@
             setMsg("");
             showToast("📷 시장조사 사진을 바꿨어요");
             render();
+            // 바둑판·필터 개수·공개 N 배지도 즉시 최신으로
+            try { renderOrderTab(); } catch (_) {}
+            try { refreshRsvAdminFilterCounts(); } catch (_) {}
+            try { refreshRsvGuestStateBadge(); } catch (_) {}
           } catch (err) {
             setMsg("⚠️ " + ((err && err.message) || "사진을 읽지 못했어요"));
           }
@@ -24719,6 +24732,11 @@
             closeModal();
             showToast(wasEdit ? ((!cBlank || !pBlank || boxQtyVal > 0 || hasCap || hasNote) ? "✅ 원가 / 판매가 / 박스 수량 / 용량·사이즈 / 비고를 저장했어요" : "✅ 시장조사 상품을 저장했어요") : "✅ 시장조사 상품을 등록했어요 (관리자만 보임)");
             render();
+            // ✅ 저장 직후 바둑판 전체·필터 개수(전체 N · 🥤 텀블러 N)·상단 '공개 N' 배지를 즉시 재반영
+            //    (🥤 텀블러 필터 중에 텀블러를 해제하면 이 renderOrderTab 에서 카드가 바로 빠집니다)
+            try { renderOrderTab(); } catch (_) {}
+            try { refreshRsvAdminFilterCounts(); } catch (_) {}
+            try { refreshRsvGuestStateBadge(); } catch (_) {}
           } catch (err) {
             setMsg("⚠️ 저장 중 오류가 났어요 · " + ((err && err.message) || "다시 시도해 주세요"));
           } finally {
