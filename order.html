@@ -6770,11 +6770,11 @@
     }
     // === 🧮 예약방 가격 수식 (관리자 전용 ORDER_ADMIN의 ord_rsv_formula 한 키에만 저장) ===
     //  · 도착가 = 원가(¥) × 환율 × (1 + 경비% / 100)   (기본: 원가 × 259.6)
-    //  · 판매가(정확) = 도착가 / (1 - 순이익률% / 100)  (기본: 도착가 / 0.73 = 원가 × 355.6164…)
-    //    → 27%는 '판매가 기준 순이익률' (마진 업 아님)
+    //  · 판매가(정확) = 도착가 / (1 - 순이익률% / 100)  (기본: 도착가 / 0.78 = 원가 × 332.8205…)
+    //    → 22%는 '판매가 기준 순이익률' (마진 업 아님)
     //  · 예상 판매가 = 100원 단위 (50원 이하 내림 · 50원 초과 올림) — 4,350→4,300 / 4,351→4,400
     //  · guestOpen 은 손님 오픈 마스터 스위치 — 기본 false, 이번 배포에서는 true로 쓰지 않습니다
-    const RSV_FORMULA_DEFAULT = { rate: 220, feePct: 18, marginPct: 27, roundUnit: 100, guestOpen: false };
+    const RSV_FORMULA_DEFAULT = { rate: 220, feePct: 18, marginPct: 22, roundUnit: 100, guestOpen: false };
     function getRsvFormula() {
       let o = null;
       try { o = JSON.parse(localStorage.getItem("ord_rsv_formula") || "null"); } catch (_) { o = null; }
@@ -23944,7 +23944,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-3";
+      const APP_BUILD_VER = "20261224-4";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
