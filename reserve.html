@@ -121,10 +121,11 @@
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
+      align-items: start;
     }
     .tile {
       position: relative;
-      background: #fffbeb;
+      background: #fff;
       border: 1.5px solid #fde68a;
       border-radius: 12px;
       overflow: hidden;
@@ -168,11 +169,11 @@
       bottom: 5px;
       z-index: 3;
       width: max-content;
-      max-width: calc(100% - 64px);
+      max-width: calc(100% - 52px);
       box-sizing: border-box;
       background: rgba(15, 23, 42, .68);
       color: #fff;
-      padding: 4px 8px;
+      padding: 4px 7px;
       border-radius: 8px;
       font-size: 12px;
       font-weight: 800;
@@ -211,14 +212,14 @@
       display: inline-flex;
       align-items: center;
       gap: 2px;
-      padding: 3px 8px;
+      padding: 2px 7px;
       border-radius: 999px;
       border: 1.5px solid #f59e0b;
       background: #fef3c7;
       color: #92400e;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 900;
-      line-height: 1.2;
+      line-height: 1.25;
       letter-spacing: -.02em;
       cursor: pointer;
       white-space: nowrap;
@@ -281,7 +282,6 @@
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      margin-top: auto;
       padding: 5px 6px 6px;
       background: #fff;
       border-top: 1px solid #fef3c7;
