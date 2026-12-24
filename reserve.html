@@ -186,8 +186,8 @@
     /* ── 상품 그리드 ── */
     .grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
       align-items: stretch;
     }
     .tile {
@@ -262,16 +262,17 @@
     .tile-price-badge.unknown { color: rgba(255, 255, 255, .78); }
     .picked-badge {
       position: absolute;
-      left: 6px;
-      top: 6px;
+      right: 4px;
+      top: 4px;
+      left: auto;
       z-index: 2;
-      padding: 3px 8px;
+      padding: 2px 5px;
       border-radius: 999px;
       background: #f59e0b;
       color: #fff;
-      font-size: 12px;
+      font-size: 10px;
       font-weight: 900;
-      line-height: 1.3;
+      line-height: 1.25;
       box-shadow: 0 2px 6px rgba(0, 0, 0, .2);
       pointer-events: none;
     }
@@ -309,23 +310,23 @@
     /* ✅ 입고확정 손님 배지 — 사진 좌상단 진보라 알약 (확정 상품만 표시) */
     .confirmed-badge {
       position: absolute;
-      left: 6px;
-      top: 6px;
+      left: 4px;
+      top: 4px;
       z-index: 4;
       display: inline-flex;
       align-items: center;
-      gap: 2px;
-      padding: 3px 8px;
+      gap: 1px;
+      padding: 2px 5px;
       border-radius: 999px;
-      border: 1.5px solid #fff;
+      border: 1px solid #fff;
       background: #7c3aed;
       color: #fff;
-      font-size: 10.5px;
+      font-size: 9px;
       font-weight: 900;
       line-height: 1.2;
-      letter-spacing: -.02em;
+      letter-spacing: -.03em;
       white-space: nowrap;
-      box-shadow: 0 2px 6px rgba(124, 58, 237, .45);
+      box-shadow: 0 1px 4px rgba(124, 58, 237, .45);
       pointer-events: none;
     }
     .tile-info {
@@ -790,35 +791,36 @@
     .tumbler-filter button[data-tumbler-filter="all"].on,
     .tumbler-filter button[data-tumbler-filter="tumbler"].on { border-color: #0f172a; background: #0f172a; color: #fff; }
     .tumbler-empty { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; color: #64748b; font-weight: 700; }
-    .grid { gap: 10px; }
+    .grid { gap: 6px; }
     .tile { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 2px 8px rgba(15, 23, 42, .05); }
     .tile.picked { border-color: #2563eb; box-shadow: 0 0 0 1.5px #2563eb; }
     .thumb { background: #f1f5f9; }
     .thumb .noimg { color: #94a3b8; font-weight: 700; }
     .vote-pill {
+      right: 4px; bottom: 4px; padding: 1px 5px; font-size: 10px; gap: 1px;
       background: rgba(255, 255, 255, .92); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
       border: 1px solid rgba(15, 23, 42, .08); color: #334155; box-shadow: 0 1px 4px rgba(15, 23, 42, .12);
     }
     .vote-pill.voted { background: #15803d; border: 2px solid #fff; color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); }
-    .tile-info { padding: 8px 8px 8px; border-top: 0; gap: 5px; }
-    .tile-row1 { display: flex; align-items: center; justify-content: flex-start; gap: 4px; flex-wrap: nowrap; min-width: 0; }
+    .tile-info { padding: 5px 5px 5px; border-top: 0; gap: 3px; }
+    .tile-row1 { display: flex; align-items: center; justify-content: flex-start; gap: 3px; flex-wrap: wrap; row-gap: 2px; min-width: 0; }
     .tile-row1 .tile-boxqty { flex: 0 1 auto; min-width: 0; }
     .tile-row1 .tile-cap { flex: 0 1 auto; min-width: 0; align-self: center; }
-    .tile-row2 { display: flex; justify-content: space-between; align-items: flex-end; gap: 4px; min-width: 0; }
+    .tile-row2 { display: flex; justify-content: space-between; align-items: flex-end; gap: 3px; min-width: 0; }
     .tile-row2 .tile-note { flex: 1 1 auto; min-width: 0; }
-    .tile-boxqty { padding: 2px 6px; font-size: 9.5px; font-weight: 800; line-height: 1.3; background: #f1f5f9; border: 0; color: #475569; }
-    .tile-cap { padding: 2px 6px; font-size: 9.5px; font-weight: 800; line-height: 1.3; background: #f1f5f9; border: 0; color: #475569; }
-    .tile-note { color: #64748b; font-weight: 600; font-size: 11px; min-height: 16px; }
+    .tile-boxqty { padding: 1px 4px; font-size: 8.5px; font-weight: 800; line-height: 1.3; background: #f1f5f9; border: 0; color: #475569; }
+    .tile-cap { padding: 1px 4px; font-size: 8.5px; font-weight: 800; line-height: 1.3; background: #f1f5f9; border: 0; color: #475569; }
+    .tile-note { color: #64748b; font-weight: 600; font-size: 10px; min-height: 14px; }
     .tile-price-badge {
       flex: 0 0 auto; width: max-content; max-width: 65%; background: transparent; color: #0f172a;
-      padding: 0; border-radius: 0; font-size: 14px; font-weight: 800; line-height: 1.2;
+      padding: 0; border-radius: 0; font-size: 12px; font-weight: 800; line-height: 1.2;
       letter-spacing: -.03em; box-shadow: none; overflow: visible; font-variant-numeric: tabular-nums;
     }
-    .tile-price-badge.unknown { color: #64748b; font-size: 12.5px; font-weight: 600; }
-    .qty-row { margin-top: 1px; padding: 0 3px; gap: 4px; background: #f3f4f6; border-top: 0; border-radius: 10px; height: 34px; }
-    .qty-btn { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: #1e293b; font-size: 18px; font-weight: 700; }
+    .tile-price-badge.unknown { color: #64748b; font-size: 10.5px; font-weight: 600; }
+    .qty-row { margin-top: 1px; padding: 0 2px; gap: 2px; background: #f3f4f6; border-top: 0; border-radius: 8px; height: 28px; }
+    .qty-btn { width: 24px; height: 24px; border: 0; border-radius: 7px; background: transparent; color: #1e293b; font-size: 15px; font-weight: 700; }
     .qty-btn.plus { border: 0; background: transparent; color: #1e293b; }
-    .qty-num { font-size: 12.5px; font-weight: 800; color: #0f172a; }
+    .qty-num { font-size: 11px; font-weight: 800; color: #0f172a; }
     .tile.picked .qty-row { background: #eff6ff; }
     .tile.picked .qty-num { color: #2563eb; }
     .tile.picked .qty-btn, .tile.picked .qty-btn.plus { color: #2563eb; }
