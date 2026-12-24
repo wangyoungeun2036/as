@@ -863,6 +863,27 @@
     .closed-box { border: 1px solid #e5e7eb; box-shadow: 0 2px 8px rgba(15, 23, 42, .05); }
     .closed-box h2 { color: #0f172a; }
     .closed-box .closed-btns button.refresh { border-color: #0f172a; background: #0f172a; color: #fff; }
+    /* 🔍 비고·용량 검색 (20261224-18) */
+    .rsv-search-row { position: relative; display: flex; align-items: center; min-width: 0; }
+    .rsv-search-row input {
+      width: 100%; box-sizing: border-box; padding: 7px 32px 7px 10px;
+      border: 1px solid #e2e8f0; border-radius: 10px;
+      font-size: 12.5px; font-weight: 800; background: #f8fafc; color: #0f172a; outline: none;
+      -webkit-appearance: none; appearance: none;
+    }
+    .rsv-search-row input:focus { border-color: #94a3b8; background: #fff; }
+    .rsv-search-row button {
+      display: none; position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+      width: 22px; height: 22px; border: 0; border-radius: 999px; padding: 0;
+      background: #cbd5e1; color: #1e293b; font-size: 13px; font-weight: 900; line-height: 1; cursor: pointer;
+      align-items: center; justify-content: center;
+    }
+    .rsv-search-row button.show { display: flex; }
+    #searchEmpty .empty-clear-btn {
+      margin-top: 8px; padding: 6px 14px; border-radius: 999px;
+      border: 1px solid #cbd5e1; background: #fff; color: #334155;
+      font-size: 12px; font-weight: 800; cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -892,6 +913,10 @@
           </div>
           <a class="rsv-back-link" id="backToOrderBtn" href="./order.html" onclick="try{sessionStorage.setItem('ord_prod_cat','전체');sessionStorage.setItem('ord_active_tab','order');}catch(e){}">일반 상품</a>
         </div>
+        <div class="rsv-search-row" id="rsvSearchRow">
+          <input type="text" id="rsvSearchIn" placeholder="🔍 비고·용량 검색" autocomplete="off" enterkeyhint="search" aria-label="예약 상품 검색" />
+          <button type="button" id="rsvSearchClear" aria-label="검색어 지우기">×</button>
+        </div>
       </div>
       <div id="catalogLoading" class="my-status">불러오는 중...</div>
       <div id="closedView" class="closed-box hidden">
@@ -905,6 +930,7 @@
       </div>
       <div id="catalogError" class="my-status hidden"></div>
       <div id="tumblerEmpty" class="tumbler-empty hidden">텀블러로 체크된 상품이 아직 없어요.</div>
+      <div id="searchEmpty" class="tumbler-empty hidden">검색 조건에 맞는 상품이 없어요.<br><button type="button" id="searchEmptyClear" class="empty-clear-btn">검색어 지우기</button></div>
       <div id="prodGrid" class="grid hidden"></div>
       <div id="doneWrap"></div>
     </section>
@@ -1006,6 +1032,7 @@
         loaded: false,
         view: "catalog",
         tumblerOnly: false,
+        searchQ: "",
         myOrders: null,
         myPhone: "",
         lastSeq: "",
@@ -1018,6 +1045,22 @@
       };
 
       function $(id) { return document.getElementById(id); }
+      // 🔍 예약 상품 검색 매칭 — 비고(reserveNote)·용량(capacity)·상품명 (대소문자·공백·하이픈 무시)
+      //  · 공개 목록(허용 필드만 존재)만 사용 — RSV- 코드·원가 등 관리자 전용 값은 대상이 아닙니다
+      function rsvMatchSearch(p, qRaw) {
+        var q = String(qRaw || "").trim().toLowerCase();
+        if (!q) return true;
+        if (!p) return false;
+        var hay = [p.title, p.reserveNote, p.capacity].filter(function (v) {
+          return v !== null && v !== undefined && String(v) !== "";
+        }).join(" ").toLowerCase();
+        if (hay.indexOf(q) >= 0) return true;
+        var hayNoSp = hay.replace(/[\s_\-]+/g, "");
+        var qNoSp = q.replace(/[\s_\-]+/g, "");
+        if (qNoSp && hayNoSp.indexOf(qNoSp) >= 0) return true;
+        var tokens = q.split(/[\s_\-]+/).filter(Boolean);
+        return tokens.length > 0 && tokens.every(function (t) { return hay.indexOf(t) >= 0 || hayNoSp.indexOf(t) >= 0; });
+      }
       function esc(s) {
         return String(s === undefined || s === null ? "" : s)
           .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -1167,6 +1210,7 @@
           $("bottomBar").classList.add("hidden");
           $("rsvTopCard").classList.add("hidden");
           $("tumblerEmpty").classList.add("hidden");
+          $("searchEmpty").classList.add("hidden");
         });
       }
 
@@ -1235,6 +1279,7 @@
           $("bottomBar").classList.add("hidden");
           $("rsvTopCard").classList.add("hidden");
           $("tumblerEmpty").classList.add("hidden");
+          $("searchEmpty").classList.add("hidden");
           $("catalogError").classList.add("hidden");
           return;
         }
@@ -1248,6 +1293,7 @@
             grid.classList.add("hidden");
             $("rsvTopCard").classList.add("hidden");
             $("tumblerEmpty").classList.add("hidden");
+            $("searchEmpty").classList.add("hidden");
             $("bottomBar").classList.add("hidden");
             var vd = $("viewDetail"); if (vd) vd.classList.remove("hidden");
             renderDetail(detP);
@@ -1270,18 +1316,33 @@
           if (on) fBtns[fi].classList.add("on"); else fBtns[fi].classList.remove("on");
           fBtns[fi].setAttribute("aria-pressed", on ? "true" : "false");
         }
-        var shown = state.tumblerOnly
-          ? state.catalog.filter(function (p) { return p && p.isTumbler === true; })
-          : state.catalog;
+        // 🔍 비고·용량 검색어 — 텀블러 필터와 AND 결합 · 입력할 때마다 renderCatalog 재호출(입력창은 정적 DOM이라 포커스·조합 유지)
+        var qSel = String(state.searchQ || "").trim();
+        var scClr = $("rsvSearchClear");
+        if (scClr) { if (qSel) scClr.classList.add("show"); else scClr.classList.remove("show"); }
+        var shown = state.catalog.filter(function (p) {
+          if (!p) return false;
+          if (state.tumblerOnly && p.isTumbler !== true) return false;
+          return rsvMatchSearch(p, qSel);
+        });
         if (!shown.length) {
           grid.classList.add("hidden");
           grid.innerHTML = "";
-          if (state.tumblerOnly) $("tumblerEmpty").classList.remove("hidden");
-          else $("tumblerEmpty").classList.add("hidden");
+          if (qSel) {
+            $("tumblerEmpty").classList.add("hidden");
+            $("searchEmpty").classList.remove("hidden");
+          } else if (state.tumblerOnly) {
+            $("searchEmpty").classList.add("hidden");
+            $("tumblerEmpty").classList.remove("hidden");
+          } else {
+            $("tumblerEmpty").classList.add("hidden");
+            $("searchEmpty").classList.add("hidden");
+          }
           updateBottomBar();
           return;
         }
         $("tumblerEmpty").classList.add("hidden");
+        $("searchEmpty").classList.add("hidden");
         grid.classList.remove("hidden");
 
         grid.innerHTML = shown.map(function (p) {
@@ -2023,6 +2084,28 @@
           renderCatalog();
         };
       }
+      // 🔍 비고·용량 검색 입력·지우기 — 타이핑 즉시 필터, 상세페이지를 갔다 돌아와도 state.searchQ 유지
+      var rsvSearchIn = $("rsvSearchIn");
+      function onRsvSearchInput() {
+        var v = rsvSearchIn ? (rsvSearchIn.value || "") : "";
+        if (v === state.searchQ) return;
+        state.searchQ = v;
+        if (state.view === "catalog" && !state.detailId) renderCatalog();
+      }
+      if (rsvSearchIn) {
+        rsvSearchIn.addEventListener("input", onRsvSearchInput);
+        rsvSearchIn.addEventListener("compositionend", onRsvSearchInput);
+        rsvSearchIn.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") { e.preventDefault(); try { rsvSearchIn.blur(); } catch (_) {} }
+        });
+      }
+      function clearRsvSearch() {
+        state.searchQ = "";
+        if (rsvSearchIn) { rsvSearchIn.value = ""; try { rsvSearchIn.focus(); } catch (_) {} }
+        if (state.view === "catalog" && !state.detailId) renderCatalog();
+      }
+      if ($("rsvSearchClear")) $("rsvSearchClear").onclick = clearRsvSearch;
+      if ($("searchEmptyClear")) $("searchEmptyClear").onclick = clearRsvSearch;
       $("mySearchBtn").onclick = searchMyOrders;
       $("myPhoneInput").addEventListener("keydown", function (e) { if (e.key === "Enter") searchMyOrders(); });
       $("applyPhone").addEventListener("input", function () {

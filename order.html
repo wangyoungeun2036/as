@@ -1848,6 +1848,20 @@
       return tokens.length > 0 && tokens.every(t => hay.includes(t) || hayNoSp.includes(t));
     }
 
+    // 🔍 예약(시장조사) 상품 검색 — 비고(reserveNote)·용량(capacity/reserveCapacity)·상품명 (+관리자만 코드·박스수량)
+    //  · 손님(includeAdmin=false)은 RSV- 코드·원가 등 관리자 전용 값을 절대 검색 대상에 넣지 않습니다
+    function rsvSearchHayOf(p, includeAdmin) {
+      const cap = (p && p.capacity !== undefined) ? p.capacity : (p && p.reserveCapacity);
+      const parts = [p && p.title, p && p.reserveNote, cap];
+      if (includeAdmin) parts.push(p && p.code, p && p.boxQty, p && p.id);
+      return parts.filter(function (v) { return v !== null && v !== undefined && String(v) !== ""; }).join(" ").toLowerCase();
+    }
+    function rsvSearchMatch(p, qRaw, includeAdmin) {
+      const q = String(qRaw || "").trim();
+      if (!q) return true;
+      return prodSearchMatch(rsvSearchHayOf(p, includeAdmin), q);
+    }
+
     // ===== ☁️ Supabase 연동 (Firestore 하루 읽기 한도(429) 문제 해결 · RLS/RPC 보안) =====
     // 손님·사장님 화면이 Supabase(yvzxpfmymtiartxdqgam)와 직접 주고받습니다.
     //  · 웹페이지(GitHub Pages)  : 브라우저가 Supabase REST·RPC 로 바로 통신
@@ -9514,6 +9528,29 @@
       }
     }
     let guestMarketTumblerOnly = false;
+    // 🔍 손님 🗓️ 시장조사·예약주문 탭 비고·용량 검색어 (상세페이지를 갔다 돌아와도 유지)
+    let guestMarketSearchQ = "";
+    // 손님 시장조사 타일 검색 필터 — 전용 검색어(비고·용량)와 하단 🔍 상품검색(searchQ)을 AND 로 함께 적용
+    function applyGuestMarketSearch() {
+      const wrap = document.getElementById("guestMarketWrap");
+      if (!wrap) return;
+      const q = String(guestMarketSearchQ || "").trim();
+      const gq = String(searchQ || "").trim();
+      let shown = 0, total = 0;
+      wrap.querySelectorAll("[data-guest-market-tile]").forEach(function (tile) {
+        total++;
+        const hay = tile.getAttribute("data-search") || "";
+        const ok = (!q || prodSearchMatch(hay, q)) && (!gq || prodSearchMatch(hay, gq));
+        tile.style.display = ok ? "flex" : "none";
+        if (ok) shown++;
+      });
+      const grid = document.getElementById("guestMarketGrid");
+      if (grid) grid.style.display = (total > 0 && shown === 0) ? "none" : "grid";
+      const empty = document.getElementById("guestMarketSearchEmpty");
+      if (empty) empty.style.display = (total > 0 && shown === 0) ? "block" : "none";
+      const clr = document.getElementById("guestMarketSearchClear");
+      if (clr) clr.style.display = q ? "flex" : "none";
+    }
     function renderGuestMarketTab(items) {
       const allList = Array.isArray(items) ? items : [];
       if (rsvDetailId) {
@@ -9524,10 +9561,9 @@
       const tumblerTotal = allList.filter(function (p) { return p && p.isTumbler === true; }).length;
       const list = guestMarketTumblerOnly ? allList.filter(function (p) { return p && p.isTumbler === true; }) : allList;
       const fmtWon = (n) => Math.round(Number(n) || 0).toLocaleString("ko-KR") + "원";
-      const qTrim = String(searchQ || "").trim().toLowerCase();
-      const visible = !qTrim ? list : list.filter(function (p) {
-        return (String(p.title || "") + " " + String(p.reserveNote || "") + " " + String(p.capacity || "") + " " + String(p.id || "")).toLowerCase().indexOf(qTrim) >= 0;
-      });
+      const smTrim = String(guestMarketSearchQ || "").trim();
+      // 표시 대상은 텀블러 필터만 적용해 그려 두고, 검색어(전용·하단 공통)는 applyGuestMarketSearch 가 즉시 걸러 냅니다
+      const visible = list;
       const chipBase = "flex:0 0 auto;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;letter-spacing:-0.02em;border:1px solid #e2e8f0;";
       const allChipStyle = guestMarketTumblerOnly
         ? (chipBase + "background:#f8fafc;color:#475569;")
@@ -9551,9 +9587,13 @@
             </div>
             <button type="button" id="guestMarketBackAllBtn" aria-label="일반 상품 주문으로 돌아가기" style="flex:0 0 auto;padding:5px 9px;border-radius:999px;border:1px solid #e2e8f0;background:#fff;color:#334155;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;letter-spacing:-0.02em;">일반 상품</button>
           </div>
+          <div id="guestMarketSearchRow" style="position:relative;display:flex;align-items:center;min-width:0;">
+            <input type="text" id="guestMarketSearchIn" value="${escapeHtml(guestMarketSearchQ)}" placeholder="🔍 비고·용량 검색" autocomplete="off" enterkeyhint="search" aria-label="시장조사 상품 검색" style="width:100%;box-sizing:border-box;padding:7px 32px 7px 10px;border:1px solid #e2e8f0;border-radius:10px;font-size:12.5px;font-weight:800;background:#f8fafc;color:#0f172a;" />
+            <button type="button" id="guestMarketSearchClear" aria-label="검색어 지우기" style="display:${smTrim ? 'flex' : 'none'};position:absolute;right:5px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:0;border-radius:999px;background:#cbd5e1;color:#1e293b;font-size:13px;font-weight:900;cursor:pointer;align-items:center;justify-content:center;line-height:1;padding:0;">×</button>
+          </div>
         </div>`;
       if (!visible.length) {
-        const emptyTxt = qTrim ? "검색 결과가 없습니다" : (guestMarketTumblerOnly ? "텀블러로 체크된 상품이 아직 없어요." : "공개된 시장조사 상품이 없습니다");
+        const emptyTxt = guestMarketTumblerOnly ? "텀블러로 체크된 상품이 아직 없어요." : "공개된 시장조사 상품이 없습니다";
         html += `<div style="padding:24px 12px;text-align:center;font-size:13px;font-weight:700;color:#64748b;background:#fff;border:1px solid #e5e7eb;border-radius:14px;">${emptyTxt}</div>`;
       } else {
         html += `<div id="guestMarketGrid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch;">`;
@@ -9573,7 +9613,8 @@
           const voteN = (typeof rsvGuestVoteCount === "function") ? rsvGuestVoteCount(p.id) : 0;
           const caption = priceTxt + (boxN > 0 ? " · 📦 1박스 " + boxN + "개" : "") + (capTxt ? " · 용량 " + capTxt : "") + (noteTxt ? " · 📝 " + noteTxt : "") + " · 입고 시 가격이 변동될 수 있어요";
           const img = String(p.img || "");
-          const hay = (String(p.title || "") + " " + String(p.reserveNote || "") + " " + String(p.capacity || "") + " " + String(p.id || "")).toLowerCase();
+          // 손님 검색 대상은 공개 값인 상품명·비고·용량만 (관리자 전용 RSV- 코드·원가는 넣지 않음)
+          const hay = rsvSearchHayOf(p, false);
           html += `<div data-guest-market-tile="${escapeHtml(p.id)}" data-search="${escapeHtml(hay)}" style="position:relative;display:flex;flex-direction:column;width:100%;min-width:0;border-radius:14px;overflow:hidden;background:#fff;border:1px solid ${pickedBoxes > 0 ? '#2563eb' : '#e5e7eb'};box-shadow:${pickedBoxes > 0 ? '0 0 0 1.5px #2563eb' : '0 2px 8px rgba(15,23,42,0.05)'};">
             <div style="position:relative;flex:0 0 auto;width:100%;aspect-ratio:1/1;overflow:hidden;background:#f1f5f9;">
               <button type="button" data-guest-rsv-open="${escapeHtml(p.id)}" aria-label="${escapeHtml(noteTxt || p.title)} 예약 상세 보기" style="display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer;overflow:hidden;-webkit-tap-highlight-color:transparent;">
@@ -9600,9 +9641,40 @@
           </div>`;
         });
         html += `</div>`;
+        html += `<div id="guestMarketSearchEmpty" style="display:none;padding:24px 12px;text-align:center;font-size:13px;font-weight:700;color:#64748b;background:#fff;border:1px solid #e5e7eb;border-radius:14px;line-height:1.6;">검색 조건에 맞는 상품이 없어요.<br><button type="button" id="guestMarketSearchEmptyClear" style="margin-top:8px;padding:6px 14px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:12px;font-weight:800;cursor:pointer;">검색어 지우기</button></div>`;
       }
       html += `</div>`;
       document.getElementById("mainRoot").innerHTML = html;
+      // 🔍 손님 시장조사 검색 입력 — 타이핑 즉시 타일을 거르고(재렌더 없이 DOM 표시만 전환 → 한글 조합·포커스 유지) × 로 초기화
+      const gSearchIn = document.getElementById("guestMarketSearchIn");
+      const gSearchClear = document.getElementById("guestMarketSearchClear");
+      if (gSearchIn) {
+        const onGSearch = () => {
+          const v = gSearchIn.value || "";
+          if (v === guestMarketSearchQ) return;
+          guestMarketSearchQ = v;
+          applyGuestMarketSearch();
+        };
+        gSearchIn.addEventListener("input", onGSearch);
+        gSearchIn.addEventListener("compositionend", onGSearch);
+        gSearchIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); try { gSearchIn.blur(); } catch (_) {} } });
+      }
+      const clearGSearch = () => {
+        guestMarketSearchQ = "";
+        if (searchQ) {
+          searchQ = "";
+          const sbInp = document.getElementById("searchBarInput");
+          if (sbInp) sbInp.value = "";
+          try { updateSearchFab(); } catch (_) {}
+        }
+        const inp = document.getElementById("guestMarketSearchIn");
+        if (inp) { inp.value = ""; try { inp.focus(); } catch (_) {} }
+        applyGuestMarketSearch();
+      };
+      if (gSearchClear) gSearchClear.onclick = clearGSearch;
+      const gEmptyClear = document.getElementById("guestMarketSearchEmptyClear");
+      if (gEmptyClear) gEmptyClear.onclick = clearGSearch;
+      applyGuestMarketSearch();
       // 🛒 일반 상품 보기 — 🗓️ 시장조사 탭에서 하단 '전체'와 같은 동작(일반 상품 주문 목록으로 즉시 복귀 · 장바구니는 그대로 유지)
       const backAllBtn = document.getElementById("guestMarketBackAllBtn");
       if (backAllBtn) backAllBtn.onclick = () => {
@@ -9657,6 +9729,8 @@
 
     // 🥤 관리자 🗓️ 시장조사 탭 필터 — 전체 ↔ 텀블러만 보기(재렌더에도 유지)
     let adminRsvTumblerOnly = false;
+    // 🔍 관리자 🗓️ 시장조사·예약 탭 검색어 — 비고·용량·코드·상품명·박스수량 (재렌더에도 유지)
+    let adminRsvSearchQ = "";
 
     function renderOrderTab() {
       // 🗓️ 손님 화면 시장조사 탭 — 공개 목록(ord_rsv_pub_list)에 상품이 있을 때만 표시하고, 그 항목만 렌더합니다
@@ -9711,7 +9785,9 @@
         if (rsvAdminTumblerFilterOn && p.isTumbler !== true) return false;
         return isAdmOnly ? (adminUnlocked && activeProdCategory === pCat) : (!!qTrim || (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
       });
-      const renderProds = qTrim ? matchedProds : matchedProds.slice(0, prodLimit);
+      // 🗓️ 관리자 시장조사 탭은 검색어 입력 중에도 타일을 DOM에 모두 두고 즉시 거르므로 항상 전체를 렌더합니다
+      const isAdminRsvTabPre = adminUnlocked && activeProdCategory === "예약방" && !focusedProd;
+      const renderProds = (qTrim || isAdminRsvTabPre) ? matchedProds : matchedProds.slice(0, prodLimit);
       const hasMoreProds = matchedProds.length > renderProds.length;
 
       const isAdminOrderSort = Boolean(sessionStorage.getItem("ord_admin_pw")) && !focusedProd;
@@ -9749,6 +9825,10 @@
             <button type="button" data-rsv-admin-filter="all" aria-pressed="${adminRsvTumblerOnly ? 'false' : 'true'}" style="${rsvAllChipStyle}">전체 (${rsvAllCount})</button>
             <button type="button" data-rsv-admin-filter="tumbler" aria-pressed="${adminRsvTumblerOnly ? 'true' : 'false'}" style="${rsvTumblerChipStyle}">🥤 텀블러 (${rsvTumblerCount})</button>
           </div>
+          <div id="rsvAdminSearchRow" style="position:relative;display:flex;align-items:center;min-width:0;">
+            <input type="text" id="rsvAdminSearchIn" value="${escapeHtml(adminRsvSearchQ)}" placeholder="🔍 비고·용량·코드 검색" autocomplete="off" enterkeyhint="search" aria-label="시장조사 상품 검색" style="width:100%;box-sizing:border-box;padding:6px 30px 6px 9px;border:1.5px solid #fcd34d;border-radius:9px;font-size:11.5px;font-weight:800;background:#fff;color:#0f172a;" />
+            <button type="button" id="rsvAdminSearchClear" aria-label="검색어 지우기" style="display:${String(adminRsvSearchQ || "").trim() ? 'flex' : 'none'};position:absolute;right:5px;top:50%;transform:translateY(-50%);width:20px;height:20px;border:0;border-radius:999px;background:#fcd34d;color:#78350f;font-size:12px;font-weight:900;cursor:pointer;align-items:center;justify-content:center;line-height:1;padding:0;">×</button>
+          </div>
         </div>`;
       }
       // 🗓️ 예약방(시장조사) 탭만 가로 2열 — 일반 상품 탭은 기존 3열 그대로
@@ -9760,7 +9840,7 @@
       // 🗓️ 예약방 탭 빈 자리 슬롯 — 그리드 맨 위(첫 줄)
       //  · 왼쪽(주황)  = 📷 사진 촬영 · 빈칸 두 번 탭(더블탭) → 후면 카메라
       //  · 오른쪽(하늘)= 🖼️ 사진첩 올리기 · 한 번 탭 → 사진첩(앨범) 선택
-      if (isReserveTab && !qTrim && !(adminRsvTumblerOnly && matchedProds.length === 0)) {
+      if (isReserveTab && !qTrim && !String(adminRsvSearchQ || "").trim() && !(adminRsvTumblerOnly && matchedProds.length === 0)) {
         // ➕ 빈칸 두 개를 가로 바(높이 56px)로 축소 — 왼쪽 촬영(두 번 탭) / 오른쪽 사진첩(한 번 탭)
         html += `<div data-rsv-empty="camera" role="button" tabindex="0" aria-label="📷 사진 촬영 — 빈칸 두 번 탭" style="position:relative;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:5px;width:100%;height:56px;box-sizing:border-box;aspect-ratio:auto !important;padding:0 6px;border-radius:10px;border:2px dashed #f59e0b;background:repeating-linear-gradient(135deg,#fffbeb 0 10px,#fef3c7 10px 20px);color:#92400e;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;overflow:hidden;">
             <span style="font-size:18px;font-weight:900;line-height:1;color:#d97706;flex:0 0 auto;">＋</span>
@@ -9780,6 +9860,10 @@
       // 🥤 텀블러 필터 결과 0개 — 안내만 깔끔하게 표시
       if (isReserveTab && adminRsvTumblerOnly && matchedProds.length === 0) {
         html += `<div id="rsvAdminTumblerEmpty" style="grid-column:1 / -1;padding:24px 12px;text-align:center;font-size:13px;font-weight:800;color:#64748b;background:#eff6ff;border:1px dashed #93c5fd;border-radius:12px;">텀블러로 체크된 상품이 아직 없어요.</div>`;
+      }
+      // 🔍 검색 결과 0건 안내 (검색어를 입력해 모두 가려질 때 JS 로 표시)
+      if (isReserveTab) {
+        html += `<div id="rsvAdminSearchEmpty" style="display:none;grid-column:1 / -1;padding:22px 12px;text-align:center;font-size:13px;font-weight:800;color:#64748b;background:#fffbeb;border:1px dashed #fcd34d;border-radius:12px;line-height:1.6;">검색 조건에 맞는 상품이 없어요.<br><button type="button" id="rsvAdminSearchEmptyClear" style="margin-top:8px;padding:6px 14px;border-radius:999px;border:1.5px solid #f59e0b;background:#fff;color:#92400e;font-size:12px;font-weight:900;cursor:pointer;">검색어 지우기</button></div>`;
       }
       renderProds.forEach((p, prodIdx) => {
         const q = cart[p.id] || 0;
@@ -9814,7 +9898,7 @@
             const escSpec = specStr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
             displayTitle = displayTitle.replace(new RegExp("\\s*" + escSpec + "\\s*$", "i"), "").trim();
           }
-          const searchHay = (String(p.title || "") + " " + displayTitle + " " + (p.code || "") + " " + (p.id || "") + " " + specStr + " " + (p.category || "")).toLowerCase();
+          const searchHay = (String(p.title || "") + " " + displayTitle + " " + (p.code || "") + " " + (p.id || "") + " " + specStr + " " + (p.category || "") + " " + String(p.reserveNote || "") + " " + String(p.reserveCapacity || "") + " " + String(p.boxQty || "")).toLowerCase();
           const pCat = String((p && p.category) || "").trim();
           const isAdmOnly = isAdminOnlyProd(p);
           const catMatch = isAdmOnly ? (adminUnlocked && activeProdCategory === pCat) : (!!qTrim || (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
@@ -9852,7 +9936,7 @@
               const rsvNoteText = String(p.reserveNote || "").replace(/\r\n/g, "\n").trim();
               // 📏 용량/사이즈(reserveCapacity) — 값이 있을 때만 정보 칸에 한 줄 배지로 표시
               const rsvCapText = String(p.reserveCapacity || "").replace(/\r\n/g, "\n").trim();
-              html += `<div data-rsv-tile="${escapeHtml(p.id)}" data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-cat="예약방" role="button" tabindex="0" aria-label="시장조사 상품 수정" style="position:relative;display:${isMatch ? 'flex' : 'none'};flex-direction:column;width:100%;border-radius:10px;overflow:hidden;background:#fffbeb;border:1px solid #fcd34d;box-shadow:0 2px 8px rgba(180,83,9,0.12);cursor:pointer;-webkit-tap-highlight-color:transparent;">
+              html += `<div data-rsv-tile="${escapeHtml(p.id)}" data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-rsv-search="${escapeHtml(rsvSearchHayOf(p, true))}" data-cat="예약방" role="button" tabindex="0" aria-label="시장조사 상품 수정" style="position:relative;display:${isMatch ? 'flex' : 'none'};flex-direction:column;width:100%;border-radius:10px;overflow:hidden;background:#fffbeb;border:1px solid #fcd34d;box-shadow:0 2px 8px rgba(180,83,9,0.12);cursor:pointer;-webkit-tap-highlight-color:transparent;">
                 <div style="position:relative;flex:0 0 auto;width:100%;aspect-ratio:1/1;overflow:hidden;background:#fffbeb;">
                 ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="${prodIdx < 18 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#92400e;padding:4px;">사진 없음</div>`}
                 <button type="button" data-rsv-guest-vote="${escapeHtml(p.id)}" data-rsv-vote-btn="1" class="rsv-vote-btn${rsvGuestVoted(p.id) ? ' voted' : ''}" aria-pressed="${rsvGuestVoted(p.id) ? 'true' : 'false'}" aria-label="👍 투표 ${rsvGuestN}표${rsvGuestVoted(p.id) ? ' · 내가 투표함 (다시 누르면 취소)' : ' · 누르면 추천 +1'}" title="${rsvGuestVoted(p.id) ? '내가 투표함 · 다시 누르면 취소' : '누르면 추천 +1, 다시 누르면 취소'}">👍 ${rsvGuestN}</button>
@@ -10229,6 +10313,48 @@
           try { render(); } catch (_) {}
         };
       });
+      // 🔍 관리자 시장조사 탭 검색 — 비고·용량·코드·상품명·박스수량 즉시 필터 (텀블러 칩과 AND · 입력 중 재렌더 없이 타일 표시만 전환)
+      const applyAdminRsvSearch = () => {
+        if (!isReserveTab) return;
+        const q = String(adminRsvSearchQ || "").trim();
+        let shown = 0, total = 0;
+        document.querySelectorAll("#mainRoot [data-rsv-tile]").forEach(tile => {
+          total++;
+          const hay = tile.getAttribute("data-rsv-search") || "";
+          const ok = !q || prodSearchMatch(hay, q);
+          tile.style.display = ok ? "flex" : "none";
+          if (ok) shown++;
+        });
+        const emptyBox = document.getElementById("rsvAdminSearchEmpty");
+        if (emptyBox) emptyBox.style.display = (q && total > 0 && shown === 0) ? "block" : "none";
+        // 검색어 입력 시 첫 줄 + 촬영 / + 사진첩 빈칸은 숨김
+        document.querySelectorAll("#mainRoot [data-rsv-empty]").forEach(slot => { slot.style.display = q ? "none" : "flex"; });
+        const clr = document.getElementById("rsvAdminSearchClear");
+        if (clr) clr.style.display = q ? "flex" : "none";
+      };
+      const rsvAdminSearchIn = document.getElementById("rsvAdminSearchIn");
+      if (rsvAdminSearchIn) {
+        const onRsvAdminSearch = () => {
+          const v = rsvAdminSearchIn.value || "";
+          if (v === adminRsvSearchQ) return;
+          adminRsvSearchQ = v;
+          applyAdminRsvSearch();
+        };
+        rsvAdminSearchIn.addEventListener("input", onRsvAdminSearch);
+        rsvAdminSearchIn.addEventListener("compositionend", onRsvAdminSearch);
+        rsvAdminSearchIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); try { rsvAdminSearchIn.blur(); } catch (_) {} } });
+      }
+      const clearAdminRsvSearch = () => {
+        adminRsvSearchQ = "";
+        const inp = document.getElementById("rsvAdminSearchIn");
+        if (inp) { inp.value = ""; try { inp.focus(); } catch (_) {} }
+        applyAdminRsvSearch();
+      };
+      const rsvAdminSearchClear = document.getElementById("rsvAdminSearchClear");
+      if (rsvAdminSearchClear) rsvAdminSearchClear.onclick = clearAdminRsvSearch;
+      const rsvAdminSearchEmptyClear = document.getElementById("rsvAdminSearchEmptyClear");
+      if (rsvAdminSearchEmptyClear) rsvAdminSearchEmptyClear.onclick = clearAdminRsvSearch;
+      if (isReserveTab) applyAdminRsvSearch();
       const rsvGuestPreviewBtn = document.getElementById("rsvGuestPreviewBtn");
       if (rsvGuestPreviewBtn) {
         rsvGuestPreviewBtn.onclick = () => {
@@ -16288,7 +16414,7 @@
         const _soldAt = soldOutAtOf(p);
         const _soldLeft = _soldNow && _soldAt ? Math.max(0, Math.ceil((SOLD_OUT_AUTO_DEL_MS - (Date.now() - _soldAt)) / 86400000)) : 0;
         const _pImgs = getProdImgs(p);
-        const pSearchHay = [p.code, p.title, p.spec, p.price, p.unit].filter(Boolean).join(" ").toLowerCase();
+        const pSearchHay = [p.code, p.title, p.spec, p.price, p.unit, p.reserveNote, p.reserveCapacity].filter(Boolean).join(" ").toLowerCase();
         const pCatNorm = normalizeProdCategory(p.category);
         uploadHtml += `
           <div class="admin-prod-card" data-admin-psearch="${escapeHtml(pSearchHay)}" data-admin-pcat="${escapeHtml(pCatNorm)}" style="border:1.5px solid ${_soldNow ? '#ef4444' : '#94a3b8'};border-radius:14px;padding:12px;margin-bottom:12px;background:${_soldNow ? '#fef2f2' : (idx % 2 === 0 ? '#ffffff' : '#f8fafc')};box-shadow:0 2px 6px rgba(15,23,42,0.06);">
@@ -22969,16 +23095,14 @@
           if (typeof window.__trackOrdSearch === "function") window.__trackOrdSearch(qSnap);
         }, 1200);
       }
-      // 🗓️ 손님 시장조사 탭 — 공개 타일을 검색어로 즉시 걸러 줍니다
+      // 🗓️ 손님 시장조사 탭 — 공개 타일을 검색어(하단 공통 + 전용 비고·용량 검색)로 즉시 걸러 줍니다
       const guestWrap = document.getElementById("guestMarketWrap");
       if (guestWrap) {
+        applyGuestMarketSearch();
         let gShown = 0, gTotal = 0;
         guestWrap.querySelectorAll("[data-guest-market-tile]").forEach(tile => {
           gTotal++;
-          const hay = tile.getAttribute("data-search") || "";
-          const ok = !q || prodSearchMatch(hay, q);
-          tile.style.display = ok ? "flex" : "none";
-          if (ok) gShown++;
+          if (tile.style.display !== "none") gShown++;
         });
         const gCnt = document.getElementById("searchBarCount");
         if (gCnt) gCnt.textContent = q ? ("🔍 \"" + String(searchQ).trim() + "\" — " + gShown + "개 찾음 / 전체 " + gTotal + "개") : "";
@@ -26625,7 +26749,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-17";
+      const APP_BUILD_VER = "20261224-18";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
