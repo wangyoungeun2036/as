@@ -176,26 +176,33 @@
       color: #92400e;
       padding: 4px;
     }
+    .tile-row1 {
+      align-self: stretch;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 4px;
+      min-width: 0;
+    }
+    .tile-row1 .tile-boxqty { flex: 0 1 auto; min-width: 0; }
+    /* 가격 알약 — 사진 위에서 사진 아래 흰색 정보 칸 오른쪽으로 이동 (손님 화면은 자동/수동 구분 없이 어두운 배지) */
     .tile-price-badge {
-      position: absolute;
-      left: 5px;
-      bottom: 5px;
-      z-index: 3;
+      flex: 0 0 auto;
       width: max-content;
-      max-width: calc(100% - 52px);
+      max-width: 65%;
       box-sizing: border-box;
       background: rgba(15, 23, 42, .68);
       color: #fff;
-      padding: 4px 7px;
-      border-radius: 8px;
-      font-size: 12px;
-      font-weight: 800;
-      line-height: 1.25;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 900;
+      line-height: 1.35;
       letter-spacing: -.02em;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, .24);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .18);
       pointer-events: none;
     }
     .tile-price-badge.unknown { color: rgba(255, 255, 255, .78); }
@@ -252,7 +259,7 @@
       padding: 5px 6px;
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
+      align-items: stretch;
       gap: 2px;
     }
     .tile-boxqty {
@@ -890,7 +897,7 @@
           if (Array.isArray(val.items)) rawItems = val.items;
           else if (Array.isArray(val.list)) rawItems = val.list;
         }
-        // 최소 필드만 사용 — 공개 항목: id, img, estPrice, priceManual, boxQty, reserveNote, title
+        // 최소 필드만 사용 — 공개 항목: id, img, estPrice, priceFixed, boxQty, reserveNote, title
         var safe = [];
         rawItems.forEach(function (x) {
           if (!x || typeof x !== "object") return;
@@ -902,7 +909,7 @@
             id: id,
             img: x.img ? String(x.img) : "",
             estPrice: (isFinite(ep) && ep > 0) ? Math.round(ep) : null,
-            priceManual: x.priceManual === true,
+            priceFixed: x.priceFixed === true,
             boxQty: (isFinite(bq) && bq > 0) ? Math.round(bq) : 0,
             reserveNote: String(x.reserveNote || "").trim(),
             title: String(x.title || "").trim() || "예약 상품"
@@ -1016,7 +1023,7 @@
         grid.innerHTML = state.catalog.map(function (p) {
           var n = Math.max(0, Number(state.boxes[p.id]) || 0);
           var voted = !!state.myVotes[p.id];
-          var priceTxt = (p.estPrice && p.estPrice > 0) ? ((p.priceManual ? "" : "예상 ") + fmtWon(p.estPrice)) : "가격 미정";
+          var priceTxt = (p.estPrice && p.estPrice > 0) ? ((p.priceFixed ? "" : "예상 ") + fmtWon(p.estPrice)) : "가격 미정";
           var priceUnknown = priceTxt === "가격 미정";
           var hasBoxQty = (p.boxQty > 0);
           return '<div class="tile' + (n > 0 ? " picked" : "") + '" data-tile-id="' + esc(p.id) + '">' +
@@ -1026,12 +1033,14 @@
                 ? '<img src="' + esc(p.img) + '" alt="' + esc(p.title) + '" loading="lazy" decoding="async" />'
                 : '<span class="noimg">사진 없음</span>') +
             "</button>" +
-            '<div class="tile-price-badge' + (priceUnknown ? " unknown" : "") + '" aria-hidden="true">' + esc(priceTxt) + '</div>' +
             '<button type="button" class="vote-pill' + (voted ? " voted" : "") + '" data-vote-id="' + esc(p.id) + '" aria-pressed="' + (voted ? "true" : "false") + '" aria-label="👍 투표하기" title="누르면 추천 +1, 다시 누르면 취소">👍 ' + voteCountOf(p.id) + "</button>" +
             (n > 0 ? '<span class="picked-badge">' + n + '박스</span>' : "") +
             "</div>" +
             '<div class="tile-info">' +
-              '<div class="tile-boxqty' + (hasBoxQty ? "" : " empty") + '" title="한 박스에 ' + (hasBoxQty ? p.boxQty : 0) + '개">📦 1박스 ' + (hasBoxQty ? p.boxQty : 0) + "개</div>" +
+              '<div class="tile-row1">' +
+                '<div class="tile-boxqty' + (hasBoxQty ? "" : " empty") + '" title="한 박스에 ' + (hasBoxQty ? p.boxQty : 0) + '개">📦 1박스 ' + (hasBoxQty ? p.boxQty : 0) + "개</div>" +
+                '<div class="tile-price-badge' + (priceUnknown ? " unknown" : "") + '" aria-hidden="true">' + esc(priceTxt) + '</div>' +
+              '</div>' +
               '<div class="tile-note" title="' + esc(p.reserveNote || "") + '"><span>' + (p.reserveNote ? "📝 " + esc(p.reserveNote) : "") + "</span></div>" +
             "</div>" +
             '<div class="qty-row">' +
@@ -1454,7 +1463,7 @@
         if (!p || !p.img) return;
         $("zoomImg").src = p.img;
         $("zoomImg").alt = p.title || "";
-        var priceTxt = (p.estPrice && p.estPrice > 0) ? ((p.priceManual ? "" : "예상 ") + fmtWon(p.estPrice)) : "가격 미정";
+        var priceTxt = (p.estPrice && p.estPrice > 0) ? ((p.priceFixed ? "" : "예상 ") + fmtWon(p.estPrice)) : "가격 미정";
         var boxTxt = p.boxQty > 0 ? (" · 📦 1박스 " + p.boxQty + "개") : "";
         $("zoomCaption").innerHTML = esc(p.title) + '<span class="sub">' + esc(priceTxt + " · 입고 시 변동 가능" + boxTxt) + "</span>";
         $("zoomOverlay").classList.add("open");
