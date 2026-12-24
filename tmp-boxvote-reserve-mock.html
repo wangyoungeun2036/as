@@ -5,6 +5,7 @@
 <script>
 (function () {
   "use strict";
+  try { Object.defineProperty(window, "indexedDB", { value: null, configurable: true }); } catch (_) {}
   var _stores = new WeakMap();
   function _memFor(obj, init) { var m = init || {}; _stores.set(obj, m); return m; }
   (function () {
