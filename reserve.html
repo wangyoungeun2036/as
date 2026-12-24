@@ -247,10 +247,10 @@
       -webkit-tap-highlight-color: transparent;
     }
     .vote-pill.voted {
-      background: #db2777;
-      border-color: #be185d;
+      background: #15803d;
+      border: 2px solid #fff;
       color: #fff;
-      box-shadow: 0 2px 8px rgba(219, 39, 119, .45);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
     }
     .tile-info {
       flex: 1 1 auto;
@@ -917,7 +917,8 @@
         });
         // 📉 게시할 때 order.html이 이미 정렬한 순서 그대로 표시합니다
         //    (기준 시각 이후 새로 올린 상품이 맨 위 최신순, 그 아래 기존 상품은 판매가 오름차순·가격 미정 맨 아래)
-        var isOpen = guestOpen === true && safe.length > 0;
+        // ✅ 이중 잠금 제거(20261224-9): 공개 목록 items.length > 0 이면 guestOpen 값과 무관하게 표시
+        var isOpen = (guestOpen === true || safe.length > 0) && safe.length > 0;
         return { open: isOpen, items: isOpen ? safe : [] };
       }
 
