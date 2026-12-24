@@ -9804,6 +9804,28 @@
     let adminRsvTumblerOnly = false;
     // 🔍 관리자 🗓️ 시장조사·예약 탭 검색어 — 비고·용량·코드·상품명·박스수량 (재렌더에도 유지)
     let adminRsvSearchQ = "";
+    // 관리자 시장조사 타일 즉시 필터 — 전용 검색어(비고·용량·코드)와 하단 🔍 상품검색(searchQ)을 AND 로 적용
+    function applyAdminRsvSearchDom() {
+      const q = String(adminRsvSearchQ || "").trim();
+      const gq = String(searchQ || "").trim();
+      let shown = 0, total = 0;
+      document.querySelectorAll("#mainRoot [data-rsv-tile]").forEach(tile => {
+        total++;
+        const hay = tile.getAttribute("data-rsv-search") || "";
+        const gHay = tile.getAttribute("data-search") || "";
+        const ok = (!q || prodSearchMatch(hay, q)) && (!gq || prodSearchMatch(gHay, gq));
+        tile.style.display = ok ? "flex" : "none";
+        if (ok) shown++;
+      });
+      const emptyBox = document.getElementById("rsvAdminSearchEmpty");
+      if (emptyBox) emptyBox.style.display = (q && total > 0 && shown === 0) ? "block" : "none";
+      // 검색어 입력 시 첫 줄 + 촬영 / + 사진첩 빈칸은 숨김
+      document.querySelectorAll("#mainRoot [data-rsv-empty]").forEach(slot => { slot.style.display = q ? "none" : "flex"; });
+      const clr = document.getElementById("rsvAdminSearchClear");
+      if (clr) clr.style.display = q ? "flex" : "none";
+      return { shown: shown, total: total };
+    }
+    window.__applyAdminRsvSearchDom = applyAdminRsvSearchDom;
 
     function renderOrderTab() {
       // 🗓️ 손님 화면 시장조사 탭 — 공개 목록(ord_rsv_pub_list)에 상품이 있을 때만 표시하고, 그 항목만 렌더합니다
@@ -10387,31 +10409,13 @@
         };
       });
       // 🔍 관리자 시장조사 탭 검색 — 비고·용량·코드·상품명·박스수량 즉시 필터 (텀블러 칩과 AND · 입력 중 재렌더 없이 타일 표시만 전환)
-      const applyAdminRsvSearch = () => {
-        if (!isReserveTab) return;
-        const q = String(adminRsvSearchQ || "").trim();
-        let shown = 0, total = 0;
-        document.querySelectorAll("#mainRoot [data-rsv-tile]").forEach(tile => {
-          total++;
-          const hay = tile.getAttribute("data-rsv-search") || "";
-          const ok = !q || prodSearchMatch(hay, q);
-          tile.style.display = ok ? "flex" : "none";
-          if (ok) shown++;
-        });
-        const emptyBox = document.getElementById("rsvAdminSearchEmpty");
-        if (emptyBox) emptyBox.style.display = (q && total > 0 && shown === 0) ? "block" : "none";
-        // 검색어 입력 시 첫 줄 + 촬영 / + 사진첩 빈칸은 숨김
-        document.querySelectorAll("#mainRoot [data-rsv-empty]").forEach(slot => { slot.style.display = q ? "none" : "flex"; });
-        const clr = document.getElementById("rsvAdminSearchClear");
-        if (clr) clr.style.display = q ? "flex" : "none";
-      };
       const rsvAdminSearchIn = document.getElementById("rsvAdminSearchIn");
       if (rsvAdminSearchIn) {
         const onRsvAdminSearch = () => {
           const v = rsvAdminSearchIn.value || "";
           if (v === adminRsvSearchQ) return;
           adminRsvSearchQ = v;
-          applyAdminRsvSearch();
+          applyAdminRsvSearchDom();
         };
         rsvAdminSearchIn.addEventListener("input", onRsvAdminSearch);
         rsvAdminSearchIn.addEventListener("compositionend", onRsvAdminSearch);
@@ -10421,13 +10425,13 @@
         adminRsvSearchQ = "";
         const inp = document.getElementById("rsvAdminSearchIn");
         if (inp) { inp.value = ""; try { inp.focus(); } catch (_) {} }
-        applyAdminRsvSearch();
+        applyAdminRsvSearchDom();
       };
       const rsvAdminSearchClear = document.getElementById("rsvAdminSearchClear");
       if (rsvAdminSearchClear) rsvAdminSearchClear.onclick = clearAdminRsvSearch;
       const rsvAdminSearchEmptyClear = document.getElementById("rsvAdminSearchEmptyClear");
       if (rsvAdminSearchEmptyClear) rsvAdminSearchEmptyClear.onclick = clearAdminRsvSearch;
-      if (isReserveTab) applyAdminRsvSearch();
+      if (isReserveTab) applyAdminRsvSearchDom();
       const rsvGuestPreviewBtn = document.getElementById("rsvGuestPreviewBtn");
       if (rsvGuestPreviewBtn) {
         rsvGuestPreviewBtn.onclick = () => {
@@ -23179,6 +23183,17 @@
         });
         const gCnt = document.getElementById("searchBarCount");
         if (gCnt) gCnt.textContent = q ? ("🔍 \"" + String(searchQ).trim() + "\" — " + gShown + "개 찾음 / 전체 " + gTotal + "개") : "";
+        return;
+      }
+      // 🗓️ 관리자 시장조사 탭 — 전용 비고·용량 검색과 하단 공통 검색을 함께 적용 (일반 [data-grid-tile] 루프가 display:block 으로 덮어쓰지 않게 먼저 처리)
+      if (document.getElementById("rsvFormulaBar") && document.querySelector("#mainRoot [data-rsv-tile]")) {
+        const rsvRes = (typeof applyAdminRsvSearchDom === "function") ? applyAdminRsvSearchDom() : { shown: 0, total: 0 };
+        const cntRsv = document.getElementById("searchBarCount");
+        if (cntRsv) {
+          cntRsv.textContent = q
+            ? ("🔍 \"" + String(searchQ).trim() + "\" — " + rsvRes.shown + "개 찾음 / 전체 " + rsvRes.total + "개")
+            : (rsvRes.total ? "비고·용량·코드로 검색하면 목록이 바로 걸러져요" : "");
+        }
         return;
       }
       if (q && document.getElementById("prodLoadMoreWrap") && !window.__expandingSearchRender) {
