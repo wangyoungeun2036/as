@@ -31,9 +31,9 @@
   }
 
   window.__MOCK_PROD = {"ord_notice": ""};
-  window.__MOCK_ADMIN = {"ord_notice": "", "ord_cprod_rv8a01": "{\"id\": \"rv8a01\", \"code\": \"RSV-261224-8a01\", \"title\": \"시장조사 수동가 테스트\", \"category\": \"예약방\", \"createdAt\": 1797989100000, \"img\": \"https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_00.jpg\", \"imgs\": []}", "ord_cfg_rv8a01": "{\"unit\": \"1개 단위\", \"price\": 5900, \"stepQty\": 1, \"halfBoxQty\": 0, \"boxQty\": 24, \"spec\": \"\", \"category\": \"예약방\", \"stock\": 999, \"soldout\": false, \"soldOutAt\": null, \"title\": \"시장조사 수동가 테스트\", \"code\": \"RSV-261224-8a01\", \"promoBuy\": 0, \"promoFree\": 0, \"imgs\": [\"https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_00.jpg\"], \"costPrice\": 14.5, \"costEntered\": true, \"priceEntered\": true, \"priceManual\": true, \"reserveNote\": \"원가 ¥14.50 · 수동가 5,900원\", \"rsvPublic\": false}", "ord_rsv_formula": "{\"rate\": 220, \"feePct\": 18, \"marginPct\": 23, \"roundUnit\": 100, \"guestOpen\": false}"};
-  window.__MOCK_VOTES = {"rv8a01": 0};
-  window.__MOCK_MY_VOTES = {};
+  window.__MOCK_ADMIN = {"ord_notice": "", "ord_cprod_rv8a01": "{\"id\": \"rv8a01\", \"code\": \"RSV-261224-8a01\", \"title\": \"시장조사 수동가 테스트\", \"category\": \"예약방\", \"createdAt\": 1797989100000, \"img\": \"https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_00.jpg\", \"imgs\": []}", "ord_cfg_rv8a01": "{\"unit\": \"1개 단위\", \"price\": 5900, \"stepQty\": 1, \"halfBoxQty\": 0, \"boxQty\": 24, \"spec\": \"\", \"category\": \"예약방\", \"stock\": 999, \"soldout\": false, \"soldOutAt\": null, \"title\": \"시장조사 수동가 테스트\", \"code\": \"RSV-261224-8a01\", \"promoBuy\": 0, \"promoFree\": 0, \"imgs\": [\"https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_00.jpg\"], \"costPrice\": 14.5, \"costEntered\": true, \"priceEntered\": true, \"priceManual\": true, \"reserveNote\": \"원가 ¥14.50 · 수동가 5,900원\", \"rsvPublic\": false}", "ord_cprod_rv8b02": "{\"id\": \"rv8b02\", \"code\": \"RSV-261224-8b02\", \"title\": \"시장조사 미투표 테스트\", \"category\": \"예약방\", \"createdAt\": 1797989101000, \"img\": \"https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_00.jpg\", \"imgs\": []}", "ord_cfg_rv8b02": "{\"unit\": \"1개 단위\", \"price\": 4200, \"stepQty\": 1, \"halfBoxQty\": 0, \"boxQty\": 24, \"spec\": \"\", \"category\": \"예약방\", \"stock\": 999, \"soldout\": false, \"soldOutAt\": null, \"title\": \"시장조사 미투표 테스트\", \"code\": \"RSV-261224-8b02\", \"promoBuy\": 0, \"promoFree\": 0, \"imgs\": [\"https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_00.jpg\"], \"costPrice\": 9.5, \"costEntered\": true, \"priceEntered\": true, \"priceManual\": true, \"reserveNote\": \"원가 ¥9.50 · 수동가 4,200원\", \"rsvPublic\": false}", "ord_rsv_formula": "{\"rate\": 220, \"feePct\": 18, \"marginPct\": 23, \"roundUnit\": 100, \"guestOpen\": false}"};
+  window.__MOCK_VOTES = {"rv8a01": 1, "rv8b02": 0};
+  window.__MOCK_MY_VOTES = {"rv8a01": true};
   window.__MOCK_KV_WRITES = [];
   _memFor(sessionStorage, { ord_admin_pw: "mocktest-not-a-real-password", ord_admin_unlocked: "1", ord_active_tab: "order", ord_prod_cat: "예약방" });
   _memFor(localStorage, { ord_admin_pw: "mocktest-not-a-real-password", ord_admin_unlocked: "1", ord_owner_device: "1" });
@@ -50,7 +50,18 @@
       return _mockJson({ ok: true });
     }
     if (url.indexOf("/rest/v1/rpc/get_reserve_vote_counts") >= 0) {
-      return _mockJson({ ok: true, counts: window.__MOCK_VOTES, my_votes: [] });
+      var my = [];
+      Object.keys(window.__MOCK_MY_VOTES).forEach(function (k) { if (window.__MOCK_MY_VOTES[k]) my.push(k); });
+      return _mockJson({ ok: true, counts: window.__MOCK_VOTES, my_votes: my });
+    }
+    if (url.indexOf("/rest/v1/rpc/toggle_reserve_vote") >= 0) {
+      var pid = body.p_prod_id;
+      var cur = Math.max(0, Number(window.__MOCK_VOTES[pid]) || 0);
+      var on = !window.__MOCK_MY_VOTES[pid];
+      window.__MOCK_MY_VOTES[pid] = on;
+      var next = on ? cur + 1 : Math.max(0, cur - 1);
+      window.__MOCK_VOTES[pid] = next;
+      return _mockJson({ ok: true, voted: on, count: next });
     }
     if (url.indexOf("/rest/v1/rpc/") >= 0) return _mockJson({ ok: true });
     if (url.indexOf("/rest/v1/kv_store") >= 0) return _mockJson([]);
@@ -767,10 +778,10 @@
       -webkit-user-select: none;
     }
     .rsv-vote-btn.voted {
-      background: #db2777;
-      border-color: #be185d;
+      background: #15803d;
+      border: 2px solid #fff;
       color: #fff;
-      box-shadow: 0 2px 8px rgba(219, 39, 119, .45);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
     }
     .rsv-pub-toggle {
       position: absolute;
