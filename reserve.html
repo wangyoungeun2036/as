@@ -55,10 +55,31 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      row-gap: 8px;
       gap: 8px;
     }
     .topbar h1 { margin: 0; font-size: 17px; font-weight: 900; letter-spacing: -0.02em; white-space: nowrap; }
     .topbar .sub { font-size: 11px; color: #94a3b8; font-weight: 700; margin-top: 1px; white-space: nowrap; }
+    /* 우상단 버튼 묶음 — 390px 에서는 헤더 아래 1줄로 자연스럽게 내려가 두 버튼이 나란히 놓입니다 */
+    .top-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+    .top-back {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 8px 11px;
+      border-radius: 999px;
+      border: 1.5px solid #93c5fd;
+      background: rgba(147, 197, 253, .16);
+      color: #dbeafe;
+      font-size: 12px;
+      font-weight: 900;
+      white-space: nowrap;
+      text-decoration: none;
+      letter-spacing: -0.03em;
+      line-height: 1.2;
+    }
     .top-btn {
       flex: 0 0 auto;
       padding: 8px 12px;
@@ -281,6 +302,24 @@
       color: #92400e;
     }
     .tile-boxqty.empty { visibility: hidden; }
+    /* 📏 용량/사이즈 배지 — 값이 있을 때만 표시 */
+    .tile-cap {
+      align-self: flex-start;
+      max-width: 100%;
+      box-sizing: border-box;
+      border-radius: 999px;
+      padding: 1px 7px;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.35;
+      letter-spacing: -.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1d4ed8;
+    }
     .tile-note {
       align-self: stretch;
       min-width: 0;
@@ -672,7 +711,10 @@
       <h1>🗓️ 예약주문서</h1>
       <div class="sub" id="topSub">입고 예정 상품을 미리 신청해 두세요</div>
     </div>
-    <button type="button" class="top-btn" id="myReserveTabBtn">📅 내 예약 조회</button>
+    <div class="top-actions">
+      <a class="top-back" id="backToOrderBtn" href="./order.html" onclick="try{sessionStorage.setItem('ord_prod_cat','전체');sessionStorage.setItem('ord_active_tab','order');}catch(e){}">← 일반 주문서</a>
+      <button type="button" class="top-btn" id="myReserveTabBtn">📅 내 예약 조회</button>
+    </div>
   </header>
 
   <main class="wrap">
@@ -897,7 +939,7 @@
           if (Array.isArray(val.items)) rawItems = val.items;
           else if (Array.isArray(val.list)) rawItems = val.list;
         }
-        // 최소 필드만 사용 — 공개 항목: id, img, estPrice, priceFixed, boxQty, reserveNote, title
+        // 최소 필드만 사용 — 공개 항목: id, img, estPrice, priceFixed, boxQty, reserveNote, capacity, title
         var safe = [];
         rawItems.forEach(function (x) {
           if (!x || typeof x !== "object") return;
@@ -912,6 +954,7 @@
             priceFixed: x.priceFixed === true,
             boxQty: (isFinite(bq) && bq > 0) ? Math.round(bq) : 0,
             reserveNote: String(x.reserveNote || "").trim(),
+            capacity: String(x.capacity || "").trim(),
             title: String(x.title || "").trim() || "예약 상품"
           });
         });
@@ -1042,6 +1085,7 @@
                 '<div class="tile-boxqty' + (hasBoxQty ? "" : " empty") + '" title="한 박스에 ' + (hasBoxQty ? p.boxQty : 0) + '개">📦 1박스 ' + (hasBoxQty ? p.boxQty : 0) + "개</div>" +
                 '<div class="tile-price-badge' + (priceUnknown ? " unknown" : "") + '" aria-hidden="true">' + esc(priceTxt) + '</div>' +
               '</div>' +
+              (p.capacity ? '<div class="tile-cap" title="용량/사이즈: ' + esc(p.capacity) + '">📏 ' + esc(p.capacity) + '</div>' : "") +
               '<div class="tile-note" title="' + esc(p.reserveNote || "") + '"><span>' + (p.reserveNote ? "📝 " + esc(p.reserveNote) : "") + "</span></div>" +
             "</div>" +
             '<div class="qty-row">' +
@@ -1466,7 +1510,8 @@
         $("zoomImg").alt = p.title || "";
         var priceTxt = (p.estPrice && p.estPrice > 0) ? ((p.priceFixed ? "" : "예상 ") + fmtWon(p.estPrice)) : "가격 미정";
         var boxTxt = p.boxQty > 0 ? (" · 📦 1박스 " + p.boxQty + "개") : "";
-        $("zoomCaption").innerHTML = esc(p.title) + '<span class="sub">' + esc(priceTxt + " · 입고 시 변동 가능" + boxTxt) + "</span>";
+        var capTxt = p.capacity ? (" · 📏 " + p.capacity) : "";
+        $("zoomCaption").innerHTML = esc(p.title) + '<span class="sub">' + esc(priceTxt + " · 입고 시 변동 가능" + boxTxt + capTxt) + "</span>";
         $("zoomOverlay").classList.add("open");
       }
       function closeZoom() { $("zoomOverlay").classList.remove("open"); }
