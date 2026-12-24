@@ -909,6 +909,9 @@
       <div id="doneWrap"></div>
     </section>
 
+    <!-- 🗓️ 예약 상품 상세페이지 (20261224-17 · 일반 상품 상세페이지와 같은 디자인) -->
+    <section id="viewDetail" class="hidden"></section>
+
     <!-- 내 예약 조회 -->
     <section id="viewMy" class="hidden">
       <div class="my-search">
@@ -1009,7 +1012,9 @@
         devId: "",
         votes: {},
         myVotes: {},
-        voteBusy: {}
+        voteBusy: {},
+        detailId: "",
+        detailSavedY: 0
       };
 
       function $(id) { return document.getElementById(id); }
@@ -1223,6 +1228,8 @@
         var grid = $("prodGrid");
         var closed = $("closedView");
         if (!state.open) {
+          state.detailId = "";
+          var vd0 = $("viewDetail"); if (vd0) vd0.classList.add("hidden");
           grid.classList.add("hidden");
           closed.classList.remove("hidden");
           $("bottomBar").classList.add("hidden");
@@ -1233,6 +1240,22 @@
         }
         closed.classList.add("hidden");
         $("catalogError").classList.add("hidden");
+        // 🗓️ 예약 상품 상세페이지 — 목록에서 사진을 누르면 열리고, 사진을 다시 누르면 확대창(openZoom)
+        if (state.detailId) {
+          var detP = null;
+          state.catalog.forEach(function (x) { if (x && x.id === state.detailId) detP = x; });
+          if (detP) {
+            grid.classList.add("hidden");
+            $("rsvTopCard").classList.add("hidden");
+            $("tumblerEmpty").classList.add("hidden");
+            $("bottomBar").classList.add("hidden");
+            var vd = $("viewDetail"); if (vd) vd.classList.remove("hidden");
+            renderDetail(detP);
+            return;
+          }
+          state.detailId = "";
+        }
+        var vdHide = $("viewDetail"); if (vdHide) vdHide.classList.add("hidden");
         $("rsvTopCard").classList.remove("hidden");
         $("bottomBar").classList.remove("hidden");
         // 🥤 텀블러 필터 — 선택에 따라 보여 줄 목록만 바꾸고 담은 박스(state.boxes)는 그대로 유지합니다 + 개수 표시
@@ -1269,7 +1292,7 @@
           var hasBoxQty = (p.boxQty > 0);
           return '<div class="tile' + (n > 0 ? " picked" : "") + '" data-tile-id="' + esc(p.id) + '">' +
             '<div class="thumb-wrap">' +
-            '<button type="button" class="thumb" data-zoom-id="' + esc(p.id) + '" aria-label="' + esc(p.title) + ' 사진 크게 보기">' +
+            '<button type="button" class="thumb" data-detail-id="' + esc(p.id) + '" aria-label="' + esc(p.reserveNote || p.title) + ' 예약 상세 보기">' +
               (p.img
                 ? '<img src="' + esc(p.img) + '" alt="' + esc(p.title) + '" loading="lazy" decoding="async" />'
                 : '<span class="noimg">사진 없음</span>') +
@@ -1336,6 +1359,7 @@
           }
         }
         updateBottomBar();
+        try { refreshDetailBar(); } catch (_) {}
       }
 
       // 🧮 예약 주문 합계·3% 할인 계산 (20261224-15) — 가격 확정 품목만 합산
@@ -1462,6 +1486,7 @@
       }
       function closeApplyModal() {
         $("applyModal").classList.remove("open");
+        try { refreshDetailBar(); } catch (_) {}
       }
       function setApplyMsg(kind, text) {
         var el = $("applyMsg");
@@ -1551,11 +1576,13 @@
       function switchView(view) {
         state.view = view;
         var isMy = view === "my";
+        if (isMy) { state.detailId = ""; var vdx = $("viewDetail"); if (vdx) vdx.classList.add("hidden"); }
         $("viewCatalog").classList.toggle("hidden", isMy);
         $("viewMy").classList.toggle("hidden", !isMy);
         $("bottomBar").classList.toggle("hidden", isMy || !state.open);
         $("myReserveTabBtn").classList.toggle("active", isMy);
         $("myReserveTabBtn").textContent = isMy ? "상품 보기" : "내 예약 조회";
+        if (!isMy && state.loaded) { try { renderCatalog(); } catch (_) {} }
         window.scrollTo(0, 0);
       }
 
@@ -1827,14 +1854,118 @@
       }
       function closeZoom() { $("zoomOverlay").classList.remove("open"); }
 
+      // ───────── 🗓️ 예약 상품 상세페이지 (20261224-17) ─────────
+      function openDetail(id) {
+        var found = null;
+        state.catalog.forEach(function (x) { if (x && x.id === id) found = x; });
+        if (!found) return;
+        state.detailSavedY = window.scrollY || document.documentElement.scrollTop || 0;
+        state.detailId = String(id);
+        renderCatalog();
+        window.scrollTo(0, 0);
+      }
+      function closeDetail() {
+        var y = Number(state.detailSavedY) || 0;
+        state.detailId = "";
+        renderCatalog();
+        var apply = function () { try { window.scrollTo(0, y); } catch (_) {} };
+        requestAnimationFrame(apply); setTimeout(apply, 40); setTimeout(apply, 120);
+      }
+      function refreshDetailBar() {
+        var qEl = $("detailQtyBox");
+        if (!qEl) return;
+        var pid = state.detailId || "";
+        var picked = pid ? Math.max(0, Number(state.boxes[pid]) || 0) : 0;
+        qEl.textContent = picked + "박스";
+        var minusBtn = document.querySelector("#viewDetail [data-detail-minus]");
+        if (minusBtn) { minusBtn.disabled = picked <= 0; minusBtn.style.opacity = picked <= 0 ? "0.4" : "1"; }
+        var items = selectedItems();
+        var totals = rsvOrderTotals(items);
+        var totalB = totalBoxes();
+        var sumEl = $("detailSummary"), amtEl = $("detailSummaryAmt"), ap = $("detailApplyBtn");
+        if (sumEl) sumEl.textContent = "담긴 박스 " + totalB + "박스" + (totals.hasUnknown ? " · 가격 미정 포함" : "");
+        if (amtEl) amtEl.textContent = "예상금액 " + fmtWon(totals.finalTotal);
+        if (ap) { ap.textContent = "📅 예약 신청하기 (" + totalB + "박스)"; ap.disabled = !(state.open && totalB > 0); }
+      }
+      function renderDetail(p) {
+        var el = $("viewDetail");
+        if (!el || !p) return;
+        var boxN = Math.max(0, Math.round(Number(p.boxQty) || 0));
+        var capTxt = String(p.capacity || "").replace(/\r\n/g, "\n").trim();
+        var nameTxt = String(p.reserveNote || "").replace(/\r\n/g, "\n").trim() || String(p.title || "").trim() || "예약 상품";
+        var priceUnknown = !(p.estPrice && Number(p.estPrice) > 0);
+        var priceTxt = priceUnknown ? "가격 미정" : ((p.priceFixed ? "" : "예상 ") + fmtWon(p.estPrice));
+        var img = String(p.img || "");
+        var voted = !!state.myVotes[p.id];
+        var voteN = voteCountOf(p.id);
+        var pickedBoxes = Math.max(0, Number(state.boxes[p.id]) || 0);
+        var totals = rsvOrderTotals(selectedItems());
+        var totalB = totalBoxes();
+        el.innerHTML =
+          '<div id="rsvDetailView" style="display:flex;flex-direction:column;gap:10px;padding-bottom:10px;">' +
+            '<div style="position:relative;border-radius:18px;overflow:hidden;background:#fff;border:1.5px solid #cbd5e1;box-shadow:0 12px 28px rgba(15,23,42,0.16);">' +
+              '<div style="position:relative;width:100%;aspect-ratio:1/1;overflow:hidden;background:#f1f5f9;">' +
+                '<button type="button" data-detail-photo="1" aria-label="' + esc(nameTxt) + ' 사진 크게 보기" style="display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:zoom-in;overflow:hidden;-webkit-tap-highlight-color:transparent;">' +
+                  (img ? '<img src="' + esc(img) + '" alt="' + esc(nameTxt) + '" style="width:100%;height:100%;object-fit:cover;display:block;" />' : '<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#94a3b8;">사진 없음</span>') +
+                '</button>' +
+                (p.confirmed === true ? '<span data-rsv-detail-confirmed="1" aria-label="입고확정된 상품" style="position:absolute;left:10px;top:10px;z-index:4;display:inline-flex;align-items:center;gap:2px;padding:4px 10px;border-radius:999px;background:#7c3aed;color:#fff;font-size:11.5px;font-weight:900;line-height:1.2;letter-spacing:-0.02em;white-space:nowrap;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(124,58,237,0.45);pointer-events:none;">✅ 입고확정</span>' : '') +
+              '</div>' +
+              '<div style="padding:12px 14px 12px;background:#fff;border-top:1px solid #e2e8f0;display:flex;flex-direction:column;gap:7px;">' +
+                '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">' +
+                  '<div style="min-width:0;flex:1 1 auto;">' +
+                    '<div style="font-size:16px;font-weight:900;color:#0f172a;letter-spacing:-0.03em;line-height:1.3;word-break:keep-all;">' + esc(nameTxt) + '</div>' +
+                    '<div style="margin-top:5px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">' +
+                      (boxN > 0 ? '<span style="display:inline-flex;align-items:center;box-sizing:border-box;border-radius:999px;padding:2px 7px;font-size:10.5px;font-weight:800;line-height:1.3;letter-spacing:-0.02em;white-space:nowrap;background:#f1f5f9;color:#475569;">📦 1박스 ' + boxN + '개</span>' : '') +
+                      (capTxt ? '<span style="display:inline-flex;align-items:center;box-sizing:border-box;border-radius:999px;padding:2px 7px;font-size:10.5px;font-weight:800;line-height:1.3;letter-spacing:-0.02em;white-space:nowrap;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;">용량 ' + esc(capTxt) + '</span>' : '') +
+                    '</div>' +
+                  '</div>' +
+                  '<div style="flex:0 0 auto;text-align:right;">' +
+                    '<div style="color:' + (priceUnknown ? '#64748b' : '#1d4ed8') + ';font-size:20px;font-weight:900;letter-spacing:-0.03em;line-height:1.2;white-space:nowrap;">' + esc(priceTxt) + '</div>' +
+                    '<div style="margin-top:2px;font-size:10.5px;font-weight:700;color:#94a3b8;white-space:nowrap;">입고 시 변동 가능</div>' +
+                  '</div>' +
+                '</div>' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+                  '<span style="font-size:11.5px;font-weight:900;color:#e11d48;">🎉 예약주문 3% 할인</span>' +
+                  '<button type="button" class="vote-pill detail-vote' + (voted ? ' voted' : '') + '" data-vote-id="' + esc(p.id) + '" aria-pressed="' + (voted ? 'true' : 'false') + '" aria-label="👍 투표하기" title="누르면 추천 +1, 다시 누르면 취소" style="position:static;display:inline-flex;align-items:center;gap:3px;padding:5px 11px;border-radius:999px;border:1.5px solid #fcd34d;background:#fffbeb;color:#92400e;font-size:12.5px;font-weight:900;cursor:pointer;">👍 ' + voteN + '</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<button type="button" id="detailMoreBtn" style="width:100%;margin-top:2px;padding:11px 14px;border-radius:16px;background:linear-gradient(135deg,#ffffff 0%,#f1f5f9 100%);border:1.5px solid #93c5fd;box-shadow:0 8px 20px rgba(37,99,235,0.14),0 2px 6px rgba(15,23,42,0.06);display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;">' +
+              '<span style="width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border:1px solid #bfdbfe;display:flex;align-items:center;justify-content:center;font-size:17px;flex:0 0 auto;">🛍️</span>' +
+              '<span style="display:flex;flex-direction:column;gap:1px;min-width:0;text-align:center;">' +
+                '<span style="font-size:14.5px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;">다른 예약 상품 더 보기</span>' +
+                '<span style="font-size:11px;font-weight:700;color:#475569;letter-spacing:-0.01em;">시장조사 및 예약주문 목록으로 이동</span>' +
+              '</span>' +
+            '</button>' +
+            '<div id="rsvDetailBottomBar" style="position:fixed;left:0;right:0;bottom:0;z-index:36;background:#0f172a;color:#fff;padding:8px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(15,23,42,0.25);">' +
+              '<div style="max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:7px;">' +
+                '<div style="display:grid;grid-template-columns:0.95fr 0.7fr 1.1fr 0.7fr;gap:6px;align-items:stretch;">' +
+                  '<button type="button" data-detail-reset="1" style="min-height:46px;border-radius:11px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap;">초기화</button>' +
+                  '<button type="button" data-detail-minus="1" aria-label="박스 빼기" style="min-height:46px;border-radius:11px;border:1.5px solid #818cf8;background:#e0e7ff;color:#3730a3;font-size:22px;font-weight:900;line-height:1;cursor:pointer;">−</button>' +
+                  '<div id="detailQtyBox" style="display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:11px;background:#1e293b;border:1.5px solid #475569;color:#fff;font-size:15px;font-weight:900;white-space:nowrap;letter-spacing:-0.02em;">' + pickedBoxes + '박스</div>' +
+                  '<button type="button" data-detail-plus="1" aria-label="박스 추가" style="min-height:46px;border-radius:11px;border:1.5px solid #f59e0b;background:#fef3c7;color:#92400e;font-size:22px;font-weight:900;line-height:1;cursor:pointer;">+</button>' +
+                '</div>' +
+                '<div style="display:flex;align-items:stretch;justify-content:space-between;gap:8px;">' +
+                  '<div style="display:flex;flex-direction:column;justify-content:center;min-width:0;flex:1 1 auto;">' +
+                    '<div id="detailSummary" style="font-size:12px;font-weight:800;color:#cbd5e1;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">담긴 박스 ' + totalB + '박스</div>' +
+                    '<div id="detailSummaryAmt" style="font-size:15px;font-weight:900;color:#38bdf8;line-height:1.3;white-space:nowrap;">예상금액 ' + fmtWon(totals.finalTotal) + '</div>' +
+                  '</div>' +
+                  '<button type="button" class="apply-btn" id="detailApplyBtn" style="flex:0 0 auto;padding:12px 14px;border-radius:13px;font-size:14.5px;font-weight:900;cursor:pointer;white-space:nowrap;border:0;">📅 예약 신청하기 (' + totalB + '박스)</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        refreshDetailBar();
+      }
+
       // ───────── 이벤트 연결 ─────────
       $("prodGrid").addEventListener("click", function (e) {
         var t = e.target;
         if (!t || !t.closest) return;
         var voteBtn = t.closest("[data-vote-id]");
         if (voteBtn) { toggleVote(voteBtn.getAttribute("data-vote-id")); return; }
-        var zoomBtn = t.closest("[data-zoom-id]");
-        if (zoomBtn) { openZoom(zoomBtn.getAttribute("data-zoom-id")); return; }
+        var detBtn = t.closest("[data-detail-id]");
+        if (detBtn) { openDetail(detBtn.getAttribute("data-detail-id")); return; }
         var plus = t.closest("[data-plus-id]");
         if (plus) { changeBoxes(plus.getAttribute("data-plus-id"), 1); return; }
         var minus = t.closest("[data-minus-id]");
@@ -1842,6 +1973,19 @@
       });
       $("zoomOverlay").addEventListener("click", function (e) {
         if (e.target === $("zoomOverlay") || e.target === $("zoomCloseBtn")) closeZoom();
+      });
+      // 🗓️ 예약 상세페이지 — 사진(확대) · 투표 · 수량 버튼 · 예약 신청 · 목록 복귀
+      $("viewDetail").addEventListener("click", function (e) {
+        var t = e.target;
+        if (!t || !t.closest) return;
+        var voteBtn = t.closest("[data-vote-id]");
+        if (voteBtn) { toggleVote(voteBtn.getAttribute("data-vote-id")); return; }
+        if (t.closest("[data-detail-photo]")) { if (state.detailId) openZoom(state.detailId); return; }
+        if (t.closest("#detailMoreBtn")) { closeDetail(); return; }
+        if (t.closest("[data-detail-reset]")) { var cur = Math.max(0, Number(state.boxes[state.detailId]) || 0); if (cur > 0) changeBoxes(state.detailId, -cur); refreshDetailBar(); return; }
+        if (t.closest("[data-detail-minus]")) { changeBoxes(state.detailId, -1); refreshDetailBar(); return; }
+        if (t.closest("[data-detail-plus]")) { changeBoxes(state.detailId, 1); refreshDetailBar(); return; }
+        if (t.closest("#detailApplyBtn")) { openApplyModal(); return; }
       });
       // 🧾 내 예약 주문서 → 영수증 미리보기·JPG 저장
       $("myResult").addEventListener("click", function (e) {

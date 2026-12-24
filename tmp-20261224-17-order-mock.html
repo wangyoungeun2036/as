@@ -9459,7 +9459,7 @@
       const amtEl = document.getElementById("rsvDetailSummaryAmt");
       const applyBtn = document.getElementById("rsvDetailApplyBtn");
       if (sumEl) sumEl.textContent = "담긴 박스 " + s.boxes + "박스" + (s.totals.hasUnknown ? " · 가격 미정 포함" : "");
-      if (amtEl) amtEl.textContent = "예상금액 " + Math.round(Number(s.totals.finalTotal) || 0).toLocaleString("ko-KR") + "원 (3% 할인)";
+      if (amtEl) amtEl.textContent = "예상금액 " + Math.round(Number(s.totals.finalTotal) || 0).toLocaleString("ko-KR") + "원";
       if (applyBtn) applyBtn.textContent = "📅 예약 신청하기 (" + s.boxes + "박스)";
     }
     window.__refreshRsvDetailBar = refreshRsvDetailBar;
@@ -9564,7 +9564,7 @@
             `<div style="display:flex;align-items:stretch;justify-content:space-between;gap:8px;">` +
               `<div style="display:flex;flex-direction:column;justify-content:center;min-width:0;flex:1 1 auto;">` +
                 `<div id="rsvDetailSummary" style="font-size:12px;font-weight:800;color:#cbd5e1;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">담긴 박스 ${totalBoxes}박스</div>` +
-                `<div id="rsvDetailSummaryAmt" style="font-size:15px;font-weight:900;color:#38bdf8;line-height:1.3;white-space:nowrap;">예상금액 ${fmtWonD(sum.totals.finalTotal)} (3% 할인)</div>` +
+                `<div id="rsvDetailSummaryAmt" style="font-size:15px;font-weight:900;color:#38bdf8;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">예상금액 ${fmtWonD(sum.totals.finalTotal)}</div>` +
               `</div>` +
               `<button type="button" id="rsvDetailApplyBtn" class="rsv-fancy-btn" style="flex:0 0 auto;padding:12px 14px;border-radius:13px;font-size:14.5px;font-weight:900;cursor:pointer;white-space:nowrap;">📅 예약 신청하기 (${totalBoxes}박스)</button>` +
             `</div>` +
