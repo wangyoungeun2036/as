@@ -6966,7 +6966,7 @@
     //  · 판매가(정확) = 도착가 / (1 - 순이익률% / 100) — 전 품목 단일 순이익률 23%:
     //      도착가 / 0.77 (= 원가 × 337.1429… ; 220 × 1.18 = 259.6 → 259.6 ÷ 0.77 = 337.142857…)
     //  · 예상 판매가 = 100원 단위 (50원 이하 내림 · 50원 초과 올림) — 4,350→4,300 / 4,351→4,400
-    //  · guestOpen 은 손님 오픈 마스터 스위치 — 기본 false, 이번 배포에서는 true로 쓰지 않습니다
+    //  · guestOpen 은 하위 호환용 값 — 실제 손님 공개 여부는 ord_rsv_pub_list.items.length > 0 으로 자동 결정합니다
     const RSV_FORMULA_DEFAULT = { rate: 220, feePct: 18, marginPct: 23, roundUnit: 100, guestOpen: false };
     function getRsvFormula() {
       let o = null;
@@ -7152,7 +7152,7 @@
     window.__buildReservePublicCatalog = buildReservePublicCatalog;
     window.__publishReserveCatalog = publishReserveCatalog;
     // ✅ 시장조사 카드 좌상단 '● 공개 / 비공개' 1탭 토글 — rsvPublic 만 반전해 저장(ORDER_ADMIN)하고
-    //    손님용 ord_rsv_pub_list 를 즉시 갱신합니다. 기존 guestOpen 상태는 그대로 유지합니다.
+    //    손님용 ord_rsv_pub_list 를 즉시 갱신합니다. (guestOpen 은 items.length > 0 으로 자동 산출)
     const __rsvPubToggleBusy = {};
     async function syncReservePublicCatalog() {
       const f = getRsvFormula();
@@ -9272,7 +9272,7 @@
         }, { passive: false });
         slot.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); fire("camera"); } });
       });
-      // 🧮 예약방 수식 설정 바 — [변경] 저장 후 기존 자동 가격(priceManual !== true)만 새 수식으로 일괄 재계산 (guestOpen 은 항상 false)
+      // 🧮 예약방 수식 설정 바 — [변경] 저장 후 기존 자동 가격(priceManual !== true)만 새 수식으로 일괄 재계산 (공개 목록 guestOpen 은 items.length > 0 로 자동 산출)
       const rsvFormulaSaveBtn = document.getElementById("rsvFormulaSaveBtn");
       if (rsvFormulaSaveBtn) {
         rsvFormulaSaveBtn.onclick = async () => {
