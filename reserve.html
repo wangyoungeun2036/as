@@ -1356,17 +1356,77 @@
         return out;
       }
 
+      // 🧾 예약 신청 모달 품목 요약 (20261224-15) — [− N박스 + ×] 실시간 수량 조절 · 개별 합계금액 · 3% 할인 3줄
+      function renderApplySummaryModal() {
+        var el = $("applySummary");
+        if (!el) return;
+        var items = selectedItems();
+        var boxTotal = items.reduce(function (s, x) { return s + x.boxes; }, 0);
+        var btnBase = "width:26px;height:26px;flex:0 0 auto;padding:0;border-radius:8px;font-size:15px;font-weight:900;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;";
+        el.innerHTML = items.map(function (x) {
+          var ep = (x.estPrice && Number(x.estPrice) > 0) ? Math.round(Number(x.estPrice)) : 0;
+          var bq = Math.max(0, Math.round(Number(x.boxQty) || 0));
+          var priceTxt = ep > 0 ? ("단가 " + fmtWon(ep)) : "가격 미정";
+          var lineTotal = ep > 0 ? ep * (bq > 0 ? bq : 1) * x.boxes : null;
+          var thumb = x.img
+            ? '<img src="' + esc(x.img) + '" alt="" style="width:42px;height:42px;flex:0 0 auto;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1;background:#f1f5f9;" />'
+            : '<div style="width:42px;height:42px;flex:0 0 auto;border-radius:8px;border:1px solid #e2e8f0;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:15px;color:#94a3b8;">📦</div>';
+          return '<div class="sum-item" data-rsv-m-apply-row="' + esc(x.id) + '" style="align-items:center;gap:7px;padding:8px 10px;">' +
+            thumb +
+            '<span class="nm" style="display:flex;flex-direction:column;gap:1px;min-width:0;white-space:normal;">' +
+              '<span style="font-size:13.5px;font-weight:900;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(x.title) + '</span>' +
+              '<span style="font-size:11.5px;font-weight:700;color:#64748b;white-space:nowrap;">' + esc(priceTxt) + (bq > 0 ? ' · 1박스 (' + bq + '개)' : '') + '</span>' +
+              '<span data-rsv-m-apply-linetotal="' + esc(x.id) + '" style="font-size:12.5px;font-weight:900;color:' + (lineTotal != null ? '#0f172a' : '#94a3b8') + ';white-space:nowrap;">' + (lineTotal != null ? fmtWon(lineTotal) : '가격 미정') + '</span>' +
+            '</span>' +
+            '<span style="flex:0 0 auto;display:flex;align-items:center;gap:3px;">' +
+              '<button type="button" class="qty-btn minus" data-rsv-m-apply-dec="' + esc(x.id) + '" aria-label="박스 빼기" style="' + btnBase + 'border:1.5px solid #cbd5e1;background:#fff;color:#334155;">−</button>' +
+              '<span data-rsv-m-apply-qty="' + esc(x.id) + '" style="min-width:36px;text-align:center;font-size:12px;font-weight:900;color:#1d4ed8;white-space:nowrap;letter-spacing:-0.02em;">' + x.boxes + '박스</span>' +
+              '<button type="button" class="qty-btn plus" data-rsv-m-apply-inc="' + esc(x.id) + '" aria-label="박스 추가" style="' + btnBase + 'border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;">+</button>' +
+              '<button type="button" data-rsv-m-apply-del="' + esc(x.id) + '" aria-label="품목 빼기" style="' + btnBase + 'width:24px;border:1.5px solid #fecaca;background:#fef2f2;color:#dc2626;font-size:13px;">×</button>' +
+            '</span>' +
+          '</div>';
+        }).join("") + '<div class="sum-total" style="background:#f8fafc;color:#334155;"><span>총 ' + items.length + '개 상품</span><span>총 ' + boxTotal + '박스</span></div>' +
+          '<div style="padding:8px 11px 10px;background:#fff;border-top:1px solid #f1f5f9;font-size:13px;font-weight:800;">' + rsvTotalsRowsHtml(items) + '</div>';
+        el.querySelectorAll('[data-rsv-m-apply-dec]').forEach(function (b) {
+          b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); changeApplyModalBox(b.getAttribute('data-rsv-m-apply-dec'), -1); };
+        });
+        el.querySelectorAll('[data-rsv-m-apply-inc]').forEach(function (b) {
+          b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); changeApplyModalBox(b.getAttribute('data-rsv-m-apply-inc'), 1); };
+        });
+        el.querySelectorAll('[data-rsv-m-apply-del]').forEach(function (b) {
+          b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); removeApplyModalItem(b.getAttribute('data-rsv-m-apply-del')); };
+        });
+      }
+      function afterApplyModalItemChange() {
+        if (!selectedItems().length) {
+          closeApplyModal();
+          try { toast("담긴 예약 상품이 없어요."); } catch (_) {}
+          return;
+        }
+        renderApplySummaryModal();
+      }
+      function changeApplyModalBox(id, delta) {
+        var pid = String(id || "");
+        if (!pid) return;
+        var cur = Math.max(0, Number(state.boxes[pid]) || 0);
+        var next = Math.max(0, Math.min(999, cur + delta));
+        if (next === cur) return;
+        changeBoxes(pid, next - cur);
+        afterApplyModalItemChange();
+      }
+      function removeApplyModalItem(id) {
+        var pid = String(id || "");
+        if (!pid) return;
+        var cur = Math.max(0, Number(state.boxes[pid]) || 0);
+        changeBoxes(pid, -(cur || 1));
+        afterApplyModalItemChange();
+      }
+
       // ───────── 예약 신청 모달 ─────────
       function openApplyModal() {
         var items = selectedItems();
         if (!items.length) return;
-        var boxTotal = items.reduce(function (s, x) { return s + x.boxes; }, 0);
-        $("applySummary").innerHTML = items.map(function (x) {
-          var priceTxt = (x.estPrice && Number(x.estPrice) > 0) ? ("단가 " + fmtWon(x.estPrice)) : "가격 미정";
-          var bq = Math.max(0, Math.round(Number(x.boxQty) || 0));
-          return '<div class="sum-item"><span class="nm" style="display:flex;flex-direction:column;gap:1px;min-width:0;white-space:normal;"><span style="font-size:13.5px;font-weight:900;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(x.title) + '</span><span style="font-size:11.5px;font-weight:700;color:#64748b;white-space:nowrap;">' + esc(priceTxt) + (bq > 0 ? ' · 1박스 (' + bq + '개)' : '') + '</span></span><span class="bs" style="color:#1d4ed8;">' + x.boxes + "박스</span></div>";
-        }).join("") + '<div class="sum-total" style="background:#f8fafc;color:#334155;"><span>총 ' + items.length + '개 상품</span><span>총 ' + boxTotal + '박스</span></div>' +
-          '<div style="padding:8px 11px 10px;background:#fff;border-top:1px solid #f1f5f9;font-size:13px;font-weight:800;">' + rsvTotalsRowsHtml(items) + '</div>';
+        renderApplySummaryModal();
         $("applyMsg").className = "msg";
         $("applyMsg").textContent = "";
         try {
