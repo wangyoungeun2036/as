@@ -17394,14 +17394,14 @@
                 const tagTxt = v.vc >= 2
                   ? '<span style="flex:0 0 auto;white-space:nowrap;background:#ede9fe;color:#6d28d9;padding:1px 5px;border-radius:5px;font-size:10px;font-weight:900;">' + v.vc + '일째 단골</span>'
                   : '<span style="flex:0 0 auto;white-space:nowrap;background:#f1f5f9;color:#64748b;padding:1px 5px;border-radius:5px;font-size:10px;font-weight:800;">첫방문</span>';
-                const liveTxt = v.live ? '<span style="flex:0 0 auto;white-space:nowrap;color:#16a34a;font-size:10px;font-weight:900;">● 접속중</span>' : '';
+                const liveTxt = v.live ? '<span style="color:#16a34a;font-weight:900;">● 접속중</span> · ' : '';
                 const stepTxt = v.last ? ' · ' + escapeHtml(v.last) : '';
                 return '<div style="padding:5px 0;border-bottom:1px dashed #e2e8f0;">' +
-                  '<div style="display:flex;align-items:center;gap:4px;min-width:0;">' + liveTxt +
+                  '<div style="display:flex;align-items:center;gap:4px;min-width:0;">' +
                   '<div style="display:flex;align-items:center;gap:4px;min-width:0;flex:1 1 auto;">' +
                   '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;">' + whoTxt + '</span>' + tagTxt +
                   '</div></div>' +
-                  '<div style="margin-top:1px;font-size:10.5px;color:#0369a1;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">접속 ' + escapeHtml(hhmm) + ' · 머무름 ' + escapeHtml(stayTxt) + stepTxt + '</div>' +
+                  '<div style="margin-top:1px;font-size:10.5px;color:#0369a1;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + liveTxt + '접속 ' + escapeHtml(hhmm) + ' · 머무름 ' + escapeHtml(stayTxt) + stepTxt + '</div>' +
                   '</div>';
               }).join("");
             })()
