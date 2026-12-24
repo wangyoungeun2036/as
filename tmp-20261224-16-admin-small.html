@@ -19971,7 +19971,7 @@
       const aSearchClear = document.getElementById("adminProdSearchClear");
       const filterAdminProds = () => {
         const q = String((aSearchIn && aSearchIn.value) || "").trim().toLowerCase();
-        window.__adminProdSearchQuery = q;
+        if (aSearchIn) window.__adminProdSearchQuery = q;
         let cat = String(window.__adminProdCatFilter || "전체");
         if (cat !== "전체" && !PROD_CATEGORIES.includes(cat)) cat = "전체";
         window.__adminProdCatFilter = cat;
@@ -20007,8 +20007,8 @@
       });
       if (aSearchIn) {
         aSearchIn.oninput = filterAdminProds;
+        filterAdminProds();
       }
-      filterAdminProds();
       if (aSearchClear) {
         aSearchClear.onclick = () => {
           if (aSearchIn) aSearchIn.value = "";
