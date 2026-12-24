@@ -1064,7 +1064,7 @@
       </div>
       <div id="rsvGuestPreviewNotice"></div>
       <div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12px;font-weight:800;text-align:center;padding:6px 10px;border-radius:8px;margin-bottom:8px;">⚠️ 가격변동 있을 수 있습니다.</div>
-      <div id="rsvGuestPreviewGrid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;"></div>
+      <div id="rsvGuestPreviewGrid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch;"></div>
     </div>
   </div>
 
@@ -8550,7 +8550,7 @@
       const gridColCount = isReserveTab ? 2 : 3;
       const gridColGap = isReserveTab ? 8 : 6;
       html += isGridView
-        ? `<div class="prod-grid-test" style="display:grid;grid-template-columns:repeat(${gridColCount},minmax(0,1fr));gap:${gridColGap}px;${isReserveTab ? 'align-items:start;' : ''}">`
+        ? `<div class="prod-grid-test" style="display:grid;grid-template-columns:repeat(${gridColCount},minmax(0,1fr));gap:${gridColGap}px;${isReserveTab ? 'align-items:stretch;' : ''}">`
         : `<div class="prod-list">`;
       // 🗓️ 예약방 탭 빈 자리 슬롯 — 그리드 맨 위(첫 줄)
       //  · 왼쪽(주황)  = 📷 사진 촬영 · 빈칸 두 번 탭(더블탭) → 후면 카메라
@@ -8620,6 +8620,7 @@
               // 💰 판매가(원): 저장된 판매가 > 0 → 그 가격 / 없고 원가 > 0 → 수식 예상가 / 둘 다 없으면 '가격 미정'
               const rsvSavedPrice = Math.max(0, Number(p.price) || 0);
               const rsvEstRes = (rsvSavedPrice <= 0 && rsvCost > 0) ? rsvCalcEstimate(rsvCost) : null;
+              // 📝 비고 · 발주 수량 칸은 값이 없어도 항상 같은 높이로 자리를 유지해 좌우 카드 바닥선을 맞춥니다
               let rsvSaleText = "가격 미정";
               if (rsvSavedPrice > 0) {
                 rsvSaleText = rsvSavedPrice.toLocaleString("ko-KR") + "원";
@@ -8645,10 +8646,10 @@
                 </div>
                 <button type="button" data-rsv-edit="${escapeHtml(p.id)}" aria-label="시장조사 상품 수정" style="position:absolute;right:8px;top:8px;z-index:4;width:34px;height:34px;border:0;border-radius:999px;background:rgba(15,23,42,0.42);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.25);">✏️</button>
                 </div>
-                ${(rsvBoxN > 0 || rsvNoteText) ? `<div data-rsv-info="1" style="flex:0 0 auto;background:#fff;border-top:1px solid #fde68a;padding:5px 6px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;">
-                  ${rsvBoxN > 0 ? `<div data-rsv-boxqty="${rsvBoxN}" title="한 박스에 ${rsvBoxN}개" style="display:inline-flex;align-items:center;max-width:100%;box-sizing:border-box;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;">📦 1박스 ${rsvBoxN}개</div>` : ""}
-                  ${rsvNoteText ? `<div data-rsv-note="1" title="${escapeHtml(rsvNoteText)}" style="align-self:stretch;min-width:0;font-size:11px;font-weight:700;line-height:1.3;letter-spacing:-0.02em;color:#334155;"><span data-rsv-note-text="1" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">📝 ${escapeHtml(rsvNoteText)}</span></div>` : ""}
-                </div>` : ""}
+                <div data-rsv-info="1" style="flex:1 1 auto;background:#fff;border-top:1px solid #fde68a;padding:5px 6px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;">
+                  <div data-rsv-boxqty="${rsvBoxN}" title="한 박스에 ${rsvBoxN}개" style="display:inline-flex;align-items:center;max-width:100%;box-sizing:border-box;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;${rsvBoxN > 0 ? '' : 'visibility:hidden;'}">📦 1박스 ${rsvBoxN}개</div>
+                  <div data-rsv-note="1" title="${escapeHtml(rsvNoteText)}" style="align-self:stretch;min-width:0;min-height:17px;font-size:11px;font-weight:700;line-height:1.3;letter-spacing:-0.02em;color:#334155;"><span data-rsv-note-text="1" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${rsvNoteText ? '📝 ' + escapeHtml(rsvNoteText) : ''}</span></div>
+                </div>
               </div>`;
               return;
             }
@@ -23808,10 +23809,10 @@
                 <div aria-hidden="true" style="position:absolute;left:5px;bottom:5px;z-index:3;width:max-content;max-width:calc(100% - 52px);box-sizing:border-box;background:rgba(15,23,42,0.68);color:#fff;padding:4px 7px;border-radius:8px;font-size:12px;font-weight:800;line-height:1.25;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 6px rgba(0,0,0,0.24);pointer-events:none;">${escapeHtml(priceTxt)}</div>
                 <span data-rsv-guest-vote="${escapeHtml(String(p.id))}" aria-label="손님 투표 ${voteN}표 (읽기 전용)" title="손님 투표 ${voteN}표 (읽기 전용)" style="position:absolute;right:5px;bottom:5px;z-index:4;display:inline-flex;align-items:center;gap:2px;border-radius:999px;padding:2px 7px;font-size:12px;font-weight:900;line-height:1.25;letter-spacing:-0.02em;white-space:nowrap;background:#fef3c7;border:1.5px solid #f59e0b;color:#92400e;box-shadow:0 2px 6px rgba(0,0,0,0.18);pointer-events:none;user-select:none;-webkit-user-select:none;">👍 ${voteN}</span>
               </div>
-              ${(boxN > 0 || noteTxt) ? `<div style="flex:0 0 auto;background:#fff;border-top:1px solid #fde68a;padding:5px 6px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;">
-                ${boxN > 0 ? `<div title="한 박스에 ${boxN}개" style="display:inline-flex;align-items:center;max-width:100%;box-sizing:border-box;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;">📦 1박스 ${boxN}개</div>` : ""}
-                ${noteTxt ? `<div title="${escapeHtml(noteTxt)}" style="align-self:stretch;min-width:0;font-size:11px;font-weight:700;line-height:1.3;letter-spacing:-0.02em;color:#334155;"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">📝 ${escapeHtml(noteTxt)}</span></div>` : ""}
-              </div>` : ""}
+              <div data-rsv-info="1" style="flex:1 1 auto;background:#fff;border-top:1px solid #fde68a;padding:5px 6px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;">
+                <div title="한 박스에 ${boxN}개" style="display:inline-flex;align-items:center;max-width:100%;box-sizing:border-box;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;${boxN > 0 ? '' : 'visibility:hidden;'}">📦 1박스 ${boxN}개</div>
+                <div title="${escapeHtml(noteTxt)}" style="align-self:stretch;min-width:0;min-height:17px;font-size:11px;font-weight:700;line-height:1.3;letter-spacing:-0.02em;color:#334155;"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${noteTxt ? '📝 ' + escapeHtml(noteTxt) : ''}</span></div>
+              </div>
             </div>`;
           }).join("");
           gridEl.querySelectorAll("[data-rsv-gp-zoom]").forEach(btn => {
