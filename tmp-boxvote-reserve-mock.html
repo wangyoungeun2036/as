@@ -5,7 +5,13 @@
 <script>
 (function () {
   "use strict";
-  try { Object.defineProperty(window, "indexedDB", { value: null, configurable: true }); } catch (_) {}
+  try {
+    var _idb = window.indexedDB;
+    if (_idb && _idb.open) {
+      var _oopen = _idb.open.bind(_idb);
+      _idb.open = function (name, v) { return _oopen(name === "toyspop_ord_db" ? "toyspop_ord_db_mock24" : name, v); };
+    }
+  } catch (_) {}
   var _stores = new WeakMap();
   function _memFor(obj, init) { var m = init || {}; _stores.set(obj, m); return m; }
   (function () {
