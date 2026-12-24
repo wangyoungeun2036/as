@@ -23,7 +23,7 @@
     return Promise.resolve({ ok: (status||200)<400, status: status||200, json: function(){ return Promise.resolve(obj); }, text: function(){ return Promise.resolve(s); } });
   }
 
-  window.__MOCK_CATALOG = {"guestOpen": false, "updatedAt": 1798084358267, "items": [{"id": "cp_1798012691718", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_00.jpg", "estPrice": 1800, "priceFixed": false, "boxQty": 24, "reserveNote": "미니수첩", "title": "미니수첩"}, {"id": "rv_pub9b02", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_00.jpg", "estPrice": 3400, "priceFixed": true, "boxQty": 12, "reserveNote": "", "title": "시장조사 테스트"}]};
+  window.__MOCK_CATALOG = (location.search.indexOf("empty=1") >= 0) ? {"guestOpen": false, "updatedAt": 1798084358267, "items": []} : {"guestOpen": false, "updatedAt": 1798084358267, "items": [{"id": "cp_1798012691718", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_00.jpg", "estPrice": 1800, "priceFixed": false, "boxQty": 24, "reserveNote": "미니수첩", "title": "미니수첩"}, {"id": "rv_pub9b02", "img": "https://yvzxpfmymtiartxdqgam.supabase.co/storage/v1/object/public/media/prod/mig_base_00.jpg", "estPrice": 3400, "priceFixed": true, "boxQty": 12, "reserveNote": "", "title": "시장조사 테스트"}]};
   window.__MOCK_VOTES = {"cp_1798012691718": 1, "rv_pub9b02": 0};
   window.__MOCK_MY_VOTES = ["cp_1798012691718"];
   window.__REQ_LOG = [];
