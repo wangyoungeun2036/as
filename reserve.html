@@ -1658,7 +1658,9 @@
 
         var pid = "rsv_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
         var payloadItems = items.map(function (x) {
-          return { id: x.id, title: x.title, reserveNote: x.reserveNote || "", boxes: x.boxes, boxQty: x.boxQty, estPrice: x.estPrice };
+          // 🗂️ 접수 저장 시 title 도 비고(reserveNote) 우선으로 넣어 '예약 상품'만 남지 않게 합니다
+          var note = String(x.reserveNote || "").trim();
+          return { id: x.id, title: note || x.title || "예약 상품", reserveNote: note, boxes: x.boxes, boxQty: x.boxQty, estPrice: x.estPrice };
         });
         rpc("submit_reserve_order", {
           p_id: pid,

@@ -26913,6 +26913,77 @@
       let st = { kind: "idle", orders: [], error: "" };
       let busy = false;
 
+      // 🗂️ 예약 상품 id → 현재 상품의 사진·비고·박스수량 (과거에 '예약 상품'만 저장된 주문도 id로 찾아 표시)
+      let rsvProdMap = null;
+      function getRsvProdMap() {
+        if (rsvProdMap) return rsvProdMap;
+        const map = {};
+        function put(id, obj) {
+          const k = String(id || "").trim();
+          if (!k) return;
+          map[k] = Object.assign({}, map[k] || {}, obj || {});
+        }
+        try {
+          (typeof getMergedProducts === "function" ? getMergedProducts() : []).forEach(function (p) {
+            if (!p || !p.id) return;
+            let img = "";
+            try { if (typeof getProdImgs === "function") img = (getProdImgs(p) || [])[0] || ""; } catch (_) {}
+            if (!img) img = String(p.img || "");
+            put(p.id, { img: img, reserveNote: String(p.reserveNote || "").trim(), boxQty: Number(p.boxQty || 0) || 0, title: String(p.title || "").trim(), code: String(p.code || "").trim() });
+          });
+        } catch (_) {}
+        try {
+          const raw = localStorage.getItem("ord_rsv_pub_list");
+          const obj = raw ? JSON.parse(raw) : null;
+          const items = Array.isArray(obj) ? obj : (obj && Array.isArray(obj.items) ? obj.items : (obj && Array.isArray(obj.list) ? obj.list : []));
+          items.forEach(function (x) {
+            if (!x || !x.id) return;
+            put(x.id, { img: String(x.img || ""), reserveNote: String(x.reserveNote || "").trim(), boxQty: Number(x.boxQty || 0) || 0, title: String(x.title || "").trim() });
+          });
+        } catch (_) {}
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (!k || k.indexOf("ord_cfg_") !== 0) continue;
+            const id = k.slice(8);
+            let c = null;
+            try { c = JSON.parse(localStorage.getItem(k) || "null"); } catch (_) { c = null; }
+            if (!c || typeof c !== "object") continue;
+            const imgs = Array.isArray(c.imgs) ? c.imgs.filter(Boolean) : [];
+            put(id, { img: imgs[0] || ((map[id] && map[id].img) || ""), reserveNote: String(c.reserveNote || "").trim(), boxQty: Number(c.boxQty || 0) || 0, title: String(c.title || "").trim(), code: String(c.code || "").trim() });
+          }
+        } catch (_) {}
+        rsvProdMap = map;
+        return map;
+      }
+      function resolveRsvItem(x) {
+        const key = String((x && x.id) || "").trim();
+        const map = getRsvProdMap();
+        let info = key ? (map[key] || null) : null;
+        if (!info && key && /^RSV-/i.test(key)) {
+          const ks = Object.keys(map);
+          for (let i = 0; i < ks.length; i++) {
+            if (map[ks[i]] && String(map[ks[i]].code || "").toUpperCase() === key.toUpperCase()) { info = map[ks[i]]; break; }
+          }
+        }
+        const note = String((x && x.reserveNote) || "").trim() || (info && info.reserveNote) || "";
+        const img = (info && info.img) || "";
+        const boxQty = Number((x && x.boxQty) || 0) || (info && info.boxQty) || 0;
+        const storedTitle = String((x && x.title) || "").trim();
+        let label = note;
+        if (!label) {
+          if (storedTitle && storedTitle !== "예약 상품") label = storedTitle;
+          else if (info && info.title && info.title !== "예약 상품") label = info.title;
+          else label = (info && info.code) || key || storedTitle || "예약 상품";
+        }
+        return { label: label, img: img, boxQty: boxQty, sub: boxQty > 0 ? ("1박스=" + boxQty + "개") : "", code: (info && info.code) || "" };
+      }
+      function rsvThumbHtml(info, label) {
+        const ph = '<span data-rsv-thumb-ph="1" style="flex:0 0 auto;width:44px;height:44px;border-radius:6px;background:#f1f5f9;border:1px solid #e2e8f0;display:' + (info.img ? "none" : "flex") + ';align-items:center;justify-content:center;font-size:18px;color:#94a3b8;">📦</span>';
+        if (!info.img) return ph;
+        return ph + '<img src="' + esc(info.img) + '" alt="' + esc(label || "예약 상품") + '" data-rsv-zoom="1" data-zoom-src="' + esc(info.img) + '" data-zoom-label="' + esc(label || "예약 상품") + '" loading="lazy" onerror="this.style.display=\'none\';var p=this.previousElementSibling;if(p)p.style.display=\'flex\';" style="flex:0 0 auto;width:44px;height:44px;border-radius:6px;object-fit:cover;background:#f1f5f9;border:1px solid #e2e8f0;cursor:zoom-in;display:block;" />';
+      }
+
       function esc(s) {
         if (typeof escapeHtml === "function") return escapeHtml(s);
         return String(s === undefined || s === null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -27036,10 +27107,11 @@
           o.items.forEach(function (x) {
             if (!x || x.boxes <= 0) return;
             const key = x.id || x.title;
-            if (!agg[key]) agg[key] = { id: x.id || "", title: x.title, boxQty: x.boxQty, boxes: 0, who: {} };
+            if (!agg[key]) agg[key] = { id: x.id || "", title: x.title, reserveNote: x.reserveNote || "", boxQty: x.boxQty, boxes: 0, who: {} };
             agg[key].boxes += x.boxes;
             if (x.boxQty > agg[key].boxQty) agg[key].boxQty = x.boxQty;
             if (!agg[key].title && x.title) agg[key].title = x.title;
+            if (!agg[key].reserveNote && x.reserveNote) agg[key].reserveNote = x.reserveNote;
             agg[key].who[o.id] = 1;
           });
         });
@@ -27050,14 +27122,15 @@
         }
         bodyEl.innerHTML = rows.map(function (r, i) {
           const people = Object.keys(r.who).length;
-          const extra = r.boxQty > 0 ? ("1박스 = " + r.boxQty + "개") : "";
+          const info = resolveRsvItem({ id: r.id, title: r.title, reserveNote: r.reserveNote || "", boxQty: r.boxQty });
           const guestN = (typeof rsvGuestVoteCount === "function") ? rsvGuestVoteCount(r.id) : 0;
           const voteLine = "👍 총 " + guestN + "표";
-          return '<div data-rsv-sum-row="1" style="display:flex;align-items:center;gap:9px;padding:10px 11px;margin-bottom:6px;border-radius:12px;border:1.5px solid #fde68a;background:#fffdf5;">' +
-            '<span style="flex:0 0 auto;width:24px;height:24px;border-radius:8px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:11.5px;font-weight:900;display:flex;align-items:center;justify-content:center;">' + (i + 1) + '</span>' +
+          return '<div data-rsv-sum-row="1" style="display:flex;align-items:center;gap:7px;padding:9px 10px;margin-bottom:6px;border-radius:12px;border:1.5px solid #fde68a;background:#fffdf5;">' +
+            '<span style="flex:0 0 auto;width:20px;height:20px;border-radius:7px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;">' + (i + 1) + '</span>' +
+            rsvThumbHtml(info, info.label) +
             '<span style="min-width:0;flex:1 1 auto;">' +
-              '<span style="display:block;font-size:13px;font-weight:900;color:#0f172a;line-height:1.3;word-break:break-word;">' + esc(r.title) + '</span>' +
-              (extra ? '<span style="display:block;font-size:10.5px;font-weight:800;color:#94a3b8;margin-top:1px;">' + esc(extra) + '</span>' : '') +
+              '<span style="display:block;font-size:13px;font-weight:900;color:#0f172a;line-height:1.3;word-break:break-word;">' + esc(info.label) + '</span>' +
+              (info.sub ? '<span style="display:block;font-size:10.5px;font-weight:800;color:#94a3b8;margin-top:1px;">' + esc(info.sub) + '</span>' : '') +
               '<span data-rsv-sum-votes="1" style="display:block;font-size:10.5px;font-weight:800;color:#64748b;margin-top:1px;">' + esc(voteLine) + '</span>' +
             '</span>' +
             '<span style="flex:0 0 auto;text-align:right;line-height:1.3;">' +
@@ -27079,8 +27152,17 @@
           o.items.forEach(function (x) { totalBoxes += x.boxes; });
           const itemsHtml = o.items.length
             ? o.items.map(function (x) {
-                const extra = x.boxQty > 0 ? (" · 1박스=" + x.boxQty + "개") : "";
-                return '<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid #f1f5f9;font-size:12.5px;"><span style="min-width:0;flex:1 1 auto;font-weight:800;color:#0f172a;word-break:break-word;">' + esc(x.title) + '<span style="font-size:10.5px;font-weight:700;color:#94a3b8;">' + esc(extra) + '</span></span><span style="flex:0 0 auto;font-weight:900;color:#b45309;white-space:nowrap;">' + x.boxes + '박스</span></div>';
+                const info = resolveRsvItem(x);
+                return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid #f1f5f9;font-size:12.5px;">' +
+                  '<span style="display:flex;align-items:center;gap:7px;min-width:0;flex:1 1 auto;">' +
+                    rsvThumbHtml(info, info.label) +
+                    '<span style="min-width:0;flex:1 1 auto;">' +
+                      '<span style="display:block;font-size:12.5px;font-weight:900;color:#0f172a;line-height:1.3;word-break:break-word;">' + esc(info.label) + '</span>' +
+                      (info.sub ? '<span style="display:block;font-size:10.5px;font-weight:800;color:#94a3b8;margin-top:1px;">' + esc(info.sub) + '</span>' : '') +
+                    '</span>' +
+                  '</span>' +
+                  '<span style="flex:0 0 auto;font-weight:900;color:#b45309;white-space:nowrap;">' + x.boxes + '박스</span>' +
+                '</div>';
               }).join("")
             : '<div style="padding:4px 0;font-size:12px;color:#94a3b8;font-weight:700;">담은 상품 없음</div>';
           const opts = STATUS_OPTS.map(function (s) {
@@ -27114,6 +27196,7 @@
         if (curTab === "list") renderList(); else renderSum();
       }
       function load() {
+        rsvProdMap = null;
         st = { kind: "loading", orders: [], error: "" };
         render();
         if (typeof loadRsvGuestVoteCounts === "function") {
@@ -27173,6 +27256,12 @@
         bodyEl.addEventListener("click", function (e) {
           const t = e.target;
           if (!t || !t.closest) return;
+          const zoomEl = t.closest("[data-rsv-zoom]");
+          if (zoomEl) {
+            const zsrc = zoomEl.getAttribute("data-zoom-src") || zoomEl.getAttribute("src") || "";
+            if (zsrc && typeof window.openImgZoom === "function") window.openImgZoom([zsrc], 0, zoomEl.getAttribute("data-zoom-label") || "예약 상품");
+            return;
+          }
           const retry = t.closest("[data-rsv-retry]");
           if (retry) { load(); return; }
           const receiptBtn = t.closest("[data-rsv-receipt-id]");
