@@ -1422,6 +1422,8 @@
     const _qs = new URLSearchParams(location.search);
     const _tabParam = (_qs.get("tab") || "").trim().toLowerCase();
     const _specialLink = ["item", "share", "r", "tab"].some(k => (_qs.get(k) || "").trim());
+    // 🔗 ?tab=market (별칭 ?tab=reserve) — 🗓️ 시장조사 탭으로 바로 여는 전용 링크
+    const _marketLink = (_tabParam === "market" || _tabParam === "reserve");
     let activeTab = (_tabParam === "addr" || _tabParam === "address") ? "address" : (_tabParam === "biz" ? "biz" : "order");
     let searchQ = "";
     let focusItemCode = (new URLSearchParams(location.search).get("item") || "").trim();
@@ -3684,7 +3686,11 @@
           if (typeof render === "function" && !adminUploadFormBusy()) render();
           // 📍 등록 주소 탭을 보고 있으면 주소록도 같이 갱신
           if (adminSubTab === "addrbook") { try { loadAddrBook(); } catch (_) {} }
-        } catch (_) {}
+        } catch (_) {
+        } finally {
+          // 🔗 ?tab=market 전용 링크 대기 해제 — 공개 목록 도착(성공·실패·빈 응답 모두) 후 시장조사 탭 표시/전체 폴백 결정
+          try { if (typeof window.__finishMarketLinkLoad === "function") window.__finishMarketLinkLoad(); } catch (_) {}
+        }
       };
       window.pullOrderMetaFromSheet = window.pullOrderMeta;
 
@@ -4097,7 +4103,8 @@
       let hasProdCache = false;
       try { hasProdCache = localStorage.getItem("ord_prod_cache_ok") === "1"; } catch (_) {}
       // 상품·설정이 바뀐 적이 없거나 강제 새로고침이 아니면 내려받기 0건으로 건너뜁니다
-      if (prodChanged || o.force || !hasProdCache) {
+      //  · 단 🔗 ?tab=market 전용 링크로 공개 목록을 기다리는 손님은 한 번은 꼭 받아옵니다
+      if (prodChanged || o.force || !hasProdCache || ((typeof marketLinkNeedsWait === "function") && marketLinkNeedsWait())) {
         try { await window.pullOrderMeta(); } catch (_) {}
       }
       if (ordersChanged || o.force) {
@@ -6950,11 +6957,44 @@
     }
     let activeProdCategory = (function () {
       try {
+        // 🔗 ?tab=market · ?tab=reserve 전용 링크로 열면 sessionStorage 의 직전 분류보다 우선해 🗓️ 시장조사(예약방)
+        if (_marketLink) return "예약방";
         let v = sessionStorage.getItem("ord_prod_cat") || "전체";
         if (v === "잡화") v = "미니용";
         return (v === "전체" || PROD_CATEGORIES.includes(v)) ? v : "전체";
-      } catch (_) { return "전체"; }
+      } catch (_) { return _marketLink ? "예약방" : "전체"; }
     })();
+    // 🔗 ?tab=market(예약방) 전용 링크 — 손님 기기에서 공개 목록(ord_rsv_pub_list)이 서버에서 도착하기 전까지
+    //    '전체'나 빈 화면으로 튀지 않고 🗓️ 시장조사 탭에서 기다립니다.
+    //    · 도착 후 공개 상품이 1개 이상이면 그대로 시장조사 탭 표시
+    //    · 0개이거나 오래 기다려도 오지 않으면 안전하게 '전체'로 폴백
+    let _marketLinkWaiting = false;
+    let _marketLinkTimer = null;
+    function marketLinkNeedsWait() {
+      return !!(_marketLink && _marketLinkWaiting && !adminUnlocked);
+    }
+    function beginMarketLinkWait() {
+      if (!_marketLink || adminUnlocked || _marketLinkWaiting) return;
+      try {
+        if (readReservePublicList().items.length > 0) return; // 이 기기에 이미 받아 둔 공개 목록이 있으면 바로 표시
+      } catch (_) {}
+      _marketLinkWaiting = true;
+      try { clearTimeout(_marketLinkTimer); } catch (_) {}
+      _marketLinkTimer = setTimeout(function () { try { finishMarketLinkLoad(); } catch (_) {} }, 10000);
+    }
+    function finishMarketLinkLoad() {
+      if (!_marketLinkWaiting) return;
+      _marketLinkWaiting = false;
+      try { clearTimeout(_marketLinkTimer); _marketLinkTimer = null; } catch (_) {}
+      try {
+        if (!adminUnlocked && activeProdCategory === "예약방" && readReservePublicList().items.length === 0) {
+          activeProdCategory = "전체";
+          try { sessionStorage.setItem("ord_prod_cat", "전체"); } catch (_) {}
+        }
+      } catch (_) {}
+      try { if (typeof render === "function") render(); } catch (_) {}
+    }
+    window.__finishMarketLinkLoad = finishMarketLinkLoad;
     // 💰 원가는 위안(CNY) 소수점 둘째 자리까지 — 12 / 12.5 / 12.34 → 12.00 / 12.50 / 12.34
     function roundCost2(v) {
       const n = parseFloat(String(v === undefined || v === null ? "" : v).replace(/[^0-9.]/g, ""));
@@ -8827,6 +8867,11 @@
         const pubRsv = (typeof readReservePublicList === "function") ? readReservePublicList() : { items: [] };
         if (pubRsv.items.length > 0) {
           renderGuestMarketTab(pubRsv.items);
+          return;
+        }
+        // 🔗 ?tab=market 전용 링크로 처음 들어온 손님 — 공개 목록(ord_rsv_pub_list)이 도착할 때까지 시장조사 탭 유지
+        if (typeof marketLinkNeedsWait === "function" && marketLinkNeedsWait()) {
+          document.getElementById("mainRoot").innerHTML = `<div id="guestMarketLoading" style="padding:34px 14px;text-align:center;font-size:13.5px;font-weight:900;color:#92400e;background:#fffbeb;border:1.5px dashed #fcd34d;border-radius:14px;line-height:1.5;">🗓️ 시장조사 상품을 불러오는 중이에요...</div>`;
           return;
         }
         activeProdCategory = "전체";
@@ -14849,6 +14894,10 @@
             if (window.purgeOwnerVisitorId) window.purgeOwnerVisitorId();
           } catch (_) {}
           adminUnlocked = true;
+          // 🔗 ?tab=market 전용 링크로 열린 화면에서 관리자로 로그인하면 곧장 🗓️ 시장조사 탭으로
+          if (_marketLink) { activeProdCategory = "예약방"; try { sessionStorage.setItem("ord_prod_cat", "예약방"); } catch (_) {} }
+          _marketLinkWaiting = false;
+          try { clearTimeout(_marketLinkTimer); _marketLinkTimer = null; } catch (_) {}
           syncAdminTabVisibility();
           applyAdminBackdrop();
           // 🔒 관리자 전용 상품(예약방·부품·입고예정·투표)을 서버(ORDER_ADMIN)에서 받아옵니다
@@ -21551,7 +21600,9 @@
       }
       // 🗓️ 손님 화면에도 공개 ord_rsv_pub_list.items 가 1개 이상이면 '시장조사' 탭을 보여 줍니다 (0개면 숨김)
       const pubRsvItems = (typeof readReservePublicList === "function") ? readReservePublicList().items : [];
-      const guestMarketOpen = !adminUnlocked && pubRsvItems.length > 0;
+      // · 🔗 ?tab=market 전용 링크로 들어온 손님은 공개 목록이 도착할 때까지 시장조사 탭을 보여 주고 기다립니다
+      const marketWait = (typeof marketLinkNeedsWait === "function") && marketLinkNeedsWait();
+      const guestMarketOpen = !adminUnlocked && (pubRsvItems.length > 0 || marketWait);
       const reserveBtn = document.getElementById("reserveCatTabBtn");
       if (reserveBtn) {
         reserveBtn.style.display = (adminUnlocked || guestMarketOpen) ? "" : "none";
@@ -22183,6 +22234,8 @@
       }
     } catch (_) {}
     applyAdminBackdrop();
+    // 🔗 ?tab=market 전용 링크로 처음 들어온 손님 — 공개 목록이 아직 없으면 시장조사 탭에서 잠깐 기다립니다
+    try { if (typeof beginMarketLinkWait === "function") beginMarketLinkWait(); } catch (_) {}
     switchTab(activeTab);
     // 관리자로 열려 있으면 새 주문 알림을 바로 켭니다
     if (adminUnlocked) setTimeout(() => { try { startOrderWatch(); } catch (_) {} }, 600);
@@ -24847,7 +24900,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261224-9";
+      const APP_BUILD_VER = "20261224-10";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
