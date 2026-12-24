@@ -306,6 +306,28 @@
       color: #fff;
       box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
     }
+    /* ✅ 입고확정 손님 배지 — 사진 좌상단 진보라 알약 (확정 상품만 표시) */
+    .confirmed-badge {
+      position: absolute;
+      left: 6px;
+      top: 6px;
+      z-index: 4;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1.5px solid #fff;
+      background: #7c3aed;
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 900;
+      line-height: 1.2;
+      letter-spacing: -.02em;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(124, 58, 237, .45);
+      pointer-events: none;
+    }
     .tile-info {
       flex: 1 1 auto;
       background: #fff;
@@ -1104,7 +1126,8 @@
             reserveNote: String(x.reserveNote || "").trim(),
             capacity: String(x.capacity || "").trim(),
             title: String(x.title || "").trim() || "예약 상품",
-            isTumbler: x.isTumbler === true
+            isTumbler: x.isTumbler === true,
+            confirmed: x.confirmed === true
           });
         });
         // 📉 게시할 때 order.html이 이미 정렬한 순서 그대로 표시합니다
@@ -1252,6 +1275,7 @@
                 : '<span class="noimg">사진 없음</span>') +
             "</button>" +
             '<button type="button" class="vote-pill' + (voted ? " voted" : "") + '" data-vote-id="' + esc(p.id) + '" aria-pressed="' + (voted ? "true" : "false") + '" aria-label="👍 투표하기" title="누르면 추천 +1, 다시 누르면 취소">👍 ' + voteCountOf(p.id) + "</button>" +
+            (p.confirmed === true ? '<span class="confirmed-badge" data-confirmed-badge="1" aria-label="입고확정된 상품">✅ 입고확정</span>' : "") +
             (n > 0 ? '<span class="picked-badge">' + n + '박스</span>' : "") +
             "</div>" +
             '<div class="tile-info">' +

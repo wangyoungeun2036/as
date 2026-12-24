@@ -881,8 +881,11 @@
       z-index: 4;
       display: flex;
       align-items: center;
+      align-content: flex-start;
       gap: 4px;
-      flex-wrap: nowrap;
+      row-gap: 3px;
+      flex-wrap: wrap;
+      max-width: calc(100% - 50px);
       pointer-events: none;
     }
     .rsv-tile-toggles > .rsv-pub-toggle {
@@ -917,6 +920,34 @@
       background: #2563eb;
       color: #fff;
       box-shadow: 0 2px 6px rgba(37, 99, 235, .45);
+    }
+    /* ✅ 입고확정 1탭 토글 — 공개(초록)·텀블러(파랑)와 구분되는 진보라 */
+    .rsv-confirm-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(255, 255, 255, .9);
+      background: rgba(248, 250, 252, .9);
+      color: #475569;
+      font-size: 9px;
+      font-weight: 900;
+      line-height: 1.3;
+      letter-spacing: -.03em;
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      pointer-events: auto;
+    }
+    .rsv-confirm-toggle.on {
+      border: 2px solid #fff;
+      background: #7c3aed;
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(124, 58, 237, .5);
     }
   </style>
   <!-- ✨ 예약 신청하기 — 화려한 그라데이션·반짝임 버튼 (20261224-15) -->
@@ -1401,6 +1432,10 @@
       <label style="display:flex;align-items:center;gap:7px;margin-top:6px;padding:8px 10px;border-radius:10px;border:1.5px dashed #93c5fd;background:#eff6ff;font-size:12.5px;font-weight:900;color:#1d4ed8;cursor:pointer;">
         <input type="checkbox" id="rsvQuickTumbler" style="width:17px;height:17px;margin:0;accent-color:#2563eb;flex:0 0 auto;" />
         <span>🥤 텀블러</span>
+      </label>
+      <label style="display:flex;align-items:center;gap:7px;margin-top:6px;padding:8px 10px;border-radius:10px;border:1.5px dashed #c4b5fd;background:#f5f3ff;font-size:12.5px;font-weight:900;color:#6d28d9;cursor:pointer;">
+        <input type="checkbox" id="rsvQuickConfirmed" style="width:17px;height:17px;margin:0;accent-color:#7c3aed;flex:0 0 auto;" />
+        <span>✅ 입고확정</span>
       </label>
       <div style="font-size:11px;font-weight:800;color:#64748b;line-height:1.35;margin-top:6px;">체크한 상품만 손님 주문서 🗓️ 시장조사 탭·예약주문서에 보여요 (체크 안 하면 관리자만 보임)</div>
       <div id="rsvQuickGuestVote" style="display:none;font-size:11.5px;font-weight:900;color:#be185d;margin-top:4px;line-height:1.3;">손님 👍 0표</div>
@@ -7479,7 +7514,9 @@
           capacity: String(p.reserveCapacity || "").trim(),
           title: String(p.title || "").trim() || "예약 상품",
           // 🥤 텀블러 태그 — 손님 필터용 불리언 (관리자 체크값)
-          isTumbler: p.isTumbler === true
+          isTumbler: p.isTumbler === true,
+          // ✅ 입고확정 — 손님 카드 좌상단 배지용 불리언
+          confirmed: p.rsvConfirmed === true
         };
       });
       // 공개 상품이 0개면 자동으로 닫힘(guestOpen:false · items:[]) — 별도 잠금 스위치 없음
@@ -7528,7 +7565,8 @@
           reserveNote: String(x.reserveNote || "").trim(),
           capacity: String(x.capacity || "").trim(),
           title: String(x.title || "").trim() || "예약 상품",
-          isTumbler: x.isTumbler === true
+          isTumbler: x.isTumbler === true,
+          confirmed: x.confirmed === true
         });
       });
       const isOpen = (guestOpen === true || items.length > 0) && items.length > 0;
@@ -7565,7 +7603,7 @@
           p.stock, undefined, p.title, p.code, p.promoBuy || 0, p.promoFree || 0,
           imgs, p.spec || "", p.halfBoxQty || 0, "예약방",
           Number(p.costPrice) || 0, !!p.costEntered, !!p.priceEntered, p.reserveNote || "",
-          nextPub, p.priceManual === true, p.reserveCapacity || "", p.isTumbler === true
+          nextPub, p.priceManual === true, p.reserveCapacity || "", p.isTumbler === true, p.rsvConfirmed === true
         );
         try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
         const kvFailed = !!window.__ordKvFailed;
@@ -7610,7 +7648,7 @@
           p.stock, undefined, p.title, p.code, p.promoBuy || 0, p.promoFree || 0,
           imgs, p.spec || "", p.halfBoxQty || 0, "예약방",
           Number(p.costPrice) || 0, !!p.costEntered, !!p.priceEntered, p.reserveNote || "",
-          p.rsvPublic === true, p.priceManual === true, p.reserveCapacity || "", next
+          p.rsvPublic === true, p.priceManual === true, p.reserveCapacity || "", next, p.rsvConfirmed === true
         );
         try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
         const kvFailed = !!window.__ordKvFailed;
@@ -7638,6 +7676,63 @@
       }
     }
     window.__toggleReserveTumbler = toggleReserveTumbler;
+    // ✅ 입고확정 1탭 토글 — 수정 창 없이 rsvConfirmed 만 반전해 저장(ORDER_ADMIN)하고 공개 목록을 즉시 재게시합니다.
+    const __rsvConfirmToggleBusy = {};
+    function rsvConfirmBtnLabel(on) { return on ? "✅ 입고확정" : "입고확정"; }
+    function updateRsvConfirmToggleDom(id, on) {
+      const el = document.querySelector('[data-rsv-conf-toggle="' + id + '"]');
+      if (!el) return;
+      el.classList.toggle("on", on);
+      el.textContent = rsvConfirmBtnLabel(on);
+      el.setAttribute("aria-pressed", on ? "true" : "false");
+      el.setAttribute("aria-label", on ? "입고확정됨 · 누르면 해제" : "입고확정으로 표시");
+      el.setAttribute("title", on ? "입고확정됨 · 누르면 해제" : "입고확정으로 표시");
+    }
+    async function toggleReserveConfirmed(pid, btnEl) {
+      const id = String(pid || "");
+      if (!id || __rsvConfirmToggleBusy[id]) return;
+      const p = getMergedProducts().find(function (x) { return String(x.id) === id; });
+      if (!p) return;
+      const next = !(p.rsvConfirmed === true);
+      __rsvConfirmToggleBusy[id] = true;
+      try {
+        const imgs = (typeof getProdImgs === "function") ? getProdImgs(p) : [];
+        saveProdConfig(
+          p.id, p.unit, Number(p.price) || 0, p.stepQty, Number(p.boxQty) || 0,
+          p.stock, undefined, p.title, p.code, p.promoBuy || 0, p.promoFree || 0,
+          imgs, p.spec || "", p.halfBoxQty || 0, "예약방",
+          Number(p.costPrice) || 0, !!p.costEntered, !!p.priceEntered, p.reserveNote || "",
+          p.rsvPublic === true, p.priceManual === true, p.reserveCapacity || "", p.isTumbler === true, next
+        );
+        try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
+        const kvFailed = !!window.__ordKvFailed;
+        let pubOk = true;
+        try { await syncReservePublicCatalog(); } catch (_) { pubOk = false; }
+        if (btnEl) {
+          btnEl.classList.toggle("on", next);
+          btnEl.textContent = rsvConfirmBtnLabel(next);
+          btnEl.setAttribute("aria-pressed", next ? "true" : "false");
+          btnEl.setAttribute("aria-label", next ? "입고확정됨 · 누르면 해제" : "입고확정으로 표시");
+          btnEl.setAttribute("title", next ? "입고확정됨 · 누르면 해제" : "입고확정으로 표시");
+        } else {
+          updateRsvConfirmToggleDom(id, next);
+        }
+        // 수정 창이 열려 있으면 체크박스도 즉시 동기화 (양방향)
+        try { if (typeof window.__rsvSyncQuickConfirmed === "function") window.__rsvSyncQuickConfirmed(id, next); } catch (_) {}
+        if (kvFailed || !pubOk) {
+          showToast("⚠️ 입고확정을 바꿨지만 서버 반영을 다시 시도 중이에요", 2600);
+        } else {
+          showToast(next ? "✅ 입고확정으로 표시했어요" : "입고확정을 해제했어요", 1800);
+        }
+      } catch (_) {
+        showToast("⚠️ 입고확정 저장에 실패했어요", 2400);
+      } finally {
+        __rsvConfirmToggleBusy[id] = false;
+      }
+    }
+    window.__toggleReserveConfirmed = toggleReserveConfirmed;
+    window.__updateRsvConfirmToggleDom = updateRsvConfirmToggleDom;
+    window.__rsvConfirmBtnLabel = rsvConfirmBtnLabel;
     // 🔢 관리자 시장조사 필터 버튼 개수 즉시 갱신 (전체 N · 텀블러 N) + 상단 '공개 N' 배지
     function refreshRsvAdminFilterCounts() {
       try {
@@ -7664,7 +7759,7 @@
     }
     window.__refreshRsvAdminFilterCounts = refreshRsvAdminFilterCounts;
     window.__refreshRsvGuestStateBadge = refreshRsvGuestStateBadge;
-    function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree, imgs, spec, halfBoxQty, category, costPrice, costEntered, priceEntered, reserveNote, rsvPublic, priceManual, reserveCapacity, isTumbler) {
+    function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree, imgs, spec, halfBoxQty, category, costPrice, costEntered, priceEntered, reserveNote, rsvPublic, priceManual, reserveCapacity, isTumbler, rsvConfirmed) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
         ? (prev.stock !== undefined ? prev.stock : null)
@@ -7703,6 +7798,9 @@
       // 🥤 텀블러 태그 — 예약방(관리자 전용)에만 저장되는 플래그, 기본 false
       const hasIsTumblerArg = (isTumbler !== undefined);
       const nextIsTumbler = hasIsTumblerArg ? (isTumbler === true) : (prev.isTumbler === true);
+      // ✅ 입고확정 — 예약방(관리자 전용)에만 저장되는 플래그, 기본 false
+      const hasRsvConfirmedArg = (rsvConfirmed !== undefined);
+      const nextRsvConfirmed = hasRsvConfirmedArg ? (rsvConfirmed === true) : (prev.rsvConfirmed === true);
       // 🕒 품절 시작 시각 — 품절(표시 또는 재고 0)이면 처음 품절된 시각을 남기고, 풀리면 지웁니다
       const wasSoldout = prev.soldout === true || (prev.stock !== null && prev.stock !== undefined && Number(prev.stock) <= 0);
       const willSoldout = nextSoldout || (nextStock !== null && Number(nextStock) <= 0);
@@ -7737,6 +7835,8 @@
         if (hasRsvPublicArg || prev.rsvPublic !== undefined) payload.rsvPublic = nextRsvPublic;
         // 🥤 텀블러 태그도 관리자 전용 상품에만 저장합니다 (일반 상품이 되면 빠짐)
         if (hasIsTumblerArg || prev.isTumbler !== undefined) payload.isTumbler = nextIsTumbler;
+        // ✅ 입고확정도 관리자 전용 상품에만 저장합니다 (일반 상품이 되면 빠짐)
+        if (hasRsvConfirmedArg || prev.rsvConfirmed !== undefined) payload.rsvConfirmed = nextRsvConfirmed;
         // 🔒 수동 고정 판매가 여부 — 예약방(시장조사)에서만 쓰는 관리자 전용 플래그
         if (hasPriceManualArg || prev.priceManual !== undefined || nextCategory === "예약방") payload.priceManual = nextPriceManual;
       }
@@ -7871,6 +7971,7 @@
         delete cur.reserveCapacity;
         delete cur.rsvPublic;
         delete cur.isTumbler;
+        delete cur.rsvConfirmed;
       }
       localStorage.setItem("ord_cfg_" + id, JSON.stringify(cur));
     }
@@ -7947,7 +8048,8 @@
           reserveNote: (cfg && cfg.reserveNote !== undefined) ? String(cfg.reserveNote).replace(/\r\n/g, "\n") : (p.reserveNote !== undefined ? String(p.reserveNote).replace(/\r\n/g, "\n") : ""),
           reserveCapacity: (cfg && cfg.reserveCapacity !== undefined) ? String(cfg.reserveCapacity).replace(/\r\n/g, "\n") : (p.reserveCapacity !== undefined ? String(p.reserveCapacity).replace(/\r\n/g, "\n") : ""),
           rsvPublic: !!(cfg && cfg.rsvPublic === true),
-          isTumbler: !!(cfg && cfg.isTumbler === true)
+          isTumbler: !!(cfg && cfg.isTumbler === true),
+          rsvConfirmed: !!(cfg && cfg.rsvConfirmed === true)
         };
       });
       // 🔒 관리자 전용 상품(🗓️ 예약방 · 🔧 부품 · 📦 입고예정)은 비관리자일 때 목록·검색·공유·음성·장바구니
@@ -9355,6 +9457,7 @@
                 ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(p.title)}" loading="${idx < 6 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#94a3b8;padding:4px;">사진 없음</span>`}
               </button>
               <button type="button" data-rsv-guest-vote="${escapeHtml(p.id)}" data-rsv-vote-btn="1" class="rsv-vote-btn guest-modern-vote${voted ? ' voted' : ''}" aria-pressed="${voted ? 'true' : 'false'}" aria-label="👍 투표 ${voteN}표${voted ? ' · 내가 투표함 (다시 누르면 취소)' : ' · 누르면 추천 +1'}" title="${voted ? '내가 투표함 · 다시 누르면 취소' : '누르면 추천 +1, 다시 누르면 취소'}">👍 ${voteN}</button>
+              ${p.confirmed === true ? `<span data-guest-confirmed-badge="1" aria-label="입고확정된 상품" style="position:absolute;left:6px;top:6px;z-index:4;display:inline-flex;align-items:center;gap:2px;padding:3px 8px;border-radius:999px;background:#7c3aed;color:#fff;font-size:10.5px;font-weight:900;line-height:1.2;letter-spacing:-0.02em;white-space:nowrap;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(124,58,237,0.45);pointer-events:none;">✅ 입고확정</span>` : ""}
             </div>
             <div style="flex:1 1 auto;background:#fff;padding:8px 8px 8px;display:flex;flex-direction:column;align-items:stretch;gap:5px;">
               <div style="display:flex;align-items:center;justify-content:flex-start;gap:4px;min-width:0;flex-wrap:nowrap;">
@@ -9635,6 +9738,7 @@
                 <div class="rsv-tile-toggles">
                   <button type="button" data-rsv-pub-toggle="${escapeHtml(p.id)}" class="rsv-pub-toggle${p.rsvPublic === true ? ' on' : ''}" aria-pressed="${p.rsvPublic === true ? 'true' : 'false'}" aria-label="${p.rsvPublic === true ? '손님 공개됨 · 누르면 비공개로 전환' : '손님 비공개 · 누르면 공개로 전환'}" title="${p.rsvPublic === true ? '손님 공개 중 · 누르면 비공개로 전환' : '비공개 · 누르면 공개로 전환'}">${p.rsvPublic === true ? '● 공개' : '비공개'}</button>
                   <button type="button" data-rsv-tumbler-toggle="${escapeHtml(p.id)}" class="rsv-tumbler-toggle${p.isTumbler === true ? ' on' : ''}" aria-pressed="${p.isTumbler === true ? 'true' : 'false'}" aria-label="${p.isTumbler === true ? '텀블러 체크됨 · 누르면 해제' : '텀블러로 체크하기'}" title="${p.isTumbler === true ? '텀블러 체크됨 · 누르면 해제' : '텀블러로 체크'}">${p.isTumbler === true ? '🥤 텀블러' : '텀블러'}</button>
+                  <button type="button" data-rsv-conf-toggle="${escapeHtml(p.id)}" class="rsv-confirm-toggle${p.rsvConfirmed === true ? ' on' : ''}" aria-pressed="${p.rsvConfirmed === true ? 'true' : 'false'}" aria-label="${p.rsvConfirmed === true ? '입고확정됨 · 누르면 해제' : '입고확정으로 표시'}" title="${p.rsvConfirmed === true ? '입고확정됨 · 누르면 해제' : '입고확정으로 표시'}">${p.rsvConfirmed === true ? '✅ 입고확정' : '입고확정'}</button>
                 </div>
                 <button type="button" data-rsv-edit="${escapeHtml(p.id)}" aria-label="시장조사 상품 수정" style="position:absolute;right:8px;top:8px;z-index:4;width:34px;height:34px;border:0;border-radius:999px;background:rgba(15,23,42,0.42);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.25);">✏️</button>
                 </div>
@@ -9884,10 +9988,19 @@
           if (pid && typeof window.__toggleReserveTumbler === "function") window.__toggleReserveTumbler(pid, btn);
         };
       });
+      // ✅ 입고확정 1탭 토글 — 수정 창 없이 rsvConfirmed 반전 저장 + 공개 목록 즉시 재게시
+      document.querySelectorAll("[data-rsv-conf-toggle]").forEach(btn => {
+        btn.onclick = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          if (!adminUnlocked) return;
+          const pid = btn.getAttribute("data-rsv-conf-toggle");
+          if (pid && typeof window.__toggleReserveConfirmed === "function") window.__toggleReserveConfirmed(pid, btn);
+        };
+      });
       // 🗓️ 예약방 카드 본체(사진)를 탭해도 수정 창이 열립니다 (연필·투표·공개·텀블러 버튼은 위에서 따로 처리)
       document.querySelectorAll("[data-rsv-tile]").forEach(tile => {
         tile.onclick = (e) => {
-          if (e.target && e.target.closest && (e.target.closest("[data-rsv-edit]") || e.target.closest("[data-rsv-guest-vote]") || e.target.closest("[data-rsv-pub-toggle]") || e.target.closest("[data-rsv-tumbler-toggle]"))) return;
+          if (e.target && e.target.closest && (e.target.closest("[data-rsv-edit]") || e.target.closest("[data-rsv-guest-vote]") || e.target.closest("[data-rsv-pub-toggle]") || e.target.closest("[data-rsv-tumbler-toggle]") || e.target.closest("[data-rsv-conf-toggle]"))) return;
           if (!adminUnlocked) return;
           const pid = tile.getAttribute("data-rsv-tile");
           if (typeof window.__openReserveQuickModal === "function") window.__openReserveQuickModal({ editId: pid });
@@ -24317,6 +24430,7 @@
       const resetAutoBtn = document.getElementById("rsvQuickResetAutoBtn");
       const publicChk = document.getElementById("rsvQuickPublic");
       const tumblerChk = document.getElementById("rsvQuickTumbler");
+      const confirmedChk = document.getElementById("rsvQuickConfirmed");
       const msgEl = document.getElementById("rsvQuickMsg");
       const titleEl = document.getElementById("rsvQuickTitle");
       const saveBtn = document.getElementById("rsvQuickSaveBtn");
@@ -24474,6 +24588,29 @@
       if (priceIn) priceIn.addEventListener("input", updateRsvQuickCalc);
       // 🥤 텀블러 체크를 켜고 끄면 즉시 순이익률 25%(텀블러) ↔ 23%(일반) 로 실시간 전환
       if (tumblerChk) tumblerChk.addEventListener("change", updateRsvQuickCalc);
+      // ✅ 입고확정 체크박스 — 체크하는 즉시 ORDER_ADMIN 저장 + 공개 목록 재게시 + 바둑판 카드 버튼 즉시 동기화
+      if (confirmedChk) confirmedChk.addEventListener("change", async () => {
+        if (!editingId || !adminUnlocked) return;
+        const id = String(editingId);
+        const next = confirmedChk.checked === true;
+        const curP = getMergedProducts().find(x => String(x.id) === id);
+        if (!curP) return;
+        try {
+          const imgs = (typeof getProdImgs === "function") ? getProdImgs(curP) : [];
+          saveProdConfig(curP.id, curP.unit, Number(curP.price) || 0, curP.stepQty, Number(curP.boxQty) || 0,
+            curP.stock, undefined, curP.title, curP.code, curP.promoBuy || 0, curP.promoFree || 0,
+            imgs, curP.spec || "", curP.halfBoxQty || 0, "예약방",
+            Number(curP.costPrice) || 0, !!curP.costEntered, !!curP.priceEntered, curP.reserveNote || "",
+            curP.rsvPublic === true, curP.priceManual === true, curP.reserveCapacity || "", curP.isTumbler === true, next);
+          try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
+          try { if (typeof syncReservePublicCatalog === "function") await syncReservePublicCatalog(); } catch (_) {}
+          if (typeof window.__updateRsvConfirmToggleDom === "function") window.__updateRsvConfirmToggleDom(id, next);
+          showToast(next ? "✅ 입고확정으로 표시했어요" : "입고확정을 해제했어요", 1600);
+        } catch (_) {
+          confirmedChk.checked = !next;
+          showToast("⚠️ 입고확정 저장에 실패했어요", 2400);
+        }
+      });
       if (applyPriceBtn) {
         applyPriceBtn.onclick = () => {
           if (!lastCalcEst || !priceIn) return;
@@ -24549,7 +24686,7 @@
         const _iso = new Date(Date.now() + 9 * 3600000).toISOString();
         return "RSV-" + _iso.slice(2, 10).replace(/-/g, "") + "-" + _iso.slice(11, 19).replace(/:/g, "");
       };
-      const rsvConfigArgs = (curP, price, cost, costEntered, priceEntered, imgs, boxQtyVal, reserveNote, rsvPublic, priceManual, reserveCapacity, isTumbler) => ([
+      const rsvConfigArgs = (curP, price, cost, costEntered, priceEntered, imgs, boxQtyVal, reserveNote, rsvPublic, priceManual, reserveCapacity, isTumbler, rsvConfirmed) => ([
         curP ? curP.unit : "1개 단위",
         price,
         curP ? curP.stepQty : 1,
@@ -24571,7 +24708,8 @@
         rsvPublic,
         priceManual,
         reserveCapacity,
-        isTumbler
+        isTumbler,
+        rsvConfirmed
       ]);
       function openModal(opts) {
         opts = opts || {};
@@ -24585,6 +24723,7 @@
         if (noteIn) noteIn.value = "";
         if (publicChk) publicChk.checked = false;
         if (tumblerChk) tumblerChk.checked = false;
+        if (confirmedChk) confirmedChk.checked = false;
         setMsg("");
         if (codeEl) { codeEl.textContent = ""; codeEl.style.display = "none"; }
         if (deleteBtn) deleteBtn.style.display = editingId ? "inline-block" : "none";
@@ -24602,8 +24741,10 @@
           const cfgNow = (typeof getProdConfig === "function") ? (getProdConfig(editingId) || {}) : {};
           const pubNow = (cfgNow.rsvPublic !== undefined) ? (cfgNow.rsvPublic === true) : !!(p && p.rsvPublic === true);
           const tumblerNow = (cfgNow.isTumbler !== undefined) ? (cfgNow.isTumbler === true) : !!(p && p.isTumbler === true);
+          const confirmedNow = (cfgNow.rsvConfirmed !== undefined) ? (cfgNow.rsvConfirmed === true) : !!(p && p.rsvConfirmed === true);
           if (publicChk) publicChk.checked = pubNow;
           if (tumblerChk) tumblerChk.checked = tumblerNow;
+          if (confirmedChk) confirmedChk.checked = confirmedNow;
           // 🔖 상품코드(RSV-...)는 목록 카드가 아니라 이 수정 창 안에만 작게 표시합니다
           if (codeEl && p && p.code) { codeEl.textContent = String(p.code); codeEl.style.display = "inline-block"; }
           if (titleEl) titleEl.textContent = opts.askPrice ? "🗓️ 시장조사 · 원가 / 판매가 / 박스 수량 입력" : "🗓️ 시장조사 상품 수정";
@@ -24620,6 +24761,12 @@
         modal.classList.remove("open");
         busy = false;
       }
+      // ✅ 입고확정 체크박스 ↔ 바둑판 카드 양방향 즉시 연동 (카드 토글 시 체크박스도 따라옴)
+      window.__rsvSyncQuickConfirmed = function (id, on) {
+        if (!confirmedChk) return;
+        if (!modal.classList.contains("open") || String(editingId) !== String(id)) return;
+        confirmedChk.checked = on === true;
+      };
       window.__openReserveQuickModal = openModal;
       window.__pickReservePhoto = function (editId, mode) {
         if (!adminUnlocked) { showToast("관리자만 사용할 수 있어요"); return; }
@@ -24677,7 +24824,8 @@
             const capTxt = capIn ? capIn.value : (curP ? (curP.reserveCapacity || "") : "");
             const noteTxt = noteIn ? noteIn.value : "";
             const pubVal = !!(publicChk && publicChk.checked);
-            saveProdConfig(editingId, ...rsvConfigArgs(curP, pr, c, !cBlank, !pBlank, [out], bx, noteTxt, pubVal, curP && curP.priceManual === true, capTxt, curP && curP.isTumbler === true));
+            const confVal = !!(confirmedChk && confirmedChk.checked);
+            saveProdConfig(editingId, ...rsvConfigArgs(curP, pr, c, !cBlank, !pBlank, [out], bx, noteTxt, pubVal, curP && curP.priceManual === true, capTxt, curP && curP.isTumbler === true, confVal));
             try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
             try { if (typeof syncReservePublicCatalog === "function") await syncReservePublicCatalog(); } catch (_) {}
             setMsg("");
@@ -24763,6 +24911,7 @@
           const hasNote = String(noteTxt || "").trim() !== "";
           const rsvPublicVal = !!(publicChk && publicChk.checked);
           const rsvTumblerVal = !!(tumblerChk && tumblerChk.checked);
+          const rsvConfirmedVal = !!(confirmedChk && confirmedChk.checked);
           // 🔒 판매가를 직접 입력해 수식 계산값과 다르면 수동 고정(true), 비우거나 수식값 그대로면 자동(false)
           //    · 이미 수동 '가격 미정' 고정(priceManual === true && price === 0)인 상품을 판매가 빈칸 그대로 저장하면 그 고정을 유지합니다
           const calcForManual = cost > 0 ? rsvCalcEstimate(cost, null, rsvTumblerVal) : null;
@@ -24775,7 +24924,7 @@
           try {
             if (editingId) {
               const curP = getMergedProducts().find(x => String(x.id) === editingId);
-              saveProdConfig(editingId, ...rsvConfigArgs(curP, price, cost, !cBlank, !pBlank, [imgVal], boxQtyVal, noteTxt, rsvPublicVal, priceManualVal, capTxt, rsvTumblerVal));
+              saveProdConfig(editingId, ...rsvConfigArgs(curP, price, cost, !cBlank, !pBlank, [imgVal], boxQtyVal, noteTxt, rsvPublicVal, priceManualVal, capTxt, rsvTumblerVal, rsvConfirmedVal));
             } else {
               const id = "cp_" + Date.now();
               const rsvCode = nextRsvCode();
@@ -24799,7 +24948,7 @@
                 createdAt: Date.now()
               };
               localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
-              saveProdConfig(id, "1개 단위", price, 1, 0, 999, undefined, undefined, undefined, 0, 0, [imgVal], "", 0, "예약방", cost, !cBlank, !pBlank, noteTxt, rsvPublicVal, priceManualVal, capTxt, rsvTumblerVal);
+              saveProdConfig(id, "1개 단위", price, 1, 0, 999, undefined, undefined, undefined, 0, 0, [imgVal], "", 0, "예약방", cost, !cBlank, !pBlank, noteTxt, rsvPublicVal, priceManualVal, capTxt, rsvTumblerVal, rsvConfirmedVal);
             }
             try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
             // 공개/비공개·가격·비고 변경을 손님용 공개 목록(ord_rsv_pub_list)에도 즉시 반영
@@ -25587,6 +25736,7 @@
                   ${img ? `<img src="${escapeHtml(img)}" alt="" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#94a3b8;padding:4px;">사진 없음</span>`}
                 </button>
                 <span data-rsv-guest-vote="${escapeHtml(String(p.id))}" aria-label="손님 투표 ${voteN}표 (읽기 전용)" title="손님 투표 ${voteN}표 (읽기 전용)" style="position:absolute;right:5px;bottom:5px;z-index:4;display:inline-flex;align-items:center;gap:2px;border-radius:999px;padding:2px 7px;font-size:12px;font-weight:900;line-height:1.25;letter-spacing:-0.02em;white-space:nowrap;background:rgba(255,255,255,0.92);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);border:1px solid rgba(15,23,42,0.08);color:#334155;box-shadow:0 1px 4px rgba(15,23,42,0.12);pointer-events:none;user-select:none;-webkit-user-select:none;">👍 ${voteN}</span>
+                ${p.rsvConfirmed === true ? `<span data-rsv-gp-confirmed="1" aria-label="입고확정된 상품" style="position:absolute;left:6px;top:6px;z-index:4;display:inline-flex;align-items:center;gap:2px;padding:3px 8px;border-radius:999px;background:#7c3aed;color:#fff;font-size:10.5px;font-weight:900;line-height:1.2;letter-spacing:-0.02em;white-space:nowrap;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(124,58,237,0.45);pointer-events:none;">✅ 입고확정</span>` : ""}
               </div>
               <div data-rsv-info="1" style="flex:1 1 auto;background:#fff;padding:8px 8px 8px;display:flex;flex-direction:column;align-items:stretch;gap:5px;">
                 <div style="display:flex;align-items:center;justify-content:flex-start;gap:4px;min-width:0;flex-wrap:nowrap;">
