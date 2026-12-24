@@ -6839,11 +6839,18 @@
     }
     // === 🧮 예약방 가격 수식 (관리자 전용 ORDER_ADMIN의 ord_rsv_formula 한 키에만 저장) ===
     //  · 도착가 = 원가(¥) × 환율 × (1 + 경비% / 100)   (기본: 원가 × 259.6)
-    //  · 판매가(정확) = 도착가 / (1 - 순이익률% / 100)  (기본: 도착가 / 0.78 = 원가 × 332.8205…)
-    //    → 22%는 '판매가 기준 순이익률' (마진 업 아님)
+    //  · 판매가(정확) = 도착가 / (1 - 순이익률% / 100) — 순이익률은 원가 구간별 단계 적용:
+    //      원가 ≤ ¥12 → 35% (도착가 / 0.65) · 원가 > ¥12 → 23% (도착가 / 0.77)
     //  · 예상 판매가 = 100원 단위 (50원 이하 내림 · 50원 초과 올림) — 4,350→4,300 / 4,351→4,400
     //  · guestOpen 은 손님 오픈 마스터 스위치 — 기본 false, 이번 배포에서는 true로 쓰지 않습니다
-    const RSV_FORMULA_DEFAULT = { rate: 220, feePct: 18, marginPct: 22, roundUnit: 100, guestOpen: false };
+    const RSV_MARGIN_CUTOFF = 12;   // 원가(¥) 구간 기준
+    const RSV_MARGIN_LOW = 35;      // 원가 ≤ ¥12 → 순이익률 35%
+    const RSV_MARGIN_HIGH = 23;     // 원가 > ¥12 → 순이익률 23%
+    const RSV_FORMULA_DEFAULT = { rate: 220, feePct: 18, marginPct: 35, roundUnit: 100, guestOpen: false };
+    function rsvMarginForCost(costYuan) {
+      const c = Number(costYuan);
+      return (isFinite(c) && c > RSV_MARGIN_CUTOFF) ? RSV_MARGIN_HIGH : RSV_MARGIN_LOW;
+    }
     function getRsvFormula() {
       let o = null;
       try { o = JSON.parse(localStorage.getItem("ord_rsv_formula") || "null"); } catch (_) { o = null; }
@@ -6866,14 +6873,16 @@
       const c = Number(costYuan);
       if (!isFinite(c) || c <= 0) return null;
       const f = fOpt || getRsvFormula();
-      const margin = Math.min(99, Math.max(0, Number(f.marginPct) || 0));
+      // 💰 원가 구간별 단계 순이익률: ≤ ¥12 → 35% / > ¥12 → 23%
+      const margin = rsvMarginForCost(c);
+      const tierLabel = (c > RSV_MARGIN_CUTOFF) ? (">¥" + RSV_MARGIN_CUTOFF + " " + RSV_MARGIN_HIGH + "%") : ("≤¥" + RSV_MARGIN_CUTOFF + " " + RSV_MARGIN_LOW + "%");
       const landed = c * f.rate * (1 + f.feePct / 100);
       const sellRaw = landed / (1 - margin / 100);
       const unit = f.roundUnit || 100;
       const base = Math.floor(sellRaw / unit) * unit;
       const rem = sellRaw - base;
       const estPrice = (rem > (unit / 2) + 1e-6) ? (base + unit) : base;
-      return { landed: Math.round(landed * 100) / 100, sellRaw: Math.round(sellRaw * 100) / 100, estPrice: estPrice };
+      return { landed: Math.round(landed * 100) / 100, sellRaw: Math.round(sellRaw * 100) / 100, estPrice: estPrice, marginPct: margin, tierLabel: tierLabel };
     }
     window.__getRsvFormula = getRsvFormula;
     window.__rsvCalcEstimate = rsvCalcEstimate;
@@ -8524,7 +8533,7 @@
             <span style="white-space:nowrap;">🧮 수식</span>
             <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">환율<input type="number" id="rsvFormulaRate" inputmode="decimal" step="0.01" min="0.01" value="${escapeHtml(String(rsvF.rate))}" style="width:48px;padding:4px 3px;border:1.5px solid #fcd34d;border-radius:7px;font-size:11.5px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" /></label>
             <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">경비<input type="number" id="rsvFormulaFee" inputmode="decimal" step="0.1" min="0" value="${escapeHtml(String(rsvF.feePct))}" style="width:36px;padding:4px 2px;border:1.5px solid #fcd34d;border-radius:7px;font-size:11.5px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" />%</label>
-            <label style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap;">순이익률<input type="number" id="rsvFormulaMargin" inputmode="decimal" step="0.1" min="0" max="99" value="${escapeHtml(String(rsvF.marginPct))}" style="width:36px;padding:4px 2px;border:1.5px solid #fcd34d;border-radius:7px;font-size:11.5px;font-weight:900;text-align:center;background:#fff;color:#0f172a;" />%</label>
+            <span id="rsvFormulaMarginInfo" title="원가 구간별 순이익률 단계 적용" style="white-space:nowrap;background:#fff;border:1.5px solid #fcd34d;border-radius:7px;padding:4px 6px;color:#92400e;">순이익률 ≤¥12: 35% / &gt;¥12: 23%</span>
             <button type="button" id="rsvFormulaSaveBtn" style="padding:5px 7px;border-radius:8px;border:0;background:#d97706;color:#fff;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap;">설정 저장</button>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:6px;">
@@ -23262,7 +23271,7 @@
           calcText.textContent = "도착가: - · 예상 판매가: 가격 미정";
           return;
         }
-        calcText.textContent = "도착가: " + fmtWonRound(res.landed) + " · 예상 판매가: " + fmtWonRound(res.estPrice) + " (정확 " + fmtWonRound(res.sellRaw) + ")";
+        calcText.textContent = "도착가: " + fmtWonRound(res.landed) + " · 예상 판매가: " + fmtWonRound(res.estPrice) + " (정확 " + fmtWonRound(res.sellRaw) + ") · 순이익률 " + res.marginPct + "% (" + res.tierLabel + " · ≤¥12: 35% / >¥12: 23%)";
       }
       if (costIn) costIn.addEventListener("input", updateRsvQuickCalc);
       if (applyPriceBtn) {
