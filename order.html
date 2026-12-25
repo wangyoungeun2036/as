@@ -17167,7 +17167,7 @@
             }
             // 📍 주소 등록 방식 누적: 서버 rows 안에서 최근 30일(KST)을 같은 (id, dd) 중복 시 max 로 합산
             if (dd && dd >= monCutD && dd <= todayD) {
-              const mk = xid + "|" + dd;
+              const mk = String(x.id) + "|" + dd;
               const mr = monRowMap[mk] || (monRowMap[mk] = { voice: 0, text: 0, search: 0 });
               if (rowAddrSrc.voice > mr.voice) mr.voice = rowAddrSrc.voice;
               if (rowAddrSrc.text > mr.text) mr.text = rowAddrSrc.text;
