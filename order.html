@@ -2219,7 +2219,7 @@
         o.deliveryType = String(extra.deliveryType || row.deliv_type || extra.delivType || "택배");
         o.total = Number(row.total != null ? row.total : extra.total) || 0;
         o.items = Array.isArray(row.items_json) ? row.items_json : (Array.isArray(extra.items) ? extra.items : []);
-        // 🎉 200만원 초과 3% 할인 주문 복원:
+        // 🎉 200만원 이상 3% 할인 주문 복원:
         //   서버 orders.total 컬럼은 트리거(_calc_order_total)가 상품 합계로 다시 계산하므로,
         //   extra 에 함께 저장된 할인 내역(subtotal·discountAmt)으로 실제 결제금액(3% 할인합계)을 되새깁니다.
         const exSubtotal = Number(extra.subtotal) || 0;
@@ -9193,7 +9193,7 @@
       y += 34;
 
       if (receiptDiscAmt > 0) {
-        // 🎉 200만원 초과 3% 할인 주문: 합계금액 → 3% 할인 → 3% 할인합계 3줄
+        // 🎉 200만원 이상 3% 할인 주문: 합계금액 → 3% 할인 → 3% 할인합계 3줄
         const discFinal = Math.max(0, totalAmt - receiptDiscAmt);
         ctx.font = "bold 22px 'Pretendard', sans-serif";
         ctx.fillStyle = "#111827";
@@ -9506,12 +9506,12 @@
       return displayKst24(raw);
     }
 
-    // 🎉 주문 합계금액이 200만원을 초과하면 3% 자동 할인 (10원 미만 버림)
-    //  · 2,000,000원 이하: 할인 없음 · applied:false
-    //  · 2,000,001원 이상: discountAmt = floor(subtotal * 0.03 / 10) * 10, finalTotal = subtotal - discountAmt
+    // 🎉 주문 합계금액이 200만원 이상이면 3% 자동 할인 (10원 미만 버림)
+    //  · 1,999,990원 이하: 할인 없음 · applied:false
+    //  · 2,000,000원 이상: discountAmt = floor(subtotal * 0.03 / 10) * 10, finalTotal = subtotal - discountAmt
     function calcOrderDiscount(subtotal) {
       const sub = Math.max(0, Math.round(Number(subtotal) || 0));
-      if (sub > 2000000) {
+      if (sub >= 2000000) {
         const discountAmt = Math.floor((sub * 0.03) / 10) * 10;
         return { subtotal: sub, discountRate: 3, discountAmt: discountAmt, finalTotal: sub - discountAmt, applied: discountAmt > 0 };
       }
@@ -21562,12 +21562,17 @@
       // PIN 칸은 창을 다시 그려도 입력하던 값이 남아 있게 합니다 (기기 저장 없음)
       const prevOrderPin = document.getElementById("orderPinInput")?.value;
       const orderPinVal = prevOrderPin !== undefined ? prevOrderPin : _orderPinDraft;
-      // 🧾 세금계산서 요청(선택) — 직접 입력한 적이 있으면 그 값을 유지하고, 아니면 이 배송지에 저장해 둔 상호·사업자번호를 자동으로 채웁니다
+      // 🧾 세금계산서 요청(선택) — 다시 그리기 전에 화면에 보이던 값을 드래프트에 먼저 붙잡아 둡니다
+      //    (PIN 등록·주소 불러오기·배송지 변경으로 모달이 다시 그려져도 입력 중이던 상호·사업자번호가 비워지지 않게)
+      if (_guestOrderStep === 2) captureTaxDraftFromDom();
       const taxDraft = window.__taxManual || {};
       const taxAuto = (window.__taxTouched === true) ? null : getSavedTaxForCustomer();
-      const taxSaved = taxAuto || { bizName: taxDraft.bizName || "", bizNo: taxDraft.bizNo || "" };
+      const taxAutoHas = !!(taxAuto && (taxAuto.bizName || taxAuto.bizNo));
+      const taxSaved = taxAutoHas ? taxAuto : { bizName: String(taxDraft.bizName || ""), bizNo: String(taxDraft.bizNo || "") };
       const taxBizNameVal = String(taxSaved.bizName || "");
       const taxBizNoVal = String(taxSaved.bizNo || "");
+      // 화면에 실제로 보여 준 값을 드래프트에도 맞춰 둡니다 (다음 재렌더·제출 때 그대로 사용)
+      window.__taxManual = { bizName: taxBizNameVal, bizNo: taxBizNoVal };
 
       // 처음 온 손님(저장된 배송지 0개): 탭을 옮기지 않고 이 자리에서 바로 주소를 등록합니다
       const inlineAddrHtml = addrs.length ? "" : `
@@ -21715,17 +21720,16 @@
       // 🧾 세금계산서 요청(선택) 입력 — 비워도 경고·차단 없이 그대로 넘어갑니다
       const taxBizNameEl = document.getElementById("taxBizNameInput");
       const taxBizNoEl = document.getElementById("taxBizNoInput");
-      const syncTaxDraft = () => {
+      const syncTaxDraft = (immediate) => {
         window.__taxManual = {
-          bizName: taxBizNameEl ? String(taxBizNameEl.value || "").trim() : "",
-          bizNo: taxBizNoEl ? String(taxBizNoEl.value || "").trim() : ""
+          bizName: taxBizNameEl ? String(taxBizNameEl.value || "").trim() : String((window.__taxManual || {}).bizName || ""),
+          bizNo: taxBizNoEl ? String(taxBizNoEl.value || "").trim() : String((window.__taxManual || {}).bizNo || "")
         };
         window.__taxTouched = true;
         // 🧾 입력·변경하는 대로 이 배송지(배송지 객체 + 기기 키)에 자동 저장합니다 (다 지우면 저장값도 지움)
-        try { queueTaxSave(window.__taxManual); } catch (_) {}
+        try { queueTaxSave(window.__taxManual, immediate === true); } catch (_) {}
       };
-      if (taxBizNameEl) taxBizNameEl.addEventListener("input", syncTaxDraft);
-      if (taxBizNoEl) taxBizNoEl.addEventListener("input", () => {
+      const onTaxBizNoFormat = () => {
         const rawVal = String(taxBizNoEl.value || "");
         const caret = (typeof taxBizNoEl.selectionStart === "number") ? taxBizNoEl.selectionStart : rawVal.length;
         const beforeDigits = rawVal.slice(0, caret).replace(/\D/g, "").length;
@@ -21738,8 +21742,15 @@
             taxBizNoEl.setSelectionRange(pos, pos);
           } catch (_) {}
         }
-        syncTaxDraft();
-      });
+      };
+      if (taxBizNameEl) {
+        taxBizNameEl.addEventListener("input", () => syncTaxDraft(false));
+        taxBizNameEl.addEventListener("change", () => syncTaxDraft(true));
+      }
+      if (taxBizNoEl) {
+        taxBizNoEl.addEventListener("input", () => { onTaxBizNoFormat(); syncTaxDraft(false); });
+        taxBizNoEl.addEventListener("change", () => { onTaxBizNoFormat(); syncTaxDraft(true); });
+      }
 
       const modalVoiceBtn = document.getElementById("modalVoiceAddrRegBtn");
       if (modalVoiceBtn) modalVoiceBtn.onclick = () => {
@@ -22086,6 +22097,22 @@
       if (d.length <= 5) return d.slice(0, 3) + "-" + d.slice(3);
       return d.slice(0, 3) + "-" + d.slice(3, 5) + "-" + d.slice(5);
     }
+    // 🧾 재렌더 전에 화면(2단계 상호·사업자번호 입력칸)에 보이던 값을 드래프트에 그대로 붙잡아 둡니다
+    //    · 입력칸이 없으면(1단계·닫힘) 건드리지 않습니다
+    //    · 빈칸이면 빈칸 그대로 담깁니다 — 손님이 직접 지운 값을 되살리지 않기 위해서
+    function captureTaxDraftFromDom() {
+      try {
+        const elName = document.getElementById("taxBizNameInput");
+        const elNo = document.getElementById("taxBizNoInput");
+        if (!elName && !elNo) return false;
+        const prev = window.__taxManual || {};
+        window.__taxManual = {
+          bizName: elName ? String(elName.value || "").trim() : String(prev.bizName || ""),
+          bizNo: elNo ? String(elNo.value || "").trim() : String(prev.bizNo || "")
+        };
+        return true;
+      } catch (_) { return false; }
+    }
 
     // 🧾 세금계산서 상호·사업자번호 자동 저장 — 배송지별이 아니라 '손님(본인 전화번호)' 기준 1개로 기억합니다
     //    · 기기 키(ord_taxinfo_<전화번호>) + 본인 배송지 목록 공통 메타(taxBizName/taxBizNo) 양쪽에 보관 → PIN 로그인한 다른 기기에서도 자동 채움
@@ -22156,10 +22183,26 @@
         return (t.bizName || t.bizNo) ? t : null;
       } catch (_) { return null; }
     }
+    // 🧾 PIN 등록 전(전화번호를 모를 때) 기기에 임시 저장한 값을, 번호를 알게 되면 그 번호 키로 옮겨 줍니다
+    function migrateLocalTaxInfoToPhone(phone) {
+      const ph = taxPhoneDigits(phone);
+      if (!ph) return false;
+      try {
+        const localKey = taxDeviceKey("");
+        const localRaw = localStorage.getItem(localKey);
+        if (localRaw === null) return false;
+        const phKey = taxDeviceKey(ph);
+        if (localStorage.getItem(phKey) === null) localStorage.setItem(phKey, localRaw);
+        localStorage.removeItem(localKey);
+        return true;
+      } catch (_) { return false; }
+    }
     // 🧾 손님 기준 저장값 1개 — 기기 키 → 내 배송지 공통 메타 → 과거 내 주문 순으로 찾습니다
     function getSavedTaxForCustomer() {
       const ph = getTaxCustomerPhone();
-      const dev = readDeviceTaxInfo(ph);
+      if (ph) migrateLocalTaxInfoToPhone(ph);
+      let dev = readDeviceTaxInfo(ph);
+      if (dev === null && ph) dev = readDeviceTaxInfo("");   // 번호를 알기 전에 기기에 남긴 값
       if (dev) return dev;   // 빈 값이면 손님이 지운 것이므로 과거 기록에서 다시 채우지 않음
       try {
         const list = loadAddrs();
@@ -22198,6 +22241,7 @@
     async function saveTaxNow(info) {
       try {
         const ph = getTaxCustomerPhone();
+        if (ph) migrateLocalTaxInfoToPhone(ph);
         const n = normTaxInfo(info);
         saveDeviceTaxInfo(ph, n);
         const changed = applyTaxInfoToMyAddrs(n);
@@ -22235,9 +22279,10 @@
     function buildCurrentTaxInvoice() {
       const elName = document.getElementById("taxBizNameInput");
       const elNo = document.getElementById("taxBizNoInput");
+      if (elName || elNo) captureTaxDraftFromDom();
       const tm = window.__taxManual || {};
-      const bizName = String(elName ? elName.value : (tm.bizName || "")).trim();
-      const rawNo = String(elNo ? elNo.value : (tm.bizNo || "")).trim();
+      const bizName = String(tm.bizName || "").trim();
+      const rawNo = String(tm.bizNo || "").trim();
       const noDigits = rawNo.replace(/\D/g, "").slice(0, 10);
       const bizNo = noDigits ? formatTaxBizNo(noDigits) : rawNo;
       if (!bizName && !bizNo) return null;
@@ -22287,6 +22332,7 @@
     }
 
     function openOrderModalNow() {
+      try { if (typeof window.__flushTaxSave === "function") window.__flushTaxSave(); } catch (_) {}
       _guestOrderStep = 1;
       window.__startedAsGuestFirstOrder = false;
       window.__selectedDeliveryType = "택배";
@@ -22856,7 +22902,7 @@
         showToast("장바구니가 비었어요 · 상품을 다시 담아 주세요");
         return;
       }
-      // 🎉 합계금액 200만원 초과 3% 자동 할인 — 주문서·영수증·저장 모두 같은 금액을 씁니다
+      // 🎉 합계금액 200만원 이상 3% 자동 할인 — 주문서·영수증·저장 모두 같은 금액을 씁니다
       {
         const _sub = orderObj.items.reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 0), 0);
         const _disc = calcOrderDiscount(_sub);
@@ -28041,7 +28087,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261225-6";
+      const APP_BUILD_VER = "20261225-7";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
