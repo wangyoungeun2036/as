@@ -13,19 +13,33 @@ iframe{width:390px;height:845px;border:0;display:block;background:#fff}
   var q = new URLSearchParams(location.search);
   var u = q.get('u') || 'order.html';
   if (!/^[a-zA-Z0-9_.-]+\.html/.test(u)) u = 'order.html';
-  document.getElementById('f').src = u;
+  var f = document.getElementById('f');
+  f.addEventListener('load', function(){
+    try {
+      var w = f.contentWindow;
+      if (w && !w.__ERRS) {
+        w.__ERRS = [];
+        w.addEventListener('error', function(e){ try{ w.__ERRS.push(String((e && e.message) || e)); }catch(_){} });
+        w.addEventListener('unhandledrejection', function(e){ try{ w.__ERRS.push('rejection: ' + String((e && e.reason && e.reason.message) || (e && e.reason) || e)); }catch(_){} });
+        var ce = w.console.error;
+        w.console.error = function(){ try{ w.__ERRS.push('console.error: ' + Array.prototype.slice.call(arguments).join(' ')); }catch(_){} return ce.apply(w.console, arguments); };
+      }
+    } catch (e) {}
+  });
+  f.src = u;
   if (q.get('diag') === '1') {
     var lines = [];
     try {
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i); var v = localStorage.getItem(k) || '';
+        if (!/^(ord_cart|ord_customer_auth|ord_admin|ord_saved|ord_last)/.test(k)) continue;
         var safeKey = /admin_pw|pin|pass/i.test(k);
-        lines.push(k + ' = ' + (safeKey ? '(masked len ' + v.length + ')' : (v.length > 200 ? v.slice(0, 200) + '…(' + v.length + ')' : v)));
+        lines.push(k + ' = ' + (safeKey ? '(masked len ' + v.length + ')' : (v.length > 300 ? v.slice(0, 300) + '…(' + v.length + ')' : v)));
       }
     } catch (e) { lines.push('ERR ' + e); }
     var d = document.getElementById('diag');
     d.style.display = 'block';
-    d.textContent = 'localStorage (' + lines.length + ')\n' + lines.join('\n');
+    d.textContent = 'localStorage match (' + lines.length + ')\n' + lines.join('\n');
   }
 })();
 </script>
