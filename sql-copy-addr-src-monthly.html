@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>📅 주소 등록 방식 월별 누적 카운터 SQL 복사하기</title>
+  <style>
+    body { margin: 0; padding: 20px 16px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; background: #fdf2f8; color: #0f172a; }
+    .box { max-width: 560px; margin: 0 auto; background: #fff; border: 1.5px solid #f9a8d4; border-radius: 16px; padding: 18px; box-shadow: 0 4px 16px rgba(190,24,93,.10); }
+    h1 { margin: 0 0 6px; font-size: 18px; color: #9d174d; }
+    p { margin: 0 0 12px; font-size: 13px; color: #475569; line-height: 1.55; }
+    .steps { margin: 0 0 14px; padding: 10px 12px; background: #fdf2f8; border: 1px dashed #f9a8d4; border-radius: 10px; font-size: 12.5px; color: #831843; line-height: 1.7; font-weight: 700; }
+    .btn { display: block; width: 100%; padding: 15px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 900; cursor: pointer; text-align: center; text-decoration: none; box-sizing: border-box; }
+    .btn-copy { background: #db2777; color: #fff; margin-bottom: 10px; }
+    .btn-open { background: #fff; color: #be185d; border: 1.5px solid #f9a8d4; margin-bottom: 14px; font-size: 14px; padding: 12px; }
+    .msg { display: none; padding: 10px 12px; border-radius: 10px; background: #dcfce7; color: #15803d; font-size: 13.5px; font-weight: 800; text-align: center; margin-bottom: 12px; }
+    textarea { width: 100%; box-sizing: border-box; height: 150px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 11px; font-family: monospace; background: #f8fafc; color: #334155; }
+    .safe { margin: 10px 0 0; font-size: 11.5px; color: #64748b; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>📅 주소 등록 방식 월별 누적 · SQL 복사하기</h1>
+    <p>손님이 주소를 등록한 방식(음성·텍스트·주소검색)을 <b>월별(YYYY-MM, 한국시간 기준)로 영구 누적</b> 저장하는 Supabase SQL입니다. 방문 로그(<code>log_visit_item</code>)가 3일 뒤 자동 삭제돼도 <b>이번 달 누적은 줄어들지 않아요</b>. 아래 버튼을 누르면 코드가 복사됩니다.</p>
+    <div class="steps">
+      1️⃣ 아래 <b>SQL 코드 복사하기</b> 버튼 누르기<br />
+      2️⃣ <b>Supabase SQL Editor 열기</b> → 새 쿼리 붙여넣기<br />
+      3️⃣ <b>Run</b> 한 번 누르면 끝! (여러 번 눌러도 안전해요 · 2026-12 초기값은 이미 있으면 건드리지 않아요)
+    </div>
+    <button type="button" class="btn btn-copy" id="copyBtn">📋 SQL 코드 복사하기</button>
+    <div class="msg" id="okMsg">✅ 복사 완료! 이제 Supabase에서 붙여넣고 Run 누르세요.</div>
+    <a class="btn btn-open" href="https://supabase.com/dashboard/project/yvzxpfmymtiartxdqgam/sql/new" target="_blank" rel="noopener">🚀 Supabase SQL Editor 열기</a>
+    <textarea id="sqlBox" readonly>create table if not exists public.addr_src_monthly (ym text primary key, voice integer not null default 0, text_cnt integer not null default 0, search integer not null default 0, updated_at timestamptz not null default now());
+alter table public.addr_src_monthly enable row level security;
+revoke all on table public.addr_src_monthly from public, anon, authenticated;
+create or replace function public.log_addr_src_event(p_kind text, p_count integer default 1) returns jsonb language plpgsql security definer set search_path = public as $$ declare v_kind text := lower(trim(coalesce(p_kind, ''))); v_cnt integer := least(greatest(coalesce(p_count, 1), 1), 20); v_ym text := to_char(now() at time zone 'Asia/Seoul', 'YYYY-MM'); v_row public.addr_src_monthly; begin if v_kind not in ('voice', 'text', 'search') then return jsonb_build_object('ok', false, 'error', 'invalid_kind'); end if; if v_kind = 'voice' then insert into public.addr_src_monthly as m (ym, voice, text_cnt, search, updated_at) values (v_ym, v_cnt, 0, 0, now()) on conflict (ym) do update set voice = m.voice + excluded.voice, updated_at = now() returning * into v_row; elsif v_kind = 'text' then insert into public.addr_src_monthly as m (ym, voice, text_cnt, search, updated_at) values (v_ym, 0, v_cnt, 0, now()) on conflict (ym) do update set text_cnt = m.text_cnt + excluded.text_cnt, updated_at = now() returning * into v_row; else insert into public.addr_src_monthly as m (ym, voice, text_cnt, search, updated_at) values (v_ym, 0, 0, v_cnt, now()) on conflict (ym) do update set search = m.search + excluded.search, updated_at = now() returning * into v_row; end if; return jsonb_build_object('ok', true, 'ym', v_ym, 'kind', v_kind, 'voice', v_row.voice, 'text_cnt', v_row.text_cnt, 'search', v_row.search); end; $$;
+grant execute on function public.log_addr_src_event(text, integer) to anon, authenticated;
+create or replace function public.admin_get_addr_src_monthly(p_pw text) returns jsonb language plpgsql security definer set search_path = public as $$ declare v_months jsonb; begin if not public._is_admin(p_pw) then return jsonb_build_object('ok', false, 'error', 'unauthorized'); end if; select coalesce(jsonb_agg(jsonb_build_object('ym', t.ym, 'voice', t.voice, 'text', t.text_cnt, 'search', t.search, 'updated_at', t.updated_at) order by t.ym desc), '[]'::jsonb) into v_months from (select ym, voice, text_cnt, search, updated_at from public.addr_src_monthly order by ym desc limit 12) t; return jsonb_build_object('ok', true, 'months', v_months); end; $$;
+grant execute on function public.admin_get_addr_src_monthly(text) to anon, authenticated;
+insert into public.addr_src_monthly (ym, voice, text_cnt, search, updated_at) values ('2026-12', 1, 2, 14, now()) on conflict (ym) do nothing;
+notify pgrst, 'reload schema';</textarea>
+    <div class="safe">🔒 이 페이지에는 관리자 비밀번호·개인정보·키가 하나도 들어 있지 않아요. SQL은 기존 관리자 확인 함수(<code>_is_admin</code>)를 그대로 불러 씁니다. anon은 이 표를 직접 읽거나 쓸 수 없고, 적립·조회는 아래 두 함수로만 이뤄져요.</div>
+  </div>
+  <script>
+    document.getElementById("copyBtn").onclick = async function () {
+      var box = document.getElementById("sqlBox");
+      var ok = document.getElementById("okMsg");
+      try {
+        await navigator.clipboard.writeText(box.value);
+      } catch (e) {
+        box.focus();
+        box.select();
+        document.execCommand("copy");
+      }
+      ok.style.display = "block";
+    };
+  </script>
+</body>
+</html>
