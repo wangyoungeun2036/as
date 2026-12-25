@@ -25469,6 +25469,7 @@
         deleteBtn.style.background = "#fef2f2";
         deleteBtn.style.color = "#dc2626";
         deleteBtn.style.borderColor = "#fca5a5";
+        try { setMsg(""); } catch (_) {}
       }
       let votersForId = "";
 
@@ -25941,7 +25942,7 @@
             deleteBtn.style.borderColor = "#b91c1c";
             setMsg("🗑️ " + label + "을(를) 정말 삭제할까요? · 위 삭제 버튼을 한 번 더 누르면 삭제됩니다.");
             if (delArmTimer) clearTimeout(delArmTimer);
-            delArmTimer = setTimeout(disarmRsvDelete, 5000);
+            delArmTimer = setTimeout(disarmRsvDelete, 10000);
             return;
           }
           disarmRsvDelete();
