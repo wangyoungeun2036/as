@@ -68,8 +68,7 @@ iframe{width:390px;height:845px;border:0;display:block;background:#fff}
     '})();',
     '<' + '/script>'
   ].join('\n');
-  var headInject = '<base href="' + baseHref + '">' +
-    '<script>try{history.replaceState(null,"",' + JSON.stringify(replaceUrl) + ');}catch(e){window.__ERRS = window.__ERRS || []; window.__ERRS.push("rs:"+e);}' + '<' + '/script>' + inject;
+  var headInject = '<base href="' + baseHref + '">' + inject;
   fetch(page + '?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.text(); }).then(function(html){
     html = html.replace(/<head([^>]*)>/i, '<head$1>' + headInject);
     var f = document.getElementById('f');

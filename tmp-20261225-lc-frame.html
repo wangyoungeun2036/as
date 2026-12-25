@@ -27,6 +27,10 @@ iframe{width:390px;height:845px;border:0;display:block;background:#fff}
     } catch (e) {}
   });
   try {
+    if (q.get('cleanup') === '1') {
+      ['ord_customer_auth','ord_orderer_phone','ord_orders','ord_my_order_ids','ord_selected_addr_id','ord_addrs','ord_saved_cart_v1'].forEach(function(k){ localStorage.removeItem(k); });
+      for (var ci = localStorage.length - 1; ci >= 0; ci--) { var ck = localStorage.key(ci); if (ck && ck.indexOf('ord_taxinfo_') === 0) localStorage.removeItem(ck); }
+    }
     var sc = q.get('cart');
     if (sc !== null) {
       if (sc === '') localStorage.removeItem('ord_saved_cart_v1');
