@@ -7319,6 +7319,26 @@
       if (s === "잡화") return "미니용";
       return PROD_CATEGORIES.includes(s) ? s : "기타";
     }
+    // 🏷️ 상품 분류(카테고리) 배지 — 손님·관리자 바둑판 타일과 관리자 상품 카드 공용 (분류별 은은한 색)
+    const PROD_CAT_BADGE = {
+      "텀블러": { bg: "rgba(224,242,254,0.93)", fg: "#0369a1", bd: "rgba(56,189,248,0.7)" },
+      "미니용": { bg: "rgba(237,233,254,0.93)", fg: "#6d28d9", bd: "rgba(167,139,250,0.7)" },
+      "중형용": { bg: "rgba(220,252,231,0.93)", fg: "#15803d", bd: "rgba(74,222,128,0.7)" },
+      "사물함": { bg: "rgba(255,237,213,0.93)", fg: "#c2410c", bd: "rgba(251,146,60,0.7)" },
+      "기타": { bg: "rgba(241,245,249,0.93)", fg: "#475569", bd: "rgba(148,163,184,0.7)" },
+      "부품": { bg: "rgba(226,232,240,0.94)", fg: "#1e293b", bd: "rgba(100,116,139,0.75)" },
+      "입고예정": { bg: "rgba(254,243,199,0.94)", fg: "#92400e", bd: "rgba(251,191,36,0.75)" }
+    };
+    function prodCatLabel(raw) {
+      const c = String(raw || "").trim();
+      if (!c) return "";
+      if (c === "예약방") return "시장조사";
+      return normalizeProdCategory(c);
+    }
+    function prodCatBadgeStyle(raw) {
+      const c = normalizeProdCategory(raw);
+      return PROD_CAT_BADGE[c] || PROD_CAT_BADGE["기타"];
+    }
     let activeProdCategory = (function () {
       try {
         // 🔗 ?tab=market · ?tab=reserve 전용 링크로 열면 sessionStorage 의 직전 분류보다 우선해 🗓️ 시장조사(예약방)
@@ -10069,6 +10089,9 @@
               </div>`;
               return;
             }
+            const _catRaw = String(p.category || "").trim();
+            const _catLbl = _catRaw ? prodCatLabel(_catRaw) : "";
+            const _catSt = _catRaw ? prodCatBadgeStyle(_catRaw) : null;
             html += `<div data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-cat="${escapeHtml(curCat)}" style="position:relative;display:${isMatch ? 'block' : 'none'};width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:${isPicked ? '#e2e8f0' : '#f1f5f9'};border:${isPicked ? '3px solid #64748b' : '1px solid #cbd5e1'};box-shadow:${isPicked ? '0 0 0 2px rgba(100,116,139,0.25)' : 'none'};">
               <button type="button" data-grid-prod-id="${escapeHtml(p.id)}" style="position:relative;display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent;">
                 ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(displayTitle)}" loading="${prodIdx < 18 ? 'eager' : 'lazy'}" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;${isPicked ? 'filter:grayscale(65%) brightness(0.88);' : ''}" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#64748b;padding:4px;word-break:break-all;">${escapeHtml(p.code || displayTitle)}</div>`}
@@ -10076,6 +10099,7 @@
                 ${!isPicked ? `<span style="position:absolute;left:4px;bottom:4px;background:rgba(255,255,255,0.92);color:#334155;border:1px solid rgba(148,163,184,0.7);font-size:10px;font-weight:900;padding:1.5px 5px;border-radius:6px;line-height:1.2;letter-spacing:-0.03em;box-shadow:0 1px 4px rgba(0,0,0,0.16);pointer-events:none;">최소${gridMinQty}</span>` : ''}
                 <span style="position:absolute;right:4px;bottom:4px;background:${isPicked ? '#475569' : 'rgba(15,23,42,0.82)'};color:#fff;font-size:11.5px;font-weight:900;padding:2px 6px;border-radius:7px;line-height:1.2;letter-spacing:-0.03em;box-shadow:0 2px 6px rgba(0,0,0,0.22);pointer-events:none;">${isPicked ? `✓ ${escapeHtml(priceLabel)} (${q}개)` : escapeHtml(priceLabel)}</span>
               </button>
+              ${_catLbl ? `<span data-cat-badge="${escapeHtml(_catLbl)}" aria-label="분류 ${escapeHtml(_catLbl)}" style="position:absolute;right:4px;top:4px;z-index:3;background:${_catSt.bg};color:${_catSt.fg};border:1px solid ${_catSt.bd};font-size:9.5px;font-weight:900;padding:1px 5px;border-radius:999px;line-height:1.25;letter-spacing:-0.03em;box-shadow:0 1px 4px rgba(0,0,0,0.14);pointer-events:none;white-space:nowrap;">${escapeHtml(_catLbl)}</span>` : ''}
               ${!noOrder ? `<button type="button" data-grid-pick-id="${escapeHtml(p.id)}" aria-label="최소수량 선택" style="position:absolute;top:0;left:0;z-index:4;width:32px;height:32px;padding:4px 0 0 4px;border:0;background:transparent;display:flex;align-items:flex-start;justify-content:flex-start;cursor:pointer;-webkit-tap-highlight-color:transparent;"><span style="width:21px;height:21px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;line-height:1;box-shadow:0 1px 4px rgba(15,23,42,0.28);${isPicked ? 'background:#475569;color:#fff;border:1.5px solid #cbd5e1;' : 'background:rgba(255,255,255,0.88);color:#64748b;border:1.5px solid #94a3b8;'}">✓</span></button>` : ''}
             </div>`;
             return;
@@ -16506,6 +16530,9 @@
         const _pImgs = getProdImgs(p);
         const pSearchHay = [p.code, p.title, p.spec, p.price, p.unit, p.reserveNote, p.reserveCapacity].filter(Boolean).join(" ").toLowerCase();
         const pCatNorm = normalizeProdCategory(p.category);
+        const _pCatRaw = String(p.category || "").trim();
+        const _pCatLbl = _pCatRaw ? prodCatLabel(_pCatRaw) : "";
+        const _pCatSt = _pCatRaw ? prodCatBadgeStyle(_pCatRaw) : null;
         uploadHtml += `
           <div class="admin-prod-card" data-admin-psearch="${escapeHtml(pSearchHay)}" data-admin-pcat="${escapeHtml(pCatNorm)}" style="border:1.5px solid ${_soldNow ? '#ef4444' : '#94a3b8'};border-radius:14px;padding:12px;margin-bottom:12px;background:${_soldNow ? '#fef2f2' : (idx % 2 === 0 ? '#ffffff' : '#f8fafc')};box-shadow:0 2px 6px rgba(15,23,42,0.06);">
             <div style="display:flex;align-items:flex-start;gap:8px;min-width:0;margin-bottom:5px;">
@@ -16525,6 +16552,7 @@
                   </div>
                 </div>
                 <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:5px;min-width:0;">
+                  ${_pCatLbl ? `<span data-cat-badge="${escapeHtml(_pCatLbl)}" style="background:${_pCatSt.bg};color:${_pCatSt.fg};border:1px solid ${_pCatSt.bd};padding:1px 5px;border-radius:5px;font-size:11.5px;font-weight:900;white-space:nowrap;display:inline-block;">🏷️ ${escapeHtml(_pCatLbl)}</span>` : ""}
                   <span style="color:#0369a1;background:#e0f2fe;padding:1px 5px;border-radius:5px;font-size:11.5px;font-weight:900;white-space:nowrap;display:inline-block;">📦 ${(p.stock !== null && p.stock !== undefined && p.stock !== '') ? "재고 " + p.stock + "개" : "재고 무한"}</span>
                   ${isPendingProd(p) ? `<span style="background:#0f172a;color:#fff;padding:1px 5px;border-radius:5px;font-size:11.5px;font-weight:900;white-space:nowrap;">⏳ 변환 대기</span>` : ""}
                   ${_soldNow ? `<span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;padding:1px 5px;border-radius:5px;font-size:11px;font-weight:900;white-space:nowrap;line-height:1.35;">⏳ 품절 ${_soldLeft}일 남음 · 3일 내 미해제 시 자동삭제</span>` : ""}
@@ -27607,7 +27635,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261225-1";
+      const APP_BUILD_VER = "20261225-2";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
