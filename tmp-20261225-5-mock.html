@@ -130,7 +130,7 @@
     if (url.indexOf("/rest/v1/ping") >= 0) return _mockJson([{ orders_ver: "m1", prod_ver: "m1", as_ver: "m1" }]);
     if (url.indexOf("/rest/v1/orders") >= 0) return _mockJson([]);
     if (url.indexOf("/rest/v1/addresses") >= 0) return _mockJson([]);
-    if (url.indexOf("version.json") >= 0) return _mockJson({ v: "mock" });
+    if (url.indexOf("version.json") >= 0) return _mockJson({ v: "20261225-5" });
     return _mockJson([]);
   };
   window.XMLHttpRequest = function () {
