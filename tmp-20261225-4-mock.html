@@ -30,6 +30,7 @@
   window.__MOCK_WRITE_LOG = [];
   window.__MOCK_CONFIRM = [];
   window.__MOCK_CONFIRM_ANSWER = true;
+  window.__MOCK_VER = "20261225-3";
 
   var initSession = { ord_admin_pw: "mocktest-not-a-real-password", ord_admin_unlocked: "1", ord_active_tab: "order" };
   var initLocal = { ord_admin_pw: "mocktest-not-a-real-password", ord_admin_unlocked: "1", ord_owner_device: "1" };
@@ -86,7 +87,7 @@
     if (url.indexOf("/rest/v1/ping") >= 0) return _mockJson([{ orders_ver: "m1", prod_ver: "m1", as_ver: "m1" }]);
     if (url.indexOf("/rest/v1/orders") >= 0) return _mockJson([]);
     if (url.indexOf("/rest/v1/addresses") >= 0) return _mockJson([]);
-    if (url.indexOf("version.json") >= 0) return _mockJson({ v: "mock" });
+    if (url.indexOf("version.json") >= 0) return _mockJson({ v: window.__MOCK_VER || "0" });
     return _mockJson([]);
   };
   window.XMLHttpRequest = function () {
