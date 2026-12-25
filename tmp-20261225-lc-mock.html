@@ -21,6 +21,7 @@ iframe{width:390px;height:845px;border:0;display:block;background:#fff}
     '  try {',
     '    var _stores = new WeakMap();',
     '    function _memFor(obj){ var m = _stores.get(obj); if (!m) { m = {}; _stores.set(obj, m); } return m; }',
+    '    try { _memFor(localStorage); _memFor(sessionStorage); } catch(e) {}',
     '    [Storage.prototype].forEach(function(p){',
     '      var oGet=p.getItem, oSet=p.setItem, oRem=p.removeItem, oClear=p.clear, oKey=p.key;',
     '      p.getItem=function(k){ var m=_stores.get(this); if(!m) return oGet.call(this,k); k=String(k); return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null; };',
