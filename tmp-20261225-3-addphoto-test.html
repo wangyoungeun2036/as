@@ -1619,7 +1619,7 @@
       <div style="margin-bottom:8px;">
         <div style="font-size:11px;font-weight:900;color:#475569;margin-bottom:4px;">📷 상품 사진 (최대 3장)</div>
         <div id="detailEditImgsGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px;"></div>
-        <label id="detailEditImgAddLabel" style="display:flex;align-items:center;justify-content:center;gap:5px;padding:8px;border:1.5px dashed #93c5fd;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:900;cursor:pointer;">＋ 사진 추가<input type="file" id="detailEditImgFile" accept="image/*" multiple style="display:none;" /></label>
+        <label id="detailEditImgAddLabel" style="position:relative;display:flex;align-items:center;justify-content:center;gap:5px;padding:8px;border:1.5px dashed #93c5fd;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:900;cursor:pointer;"><span id="detailEditImgAddText">＋ 사진 추가</span><input type="file" id="detailEditImgFile" accept="image/*" multiple style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;opacity:0;" /></label>
       </div>
       <div id="detailProdEditMsg" style="font-size:12px;font-weight:800;color:#b45309;line-height:1.4;margin-bottom:6px;"></div>
       <div style="display:flex;gap:8px;">
@@ -1640,9 +1640,9 @@
         <span>인식된 라벨 정보로 상품코드·상품명·규격·가격도 함께 바꾸기</span>
       </label>
       <div id="prodImgsAddLabel" style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
-        <label style="flex:0 0 auto;padding:9px 13px;border-radius:10px;border:1.5px solid #3b82f6;background:#eff6ff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">
+        <label style="position:relative;flex:0 0 auto;padding:9px 13px;border-radius:10px;border:1.5px solid #3b82f6;background:#eff6ff;color:#1d4ed8;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap;">
           ➕ 사진 추가
-          <input type="file" id="prodImgsModalFile" accept="image/*" multiple style="display:none;" />
+          <input type="file" id="prodImgsModalFile" accept="image/*" multiple style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;opacity:0;" />
         </label>
         <span tabindex="0" style="flex:1;padding:9px 10px;border-radius:10px;border:1.5px dashed #60a5fa;background:#fff;color:#1d4ed8;font-size:12px;font-weight:800;text-align:center;cursor:text;">📋 여기 클릭 후 Ctrl+V</span>
       </div>
@@ -1976,15 +1976,17 @@
       url: "https://yvzxpfmymtiartxdqgam.supabase.co",
       key: "sb_publishable_tuRwGyCdpP1eTYB1Tdf_FQ_kL82ltS0"
     };
+    window.__lastMediaUploadError = "";
     window.__uploadToMediaStorage = async function(dataUrlOrBlob, folder, customName) {
+      window.__lastMediaUploadError = "";
       try {
-        if (!dataUrlOrBlob) return null;
+        if (!dataUrlOrBlob) { window.__lastMediaUploadError = "빈 사진 데이터"; return null; }
         if (typeof dataUrlOrBlob === "string" && /^https?:\/\//i.test(dataUrlOrBlob)) return dataUrlOrBlob;
         let blob = null;
         let mime = "image/jpeg";
         if (typeof dataUrlOrBlob === "string" && dataUrlOrBlob.indexOf("data:") === 0) {
           const parts = dataUrlOrBlob.split(",");
-          if (parts.length < 2) return null;
+          if (parts.length < 2) { window.__lastMediaUploadError = "사진 데이터 형식이 깨졌어요"; return null; }
           mime = (parts[0].match(/data:([^;]+)/) || [])[1] || "image/jpeg";
           const bin = atob(parts[1]);
           const arr = new Uint8Array(bin.length);
@@ -2010,12 +2012,68 @@
           },
           body: blob
         });
-        if (!res.ok) return null;
+        if (!res.ok) {
+          let t = "";
+          try { t = await res.text(); } catch (_2) {}
+          window.__lastMediaUploadError = "HTTP " + res.status + (t ? " · " + String(t).replace(/\s+/g, " ").slice(0, 100) : "");
+          return null;
+        }
         return SUPABASE_CONFIG.url + "/storage/v1/object/public/media/" + objPath;
-      } catch (_) {
+      } catch (e) {
+        window.__lastMediaUploadError = "네트워크 오류" + ((e && e.message) ? " · " + e.message : "");
         return null;
       }
     };
+    // 📷 상품 사진 압축(220KB 이하) + media 업로드 — 관리자 탭을 열지 않은 상태(주문하기 → 상품 상세 → ✏️ 상품 수정)에서도
+    //    쓸 수 있도록 페이지 로드 시 바로 전역으로 정의합니다. (예전에는 관리자 탭을 그려야만 안쪽에서 정의되어
+    //    상세 수정 창의 + 사진 추가가 조용히 아무 일도 안 했습니다)
+    function compressProdImageFile(file) {
+      return new Promise((resolve, reject) => {
+        if (!file) { reject(new Error("선택한 사진 파일이 비어 있어요")); return; }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const IMG_LIMIT = 220000;
+              const encode = (max, quality) => {
+                let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+                if (w > max || h > max) {
+                  if (w >= h) { h = Math.round(h * max / w); w = max; }
+                  else { w = Math.round(w * max / h); h = max; }
+                }
+                const canvas = document.createElement("canvas");
+                canvas.width = w; canvas.height = h;
+                const cx = canvas.getContext("2d");
+                cx.imageSmoothingEnabled = true;
+                cx.imageSmoothingQuality = "high";
+                cx.drawImage(img, 0, 0, w, h);
+                return canvas.toDataURL("image/jpeg", quality);
+              };
+              const plans = [[1080, 0.86], [960, 0.82], [860, 0.78], [760, 0.72]];
+              let out = "";
+              for (let pi = 0; pi < plans.length; pi++) {
+                out = encode(plans[pi][0], plans[pi][1]);
+                if (out.length <= IMG_LIMIT) break;
+              }
+              if (!out) { reject(new Error("사진을 JPEG 로 바꾸지 못했어요")); return; }
+              if (window.__uploadToMediaStorage) {
+                window.__uploadToMediaStorage(out, "prod").then(u => resolve(u || out)).catch(() => resolve(out));
+              } else {
+                resolve(out);
+              }
+            } catch (e) {
+              reject(new Error((e && e.message) || "사진을 변환하지 못했어요"));
+            }
+          };
+          img.onerror = () => reject(new Error("이 사진 형식(HEIC 등)은 브라우저가 열 수 없어요 · 다른 사진으로 시도해 주세요"));
+          img.src = ev.target.result;
+        };
+        reader.onerror = () => reject(new Error("사진 파일을 읽지 못했어요 (권한·용량 확인)"));
+        reader.readAsDataURL(file);
+      });
+    }
+    window.__compressProdImageFile = compressProdImageFile;
 
     const FS = (function () {
       const BASE = SUPABASE_CONFIG.url;
@@ -20240,47 +20298,7 @@
         return job;
       }
 
-      function compressProdImageFile(file) {
-        return new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            const img = new Image();
-            img.onload = () => {
-              const IMG_LIMIT = 220000;
-              const encode = (max, quality) => {
-                let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-                if (w > max || h > max) {
-                  if (w >= h) { h = Math.round(h * max / w); w = max; }
-                  else { w = Math.round(w * max / h); h = max; }
-                }
-                const canvas = document.createElement("canvas");
-                canvas.width = w; canvas.height = h;
-                const cx = canvas.getContext("2d");
-                cx.imageSmoothingEnabled = true;
-                cx.imageSmoothingQuality = "high";
-                cx.drawImage(img, 0, 0, w, h);
-                return canvas.toDataURL("image/jpeg", quality);
-              };
-              const plans = [[1080, 0.86], [960, 0.82], [860, 0.78], [760, 0.72]];
-              let out = "";
-              for (let pi = 0; pi < plans.length; pi++) {
-                out = encode(plans[pi][0], plans[pi][1]);
-                if (out.length <= IMG_LIMIT) break;
-              }
-              if (out && window.__uploadToMediaStorage) {
-                window.__uploadToMediaStorage(out, "prod").then(u => resolve(u || out)).catch(() => resolve(out));
-              } else {
-                resolve(out);
-              }
-            };
-            img.onerror = reject;
-            img.src = ev.target.result;
-          };
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-      }
-      window.__compressProdImageFile = compressProdImageFile;
+      // (상품 사진 압축·업로드 compressProdImageFile 은 페이지 로드 시 전역으로 정의됨 — 관리자 탭을 열지 않아도 사용 가능)
 
       if (!Array.isArray(window.__newProdImgs)) window.__newProdImgs = [];
       let newProdImgData = window.__newProdImgs[0] || "";
@@ -20734,31 +20752,66 @@
             if (addLbl) addLbl.style.display = curImgs.length >= 3 ? "none" : "flex";
           };
           drawGrid();
+          let editProdImgsBusy = false;
+          const setEditImgsStatus = (txt, color) => {
+            if (!ocrStatusEl) return;
+            if (!txt) { ocrStatusEl.style.display = "none"; ocrStatusEl.textContent = ""; return; }
+            ocrStatusEl.style.display = "block";
+            ocrStatusEl.style.color = color || "#b45309";
+            ocrStatusEl.textContent = txt;
+          };
           const handleEditProdFiles = async (files) => {
-            if (!files || !files.length) return;
+            const list = Array.from(files || []).filter(Boolean);
+            if (!list.length) return;
             const remain = Math.max(0, 3 - curImgs.length);
-            for (const f of files.slice(0, remain)) {
-              try {
-                const out = await window.__compressProdImageFile(f);
-                if (!out) continue;
-                curImgs.push(out);
-              } catch (_) {}
+            if (remain <= 0) { setEditImgsStatus("📷 사진은 최대 3장까지예요 · 기존 사진을 ✕로 빼고 추가해 주세요."); return; }
+            if (typeof window.__compressProdImageFile !== "function") {
+              setEditImgsStatus("⚠️ 사진 처리 기능을 불러오지 못했어요 · 페이지를 새로고침한 뒤 다시 시도해 주세요.");
+              return;
             }
-            drawGrid();
-            if (ocrStatusEl) ocrStatusEl.style.display = "none";
-            if (ocrApplyWrap) ocrApplyWrap.style.display = "none";
+            editProdImgsBusy = true;
+            const saveBtnEl = document.getElementById("prodImgsSaveBtn");
+            if (saveBtnEl) saveBtnEl.disabled = true;
+            setEditImgsStatus("⏳ 사진 올리는 중...", "#1d4ed8");
+            const errors = [];
+            try {
+              for (const f of list.slice(0, remain)) {
+                const fname = (f && f.name) ? String(f.name) : "사진";
+                try {
+                  const out = await window.__compressProdImageFile(f);
+                  if (!out) { errors.push(fname + " · 사진을 변환하지 못했어요"); continue; }
+                  if (typeof out === "string" && out.startsWith("data:image/")) {
+                    errors.push("서버 사진 저장소 업로드 실패" + (window.__lastMediaUploadError ? " (" + window.__lastMediaUploadError + ")" : "") + " · 사진은 기기 임시 저장으로 추가했어요");
+                  }
+                  curImgs.push(out);
+                } catch (e) {
+                  errors.push(fname + " · " + ((e && e.message) ? e.message : "사진을 처리하지 못했어요"));
+                }
+              }
+              if (list.length > remain) errors.push("사진은 최대 3장이라 " + remain + "장만 추가했어요");
+            } finally {
+              editProdImgsBusy = false;
+              if (saveBtnEl) saveBtnEl.disabled = false;
+              drawGrid();
+              if (errors.length) setEditImgsStatus("⚠️ " + errors.join(" / "));
+              else {
+                setEditImgsStatus("");
+                if (ocrApplyWrap) ocrApplyWrap.style.display = "none";
+              }
+            }
           };
           if (fileEl) {
             fileEl.onchange = async (ev) => {
               const files = Array.from((ev.target && ev.target.files) || []);
+              try { fileEl.value = ""; } catch (_) {}
               await handleEditProdFiles(files);
-              fileEl.value = "";
             };
           }
           window.__activeProdImgsPaste = async (files) => { await handleEditProdFiles(files); };
           document.getElementById("prodImgsCancelBtn").onclick = () => m.classList.remove("open");
           document.getElementById("prodImgsSaveBtn").onclick = async () => {
             const saveBtn = document.getElementById("prodImgsSaveBtn");
+            if (editProdImgsBusy) { showToast("⏳ 사진을 올리는 중이에요 · 사진 추가가 끝난 뒤 저장해 주세요."); return; }
             const doneBusy = window.setBtnBusy(saveBtn, "⏳ 저장 중...");
             if (window.__uploadToMediaStorage) {
               for (let i = 0; i < curImgs.length; i++) {
@@ -26140,6 +26193,17 @@
       let editingId = "";
       let curImgs = [];
       let busy = false;
+      let uploading = false;   // 사진 압축·업로드 중 — 그동안 저장 버튼을 잠급니다
+      let editToken = 0;       // 창을 닫거나 다른 상품을 열면 늦게 끝난 사진 작업이 섞이지 않게
+      const addTextEl = document.getElementById("detailEditImgAddText");
+
+      function setMsg(text) { if (msgEl) msgEl.textContent = text || ""; }
+      function setUploading(on) {
+        uploading = !!on;
+        if (addTextEl) addTextEl.textContent = uploading ? "⏳ 사진 올리는 중..." : "＋ 사진 추가";
+        if (saveBtn) saveBtn.disabled = uploading || busy;
+        if (addLbl) addLbl.style.opacity = uploading ? "0.75" : "1";
+      }
 
       function drawImgs() {
         if (!gridEl) return;
@@ -26173,26 +26237,57 @@
       }
 
       async function handleFiles(files) {
-        if (!files || !files.length) return;
+        const list = Array.from(files || []).filter(Boolean);
+        if (!list.length) return;
+        const token = editToken;
         const remain = Math.max(0, 3 - curImgs.length);
-        for (const f of Array.from(files).slice(0, remain)) {
-          try {
-            const out = (typeof window.__compressProdImageFile === "function") ? await window.__compressProdImageFile(f) : "";
-            if (!out) continue;
-            if (typeof out === "string" && out.startsWith("data:image/") && typeof window.__uploadToMediaStorage === "function") {
-              let up = null;
-              try { up = await window.__uploadToMediaStorage(out, "prod"); } catch (_) {}
-              curImgs.push(up || out);
-            } else {
-              curImgs.push(out);
-            }
-          } catch (_) {}
+        if (remain <= 0) { setMsg("📷 사진은 최대 3장까지예요 · 기존 사진을 ✕로 빼고 추가해 주세요."); return; }
+        if (typeof window.__compressProdImageFile !== "function") {
+          setMsg("⚠️ 사진 처리 기능을 불러오지 못했어요 · 페이지를 새로고침한 뒤 다시 시도해 주세요.");
+          return;
         }
-        drawImgs();
+        uploading = true;
+        setUploading(true);
+        setMsg("⏳ 사진 올리는 중...");
+        const errors = [];
+        let done = 0;
+        try {
+          for (const f of list.slice(0, remain)) {
+            if (token !== editToken) return;   // 모달이 닫혔거나 다른 상품으로 바뀜
+            const fname = (f && f.name) ? String(f.name) : "사진";
+            try {
+              let out = await window.__compressProdImageFile(f);
+              if (token !== editToken) return;
+              if (!out) { errors.push(fname + " · 사진을 변환하지 못했어요"); continue; }
+              if (typeof out === "string" && out.startsWith("data:image/")) {
+                // 압축 단계에서 서버 업로드가 실패해 data URL 로 돌아온 경우 — 한 번 더 시도하고, 실패하면 이유를 보여 줍니다
+                let up = null;
+                try { up = (typeof window.__uploadToMediaStorage === "function") ? await window.__uploadToMediaStorage(out, "prod") : null; } catch (e) { window.__lastMediaUploadError = (e && e.message) || window.__lastMediaUploadError; }
+                if (token !== editToken) return;
+                if (up) out = up;
+                else errors.push("서버 사진 저장소 업로드 실패" + (window.__lastMediaUploadError ? " (" + window.__lastMediaUploadError + ")" : "") + " · 사진은 기기 임시 저장으로 추가했어요");
+              }
+              curImgs.push(out);
+              done++;
+            } catch (e) {
+              errors.push(fname + " · " + ((e && e.message) ? e.message : "사진을 처리하지 못했어요"));
+            }
+          }
+          if (list.length > remain) errors.push("사진은 최대 3장이라 " + remain + "장만 추가했어요");
+        } finally {
+          uploading = false;
+          if (token === editToken) {
+            setUploading(false);
+            drawImgs();
+            if (errors.length) setMsg("⚠️ " + errors.join(" / "));
+            else if (done > 0) setMsg("");
+          }
+        }
       }
       if (fileEl) fileEl.onchange = async (ev) => {
-        await handleFiles((ev.target && ev.target.files) || []);
-        fileEl.value = "";
+        const picked = Array.from((ev.target && ev.target.files) || []);
+        try { fileEl.value = ""; } catch (_) {}
+        await handleFiles(picked);
       };
       document.querySelectorAll("[data-detail-promo]").forEach(btn => {
         btn.onclick = () => {
@@ -26202,7 +26297,7 @@
           else { if (pBuyIn) pBuyIn.value = 0; if (pFreeIn) pFreeIn.value = 0; }
         };
       });
-      function closeModal() { modal.classList.remove("open"); busy = false; }
+      function closeModal() { modal.classList.remove("open"); busy = false; editToken++; setUploading(false); }
       if (closeBtn) closeBtn.onclick = closeModal;
       if (cancelBtn) cancelBtn.onclick = closeModal;
       modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
@@ -26212,6 +26307,8 @@
         const p = getMergedProducts().find(x => String(x.id) === String(pid));
         if (!p || !codeIn) return;
         editingId = String(p.id);
+        editToken++;
+        setUploading(false);
         if (nameEl) nameEl.textContent = (p.code ? "[" + p.code + "] " : "") + (p.title || "");
         codeIn.value = p.code || "";
         titleIn.value = p.title || "";
@@ -26227,14 +26324,16 @@
         pFreeIn.value = Math.max(0, Number(p.promoFree) || 0);
         curImgs = getProdImgs(p).slice(0, 3);
         drawImgs();
-        if (msgEl) msgEl.textContent = "";
+        setMsg("");
         modal.classList.add("open");
       };
 
       if (saveBtn) saveBtn.onclick = async () => {
         if (!adminUnlocked) return;
         if (!editingId || busy) return;
+        if (uploading) { setMsg("⏳ 사진을 올리는 중이에요 · 사진 추가가 끝난 뒤 저장해 주세요."); return; }
         busy = true;
+        saveBtn.disabled = true;
         const doneBusy = (typeof window.setBtnBusy === "function") ? window.setBtnBusy(saveBtn, "⏳ 저장 중...") : null;
         try {
           const pid = editingId;
@@ -26250,17 +26349,28 @@
           const newCat = catIn.value;
           const pBuy = Math.max(0, Number(pBuyIn.value) || 0);
           const pFree = Math.max(0, Number(pFreeIn.value) || 0);
-          if (!newTitle) { if (msgEl) msgEl.textContent = "⚠️ 상품명을 입력해 주세요."; if (typeof doneBusy === "function") doneBusy(); busy = false; return; }
+          if (!newTitle) { setMsg("⚠️ 상품명을 입력해 주세요."); if (typeof doneBusy === "function") doneBusy(); busy = false; saveBtn.disabled = false; return; }
+          let uploadFailed = 0;
           if (typeof window.__uploadToMediaStorage === "function") {
             for (let i = 0; i < curImgs.length; i++) {
               if (typeof curImgs[i] === "string" && curImgs[i].startsWith("data:image/")) {
-                try { const up = await window.__uploadToMediaStorage(curImgs[i], "prod"); if (up) curImgs[i] = up; } catch (_) {}
+                try { const up = await window.__uploadToMediaStorage(curImgs[i], "prod"); if (up) curImgs[i] = up; else uploadFailed++; } catch (_) { uploadFailed++; }
               }
             }
           }
           const beforeP = getMergedProducts().find(x => String(x.id) === pid);
           const beforeCode = beforeP ? String(beforeP.code || "") : "";
           saveProdConfig(pid, stepQty + "개 단위", price, stepQty, boxQty, stockVal === "" ? null : Number(stockVal), undefined, newTitle, newCode, pBuy, pFree, curImgs, newSpec, halfBoxQty, newCat);
+          // 🧩 사진을 ord_cfg_ 에만 쓰면 ord_cprod_ 에는 옛 대표사진이 남습니다 — 두 곳을 같은 사진으로 맞춥니다 (📷 사진 관리 창과 같은 규칙)
+          try {
+            const rawCp = (window.__ordCprodGet ? window.__ordCprodGet("ord_cprod_" + pid) : localStorage.getItem("ord_cprod_" + pid));
+            if (rawCp) {
+              const cpObj = JSON.parse(rawCp);
+              cpObj.img = curImgs[0] || "";
+              cpObj.imgs = curImgs.slice(1, 3);
+              localStorage.setItem("ord_cprod_" + pid, JSON.stringify(cpObj));
+            }
+          } catch (_) {}
           // 상세페이지가 보고 있던 상품이면 상품코드가 바뀌어도 상세 화면을 그대로 유지합니다
           try {
             if (focusItemCode && (String(focusItemCode) === beforeCode || String(focusItemCode) === pid)) focusItemCode = newCode || pid;
@@ -26272,14 +26382,20 @@
           } catch (_) { savedOk = false; }
           if (typeof doneBusy === "function") doneBusy();
           busy = false;
-          if (!savedOk) { if (msgEl) msgEl.textContent = "⚠️ 서버에 아직 저장되지 않았어요 · 인터넷을 확인하고 다시 저장을 눌러 주세요."; return; }
+          saveBtn.disabled = false;
+          if (!savedOk) { setMsg("⚠️ 서버에 아직 저장되지 않았어요 · 인터넷을 확인하고 다시 저장을 눌러 주세요."); return; }
           closeModal();
           try { render(); } catch (_) {}
-          showToast("✅ 상품 정보를 저장했어요");
+          if (uploadFailed > 0) {
+            showToast("⚠️ 사진 " + uploadFailed + "장은 서버 저장소에 못 올려 기기 저장으로 대신 저장했어요 · " + (window.__lastMediaUploadError || "인터넷 확인"), 4200);
+          } else {
+            showToast("✅ 상품 정보를 저장했어요");
+          }
         } catch (err) {
           busy = false;
+          saveBtn.disabled = false;
           if (typeof doneBusy === "function") doneBusy();
-          if (msgEl) msgEl.textContent = "⚠️ 저장 중 오류가 났어요 · " + ((err && err.message) || "다시 시도해 주세요");
+          setMsg("⚠️ 저장 중 오류가 났어요 · " + ((err && err.message) || "다시 시도해 주세요"));
         }
       };
     })();
@@ -27726,7 +27842,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261225-2";
+      const APP_BUILD_VER = "20261225-3";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
