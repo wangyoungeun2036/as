@@ -11,6 +11,8 @@ iframe{width:390px;height:845px;border:0;display:block;background:#fff}
   var q = new URLSearchParams(location.search);
   var page = q.get('page') === 'reserve' ? 'reserve.html' : 'order.html';
   var qs = q.get('qs') || '';
+  var seedCart = q.get('cart') || '';
+  var seedRsvCart = q.get('rsvCart') || '';
   var baseHref = location.origin + location.pathname.replace(/[^\/]*$/, '');
   var replaceUrl = baseHref + page + (qs ? '?' + qs : '');
   var inject = '<script>' + [
@@ -37,6 +39,8 @@ iframe{width:390px;height:845px;border:0;display:block;background:#fff}
     '  try { Object.defineProperty(navigator, "serviceWorker", { configurable:true, value:{ register:function(){ return Promise.resolve(null); }, addEventListener:function(){}, ready: Promise.resolve(null) } }); } catch(e){}',
     '  try { navigator.sendBeacon = function(){ return true; }; } catch(e){}',
     '  window.__CAP = [];',
+    '  try { if (' + JSON.stringify(seedCart) + ') localStorage.setItem("ord_saved_cart_v1", JSON.stringify({ items: JSON.parse(' + JSON.stringify(seedCart) + '), updatedAt: Date.now() })); } catch(e){}',
+    '  try { if (' + JSON.stringify(seedRsvCart) + ') localStorage.setItem("ord_rsv_saved_cart_v1", JSON.stringify({ items: JSON.parse(' + JSON.stringify(seedRsvCart) + '), updatedAt: Date.now() })); } catch(e){}',
     '  var READ_RPC = /^(get_|admin_get_|kv_store|ping|kakao_local_search)/;',
     '  var _of = window.fetch ? window.fetch.bind(window) : null;',
     '  window.fetch = function(input, init){',
