@@ -6,11 +6,12 @@
 <title>AS 안내 비고 390px 검증 프레임 (임시)</title>
 <style>
 html,body{margin:0;padding:0;background:#e2e8f0;}
-iframe{display:block;width:390px;height:845px;border:0;background:#fff;margin:0 auto;}
+#wrap{width:390px;margin:0 auto;}
+iframe{display:block;width:390px;height:845px;border:0;background:#fff;}
 </style>
 </head>
 <body>
-<iframe id="f"></iframe>
+<div id="wrap"><iframe id="f"></iframe></div>
 <script>
 (function(){
   var p = new URLSearchParams(location.search);
@@ -20,6 +21,14 @@ iframe{display:block;width:390px;height:845px;border:0;background:#fff;margin:0 
   if (id) src += "&id=" + encodeURIComponent(id);
   if (cat) src += "&cat=" + encodeURIComponent(cat);
   var f = document.getElementById("f");
+  var w = document.getElementById("wrap");
+  var sc = parseFloat(p.get("scale") || "1") || 1;
+  if (sc > 1) {
+    w.style.width = Math.round(390 * sc) + "px";
+    w.style.height = Math.round(845 * sc) + "px";
+    f.style.transform = "scale(" + sc + ")";
+    f.style.transformOrigin = "top left";
+  }
   f.src = src;
 
   // 검증용: ?auto=admin 이면 로드 뒤 상단 제목(#storeTitle)을 3연타해 관리자 비번 입력창을 연다.
