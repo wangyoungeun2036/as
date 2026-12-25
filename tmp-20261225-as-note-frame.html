@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AS 안내 비고 390px 검증 프레임 (임시)</title>
+<style>
+html,body{margin:0;padding:0;background:#e2e8f0;}
+iframe{display:block;width:390px;height:845px;border:0;background:#fff;margin:0 auto;}
+</style>
+</head>
+<body>
+<iframe id="f"></iframe>
+<script>
+(function(){
+  var p = new URLSearchParams(location.search);
+  var id = p.get("id") || "";
+  var cat = p.get("cat") || "";
+  var src = "./index.html?v=20261225-1";
+  if (id) src += "&id=" + encodeURIComponent(id);
+  if (cat) src += "&cat=" + encodeURIComponent(cat);
+  document.getElementById("f").src = src;
+})();
+</script>
+</body>
+</html>
