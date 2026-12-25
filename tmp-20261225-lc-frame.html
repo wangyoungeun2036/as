@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>390 live frame 20261225</title>
+<style>
+html,body{margin:0;background:#64748b;font-family:sans-serif}
+iframe{width:390px;height:845px;border:0;display:block;background:#fff}
+#diag{display:none;position:fixed;left:400px;top:0;width:560px;background:#fff;padding:8px;font-size:11px;white-space:pre-wrap;max-height:100vh;overflow:auto;margin:0}
+</style></head>
+<body>
+<iframe id="f"></iframe>
+<pre id="diag"></pre>
+<script>
+(function(){
+  var q = new URLSearchParams(location.search);
+  var u = q.get('u') || 'order.html';
+  if (!/^[a-zA-Z0-9_.-]+\.html/.test(u)) u = 'order.html';
+  document.getElementById('f').src = u;
+  if (q.get('diag') === '1') {
+    var lines = [];
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i); var v = localStorage.getItem(k) || '';
+        var safeKey = /admin_pw|pin|pass/i.test(k);
+        lines.push(k + ' = ' + (safeKey ? '(masked len ' + v.length + ')' : (v.length > 200 ? v.slice(0, 200) + '…(' + v.length + ')' : v)));
+      }
+    } catch (e) { lines.push('ERR ' + e); }
+    var d = document.getElementById('diag');
+    d.style.display = 'block';
+    d.textContent = 'localStorage (' + lines.length + ')\n' + lines.join('\n');
+  }
+})();
+</script>
+</body></html>
