@@ -1030,6 +1030,7 @@
       var state = {
         catalog: [],
         open: false,
+        showEstPrice: true,
         boxes: {},
         loaded: false,
         view: "catalog",
@@ -1148,14 +1149,17 @@
         if (typeof val === "string") {
           try { val = JSON.parse(val); } catch (_) { val = null; }
         }
-        if (!val) return { open: false, items: [] };
+        if (!val) return { open: false, items: [], showEstPrice: true };
         var guestOpen = false;
+        var showEstPrice = true;
         var rawItems = [];
         if (Array.isArray(val)) {
           rawItems = val;
           guestOpen = rawItems.length > 0;
         } else if (typeof val === "object") {
           guestOpen = val.guestOpen === true;
+          // 💰 showEstPrice 하위 호환 — 값이 없으면 기존처럼 공개(true), false 일 때만 예상가 숨김
+          showEstPrice = val.showEstPrice !== false;
           if (Array.isArray(val.items)) rawItems = val.items;
           else if (Array.isArray(val.list)) rawItems = val.list;
         }
@@ -1167,11 +1171,14 @@
           if (!id) return;
           var ep = Number(x.estPrice);
           var bq = Number(x.boxQty);
+          var fixedPrice = x.priceFixed === true;
+          // 🙈 예상가 숨김 목록이면 확정 판매가(priceFixed) 외에는 값이 와 있어도 버립니다 (이중 안전장치)
+          var epSafe = (isFinite(ep) && ep > 0) ? Math.round(ep) : null;
           safe.push({
             id: id,
             img: x.img ? String(x.img) : "",
-            estPrice: (isFinite(ep) && ep > 0) ? Math.round(ep) : null,
-            priceFixed: x.priceFixed === true,
+            estPrice: (showEstPrice === false && !fixedPrice) ? null : epSafe,
+            priceFixed: fixedPrice,
             boxQty: (isFinite(bq) && bq > 0) ? Math.round(bq) : 0,
             reserveNote: String(x.reserveNote || "").trim(),
             capacity: String(x.capacity || "").trim(),
@@ -1184,7 +1191,7 @@
         //    (기준 시각 이후 새로 올린 상품이 맨 위 최신순, 그 아래 기존 상품은 판매가 오름차순·가격 미정 맨 아래)
         // ✅ 이중 잠금 제거(20261224-9): 공개 목록 items.length > 0 이면 guestOpen 값과 무관하게 표시
         var isOpen = (guestOpen === true || safe.length > 0) && safe.length > 0;
-        return { open: isOpen, items: isOpen ? safe : [] };
+        return { open: isOpen, items: isOpen ? safe : [], showEstPrice: showEstPrice };
       }
 
       // 🥤 텀블러(isTumbler) + ✅ 입고확정(confirmed) 상품을 맨 위로 · 그 안에서 표시가(estPrice) 낮은 순 · 가격 미정은 그룹 맨 뒤 · 동가격은 원래 순서
@@ -1228,6 +1235,7 @@
           if (Array.isArray(rows) && rows.length) raw = rows[0] && rows[0].v;
           var parsed = parseCatalogValue(raw);
           state.open = parsed.open;
+          state.showEstPrice = parsed.showEstPrice !== false;
           state.catalog = parsed.items;
           state.loaded = true;
           $("catalogLoading").classList.add("hidden");
@@ -1390,6 +1398,8 @@
         }
         var vdHide = $("viewDetail"); if (vdHide) vdHide.classList.add("hidden");
         $("rsvTopCard").classList.remove("hidden");
+        var pnEl = $("priceNotice");
+        if (pnEl) pnEl.textContent = (state.showEstPrice === false) ? "※ 가격은 입고 후 안내됩니다." : "※ 가격은 입고 시 변동될 수 있습니다.";
         $("bottomBar").classList.remove("hidden");
         // 🥤 텀블러 필터 — 선택에 따라 보여 줄 목록만 바꾸고 담은 박스(state.boxes)는 그대로 유지합니다 + 개수 표시
         var tumN = state.catalog.filter(function (p) { return p && p.isTumbler === true; }).length;

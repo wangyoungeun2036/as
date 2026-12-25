@@ -7451,7 +7451,7 @@
     //      · ord_rsv_formula 에 tumblerMarginPct 가 없어도 기본 25% 로 즉시 동작합니다
     //  · 예상 판매가 = 100원 단위 (50원 이하 내림 · 50원 초과 올림) — 4,350→4,300 / 4,351→4,400
     //  · guestOpen 은 하위 호환용 값 — 실제 손님 공개 여부는 ord_rsv_pub_list.items.length > 0 으로 자동 결정합니다
-    const RSV_FORMULA_DEFAULT = { rate: 220, feePct: 18, marginPct: 23, tumblerMarginPct: 25, roundUnit: 100, guestOpen: false };
+    const RSV_FORMULA_DEFAULT = { rate: 220, feePct: 18, marginPct: 23, tumblerMarginPct: 25, roundUnit: 100, guestOpen: false, showEstPrice: true };
     function getRsvFormula() {
       let o = null;
       try { o = JSON.parse(localStorage.getItem("ord_rsv_formula") || "null"); } catch (_) { o = null; }
@@ -7470,7 +7470,9 @@
         // 🥤 텀블러 전용 순이익률 — 예전 저장값에 없으면 기본 25% 폴백
         tumblerMarginPct: Math.min(99, Math.max(0, rawTumblerMargin)),
         roundUnit: pick(o && o.roundUnit, RSV_FORMULA_DEFAULT.roundUnit, 1),
-        guestOpen: !!(o && o.guestOpen === true)
+        guestOpen: !!(o && o.guestOpen === true),
+        // 💰 예상가격 손님 노출/숨김 (관리자 원터치 토글) — 저장값이 없으면 기본 공개(true), false 일 때만 숨김
+        showEstPrice: !(o && o.showEstPrice === false)
       };
     }
     function rsvMarginPctFor(f, isTumbler) {
@@ -7628,6 +7630,8 @@
     //  · ⚠️ 이번 배포에서는 자동 호출하지 않습니다 (실서버 ORDER_PROD 에 아무것도 쓰지 않음).
     function buildReservePublicCatalog(fOpt) {
       const f = fOpt || getRsvFormula();
+      // 🙈 예상가 숨김(showEstPrice === false) — 손님이 네트워크·개발자도구로 훔쳐보지 못하도록 게시 단계에서 예상가를 0으로 내려 보냅니다
+      const showEst = !(f && f.showEstPrice === false);
       const rsvPublicProds = getMergedProducts()
         .filter(p => String((p && p.category) || "").trim() === "예약방" && p.rsvPublic === true);
       // 📉 게시 순서도 화면과 동일 — 기준 시각 이후 새로 올린 상품이 맨 위(최신순), 기존 상품은 판매가 오름차순
@@ -7638,7 +7642,9 @@
         const manualTbd = p.priceManual === true && manual <= 0;
         const est = manualTbd ? null : rsvCalcEstimate(p.costPrice, f, p.isTumbler === true);
         // 💰 관리자가 직접 입력한 판매가(cfg.price > 0)가 있으면 무조건 그 가격, 없을 때만 수식 예상가(수동 가격 미정 고정은 null)
-        const estPrice = manual > 0 ? Math.round(manual) : ((est && est.estPrice > 0) ? est.estPrice : null);
+        const estRaw = manual > 0 ? Math.round(manual) : ((est && est.estPrice > 0) ? est.estPrice : null);
+        // 🙈 예상가 숨김 중에는 확정 수동 판매가(priceFixed)만 그대로 두고, 예상가(!priceFixed)는 0으로 내려 보냅니다
+        const estPrice = (manual > 0) ? estRaw : (showEst ? estRaw : 0);
         const imgs = (typeof getProdImgs === "function" ? getProdImgs(p) : []);
         const img = (Array.isArray(imgs) && imgs[0]) ? String(imgs[0]) : String(p.img || "");
         return {
@@ -7658,7 +7664,7 @@
         };
       });
       // 공개 상품이 0개면 자동으로 닫힘(guestOpen:false · items:[]) — 별도 잠금 스위치 없음
-      return { guestOpen: list.length > 0, updatedAt: Date.now(), items: list };
+      return { guestOpen: list.length > 0, showEstPrice: showEst, updatedAt: Date.now(), items: list };
     }
     // 공개 목록을 이 기기에도 저장 — 손님 화면의 🗓️ 시장조사 탭 표시·렌더가 이 값을 씁니다 (서버 공개 ORDER_PROD 와 같은 값)
     function storeReservePublicListLocal(payload) {
@@ -7672,17 +7678,20 @@
     function readReservePublicList() {
       let raw = null;
       try { raw = localStorage.getItem("ord_rsv_pub_list"); } catch (_) { raw = null; }
-      if (raw === null || raw === undefined || raw === "") return { guestOpen: false, items: [] };
+      if (raw === null || raw === undefined || raw === "") return { guestOpen: false, items: [], showEstPrice: true };
       let val = raw;
       if (typeof val === "string") { try { val = JSON.parse(val); } catch (_) { val = null; } }
-      if (!val) return { guestOpen: false, items: [] };
+      if (!val) return { guestOpen: false, items: [], showEstPrice: true };
       let rawItems = [];
       let guestOpen = false;
+      // 💰 showEstPrice 하위 호환 — 값이 없으면 기존처럼 공개(true), false 일 때만 예상가 숨김
+      let showEstPrice = true;
       if (Array.isArray(val)) {
         rawItems = val;
         guestOpen = rawItems.length > 0;
       } else if (typeof val === "object") {
         guestOpen = val.guestOpen === true;
+        showEstPrice = val.showEstPrice !== false;
         if (Array.isArray(val.items)) rawItems = val.items;
         else if (Array.isArray(val.list)) rawItems = val.list;
       }
@@ -7693,12 +7702,15 @@
         if (!id) return;
         const ep = Number(x.estPrice);
         const bq = Number(x.boxQty);
+        const fixedPrice = x.priceFixed === true;
+        // 🙈 예상가 숨김 목록이면 확정 판매가(priceFixed) 외에는 값이 와 있어도 버립니다 (이중 안전장치)
+        const epSafe = (isFinite(ep) && ep > 0) ? Math.round(ep) : null;
         // 최소 필드만 사용 — 공개 항목: id, img, estPrice, priceFixed, boxQty, reserveNote, capacity, title, isTumbler
         items.push({
           id: id,
           img: x.img ? String(x.img) : "",
-          estPrice: (isFinite(ep) && ep > 0) ? Math.round(ep) : null,
-          priceFixed: x.priceFixed === true,
+          estPrice: (showEstPrice === false && !fixedPrice) ? null : epSafe,
+          priceFixed: fixedPrice,
           boxQty: (isFinite(bq) && bq > 0) ? Math.round(bq) : 0,
           reserveNote: String(x.reserveNote || "").trim(),
           capacity: String(x.capacity || "").trim(),
@@ -7708,7 +7720,7 @@
         });
       });
       const isOpen = (guestOpen === true || items.length > 0) && items.length > 0;
-      return { guestOpen: isOpen, items: isOpen ? items : [] };
+      return { guestOpen: isOpen, items: isOpen ? items : [], showEstPrice: showEstPrice };
     }
     window.__readReservePublicList = readReservePublicList;
     async function publishReserveCatalog(fOpt) {
@@ -10015,6 +10027,8 @@
         const rsvPubCount = rsvAllProds.filter(p => p.rsvPublic === true).length;
         const rsvGuestBadge = rsvPubCount > 0 ? ("공개 " + rsvPubCount) : "공개 0";
         const rsvBadgeOn = rsvPubCount > 0;
+        // 💰 예상가격 손님 노출/숨김 (관리자 원터치 토글·showEstPrice 기본 true)
+        const rsvShowEst = rsvF.showEstPrice !== false;
         const rsvChipBase = "flex:0 0 auto;padding:4px 11px;border-radius:999px;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;";
         const rsvAllChipStyle = adminRsvTumblerOnly ? (rsvChipBase + "border:1.5px solid #fcd34d;background:#fff;color:#92400e;") : (rsvChipBase + "border:1.5px solid #b45309;background:#b45309;color:#fff;");
         const rsvTumblerChipStyle = adminRsvTumblerOnly ? (rsvChipBase + "border:1.5px solid #2563eb;background:#2563eb;color:#fff;") : (rsvChipBase + "border:1.5px solid #fcd34d;background:#fff;color:#92400e;");
@@ -10031,7 +10045,9 @@
             <button type="button" id="rsvGuestPreviewBtn" aria-label="손님 화면 미리보기" title="손님 화면 미리보기" style="flex:0 0 auto;padding:3px 5px;border-radius:8px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;">👀 미리보기</button>
             <button type="button" id="rsvCopyFormLinkBtn" aria-label="예약주문서 링크 복사" title="예약주문서 링크 복사" style="flex:0 0 auto;padding:3px 5px;border-radius:8px;border:1.5px solid #86efac;background:#f0fdf4;color:#166534;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;">📋 링크</button>
             <button type="button" id="rsvOrderMgrBtn" aria-label="예약 주문 관리" title="예약 주문 관리" style="flex:0 0 auto;padding:3px 5px;border-radius:8px;border:1.5px solid #c4b5fd;background:#f5f3ff;color:#6d28d9;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;">📦 예약관리</button>
+            <button type="button" id="rsvEstPriceToggleBtn" data-rsv-est-toggle="${rsvShowEst ? '1' : '0'}" aria-pressed="${rsvShowEst ? 'true' : 'false'}" aria-label="${rsvShowEst ? '예상가격 손님 공개 중 · 누르면 숨김' : '예상가격 손님 숨김 중 · 누르면 공개'}" title="${rsvShowEst ? '손님에게 예상가격을 보여 주는 중 · 누르면 숨김' : '손님에게 예상가격을 숨기는 중 · 누르면 다시 공개'}" style="flex:0 0 auto;padding:3px 5px;border-radius:8px;border:1.5px solid ${rsvShowEst ? '#166534' : '#fdba74'};background:${rsvShowEst ? '#166534' : '#f1f5f9'};color:${rsvShowEst ? '#fff' : '#9a3412'};font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;letter-spacing:-0.03em;">${rsvShowEst ? '💰 예상가 공개' : '🙈 예상가 숨김'}</button>
           </div>
+          ${rsvShowEst ? '' : `<div id="rsvEstHiddenNotice" style="display:flex;align-items:center;gap:4px;font-size:10px;font-weight:900;color:#c2410c;background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:3px 6px;line-height:1.3;letter-spacing:-0.03em;">🙈 손님에겐 예상가격 숨김 중 · 확정 판매가만 보여요</div>`}
           <div id="rsvAdminFilterRow" style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;">
             <button type="button" data-rsv-admin-filter="all" aria-pressed="${adminRsvTumblerOnly ? 'false' : 'true'}" style="${rsvAllChipStyle}">전체 (${rsvAllCount})</button>
             <button type="button" data-rsv-admin-filter="tumbler" aria-pressed="${adminRsvTumblerOnly ? 'true' : 'false'}" style="${rsvTumblerChipStyle}">🥤 텀블러 (${rsvTumblerCount})</button>
@@ -10475,7 +10491,9 @@
             // 🥤 텀블러 전용 순이익률 — 일반(marginPct)과 따로 저장・수정합니다
             tumblerMarginPct: Math.min(99, Math.max(0, pickF("rsvFormulaTumbler", RSV_FORMULA_DEFAULT.tumblerMarginPct, 0))),
             roundUnit: 100,
-            guestOpen: false
+            guestOpen: false,
+            // 💰 수식 변경 저장 시에도 예상가격 숨김 상태는 그대로 유지합니다
+            showEstPrice: getRsvFormula().showEstPrice !== false
           };
           try { localStorage.setItem("ord_rsv_formula", JSON.stringify(nextF)); } catch (_) {}
           // 🔁 시장조사(예약방) 일괄 재계산 — 수동 고정(priceManual === true)과 원가 미입력(costPrice <= 0)은 그대로 유지
@@ -10519,6 +10537,34 @@
           if (manualKept > 0 || noCost > 0) msg += " (수동 유지 " + manualKept + "건 · 원가 미입력 " + noCost + "건)";
           showToast(msg, 3400);
           try { render(); } catch (_) {}
+        };
+      }
+      // 💰 예상가격 손님 노출/숨김 1탭 토글 — showEstPrice 만 반전 저장(ORDER_ADMIN) + 공개 목록 즉시 재게시
+      //  · 원가(costPrice)·수동 판매가(price)·수식은 1도 건드리지 않습니다 (다시 공개하면 원래 예상가격 그대로 복원)
+      const rsvEstPriceToggleBtn = document.getElementById("rsvEstPriceToggleBtn");
+      if (rsvEstPriceToggleBtn) {
+        let rsvEstToggleBusy = false;
+        rsvEstPriceToggleBtn.onclick = async () => {
+          if (!adminUnlocked || rsvEstToggleBusy) return;
+          rsvEstToggleBusy = true;
+          try {
+            const curF = getRsvFormula();
+            const nextShow = !(curF.showEstPrice !== false);
+            const nextF = Object.assign({}, curF, { showEstPrice: nextShow });
+            try { localStorage.setItem("ord_rsv_formula", JSON.stringify(nextF)); } catch (_) {}
+            try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
+            const kvFailed = !!window.__ordKvFailed;
+            let pubOk = true;
+            try { await syncReservePublicCatalog(); } catch (_) { pubOk = false; }
+            if (!pubOk || kvFailed) {
+              showToast("⚠️ " + (nextShow ? "예상가 공개" : "예상가 숨김") + "로 바꿨지만 서버 반영을 다시 시도 중이에요", 2600);
+            } else {
+              showToast(nextShow ? "💰 손님에게 예상가격을 공개했어요" : "🙈 손님에게 예상가격을 숨겼어요 · 확정 판매가만 보여요", 2200);
+            }
+            try { render(); } catch (_) {}
+          } finally {
+            rsvEstToggleBusy = false;
+          }
         };
       }
       // 🥤 관리자 시장조사 탭 필터 칩 — 전체 ↔ 텀블러만 보기 (장바구니·rsvCart 유지)
@@ -27137,6 +27183,8 @@
       }
       function renderPreview() {
         if (!adminUnlocked) return;
+        // 💰 예상가 숨김 중이면 실제 손님 화면과 똑같이 확정 판매가(priceFixed)만 보여 주고 예상가는 '가격 미정'
+        const showEst = (typeof getRsvFormula === "function") ? getRsvFormula().showEstPrice !== false : true;
         const all = (typeof rsvSortByPriceAsc === "function")
           ? rsvSortByPriceAsc(getMergedProducts().filter(p => String(p.category || "").trim() === "예약방"))
           : getMergedProducts().filter(p => String(p.category || "").trim() === "예약방");
@@ -27152,6 +27200,9 @@
         } else {
           notice = `<div style="padding:6px 10px;font-size:11.5px;font-weight:900;color:#166534;background:#f0fdf4;border:1px solid #86efac;border-radius:10px;margin-bottom:8px;">손님 공개 체크된 상품 ${pubList.length}개</div>`;
         }
+        if (!showEst) {
+          notice += `<div id="rsvGuestPreviewHiddenNotice" style="padding:6px 10px;font-size:11.5px;font-weight:900;color:#9a3412;background:#fff7ed;border:1px solid #fdba74;border-radius:10px;margin-bottom:8px;">🙈 예상가격 숨김 중 · 손님에게는 확정 판매가만 보여요 (나머지는 가격 미정)</div>`;
+        }
         if (noticeEl) noticeEl.innerHTML = notice;
         const toggleBtn = document.getElementById("rsvGuestPreviewToggleBtn");
         if (toggleBtn) toggleBtn.onclick = () => { showAll = !showAll; renderPreview(); };
@@ -27161,7 +27212,8 @@
             const manualTbd = (p.priceManual === true && manualPrice <= 0);
             const res = manualTbd ? null : rsvCalcEstimate(p.costPrice, null, p.isTumbler === true);
             // 💰 판매가(원): 저장된 판매가 > 0 → 그 가격 / 수동 '가격 미정' 고정(priceManual) → 가격 미정 / 없고 원가 > 0 → 수식 예상가 / 둘 다 없으면 '가격 미정' (관리자 시장조사 카드와 동일)
-            const priceTxt = manualPrice > 0 ? fmtEstWon(manualPrice) : (res ? ("예상 " + fmtEstWon(res.estPrice)) : "가격 미정");
+            // 🙈 예상가 숨김 중에는 manualPrice > 0 (확정 판매가) 외에는 '가격 미정' — 실제 손님 화면과 동일
+            const priceTxt = manualPrice > 0 ? fmtEstWon(manualPrice) : ((!showEst || !res) ? "가격 미정" : ("예상 " + fmtEstWon(res.estPrice)));
             const priceUnknown = (priceTxt === "가격 미정");
             const boxN = Math.max(0, Math.round(Number(p.boxQty) || 0));
             const noteTxt = String(p.reserveNote || "").replace(/\r\n/g, "\n").trim();
@@ -27826,7 +27878,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261225-4";
+      const APP_BUILD_VER = "20261225-5";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
