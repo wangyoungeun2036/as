@@ -26,6 +26,18 @@ iframe{width:390px;height:845px;border:0;display:block;background:#fff}
       }
     } catch (e) {}
   });
+  try {
+    var sc = q.get('cart');
+    if (sc !== null) {
+      if (sc === '') localStorage.removeItem('ord_saved_cart_v1');
+      else localStorage.setItem('ord_saved_cart_v1', JSON.stringify({ items: JSON.parse(sc), updatedAt: Date.now() }));
+    }
+    var rc = q.get('rsvCart');
+    if (rc !== null) {
+      if (rc === '') localStorage.removeItem('ord_rsv_saved_cart_v1');
+      else localStorage.setItem('ord_rsv_saved_cart_v1', JSON.stringify({ items: JSON.parse(rc), updatedAt: Date.now() }));
+    }
+  } catch (e) {}
   f.src = u;
   if (q.get('diag') === '1') {
     var lines = [];
