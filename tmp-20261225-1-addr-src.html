@@ -82,7 +82,7 @@
       Object.keys(window.__MOCK_PROD).forEach(function (k) { rows.push({ k: k, v: window.__MOCK_PROD[k] }); });
       return _mockJson(rows);
     }
-    if (url.indexOf("/rest/v1/ping") >= 0) return _mockJson([{ orders_ver: "m1", prod_ver: "m1", as_ver: "m1" }]);
+    if (url.indexOf("/rest/v1/ping") >= 0) return _mockJson([{ orders_ver: "m" + Date.now(), prod_ver: "m" + Date.now(), as_ver: "m1" }]);
     if (url.indexOf("/rest/v1/orders") >= 0) return _mockJson([]);
     if (url.indexOf("/rest/v1/addresses") >= 0) return _mockJson([]);
     return _mockJson([]);
