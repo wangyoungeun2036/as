@@ -19,7 +19,29 @@ iframe{display:block;width:390px;height:845px;border:0;background:#fff;margin:0 
   var src = "./index.html?v=20261225-1";
   if (id) src += "&id=" + encodeURIComponent(id);
   if (cat) src += "&cat=" + encodeURIComponent(cat);
-  document.getElementById("f").src = src;
+  var f = document.getElementById("f");
+  f.src = src;
+
+  // 검증용: ?auto=admin 이면 로드 뒤 상단 제목(#storeTitle)을 3연타해 관리자 비번 입력창을 연다.
+  if (p.get("auto") === "admin") {
+    var tries = 0;
+    var iv = setInterval(function(){
+      tries++;
+      var d = f.contentDocument;
+      var t = d && d.getElementById("storeTitle");
+      var m = d && d.getElementById("adminModal");
+      if (tries > 60) { clearInterval(iv); return; }
+      if (!t || !m) return;
+      clearInterval(iv);
+      setTimeout(function(){
+        var n = 0;
+        var t2 = setInterval(function(){
+          t.click(); n++;
+          if (n >= 3) clearInterval(t2);
+        }, 300);
+      }, 600);
+    }, 200);
+  }
 })();
 </script>
 </body>
