@@ -7524,6 +7524,21 @@
       fresh.sort((a, b) => (newProdTimeMs(b.p) - newProdTimeMs(a.p)) || (a.i - b.i));
       return fresh.map(x => x.p).concat(older);
     }
+    // 🆕 20261225-4: '가장 최근에 올린 묶음'을 시장조사(예약방)에서도 맨 위로
+    //  · 목록에서 가장 최근 업로드 시각이 속한 KST(UTC+9) 날짜의 상품들을 최신 등록순으로 맨 위에 둡니다.
+    //  · 그 최근 업로드가 48시간보다 오래됐으면 적용하지 않고 🥤 텀블러+✅ 입고확정 규칙으로 돌아갑니다.
+    function newProdLatestDayStartMs(list) {
+      let maxT = 0;
+      (Array.isArray(list) ? list : []).forEach(p => { const t = newProdTimeMs(p); if (t > maxT) maxT = t; });
+      if (!maxT) return Infinity;
+      if (Date.now() - maxT > 48 * 3600 * 1000) return Infinity;
+      const KST = 9 * 3600 * 1000;
+      return Math.floor((maxT + KST) / 86400000) * 86400000 - KST;
+    }
+    function isLatestUploadedProd(p, dayStart) {
+      const t = newProdTimeMs(p);
+      return t > 0 && isFinite(dayStart) && t >= dayStart;
+    }
     // 📉 시장조사(예약방) 탭·손님 화면 미리보기·예약주문서 정렬용: 표시 판매가 오름차순 키
     //  · price > 0 → price / 수동 '가격 미정' 고정(priceManual === true && price <= 0) → Infinity
     //  · 없고 costPrice > 0 → 수식 예상가 / 둘 다 없으면 Infinity(가격 미정은 항상 맨 아래)
@@ -7547,29 +7562,35 @@
     function rsvSortByPriceAsc(list, fOpt) {
       const arr = Array.isArray(list) ? list : [];
       const f = fOpt || getRsvFormula();
+      const dayStart = newProdLatestDayStartMs(arr);
+      const latest = [];
       const top = [];
       const fresh = [];
       const older = [];
       arr.forEach((p, i) => {
-        const row = { p: p, i: i, k: rsvSalePriceKey(p, f) };
-        // 1순위: 🥤 텀블러 + ✅ 입고확정 상품 — 최상단 그룹
-        if (rsvIsTumblerConfirmed(p)) top.push(row);
+        const row = { p: p, i: i, k: rsvSalePriceKey(p, f), t: newProdTimeMs(p) };
+        // 0순위(20261225-4): 가장 최근에 올린 날의 새 상품 — 최신 등록순으로 맨 위
+        if (isLatestUploadedProd(p, dayStart)) latest.push(row);
+        // 1순위: 🥤 텀블러 + ✅ 입고확정 상품 — 최상단 그룹 (2026-12-24 확정 규칙 유지)
+        else if (rsvIsTumblerConfirmed(p)) top.push(row);
         else if (isNewlyUploadedProd(p)) fresh.push(row);
         else older.push(row);
       });
+      // 🆕 최근 업로드 묶음 내부: 최신 등록순
+      latest.sort((a, b) => (b.t - a.t) || (a.i - b.i));
       // 🥤+✅ 그룹 내부: 표시 판매가 오름차순 · 가격 미정/0원/미입력(Infinity)은 그룹 맨 뒤 · 동가격은 원래 순서
       top.sort((a, b) => {
         if (a.k === b.k) return a.i - b.i;
         return a.k < b.k ? -1 : 1;
       });
-      // 🆕 기준 시각 이후 새로 올린 상품만 최신 등록순으로 맨 위 (첫 줄 빈칸 2개 바로 아래)
+      // 🆕 기준 시각 이후 새로 올린 상품만 최신 등록순 (🥤+✅ 그룹 아래)
       fresh.sort((a, b) => (newProdTimeMs(b.p) - newProdTimeMs(a.p)) || (a.i - b.i));
       // 기존 상품은 판매가 낮은 순(오름차순), 가격 미정은 맨 아래 — 같은 가격은 원래 순서 유지(안정 정렬)
       older.sort((a, b) => {
         if (a.k === b.k) return a.i - b.i;
         return a.k < b.k ? -1 : 1;
       });
-      return top.concat(fresh, older).map(x => x.p);
+      return latest.concat(top, fresh, older).map(x => x.p);
     }
     // 📌 공개 목록(손님 시장조사 탭)용 정렬 — 1순위 🥤 텀블러+✅ 입고확정(estPrice 낮은 순·가격 미정 맨 뒤), 나머지는 게시된 기존 순서 유지
     function rsvPubPriceKey(p) {
@@ -7578,17 +7599,23 @@
     }
     function rsvSortPublicItems(list) {
       const arr = Array.isArray(list) ? list : [];
+      const dayStart = newProdLatestDayStartMs(arr);
+      const latest = [];
       const top = [];
       const rest = [];
       arr.forEach((p, i) => {
-        if (rsvIsTumblerConfirmed(p)) top.push({ p: p, i: i, k: rsvPubPriceKey(p) });
+        const row = { p: p, i: i, k: rsvPubPriceKey(p), t: newProdTimeMs(p) };
+        // 0순위(20261225-4): 가장 최근에 올린 날의 새 상품 — 최신 등록순으로 맨 위 (공개 항목은 id cp_<ms> 로 시각 판별)
+        if (isLatestUploadedProd(p, dayStart)) latest.push(row);
+        else if (rsvIsTumblerConfirmed(p)) top.push(row);
         else rest.push(p);
       });
+      latest.sort((a, b) => (b.t - a.t) || (a.i - b.i));
       top.sort((a, b) => {
         if (a.k === b.k) return a.i - b.i;
         return a.k < b.k ? -1 : 1;
       });
-      return top.map(x => x.p).concat(rest);
+      return latest.map(x => x.p).concat(top.map(x => x.p), rest);
     }
     window.__rsvSalePriceKey = rsvSalePriceKey;
     window.__rsvSortByPriceAsc = rsvSortByPriceAsc;
@@ -25430,7 +25457,19 @@
       let pendingCtx = null;
       let pendingNewId = "";
       let busy = false;
+      let delArmTimer = null;
       let votersSeq = 0;
+      // 🗑️ 20261225-4: 브라우저 confirm() 대화상자는 폰(안드로이드 크롬 '추가 대화상자 방지' 등)에서 막히면
+      //    아무 반응 없이 끝나 버려 '삭제가 안 된다'로 보입니다 → 창 안에서 '한 번 더 누르기' 2단계 확인 사용
+      function disarmRsvDelete() {
+        if (delArmTimer) { clearTimeout(delArmTimer); delArmTimer = null; }
+        if (!deleteBtn) return;
+        deleteBtn.setAttribute("data-armed", "0");
+        deleteBtn.textContent = "🗑️ 삭제";
+        deleteBtn.style.background = "#fef2f2";
+        deleteBtn.style.color = "#dc2626";
+        deleteBtn.style.borderColor = "#fca5a5";
+      }
       let votersForId = "";
 
       // 👍 좋아요 누른 사람 (관리자 상세 창 전용 · admin_get_reserve_voters)
@@ -25810,6 +25849,11 @@
         opts = opts || {};
         if (!adminUnlocked) { showToast("관리자만 사용할 수 있어요"); return; }
         editingId = opts.editId ? String(opts.editId) : "";
+        // 🔄 20261225-4: 지난번 저장이 중간에 끊겨 '저장 중' 잠금이 남아 있으면 버튼이 먹통이 됩니다 → 열 때마다 초기화
+        busy = false;
+        disarmRsvDelete();
+        if (deleteBtn) deleteBtn.disabled = false;
+        if (saveBtn) { saveBtn.removeAttribute("data-busy"); saveBtn.classList.remove("is-busy"); saveBtn.disabled = false; saveBtn.innerHTML = "저장"; }
         imgVal = "";
         costIn.value = "";
         priceIn.value = "";
@@ -25881,21 +25925,46 @@
       // 🗑️ 삭제는 목록 카드가 아니라 이 수정 창 안에서만 — 확인(confirm) 후 삭제합니다
       if (deleteBtn) {
         deleteBtn.onclick = async () => {
+          // 🔄 20261225-4: 로그인 값은 있는데 화면 변수만 꺼진 경우를 대비해 되살림
+          if (!adminUnlocked && sessionStorage.getItem("ord_admin_pw")) { try { adminUnlocked = true; } catch (_) {} }
           if (!adminUnlocked) { setMsg("관리자만 삭제할 수 있어요."); return; }
           if (!editingId) return;
           const pid = editingId;
           const p = getMergedProducts().find(x => String(x.id) === String(pid));
           const label = (p && p.code) ? String(p.code) : "시장조사 상품";
-          if (!window.confirm(label + "을(를) 삭제할까요?\n삭제하면 목록에서 사라집니다.")) return;
+          // ⚠️ 20261225-4: confirm() 대신 창 안 2단계 확인 — 첫 탭: '한 번 더 누르면 삭제'로 바뀜 (5초 뒤 원래대로)
+          if (deleteBtn.getAttribute("data-armed") !== "1") {
+            deleteBtn.setAttribute("data-armed", "1");
+            deleteBtn.textContent = "⚠️ 한 번 더 누르면 삭제";
+            deleteBtn.style.background = "#dc2626";
+            deleteBtn.style.color = "#fff";
+            deleteBtn.style.borderColor = "#b91c1c";
+            setMsg("🗑️ " + label + "을(를) 정말 삭제할까요? · 위 삭제 버튼을 한 번 더 누르면 삭제됩니다.");
+            if (delArmTimer) clearTimeout(delArmTimer);
+            delArmTimer = setTimeout(disarmRsvDelete, 5000);
+            return;
+          }
+          disarmRsvDelete();
+          setMsg("⏳ 삭제 중...");
+          deleteBtn.disabled = true;
           try { localStorage.removeItem("ord_cprod_" + pid); } catch (_) {}
           try { localStorage.setItem("ord_del_" + pid, "1"); } catch (_) {}
           try { delete cart[pid]; } catch (_) {}
           try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
           // 삭제된 상품이 공개 목록에서도 빠지게 즉시 반영
           try { if (typeof syncReservePublicCatalog === "function") await syncReservePublicCatalog(); } catch (_) {}
+          deleteBtn.disabled = false;
+          if (window.__ordKvFailed) {
+            setMsg("⚠️ 목록에서 뺐지만 서버 반영이 늦어지고 있어요 · 자동으로 다시 시도됩니다. 계속 남으면 새로고침 뒤 다시 삭제해 주세요.");
+            try { render(); } catch (_) {}
+            return;
+          }
           closeModal();
           showToast("🗑️ 시장조사 상품을 삭제했어요");
           render();
+          try { renderOrderTab(); } catch (_) {}
+          try { refreshRsvAdminFilterCounts(); } catch (_) {}
+          try { refreshRsvGuestStateBadge(); } catch (_) {}
         };
       }
       const onReservePhotoPicked = async (e, inputEl) => {
@@ -25994,8 +26063,11 @@
       if (saveBtn) {
         saveBtn.onclick = async () => {
           if (busy) return;
+          // 🔄 20261225-4: 로그인 값은 있는데 화면 변수만 꺼진 경우를 대비해 되살림
+          if (!adminUnlocked && sessionStorage.getItem("ord_admin_pw")) { try { adminUnlocked = true; } catch (_) {} }
           if (!adminUnlocked) { setMsg("관리자만 저장할 수 있어요."); return; }
           if (!imgVal) { setMsg("📷 사진을 먼저 올려 주세요."); return; }
+          disarmRsvDelete();
           const cBlank = isBlankVal(costIn.value);
           const pBlank = isBlankVal(priceIn.value);
           const cost = cBlank ? 0 : parseDecimalCost(costIn.value);
@@ -26049,8 +26121,10 @@
             try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
             // 공개/비공개·가격·비고 변경을 손님용 공개 목록(ord_rsv_pub_list)에도 즉시 반영
             try { if (typeof syncReservePublicCatalog === "function") await syncReservePublicCatalog(); } catch (_) {}
-            if (!editingId && window.__ordKvFailed) {
-              setMsg("⚠️ 서버에 아직 저장되지 않았어요 · 인터넷을 확인하고 다시 저장을 눌러 주세요.");
+            // ⚠️ 20261225-4: 서버 반영 실패는 수정 저장에서도 숨기지 않고 그대로 알립니다 (조용히 '저장했어요' 하지 않음)
+            if (window.__ordKvFailed) {
+              try { render(); } catch (_) {}
+              setMsg("⚠️ 기기에는 저장됐지만 서버 반영이 안 됐어요 · 인터넷을 확인하고 '저장'을 한 번 더 눌러 주세요.");
               return;
             }
             const wasEdit = !!editingId;
@@ -27751,7 +27825,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261225-3";
+      const APP_BUILD_VER = "20261225-4";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();

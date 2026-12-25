@@ -1188,10 +1188,21 @@
       }
 
       // 🥤 텀블러(isTumbler) + ✅ 입고확정(confirmed) 상품을 맨 위로 · 그 안에서 표시가(estPrice) 낮은 순 · 가격 미정은 그룹 맨 뒤 · 동가격은 원래 순서
+      // 🆕 20261225-4: 가장 최근에 올린 날(KST)의 새 상품(공개 항목 id cp_<ms>)을 그 위 최상단으로(최신순)
       function sortCatalogTumblerConfirmed(list) {
         var arr = Array.isArray(list) ? list : [];
-        var top = [], rest = [];
+        function ts(p) { var m = /^cp_(\d{10,})$/.exec(String((p && p.id) || "")); return m ? Number(m[1]) : 0; }
+        var maxT = 0;
+        arr.forEach(function (p) { var t = ts(p); if (t > maxT) maxT = t; });
+        var dayStart = Infinity;
+        if (maxT > 0 && (Date.now() - maxT) <= 48 * 3600 * 1000) {
+          var KST = 9 * 3600 * 1000;
+          dayStart = Math.floor((maxT + KST) / 86400000) * 86400000 - KST;
+        }
+        var fresh = [], top = [], rest = [];
         arr.forEach(function (p, i) {
+          var t = ts(p);
+          if (t > 0 && isFinite(dayStart) && t >= dayStart) { fresh.push({ p: p, i: i, t: t }); return; }
           if (p && p.isTumbler === true && p.confirmed === true) {
             var n = Math.max(0, Number(p.estPrice) || 0);
             top.push({ p: p, i: i, k: n > 0 ? n : Infinity });
@@ -1199,11 +1210,12 @@
             rest.push(p);
           }
         });
+        fresh.sort(function (a, b) { return (b.t - a.t) || (a.i - b.i); });
         top.sort(function (a, b) {
           if (a.k === b.k) return a.i - b.i;
           return a.k < b.k ? -1 : 1;
         });
-        return top.map(function (x) { return x.p; }).concat(rest);
+        return fresh.map(function (x) { return x.p; }).concat(top.map(function (x) { return x.p; }), rest);
       }
 
       function loadCatalog() {
