@@ -57,6 +57,12 @@
     var method = String((opt && opt.method) || "GET").toUpperCase();
     var body = {};
     try { if (opt && opt.body && typeof opt.body === "string") body = JSON.parse(opt.body); } catch (_) {}
+    if (url.indexOf("/storage/v1/object/media/") >= 0 && (method === "POST" || method === "PUT")) {
+      window.__MOCK_UPLOADS = window.__MOCK_UPLOADS || [];
+      window.__MOCK_UPLOADS.push(url);
+      return _mockJson({ Key: "media/" + (window.__MOCK_UPLOADS.length) + ".jpg", Id: "mock" }, 200);
+    }
+    if (url.indexOf("/storage/v1/object/public/media/") >= 0) return _origFetch(url, opt);
     if (url.indexOf("/rest/v1/rpc/admin_set_kv") >= 0) {
       var ns = body.p_ns || "ORDER_PROD";
       var ents = body.p_entries || {};
