@@ -21537,8 +21537,9 @@
       } else {
         const pickedModalAddr = window.__modalPickedAddr || null;
         const authM = loadCustomerAuth();
-        const needPinM = !(authM.phone && String(authM.pin || "").length === 4);
-        // 🔑 비로그인 상태: 3버튼 바로 위에 전화번호 + 4자리 PIN 으로 기존 저장 주소 불러오기
+        // 🔑 로그인 상태여도 저장된 배송지가 0개면 항상 PIN 불러오기 칸을 보여 줍니다 (이 기기 주소록이 비었을 때 다시 불러올 길 확보)
+        const needPinM = !addrs.length || !(authM.phone && String(authM.pin || "").length === 4);
+        // 🔑 비로그인 상태·배송지 0개: 3버튼 바로 위에 전화번호 + 4자리 PIN 으로 기존 저장 주소 불러오기
         const pinLoginBoxHtml = needPinM ? `
             <div id="modalPinLoginBox" style="margin-bottom:9px;padding:9px 10px;border:1.5px solid #93c5fd;border-radius:11px;background:#eff6ff;">
               <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:6px;">
@@ -26884,7 +26885,8 @@
         if (!applyAddrDyn || !applyManualFields) return;
         const addrs = guestAddrs();
         const auth = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : { phone: "", pin: "" };
-        const needPin = !(auth && auth.phone && String(auth.pin || "").length === 4);
+        // 🔑 로그인 상태여도 저장된 배송지가 0개면 항상 PIN 불러오기 칸을 보여 줍니다 (일반 주문서 확인 창과 동일)
+        const needPin = !addrs.length || !(auth && auth.phone && String(auth.pin || "").length === 4);
         if (!addrs.length || applyManualEntry) {
           let html = "";
           if (needPin) html += rsvPinBoxHtml();
@@ -28163,7 +28165,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261226-2";
+      const APP_BUILD_VER = "20261226-3";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
