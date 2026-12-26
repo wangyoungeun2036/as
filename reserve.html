@@ -1050,19 +1050,54 @@
       function $(id) { return document.getElementById(id); }
       // 🔍 예약 상품 검색 매칭 — 비고(reserveNote)·용량(capacity)·상품명 (대소문자·공백·하이픈 무시)
       //  · 공개 목록(허용 필드만 존재)만 사용 — RSV- 코드·원가 등 관리자 전용 값은 대상이 아닙니다
+      // 🔍 검색 동의어(양방향) — 상품명·비고 같은 원본 데이터는 그대로 두고 '검색 비교 시점'에만 같은 말로 묶어 찾습니다
+      //   예) 상품명에 '치이카와' → '먼작귀'로 검색해도 검색됨 / 상품명·비고에 '먼작귀' → '치이카와'로 검색해도 검색됨
+      var RSV_SEARCH_SYNONYM_GROUPS = [["치이카와", "먼작귀"]];
+      function rsvSearchSynonymVariants(qRaw) {
+        var low = function (s) { return String(s || "").toLowerCase(); };
+        var raw = low(qRaw);
+        var compact = raw.replace(/[\s_\-]+/g, "");
+        var groups = RSV_SEARCH_SYNONYM_GROUPS.map(function (g) { return g.map(low); });
+        var seen = {};
+        var out = [];
+        var queue = [];
+        [raw, compact].forEach(function (s) { if (s && !seen[s]) { seen[s] = 1; out.push(s); queue.push(s); } });
+        var guard = 0;
+        while (queue.length && guard++ < 24) {
+          var cur = queue.shift();
+          var bases = [cur, cur.replace(/[\s_\-]+/g, "")];
+          bases.forEach(function (base) {
+            if (!base) return;
+            groups.forEach(function (g) {
+              g.forEach(function (w) {
+                if (!w || base.indexOf(w) < 0) return;
+                g.forEach(function (alt) {
+                  if (alt === w) return;
+                  var nxt = base.split(w).join(alt);
+                  if (!seen[nxt]) { seen[nxt] = 1; out.push(nxt); queue.push(nxt); }
+                });
+              });
+            });
+          });
+        }
+        return out;
+      }
       function rsvMatchSearch(p, qRaw) {
-        var q = String(qRaw || "").trim().toLowerCase();
-        if (!q) return true;
+        var qTrim = String(qRaw || "").trim();
+        if (!qTrim) return true;
         if (!p) return false;
         var hay = [p.title, p.reserveNote, p.capacity].filter(function (v) {
           return v !== null && v !== undefined && String(v) !== "";
         }).join(" ").toLowerCase();
-        if (hay.indexOf(q) >= 0) return true;
         var hayNoSp = hay.replace(/[\s_\-]+/g, "");
-        var qNoSp = q.replace(/[\s_\-]+/g, "");
-        if (qNoSp && hayNoSp.indexOf(qNoSp) >= 0) return true;
-        var tokens = q.split(/[\s_\-]+/).filter(Boolean);
-        return tokens.length > 0 && tokens.every(function (t) { return hay.indexOf(t) >= 0 || hayNoSp.indexOf(t) >= 0; });
+        return rsvSearchSynonymVariants(qTrim).some(function (q) {
+          if (!q) return true;
+          if (hay.indexOf(q) >= 0) return true;
+          var qNoSp = q.replace(/[\s_\-]+/g, "");
+          if (qNoSp && hayNoSp.indexOf(qNoSp) >= 0) return true;
+          var tokens = q.split(/[\s_\-]+/).filter(Boolean);
+          return tokens.length > 0 && tokens.every(function (t) { return hay.indexOf(t) >= 0 || hayNoSp.indexOf(t) >= 0; });
+        });
       }
       function esc(s) {
         return String(s === undefined || s === null ? "" : s)

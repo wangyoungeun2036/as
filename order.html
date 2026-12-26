@@ -1888,16 +1888,51 @@
     let pendingPermMode = false; // true = 🗑️ 영구삭제 확인창 (비밀번호 없이 바로 지움)
     let _lastZipFixAt = 0;       // 📮 우편번호 자동 교정 마지막 시각
     let myOrdSel = new Set(); // 🧾 손님 주문내역에서 체크한 주문 id (선택 삭제용)
+    // 🔍 검색 동의어(양방향) — 상품명·비고 같은 원본 데이터는 그대로 두고 '검색 비교 시점'에만 같은 말로 묶어 찾습니다
+    //   예) 상품명에 '치이카와' → '먼작귀'로 검색해도 검색됨 / 상품명·비고에 '먼작귀' → '치이카와'로 검색해도 검색됨
+    const SEARCH_SYNONYM_GROUPS = [["치이카와", "먼작귀"]];
+    function expandSearchSynonymVariants(qRaw) {
+      const low = s => String(s || "").toLowerCase();
+      const raw = low(qRaw);
+      const compact = raw.replace(/[\s_\-]+/g, "");
+      const groups = SEARCH_SYNONYM_GROUPS.map(g => g.map(low));
+      const seen = {};
+      const out = [];
+      const queue = [];
+      [raw, compact].forEach(s => { if (s && !seen[s]) { seen[s] = 1; out.push(s); queue.push(s); } });
+      let guard = 0;
+      while (queue.length && guard++ < 24) {
+        const cur = queue.shift();
+        const bases = [cur, cur.replace(/[\s_\-]+/g, "")];
+        bases.forEach(base => {
+          if (!base) return;
+          groups.forEach(g => {
+            g.forEach(w => {
+              if (!w || base.indexOf(w) < 0) return;
+              g.forEach(alt => {
+                if (alt === w) return;
+                const nxt = base.split(w).join(alt);
+                if (!seen[nxt]) { seen[nxt] = 1; out.push(nxt); queue.push(nxt); }
+              });
+            });
+          });
+        });
+      }
+      return out;
+    }
     function prodSearchMatch(hayRaw, qRaw) {
-      const q = String(qRaw || "").trim().toLowerCase();
-      if (!q) return true;
+      const qTrim = String(qRaw || "").trim();
+      if (!qTrim) return true;
       const hay = String(hayRaw || "").toLowerCase();
-      if (hay.includes(q)) return true;
       const hayNoSp = hay.replace(/[\s_\-]+/g, "");
-      const qNoSp = q.replace(/[\s_\-]+/g, "");
-      if (qNoSp && hayNoSp.includes(qNoSp)) return true;
-      const tokens = q.split(/[\s_\-]+/).filter(Boolean);
-      return tokens.length > 0 && tokens.every(t => hay.includes(t) || hayNoSp.includes(t));
+      return expandSearchSynonymVariants(qTrim).some(q => {
+        if (!q) return true;
+        if (hay.includes(q)) return true;
+        const qNoSp = q.replace(/[\s_\-]+/g, "");
+        if (qNoSp && hayNoSp.includes(qNoSp)) return true;
+        const tokens = q.split(/[\s_\-]+/).filter(Boolean);
+        return tokens.length > 0 && tokens.every(t => hay.includes(t) || hayNoSp.includes(t));
+      });
     }
 
     // 🔍 예약(시장조사) 상품 검색 — 비고(reserveNote)·용량(capacity/reserveCapacity)·상품명 (+관리자만 코드·박스수량)
@@ -28128,7 +28163,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261226-1";
+      const APP_BUILD_VER = "20261226-2";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
