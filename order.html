@@ -15091,7 +15091,57 @@
     }
     window.loadAddrBook = loadAddrBook;
 
-    function addrBookHtml(allOrders) {
+    // ═════════ 📍 등록 주소 · 📊 서버 사용량 공용 계산 ═════════
+    //  · 📍 등록 주소 탭과 📊 서버 사용량 카드가 **같은 함수(summarizeAddrBookRows)** 로 세어 숫자가 항상 같습니다
+    //  · 내부 번호(99900000001~3, 방문기록 전용) 제외 → adminGetAddresses()와 같은 기준
+    //  · normPhone(앞 0 제거) 기준 전화번호 병합 · addrDedupeKey 중복 제거 · isBizAddr / isMetaBlocked 제외
+    //  · 실제 배송지가 1개 이상인 손님만 행으로 세고, 🤖 자동매칭 중복 카드는 배송지 수에서 제외
+    const ADDR_BOOK_INTERNAL_PHONES = { "99900000001": 1, "99900000002": 1, "99900000003": 1 };
+    function addrTimeMs(a, rec) {
+      if (a) {
+        const m = /^(?:a|ad|addr|biz)_(\d{10,})$/.exec(String(a.id || ""));
+        if (m) { const t = Number(m[1]); if (t > 1e12) return t; if (t > 1e9) return t * 1000; }
+        const s = String(a.savedAt || a.updatedAt || a.createdAt || a.at || a.ts || "").trim();
+        if (s) {
+          if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return Date.parse(/(Z|[+-]\d{2}:?\d{2})$/.test(s) ? s : s + "+09:00") || 0;
+          if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(s)) return Date.parse(s.replace(" ", "T") + "+09:00") || 0;
+          const n = Number(s);
+          if (n > 1e12) return n;
+        }
+      }
+      const u = String((rec && rec.updated_at) || "").trim();
+      if (!u) return 0;
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(u)) return Date.parse(/(Z|[+-]\d{2}:?\d{2})$/.test(u) ? u : u + "+09:00") || 0;
+      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(u)) return Date.parse(u.replace(" ", "T") + "+09:00") || 0;
+      return Date.parse(u) || 0;
+    }
+    function fmtAddrKst(ms) {
+      if (!ms || !(ms > 0)) return "";
+      try {
+        const s = new Date(ms + 9 * 3600 * 1000).toISOString();
+        return s.slice(2, 10) + " " + s.slice(11, 16);
+      } catch (_) { return ""; }
+    }
+    // 🤝 손님이 직접 등록한 배송지와 같은 거래처코드·같은 주소 패턴인 '🤖 자동매칭' 중복 카드는 합쳐서 1개만 표시합니다
+    function normAddrCore(s) {
+      return String(s || "").replace(/\([^)]*\)/g, "").replace(/[^\w가-힣]/g, "").toLowerCase();
+    }
+    function isDupAutoAddr(a, list) {
+      if (!a || !a.autoClient || !Array.isArray(list)) return false;
+      const aCode = String(addrClientCodeFor(a) || a.clientCode || "").trim();
+      const aCore = normAddrCore(a.addr || "");
+      return list.some(function (m) {
+        if (!m || m === a || m.autoClient) return false;
+        const mCode = String(addrClientCodeFor(m) || m.clientCode || "").trim();
+        if (aCode && mCode && aCode === mCode) return true;
+        if (typeof clientAddrSame === "function" && clientAddrSame(m.addr, a.addr)) return true;
+        const mCore = normAddrCore(m.addr || "");
+        if (mCore.length >= 6 && aCore.length >= 6 && (aCore.indexOf(mCore) >= 0 || mCore.indexOf(aCore) >= 0)) return true;
+        return false;
+      });
+    }
+    // 📍 등록 주소 화면의 rows(손님 묶음)와 통계를 만듭니다 — 결과는 항상 { rows, stats }
+    function summarizeAddrBookRows(rawRows, allOrders) {
       const counts = Object.create(null);
       (allOrders || []).forEach(o => {
         [String((o.addr && o.addr.phone) || ""), String(o.ordererPhone || "")].forEach(ph => {
@@ -15099,40 +15149,20 @@
           if (d) counts[d] = (counts[d] || 0) + 1;
         });
       });
-      // 🕒 배송지가 등록·수정된 시각 — 신규등록순 정렬에 씁니다
-      //  · 배송지 id(a_밀리초) → savedAt/updatedAt/at → 손님 행(rec.updated_at) 순서로 읽습니다
-      const addrTimeMs = function (a, rec) {
-        if (a) {
-          const m = /^(?:a|ad|addr|biz)_(\d{10,})$/.exec(String(a.id || ""));
-          if (m) { const t = Number(m[1]); if (t > 1e12) return t; if (t > 1e9) return t * 1000; }
-          const s = String(a.savedAt || a.updatedAt || a.createdAt || a.at || a.ts || "").trim();
-          if (s) {
-            if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return Date.parse(/(Z|[+-]\d{2}:?\d{2})$/.test(s) ? s : s + "+09:00") || 0;
-            if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(s)) return Date.parse(s.replace(" ", "T") + "+09:00") || 0;
-            const n = Number(s);
-            if (n > 1e12) return n;
-          }
-        }
-        const u = String((rec && rec.updated_at) || "").trim();
-        if (!u) return 0;
-        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(u)) return Date.parse(/(Z|[+-]\d{2}:?\d{2})$/.test(u) ? u : u + "+09:00") || 0;
-        if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(u)) return Date.parse(u.replace(" ", "T") + "+09:00") || 0;
-        return Date.parse(u) || 0;
-      };
-      const fmtAddrKst = function (ms) {
-        if (!ms || !(ms > 0)) return "";
-        try {
-          const s = new Date(ms + 9 * 3600 * 1000).toISOString();
-          return s.slice(2, 10) + " " + s.slice(11, 16);
-        } catch (_) { return ""; }
-      };
+      const stats = { raw: 0, internal: 0, biz: 0, metaBlocked: 0, dupSame: 0, dupAuto: 0, people: 0, deliveries: 0 };
       const mergedByPhone = new Map();
-      (ADDR_BOOK.list || []).forEach(rec => {
-        const phone = String(rec.phone || "");
+      (Array.isArray(rawRows) ? rawRows : []).forEach(rec => {
+        const phone = String((rec && rec.phone) || "");
+        let all = (rec && rec.addrs) || [];
+        if (typeof all === "string") { try { all = JSON.parse(all); } catch (_) { all = []; } }
+        if (!Array.isArray(all)) return;
+        stats.raw += all.length;
+        if (ADDR_BOOK_INTERNAL_PHONES[phone]) { stats.internal += all.length; return; }   // adminGetAddresses()가 빼는 내부 번호
         const d = normPhone(phone);
-        const all = Array.isArray(rec.addrs) ? rec.addrs : [];
         const addrs = all.filter(x => x && !isBizAddr(x) && !x.isMetaBlocked);
-        const biz = all.filter(isBizAddr);
+        const biz = all.filter(x => x && isBizAddr(x));
+        stats.biz += biz.length;
+        stats.metaBlocked += all.filter(x => x && !isBizAddr(x) && x.isMetaBlocked).length;
         const recAt = addrTimeMs(null, rec);
         const times = addrs.map(a => addrTimeMs(a, rec));
         const key = d || phone;
@@ -15151,6 +15181,8 @@
             if (!already) {
               prev.addrs.push(a);
               prev.times.push(times[idx] || 0);
+            } else {
+              stats.dupSame++;
             }
           });
           biz.forEach(b => prev.biz.push(b));
@@ -15162,12 +15194,22 @@
         }
       });
       const rows = Array.from(mergedByPhone.values()).filter(r => r.addrs.length > 0)   // 실제 배송지가 1개 이상인 손님만
-      .sort((a, b) => {
-        // 🆕 신규등록순 — 최근에 등록·수정된 배송지가 위로, 시각을 모르는 건 뒤로
-        const at = a.atMs || 0, bt = b.atMs || 0;
-        if (at !== bt) return bt - at;
-        return String(b.at).localeCompare(String(a.at));
-      });
+        .sort((a, b) => {
+          // 🆕 신규등록순 — 최근에 등록·수정된 배송지가 위로, 시각을 모르는 건 뒤로
+          const at = a.atMs || 0, bt = b.atMs || 0;
+          if (at !== bt) return bt - at;
+          return String(b.at).localeCompare(String(a.at));
+        });
+      rows.forEach(r => r.addrs.forEach(a => {
+        if (isDupAutoAddr(a, r.addrs)) stats.dupAuto++; else stats.deliveries++;
+      }));
+      stats.people = rows.length;
+      return { rows: rows, stats: stats };
+    }
+    function addrBookHtml(allOrders) {
+      // 📊 서버 사용량 카드와 같은 계산 함수를 씁니다 (숫자가 어긋나지 않게)
+      const bookData = summarizeAddrBookRows(ADDR_BOOK.list, allOrders);
+      const rows = bookData.rows;
       const newCount = rows.filter(r => r.n === 0).length;
       const abQuery = String(ADDR_BOOK.search || "").trim().toLowerCase();
       const abQueryDigits = abQuery.replace(/\D/g, "");
@@ -15199,24 +15241,7 @@
         }
         return false;
       };
-      // 🤝 손님이 직접 등록한 배송지와 같은 거래처코드·같은 주소 패턴인 '🤖 자동매칭' 중복 카드는 합쳐서 1개만 표시합니다
-      const normAddrCore = function (s) {
-        return String(s || "").replace(/\([^)]*\)/g, "").replace(/[^\w가-힣]/g, "").toLowerCase();
-      };
-      const isDupAutoAddr = function (a, list) {
-        if (!a || !a.autoClient || !Array.isArray(list)) return false;
-        const aCode = String(addrClientCodeFor(a) || a.clientCode || "").trim();
-        const aCore = normAddrCore(a.addr || "");
-        return list.some(function (m) {
-          if (!m || m === a || m.autoClient) return false;
-          const mCode = String(addrClientCodeFor(m) || m.clientCode || "").trim();
-          if (aCode && mCode && aCode === mCode) return true;
-          if (typeof clientAddrSame === "function" && clientAddrSame(m.addr, a.addr)) return true;
-          const mCore = normAddrCore(m.addr || "");
-          if (mCore.length >= 6 && aCore.length >= 6 && (aCore.indexOf(mCore) >= 0 || mCore.indexOf(aCore) >= 0)) return true;
-          return false;
-        });
-      };
+      // (isDupAutoAddr · normAddrCore 는 위 공용 함수가 그대로 쓰입니다)
       // ✅ 배송지(주소) 단위 매칭·우편번호 현황 — 미매칭/매칭완료/우편미확정/전체 탭
       let missN = 0, doneN = 0, nozipN = 0;
       rows.forEach(r => r.addrs.forEach(a => {
@@ -17821,24 +17846,14 @@
               ]);
               const addrR = results[0], ordR = results[1], rsvOrdR = results[2], voteR = results[3], prodR = results[4], adminR = results[5];
 
-              // 1) 진짜 등록 배송지 — zip 또는 addr 이 실제로 있는 항목만 (방문기록 st/last/stay/ph/vc 등 비배송지 항목은 절대 합산하지 않음)
-              let addrPeople = 0, addrReal = 0, addrLog = 0, addrFail = "";
+              // 1) 진짜 등록 배송지 — 📍 등록 주소 탭과 **같은 계산 함수(summarizeAddrBookRows)** 를 씁니다
+              //    (내부 번호 제외 · normPhone 병합 · addrDedupeKey 중복 제거 · 사업자등록증/숨김 제외 · 자동매칭 중복 카드 제외)
+              let addrPeople = 0, addrReal = 0, addrStat = null, addrFail = "";
               if (addrR.ok && Array.isArray(addrR.json.addresses)) {
-                const ppl = Object.create(null);
-                addrR.json.addresses.forEach(function (row) {
-                  let arr = (row && row.addrs) || [];
-                  if (typeof arr === "string") { try { arr = JSON.parse(arr); } catch (_) { arr = []; } }
-                  if (!Array.isArray(arr)) return;
-                  let hasReal = false;
-                  arr.forEach(function (a) {
-                    if (!a || typeof a !== "object") { addrLog++; return; }
-                    const z = String(a.zip || "").trim();
-                    const ad = String(a.addr || "").trim();
-                    if (z || ad) { addrReal++; hasReal = true; } else { addrLog++; }
-                  });
-                  if (hasReal) ppl[String(row.phone || "")] = 1;
-                });
-                addrPeople = Object.keys(ppl).length;
+                const ab = summarizeAddrBookRows(addrR.json.addresses);
+                addrPeople = ab.stats.people;
+                addrReal = ab.stats.deliveries;
+                addrStat = ab.stats;
               } else { addrFail = failTxt(addrR); }
 
               // 2) 일반 주문 orders
@@ -17913,7 +17928,8 @@
               } catch (e) { mediaFail = String((e && e.message) || e); }
 
               const parts = [];
-              parts.push(usageLine("🏠 진짜 등록 배송지", "<b>손님 " + addrPeople + "명 · 배송지 " + addrReal + "개</b>", addrFail ? ("조회 실패 · " + addrFail) : ("방문기록 등 비배송지 " + addrLog + "건 제외"), addrFail ? "#b91c1c" : "#15803d"));
+              const addrSub = addrFail ? ("조회 실패 · " + addrFail) : (addrStat ? ("전체 " + addrStat.raw + "건 중 방문기록·내부 " + addrStat.internal + " · 사업자등록증 " + addrStat.biz + " · 숨김 " + addrStat.metaBlocked + " · 중복 " + (addrStat.dupSame + addrStat.dupAuto) + "건 제외") : "");
+              parts.push(usageLine("🏠 진짜 등록 배송지", "<b>손님 " + addrPeople + "명 · 배송지 " + addrReal + "개</b>", addrSub, addrFail ? "#b91c1c" : "#15803d"));
               parts.push(usageLine("🧾 일반 주문 (orders)", ordFail ? ("조회 실패 · " + ordFail) : ("전체 <b>" + ordTotal + "건</b> · 활성 " + ordActive + " · 취소 " + ordCancel), ordFail ? "" : usageKb(ordBytes) + " JSON", ordFail ? "#b91c1c" : "#1d4ed8"));
               parts.push(usageLine("📦 예약 주문 (reserve_orders)", rsvOrdTxt, "", rsvOrdTxt.indexOf("실패") >= 0 ? "#b91c1c" : "#7c3aed"));
               parts.push(usageLine("👍 투표 (reserve_votes)", voteTxt, "", voteTxt.indexOf("실패") >= 0 ? "#b91c1c" : "#be185d"));
@@ -28165,7 +28181,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261226-3";
+      const APP_BUILD_VER = "20261227-1";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
