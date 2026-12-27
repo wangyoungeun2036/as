@@ -4,43 +4,78 @@
 .col{display:flex;flex-direction:column;align-items:center;gap:4px;}
 .cap{font-size:13px;font-weight:900;color:#0f172a;}
 iframe{display:block;width:390px;height:844px;border:0;background:#fff;box-shadow:0 0 0 1px #94a3b8;}
-#errbar{font:12px monospace;color:#0f172a;text-align:center;padding:2px 0 6px;}</style></head>
+#errbar{font:12px monospace;color:#0f172a;text-align:center;padding:2px 0 6px;line-height:1.5;}</style></head>
 <body>
 <div class="top">
-  <div class="col"><div class="cap">order.html (390px) · 20261227-2</div><iframe id="fOrder" src="./order.html?t=20261227-2"></iframe></div>
-  <div class="col"><div class="cap">order.html?tab=market (390px) · 20261227-2</div><iframe id="fMarket" src="./order.html?tab=market&t=20261227-2"></iframe></div>
+  <div class="col"><div class="cap">order.html (390px) · v20261227-2</div><iframe id="fOrder" src="./order.html?t=20261227-2"></iframe></div>
+  <div class="col"><div class="cap">order.html?tab=market (390px) · v20261227-2</div><iframe id="fMarket" src="./order.html?tab=market&t=20261227-2"></iframe></div>
 </div>
 <div id="errbar">errors: -</div>
 <script>
 (function(){
   var errs = [];
   window.__ERRS = errs;
-  function hook(f){
-    var tries = 0;
-    var t = setInterval(function(){
-      tries++;
-      try{
-        if (f.contentWindow && f.contentWindow.document && f.contentWindow.document.readyState !== 'complete' && !f.contentWindow.__hooked) {
-          f.contentWindow.__hooked = true;
-          f.contentWindow.addEventListener('error', function(e){ errs.push(String(e.message||e.error||'error')); paint(); });
-          f.contentWindow.addEventListener('unhandledrejection', function(e){ errs.push('rejection: '+String(e.reason)); paint(); });
-        }
-      }catch(_){}
-      if (tries > 250 || (f.contentWindow && f.contentWindow.document && f.contentWindow.document.readyState === 'complete')) clearInterval(t);
-    }, 2);
+  window.__ERR_HOOKED = {};
+  function attach(fid, f){
+    try{
+      var w = f.contentWindow;
+      if (w && w.document && !w.__hooked) {
+        w.__hooked = true;
+        window.__ERR_HOOKED[fid] = (window.__ERR_HOOKED[fid] || 0) + 1;
+        w.addEventListener('error', function(e){ errs.push(fid + ': ' + String(e.message||e.error||'error')); paint(); });
+        w.addEventListener('unhandledrejection', function(e){ errs.push(fid + ' rejection: ' + String(e.reason)); paint(); });
+      }
+    }catch(_){}
   }
-  function paint(){ document.getElementById('errbar').textContent = 'errors: ' + errs.length + (errs.length ? ' | ' + errs.slice(0,3).join(' ; ') : ''); }
-  hook(document.getElementById('fOrder'));
-  hook(document.getElementById('fMarket'));
-  setTimeout(function(){
+  var started = Date.now();
+  var t = setInterval(function(){
+    attach('fOrder', document.getElementById('fOrder'));
+    attach('fMarket', document.getElementById('fMarket'));
+    if (Date.now() - started > 6000) clearInterval(t);
+  }, 1);
+  window.__metrics = function(){
+    var out = {};
     ['fOrder','fMarket'].forEach(function(id){
-      try{
-        var w = document.getElementById(id).contentWindow;
-        w.addEventListener('error', function(e){ errs.push('late: '+String(e.message||e.error)); paint(); });
-        w.addEventListener('unhandledrejection', function(e){ errs.push('late rejection: '+String(e.reason)); paint(); });
-      }catch(_){}
+      var f = document.getElementById(id);
+      var w = f.contentWindow, d = w.document;
+      var real = Array.prototype.filter.call(d.images, function(i){ return (i.getAttribute('src')||'').trim() !== ''; });
+      out[id] = {
+        innerWidth: w.innerWidth,
+        scrollWidth: d.documentElement.scrollWidth,
+        clientWidth: d.documentElement.clientWidth,
+        hScroll: d.documentElement.scrollWidth > d.documentElement.clientWidth + 1,
+        imagesReal: real.length,
+        broken: real.filter(function(i){ return i.complete && i.naturalWidth === 0; }).length,
+        pending: real.filter(function(i){ return !i.complete; }).length,
+        errs: (w.__ERRS || []).slice(),
+        fn: {
+          RECEIPT_PRINT_CSS: w.eval('typeof RECEIPT_PRINT_CSS'),
+          abAddrByKey: w.eval('typeof abAddrByKey'),
+          setAddrExtraOpen: w.eval('typeof setAddrExtraOpen'),
+          setSelectedAddrId: w.eval('typeof setSelectedAddrId'),
+          FS_adminPw: w.eval('typeof FS !== "undefined" && typeof FS.adminPw'),
+          loadClientDB: w.eval('typeof loadClientDB'),
+          formatKst24: w.eval('typeof formatKst24'),
+          loadCustomerAuth: w.eval('typeof loadCustomerAuth'),
+          nowStr: w.eval('typeof nowStr'),
+          adminPw: w.eval('typeof adminPw')
+        }
+      };
     });
-  }, 3000);
+    out.errs = errs.slice();
+    out.hookCounts = window.__ERR_HOOKED;
+    return out;
+  };
+  function paint(){
+    var m = window.__metrics();
+    var a = m.fOrder, b = m.fMarket;
+    document.getElementById('errbar').textContent =
+      'JS errors: ' + errs.length +
+      ' | order: 390px hScroll=' + a.hScroll + ' broken=' + a.broken + ' pending=' + a.pending +
+      ' | market: 390px hScroll=' + b.hScroll + ' broken=' + b.broken + ' pending=' + b.pending;
+  }
+  window.__paint = paint;
+  setTimeout(paint, 4000);
 })();
 </script>
 </body></html>
