@@ -9527,6 +9527,15 @@
       return jpgUrl;
     }
 
+    // 🖨️ 80mm 영수증 인쇄 팝업 공통 CSS — 여백 0(머리글·바닥글 자동 제거 · 좌우 축소 없음) · 가로 꽉 참 · 영수증 중간 잘림 방지
+    //    영수증 모달 · 예약 접수증 · 관리자 일괄 인쇄가 모두 쓰는 공용 상수 (스크립트 최상위)
+    const RECEIPT_PRINT_CSS = `
+        @page { size: 80mm auto; margin: 0 !important; }
+        html { margin: 0 !important; padding: 0 !important; width: 100% !important; height: auto !important; min-height: 0 !important; background: #fff !important; }
+        body { margin: 0 !important; padding: 0 0 0 2.5mm !important; width: 100% !important; max-width: none !important; box-sizing: border-box !important; height: auto !important; min-height: 0 !important; text-align: center; background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        img { display: block !important; width: 100% !important; max-width: none !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; page-break-inside: avoid; break-inside: avoid; }
+        .receipt-page { width: 100% !important; margin: 0 !important; padding: 0 !important; page-break-inside: avoid; break-inside: avoid; }
+    `;
     function formatWon(n) {
       const num = Number(n) || 0;
       return num > 0 ? num.toLocaleString("ko-KR") + "원" : "가격 문의";
@@ -12138,6 +12147,82 @@
     let _activeAddrSlotNo = 0; // 📦 주문서 확인 창에서 배송지 추가하러 왔는지 여부
     let _addrFormOpen = false;       // 📍 배송지 탭에서 입력창 열림 여부
     let editingAddrId = null;        // ✏️ 현재 수정 중인 배송지 id
+    // ✏️ 직접 입력칸 열기/닫기 — 📍 배송지 탭(addrExtraFields)과 주문서·예약주문서 모달이 함께 씁니다
+    //   · 배송지 탭: open=true/false 로 직접 입력칸을 열고 접습니다
+    //   · 주문서·예약주문서 모달: context("bulk"|"search") 에 맞는 입력칸을 펼치고 지금까지 나눈 값을 채워 줍니다
+    function setAddrExtraOpen(open, opts) {
+      const o = opts || {};
+      const vals = o.vals || null;
+      const box = document.getElementById("addrExtraFields");
+      const tbtn = document.getElementById("toggleAddrExtraBtn");
+      if (box && tbtn) {
+        box.style.display = open ? "block" : "none";
+        tbtn.textContent = open
+          ? "🔼 접기"
+          : "✏️ 직접 입력";
+        const nickFld = document.getElementById("fNickField");
+        if (nickFld && !editingAddrId) nickFld.style.display = "none";
+      }
+      if (!open) return;
+      const setVal = (id, v) => { if (v === undefined || v === null) return; const el = document.getElementById(id); if (el) el.value = String(v); };
+      const focusEl = (id) => { setTimeout(() => { try { const el = document.getElementById(id); if (el) { el.focus(); if (el.scrollIntoView) el.scrollIntoView({ block: "center", behavior: "smooth" }); } } catch (_) {} }, 80); };
+      const detailFromBase = (baseId, addrStr) => {
+        try {
+          const base = String((document.getElementById(baseId) || {}).textContent || "").trim();
+          const full = String(addrStr || "").trim();
+          if (base && full.indexOf(base) === 0) return full.slice(base.length).trim();
+        } catch (_) {}
+        return undefined;
+      };
+      // 1) 📍 배송지 탭 직접 입력칸 (fNick · fName · fPhone · fAddr · fMemo · fZip)
+      if (box) {
+        if (vals) {
+          setVal("fNick", vals.nick);
+          setVal("fName", vals.name);
+          setVal("fPhone", vals.phone);
+          setVal("fAddr", vals.addr);
+          setVal("fMemo", vals.memo);
+          if (vals.zip) setVal("fZip", vals.zip);
+          focusEl("fName");
+        }
+        return;
+      }
+      // 2) 주문서 확인 창 · 예약주문서 모달의 직접 입력칸
+      const wantBulk = o.context !== "search";
+      const modalBulk = document.getElementById("modalBulkAddrWrap");
+      const modalSearch = document.getElementById("modalSearchAddrWrap");
+      const rsvBulk = document.getElementById("rsvApplyBulkWrap");
+      const rsvSearch = document.getElementById("rsvApplySearchWrap");
+      if (wantBulk) {
+        if (modalBulk) { modalBulk.style.display = "block"; if (vals && vals.raw) setVal("ordBulkAddrInput", vals.raw); focusEl("ordBulkAddrInput"); return; }
+        if (document.getElementById("ordBulkAddrInput")) { if (vals && vals.raw) setVal("ordBulkAddrInput", vals.raw); focusEl("ordBulkAddrInput"); return; }
+        if (rsvBulk) { rsvBulk.style.display = "block"; if (vals && vals.raw) setVal("rsvApplyBulkInput", vals.raw); focusEl("rsvApplyBulkInput"); return; }
+        return;
+      }
+      if (modalSearch) {
+        modalSearch.style.display = "block";
+        if (vals) {
+          setVal("mAddrName", vals.name);
+          setVal("mAddrPhone", vals.phone);
+          setVal("mAddrDetail", detailFromBase("mSearchBaseAddr", vals.addr));
+        }
+        focusEl("mAddrDetail");
+        return;
+      }
+      if (rsvSearch) {
+        rsvSearch.style.display = "block";
+        if (vals) {
+          setVal("rsvApplySearchName", vals.name);
+          setVal("rsvApplySearchPhone", vals.phone);
+          setVal("rsvApplySearchDetail", detailFromBase("rsvApplySearchBase", vals.addr));
+        }
+        focusEl("rsvApplySearchDetail");
+        return;
+      }
+      if (modalBulk) { modalBulk.style.display = "block"; focusEl("ordBulkAddrInput"); return; }
+      if (rsvBulk) { rsvBulk.style.display = "block"; focusEl("rsvApplyBulkInput"); return; }
+    }
+
     function renderAddressTab() {
       const addrs = loadAddrs().filter(a => !isBizAddr(a)).slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
       const selId = getSelectedAddrId();
@@ -12588,17 +12673,6 @@
           ? `배송지 ${data.addrs.length}개를 불러왔어요! (이 폰에 있던 ${merged.length - data.addrs.length}개도 유지)`
           : `배송지 ${data.addrs.length}개를 불러왔어요!`);
         render();
-      };
-      const setAddrExtraOpen = (open) => {
-        const box = document.getElementById("addrExtraFields");
-        const tbtn = document.getElementById("toggleAddrExtraBtn");
-        if (!box || !tbtn) return;
-        box.style.display = open ? "block" : "none";
-        tbtn.textContent = open
-          ? "🔼 접기"
-          : "✏️ 직접 입력";
-        const nickFld = document.getElementById("fNickField");
-        if (nickFld && !editingAddrId) nickFld.style.display = "none";
       };
       document.getElementById("toggleAddrExtraBtn").onclick = () => {
         const box = document.getElementById("addrExtraFields");
@@ -13214,16 +13288,19 @@
       return jobs.length;
     }
 
+    // 📮 우편번호 [수동찾기]·[확정하기]·일괄 저장이 같이 쓰는 주소 조회 헬퍼
+    //    (key = "전화번호|주소인덱스") — 📍 등록 주소 탭과 📮 우편번호 일괄 저장 핸들러 모두에서 접근 가능하도록 스크립트 최상위에 둡니다
+    function abAddrByKey(key) {
+      const parts = String(key || "").split("|");
+      const phone = parts[0] || "";
+      const idx = Number(parts[1]);
+      const rec = (ADDR_BOOK.list || []).find(x => phoneMapKey(x.phone || "") === phoneMapKey(phone));
+      const list = (rec && Array.isArray(rec.addrs)) ? rec.addrs : [];
+      return { phone: clientDigits(phone), a: list[idx] || null };
+    }
+
     // 📮 우편번호 [수동찾기]·[확정하기] 버튼 연결 (📍 등록 주소 · 📄 사업자등록증 공통)
     function bindAddrZipButtons() {
-      const abAddrByKey = (key) => {
-        const parts = String(key || "").split("|");
-        const phone = parts[0] || "";
-        const idx = Number(parts[1]);
-        const rec = (ADDR_BOOK.list || []).find(x => phoneMapKey(x.phone || "") === phoneMapKey(phone));
-        const list = (rec && Array.isArray(rec.addrs)) ? rec.addrs : [];
-        return { phone: clientDigits(phone), a: list[idx] || null };
-      };
       document.querySelectorAll("[data-ab-find]").forEach(btn => {
         btn.onclick = async () => {
           const { phone, a } = abAddrByKey(btn.getAttribute("data-ab-find"));
@@ -16185,7 +16262,7 @@
         const prev = loadBizOcr(r.id) || {};
         if (markConfirmed) {
           cur.confirmed = true;
-          cur.confirmedAt = nowStr();
+          cur.confirmedAt = formatKst24();
         } else {
           cur.confirmed = !!prev.confirmed;
           if (prev.confirmedAt) cur.confirmedAt = prev.confirmedAt;
@@ -17974,10 +18051,10 @@
       const bulkFindClientCandsBtn = document.getElementById("bulkFindClientCandsBtn");
       if (bulkFindClientCandsBtn) {
         bulkFindClientCandsBtn.onclick = async function () {
-          if (!CLIENT_DB.loaded && typeof loadClientDb === "function") {
+          if (!CLIENT_DB.loaded && typeof loadClientDB === "function") {
             bulkFindClientCandsBtn.disabled = true;
             bulkFindClientCandsBtn.textContent = "⏳ 거래처 DB 불러오는 중...";
-            try { await loadClientDb(); } catch (_) {}
+            try { await loadClientDB(); } catch (_) {}
           }
           const list = CLIENT_DB.list || [];
           const missOrders = loadVisibleOrders().filter(function (o) {
@@ -18064,14 +18141,6 @@
         });
       };
 
-      // 🖨️ 80mm 영수증 인쇄 팝업 공통 CSS — 여백 0(머리글·바닥글 자동 제거 · 좌우 축소 없음) · 가로 꽉 참 · 영수증 중간 잘림 방지
-      const RECEIPT_PRINT_CSS = `
-        @page { size: 80mm auto; margin: 0 !important; }
-        html { margin: 0 !important; padding: 0 !important; width: 100% !important; height: auto !important; min-height: 0 !important; background: #fff !important; }
-        body { margin: 0 !important; padding: 0 0 0 2.5mm !important; width: 100% !important; max-width: none !important; box-sizing: border-box !important; height: auto !important; min-height: 0 !important; text-align: center; background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        img { display: block !important; width: 100% !important; max-width: none !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; page-break-inside: avoid; break-inside: avoid; }
-        .receipt-page { width: 100% !important; margin: 0 !important; padding: 0 !important; page-break-inside: avoid; break-inside: avoid; }
-      `;
       // 🖨️ 일괄 인쇄 공통 — 주문마다 출력 횟수를 +1 저장한 뒤 한 번에 인쇄합니다
       async function bulkPrintOrders(list, titleLabel, emptyMsg) {
         if (!list || !list.length) { showToast(emptyMsg || "인쇄할 주문이 없어요."); return; }
@@ -19057,7 +19126,7 @@
           const repIdx = sel ? Number(sel.value) : 0;
           const repItem = picked[repIdx] || picked[0];
           const others = picked.filter((_, i) => i !== repIdx);
-          const pw = adminPw() || prompt("저장하려면 관리자 비밀번호를 입력해 주세요:");
+          const pw = FS.adminPw() || prompt("저장하려면 관리자 비밀번호를 입력해 주세요:");
           if (!pw) return;
           const saveBtn = ov.querySelector("#abMergeSaveBtn");
           saveBtn.disabled = true;
@@ -21476,7 +21545,12 @@
       if (!o.skipPreview) {
         const previewOk = await openAddrPreview({ nick, name, phone, addr, inputAddr: (v && v.inputAddr) || addr, memo, zip, zipSrc: v && v.zipSrc, zipStd: v && v.zipStd });
         if (!previewOk || !previewOk.ok) {
-          if (previewOk && previewOk.edit) { setAddrExtraOpen(true); showToast("직접 입력칸에서 고친 뒤 배송지 등록을 눌러 주세요."); return null; }
+          if (previewOk && previewOk.edit) {
+            // ✏️ 직접 등록하기: 배송지 탭이면 직접 입력칸을, 주문서·예약주문서 모달이면 지금 쓰던 입력칸을 펼칩니다
+            setAddrExtraOpen(true, { context: bulkRaw ? "bulk" : "search", vals: { nick, name, phone, addr, memo, zip, raw: bulkRaw } });
+            showToast("직접 입력칸에서 고친 뒤 배송지 등록을 눌러 주세요.");
+            return null;
+          }
           if (!(previewOk && previewOk.cancel)) showToast("내용을 고친 뒤 다시 등록을 눌러 주세요.");
           return null;
         }
@@ -23381,7 +23455,7 @@
           const oid = String(btn.getAttribute("data-cust-cancel") || "").trim();
           const target = myOrders.find(x => x && String(x.id) === oid);
           if (!target) return;
-          const ph = String(target.ordererPhone || (target.addr && target.addr.phone) || getOrdererPhone() || "").trim();
+          const ph = String(target.ordererPhone || (target.addr && target.addr.phone) || (loadCustomerAuth() || {}).phone || "").trim();
           const verifiedPin = await askCustCancelPin(ph);
           if (!verifiedPin) return;
           const prevTxt = btn.textContent;
@@ -25552,7 +25626,7 @@
               };
               list.push(newItem);
               if (typeof saveAddrs === "function") saveAddrs(list);
-              try { selectedAddrId = newItem.id; } catch (_) {}
+              try { setSelectedAddrId(newItem.id); } catch (_) {}
               const auth2 = (typeof loadCustomerAuth === "function" ? loadCustomerAuth() : {}) || {};
               if (auth2.phone && String(auth2.pin || "").length === 4 && typeof FS !== "undefined" && FS.saveAddresses) {
                 try { await FS.saveAddresses(auth2.phone, auth2.pin, list); } catch (_) {}
@@ -28181,7 +28255,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261227-1";
+      const APP_BUILD_VER = "20261227-2";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
