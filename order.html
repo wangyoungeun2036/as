@@ -11812,6 +11812,8 @@
           await new Promise(function (res, rej) {
             const s = document.createElement("script");
             s.src = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
+            s.crossOrigin = "anonymous";
+            s.integrity = "sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e";
             s.onload = res;
             s.onerror = function () { rej(new Error("pdfjs")); };
             document.head.appendChild(s);
@@ -15906,6 +15908,7 @@
     // ===== 🔍 전역 OCR 엔진 연결 (손님창에서도 관리자창을 열지 않고 바로 인식되도록 전역 정의) =====
     (function initGlobalOcrHelpers() {
       const OCR_CDN = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+      const OCR_SRI = "sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F";
       let _w = null, _wp = null;
       window.__ordIsWebHostPage = function () {
         return /^https?:$/i.test(location.protocol || "") && /github\.io/i.test(location.hostname || "");
@@ -15953,6 +15956,8 @@
           if (window.Tesseract) return res();
           const el = document.createElement("script");
           el.src = src;
+          el.crossOrigin = "anonymous";
+          el.integrity = OCR_SRI;
           el.onload = function () { res(); };
           el.onerror = function () { rej(new Error("cdn")); };
           document.head.appendChild(el);
@@ -19875,6 +19880,7 @@
       //  사진을 고르는 순간 파란 라벨을 찾아 흑백으로 뒤집고(흰 글씨 → 검정),
       //  앱에서는 백엔드(api/ocr)가, 웹에서는 브라우저 Tesseract.js 가 글자를 읽습니다.
       const OCR_CDN = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+      const OCR_SRI = "sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F";
       let _ocrJob = null;
       let _ocrWorker = null;
       let _ocrWorkerPromise = null;
@@ -20250,6 +20256,8 @@
           if (window.Tesseract) return res();
           const el = document.createElement("script");
           el.src = src;
+          el.crossOrigin = "anonymous";
+          el.integrity = OCR_SRI;
           el.onload = function () { res(); };
           el.onerror = function () { rej(new Error("cdn")); };
           document.head.appendChild(el);
@@ -28272,7 +28280,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261227-3";
+      const APP_BUILD_VER = "20261227-4";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
