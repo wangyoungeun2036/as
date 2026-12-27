@@ -1079,6 +1079,23 @@
               });
             });
           });
+          // 키워드 일부(접두사)만 입력한 경우도 같은 그룹 동의어로 치환 — 예) "먼"·"먼작" → "치이카와", "치이" → "먼작귀", "먼 키링" → "치이카와 키링"
+          var parts = cur.split(/([\s_\-]+)/);
+          parts.forEach(function (tok, idx) {
+            if (!tok || /^[\s_\-]+$/.test(tok)) return;
+            groups.forEach(function (g) {
+              g.forEach(function (w) {
+                if (!w || tok.length < 1 || tok === w || w.indexOf(tok) !== 0) return;
+                g.forEach(function (alt) {
+                  if (alt === w) return;
+                  var copy = parts.slice();
+                  copy[idx] = alt;
+                  var nxt = copy.join("");
+                  if (!seen[nxt]) { seen[nxt] = 1; out.push(nxt); queue.push(nxt); }
+                });
+              });
+            });
+          });
         }
         return out;
       }
