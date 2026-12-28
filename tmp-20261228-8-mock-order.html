@@ -69,7 +69,7 @@
     if (url.indexOf("/storage/v1/object/public/") >= 0) {
       try { return _origFetch(url, opt); } catch (_) { return Promise.reject(new Error("img fetch fail")); }
     }
-    if (url.indexOf("version.json") >= 0) return _mockJson({ v: "20261228-7" });
+    if (url.indexOf("version.json") >= 0) return _mockJson({ v: "20261228-8" });
     var bodyStr = (opt && opt.body) ? String(opt.body) : "";
     window.__REQ_LOG.push({ t: Math.round(performance.now()), url: url, body: bodyStr.slice(0, 120) });
     var body = {};
@@ -4094,6 +4094,16 @@
     }
     // 예전 시트와 같은 규칙(앞자리 0 제거)으로 전화번호를 하나로 통일합니다
     function sheetPhone(raw) { return normPhone(raw); }
+    // ⚡ getMergedProducts() 메모이제이션 캐시 상태 — 저장소 쓰기 훅에서도 쓰므로 스크립트 앞쪽에 둡니다
+    //  · 상품·설정·순서·삭제표시·관리자 상태가 바뀌면 invalidateMergedProductsCache() 로 즉시 비웁니다
+    let _mergedProductsCache = null;
+    let _mergedProductsRev = 0;
+    function invalidateMergedProductsCache() { _mergedProductsRev++; _mergedProductsCache = null; }
+    try { window.invalidateMergedProductsCache = invalidateMergedProductsCache; } catch (_) {}
+    function _isMergedProdKey(k) {
+      const s = String(k || "");
+      return s.indexOf("ord_cfg_") === 0 || s.indexOf("ord_cprod_") === 0 || s.indexOf("ord_del_") === 0 || s.indexOf("ord_prod_order") === 0 || s.indexOf("ord_soldout_") === 0;
+    }
     // === ☁️ Firestore 실시간 동기화 (웹 관리자에서 고친 값이 다른 기기·손님 화면으로 퍼짐) ===
     (function setupOrderFirestoreSync() {
       const SYNC_PREFIXES = ["ord_cfg_", "ord_cprod_", "ord_del_", "ord_orddel_", "ord_perm_", "ord_gst_", "ord_refund_", "ord_addr_", "ord_phone_", "ord_bank", "ord_notice", "ord_client_codes", "ord_biz_ocr_", "ord_prod_order", "ord_rsv_formula", "ord_rsv_bak_"];
@@ -4228,12 +4238,14 @@
         try { origRem.call(localStorage, k); } catch (_) {}
         if (Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) delete window.__ordMemKV[k];
         idbPut(k, sv);
+        invalidateMergedProductsCache();
       };
       window.__ordCprodDel = function(k) {
         delete window.__ordProdCache[k];
         try { origRem.call(localStorage, k); } catch (_) {}
         if (Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) delete window.__ordMemKV[k];
         idbDel(k);
+        invalidateMergedProductsCache();
       };
       window.__ordIdbReady = openOrdIdb().then(db => new Promise((resolve) => {
         const migrateLs = () => {
@@ -4264,6 +4276,7 @@
               });
             } catch (_) {}
             migrateLs();
+            try { invalidateMergedProductsCache(); } catch (_) {}
             try { if (typeof render === "function") render(); } catch (_) {}
             resolve();
           };
@@ -4287,6 +4300,7 @@
           if (!window.__ordSyncingFromRemote && isSyncKey(k)) pushKV({ [k]: sv });
           return;
         }
+        if (this === localStorage && _isMergedProdKey(k)) invalidateMergedProductsCache();
         try {
           origSet.call(this, k, sv);
           if (this === localStorage && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) {
@@ -4316,6 +4330,7 @@
           if (!window.__ordSyncingFromRemote && isSyncKey(k)) pushKV({ [k]: null });
           return;
         }
+        if (this === localStorage && _isMergedProdKey(k)) invalidateMergedProductsCache();
         try { origRem.call(this, k); } catch (_) {}
         if (this === localStorage && Object.prototype.hasOwnProperty.call(window.__ordMemKV, k)) {
           delete window.__ordMemKV[k];
@@ -4350,6 +4365,7 @@
         } catch (_) {}
         return false;
       }
+      window.adminUploadFormBusy = adminUploadFormBusy;
 
       window.pullOrderMeta = async function() {
         try {
@@ -4416,6 +4432,7 @@
             }
           } finally {
             window.__ordSyncingFromRemote = false;
+            try { invalidateMergedProductsCache(); } catch (_) {}
           }
           // 🧹 관리자 기기에서는 서버에 남아 있는 삭제된 상품 찌꺼기·중복 사진(img/imgs[0])을 1회 자동 정리합니다
           try {
@@ -4453,6 +4470,7 @@
           if (adminSubTab === "addrbook") { try { loadAddrBook(); } catch (_) {} }
         } catch (_) {
         } finally {
+          try { invalidateMergedProductsCache(); } catch (_) {}
           // 🔗 ?tab=market 전용 링크 대기 해제 — 공개 목록 도착(성공·실패·빈 응답 모두) 후 시장조사 탭 표시/전체 폴백 결정
           try { if (typeof window.__finishMarketLinkLoad === "function") window.__finishMarketLinkLoad(); } catch (_) {}
         }
@@ -8653,6 +8671,13 @@
     }
 
     function getMergedProducts() {
+      // ⚡ 한 번의 화면 그리기에서 여러 번 불려도 cprod/cfg JSON.parse·병합·정렬을 반복하지 않도록 캐시합니다
+      //  · 상품·설정·순서·삭제표시·관리자 상태가 바뀌면 invalidateMergedProductsCache() 로 즉시 비워집니다
+      let _cacheSig = "";
+      try {
+        _cacheSig = (adminUnlocked ? "A" : "U") + "|" + _mergedProductsRev + "|" + localStorage.length + "|" + Object.keys(window.__ordProdCache || {}).length + "|" + Object.keys(window.__ordMemKV || {}).length;
+      } catch (_) {}
+      if (_mergedProductsCache && _cacheSig && _mergedProductsCache.sig === _cacheSig) return _mergedProductsCache.list;
       const rawCombined = [...loadCustomProducts(), ...PRODUCTS].filter(p => !localStorage.getItem("ord_del_" + p.id));
       const savedOrder = getSavedProdOrder();
       let combined = rawCombined;
@@ -8718,8 +8743,9 @@
       });
       // 🔒 관리자 전용 상품(🗓️ 예약방 · 🔧 부품 · 📦 입고예정)은 비관리자일 때 목록·검색·공유·음성·장바구니
       //    어느 경로에도 상품 데이터 자체가 들어가지 않게 여기서 통째로 걸러냅니다 (앞자리 · 모양 · 가격 모두 노출 차단)
-      if (!adminUnlocked) return mergedList.filter(p => !isAdminOnlyProd(p));
-      return mergedList;
+      const _mergedOut = adminUnlocked ? mergedList : mergedList.filter(p => !isAdminOnlyProd(p));
+      if (_cacheSig) _mergedProductsCache = { sig: _cacheSig, list: _mergedOut };
+      return _mergedOut;
     }
 
     // 재고 제한 수량 (null = 무한 판매)
@@ -9072,6 +9098,7 @@
       const entries = {};
       (pairs || []).forEach(p => { doSet.call(localStorage, p[0], p[1]); entries[p[0]] = String(p[1]); });
       (removes || []).forEach(k => { doRem.call(localStorage, k); entries[k] = null; });
+      try { invalidateMergedProductsCache(); } catch (_) {}
       if (typeof window.pushOrderKV === "function" && Object.keys(entries).length) window.pushOrderKV(entries);
     }
     function markOrdersDeleted(ids) {
@@ -16880,9 +16907,6 @@
           try { clearTimeout(_marketLinkTimer); _marketLinkTimer = null; } catch (_) {}
           syncAdminTabVisibility();
           applyAdminBackdrop();
-          // 🔒 관리자 전용 상품(예약방·부품·입고예정·투표)을 서버(ORDER_ADMIN)에서 받아옵니다
-          try { await window.pullOrderMeta(); } catch (_) {}
-          try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} // 상품 사진 글자 인식 미리 준비
           try {
             ensureAudioCtx(); // 방금 누른 클릭으로 알림음이 바로 울리게
             if (_audioCtx && _audioCtx.state === "suspended") _audioCtx.resume().then(() => { try { refreshAlertBadge(); } catch (_) {} });
@@ -16890,15 +16914,28 @@
               Notification.requestPermission().then(() => { try { refreshAlertBadge(); } catch (_) {} });
             }
           } catch (_) {}
+          // ⚡ 화면 전환을 막지 않도록 관리자 화면을 먼저 바로 그리고, 서버 데이터는 뒤에서 받아 옵니다
+          //    (Tesseract 사진 글자 인식 사전 준비는 ➕ 상품 올리기 탭을 실제로 열 때만 — renderAdminTab 안에서 호출)
           showToast("관리자 모드 · 주문 목록과 거래처 DB를 불러오는 중...");
-          try { await window.pullOrders(); } catch (_) {}
-          // 📒 거래처 DB(3,947건)는 여기(관리자 잠금 해제)에서 한 번만 불러옵니다
-          try { await loadClientDB(); } catch (_) {}
           startOrderWatch();
           render();
+          (async function () {
+            // 🔒 관리자 전용 상품(예약방·부품·입고예정·투표) · 주문 · 거래처 DB(3,947건)를 서로 기다리지 않고 함께 받아 옵니다
+            try {
+              await Promise.all([
+                Promise.resolve(window.pullOrderMeta()).catch(function () {}),
+                Promise.resolve(window.pullOrders()).catch(function () {}),
+                Promise.resolve(loadClientDB()).catch(function () {})
+              ]);
+            } catch (_) {}
+            if (adminUnlocked && activeTab === "admin" && !(window.adminUploadFormBusy && window.adminUploadFormBusy())) { try { render(); } catch (_) {} }
+          })();
         };
         return;
       }
+
+      // 📋 ➕ 상품 올리기 탭을 실제로 열 때만 Tesseract(사진 글자 인식)를 미리 내려받아 둡니다
+      if (adminSubTab === "upload") { try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} }
 
       // 관리자 화면이 열려 있는데 거래처 DB가 없으면 한 번만 불러옵니다 (손님 화면은 건드리지 않음)
       if (!CLIENT_DB.loaded && !CLIENT_DB.loading && !CLIENT_DB.tried) {
@@ -17114,6 +17151,8 @@
         });
         if (missingGst.length && typeof ordBulkWrite === "function") ordBulkWrite(missingGst, []);
       } catch (_) {}
+      let ordersHtml = "";
+      if (adminSubTab === "orders") {
       // 📅 일별 주문 합계 (취소 주문 제외)
       const missingZipOrders = activeOrders.filter(o => o && o.addr && String(o.addr.addr || "").trim() && !confirmedZipOfAddr(o.ordererPhone || (o.addr && o.addr.phone) || "", o.addr));
       const dailySummaryMap = {};
@@ -17155,7 +17194,7 @@
       ` : "";
       selectedOrdIds = new Set(Array.from(selectedOrdIds).filter(id => orders.some(o => o.id === id)));
       const allFilteredSelected = filteredOrders.length > 0 && filteredOrders.every(o => selectedOrdIds.has(o.id));
-      let ordersHtml = `
+      ordersHtml = `
         <div class="card-box">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
             <h2 style="margin:0;">🧾 접수된 주문 내역</h2>
@@ -17378,7 +17417,10 @@
         }
       }
       ordersHtml += `</div>`;
+      }
 
+      let uploadHtml = "";
+      if (adminSubTab === "upload") {
       // ➕ 상품 올리기 (기존 상품 가격·재고 관리)
       // 📂 카테고리 분류 필터 — 손님 하단 탭과 같은 PROD_CATEGORIES·normalizeProdCategory 기준을 그대로 재사용
       const ADMIN_PCAT_LABEL = { "부품": "🔧 부품", "입고예정": "📦 입고예정", "예약방": "🗓️ 시장조사" };
@@ -17398,7 +17440,7 @@
         const on = (adminPcatCur === c);
         return `<button type="button" class="admin-pcat-chip${on ? " active" : ""}" data-admin-pcat-chip="${escapeHtml(c)}" aria-pressed="${on ? "true" : "false"}" title="${escapeHtml(lbl)} ${adminPcatCounts[c] || 0}개"><span class="lbl">${escapeHtml(lbl)}</span><span class="cnt">(${adminPcatCounts[c] || 0})</span></button>`;
       };
-      let uploadHtml = `
+      uploadHtml = `
         <div class="card-box">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
             <h2 style="margin:0;">💰 상품별 묶음단위 · 개당가격 설정</h2>
@@ -17515,11 +17557,14 @@
           </div>
         `;
       });
-      const bankInfo = loadBank();
       uploadHtml += `</div></div>`;
+      }
 
       // ⚙️ 셋팅 탭: 입금 계좌 · 새 주문 알림을 한곳에 모았습니다 (기능은 그대로)
-      let settingsHtml = `
+      let settingsHtml = "";
+      if (adminSubTab === "settings") {
+      const bankInfo = loadBank();
+      settingsHtml = `
         <div class="card-box">
           <h2>🏦 입금 계좌번호</h2>
           <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:8px;">주문서(접수완료) 아래 <b>📋 계좌번호 복사</b> 버튼에 쓰입니다 · 영수증 그림에는 안 들어갑니다</div>
@@ -17530,7 +17575,9 @@
           <div class="field"><label style="font-size:18px;font-weight:900;letter-spacing:0.3px;color:#0f172a;">계좌번호</label><input id="bankAccIn" style="font-size:18px;font-weight:900;letter-spacing:0.3px;" value="${escapeHtml(bankInfo.account || "")}" placeholder="예: 123-456-789012" /></div>
           <button type="button" class="btn btn-primary" style="width:100%;" id="saveBankBtn">계좌번호 저장</button>
         </div>`;
+      }
 
+      if (adminSubTab === "ledger") {
       // 📒 거래처 자동 매칭 현황 (접수된 주문 기준: 수동 저장 → 1건 자동 → 중복 선택 → 미매칭)
       let ccAuto = 0, ccManual = 0, ccDup = 0, ccNone = 0, ccUnlinked = 0;
       const ccRows = activeOrders.map(function (o) {
@@ -17572,12 +17619,15 @@
           ${ccUnlinked ? `<div style="font-size:11px;color:#b91c1c;font-weight:800;margin-bottom:4px;">🚫 매칭 끊김 ${ccUnlinked}건 (전체에서 확인 가능)</div>` : ""}
           ${ccFilteredRows.length ? ccFilteredRows.map(function (r) { return ledgerMatchRowHtml(r.o, r.m); }).join("") : `<div style="font-size:12px;color:#64748b;padding:6px 0;">이 조건에 해당하는 주문이 없어요.</div>`}
         </div>`;
+      }
 
       // 📒 거래처 DB (한곳에서 검색·추가·수정 → settings/clients 에 바로 저장)
+      let ccDbHtml = "";
+      if (adminSubTab === "bizcert") {
       const ccDbHead = !CLIENT_DB.loaded
         ? (CLIENT_DB.loading ? "⏳ 불러오는 중…" : (CLIENT_DB.error ? "⚠️ " + escapeHtml(CLIENT_DB.error) : "⏳ 거래처 DB를 아직 불러오지 않았어요"))
         : `📄 <b>DB 거래처</b> ${CLIENT_DB.source === "cache" ? "(이 기기 캐시)" : "· Supabase"} · 메모리 ${CLIENT_DB.list.length.toLocaleString("ko-KR")}건`;
-      const ccDbHtml = `
+      ccDbHtml = `
         <div class="card-box" style="border-color:#fcd34d;background:#fffbeb;">
           <h2 style="margin-top:0;color:#92400e;">📒 거래처 DB (${(CLIENT_DB.count || CLIENT_DB.list.length || 0).toLocaleString("ko-KR")}건)</h2>
           <div style="font-size:11.5px;color:#92400e;line-height:1.5;margin-bottom:8px;">${ccDbHead}</div>
@@ -17623,10 +17673,13 @@
             </div>
           </div>
         </div>`;
+      }
       // 📒 거래처 DB(검색·신규 추가·캡처 인식)는 📄 사업자등록증 탭으로 옮겼습니다 (장부·송장에는 CSV 만)
 
       // 🗑️ 삭제 복구 탭 (접수 목록에서 뺀 카드 · 삭제한 주문만 모아서 보여 줍니다)
-      const trashHtml = `
+      let trashHtml = "";
+      if (adminSubTab === "trash") {
+      trashHtml = `
         <div class="card-box" style="border-color:#fecaca;background:#fff1f2;">
           <h2 style="margin-top:0;color:#991b1b;">🗑️ 삭제 복구 (${deletedRows.length}건)</h2>
           ${deletedRows.length ? `
@@ -17655,8 +17708,10 @@
         <div class="card-box" style="background:#fff7ed;border-color:#fdba74;">
           <div style="font-size:12px;color:#9a3412;line-height:1.6;">· 🗑️ 삭제는 주문을 <b>이 관리자 화면과 CSV에서만</b> 숨깁니다(손님 주문내역은 그대로).<br>· 숨긴 주문은 여기 모이고, 누르면 바로 되살아납니다.<br>· <b>🗑️ 영구삭제</b>는 이 목록에서까지 완전히 지우며 <b>되살릴 수 없습니다</b> (PC·폰·미니앱 모두 적용).</div>
         </div>`;
+      }
 
       // 🔔 새 주문 알림 카드 — ⚙️ 셋팅 탭으로 옮겼습니다
+      if (adminSubTab === "settings") {
       const alertHtml = `
         <div class="card-box" style="text-align:center;">
           <h2 style="margin-bottom:6px;">🔔 새 주문 알림</h2>
@@ -17672,8 +17727,11 @@
           <button type="button" class="btn" style="width:100%;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;" id="fbCheckBtn">연결 확인</button>
           <div id="fbCheckOut" style="font-size:12px;color:#475569;margin-top:8px;line-height:1.5;"></div>
         </div>`;
+      }
       // 👁️ 방문자 조회 탭 화면
-      const visitorsHtml = `
+      let visitorsHtml = "";
+      if (adminSubTab === "visitors") {
+      visitorsHtml = `
         <div class="card-box">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
             <h2 style="margin:0;">👁️ 웹 실시간 방문자수 조회</h2>
@@ -17810,6 +17868,7 @@
           </div>
         </div>
       `;
+      }
 
       const html = (adminSubTab === "ledger") ? ledgerHtml
         : (adminSubTab === "trash") ? trashHtml
@@ -21802,8 +21861,7 @@
         } catch (_) {}
       }
       else if (tab === "history" && typeof window.__trackOrdStep === "function") window.__trackOrdStep("주문내역");
-      // 📋 관리자 탭을 열면 상품 사진 글자 인식(Tesseract)을 미리 준비해 둡니다 (웹)
-      if (tab === "admin") { try { if (window.preloadProdOcr) window.preloadProdOcr(); } catch (_) {} }
+      // 📋 관리자 탭을 열 때는 Tesseract 를 미리 받지 않습니다 — ➕ 상품 올리기 탭을 실제로 열 때만 준비합니다
       // 📍 배송지 탭을 열면 서버의 최신 배송지를 조용히 받아 옵니다 (관리자 수정·다른 기기 변경 반영)
       if (tab === "address") {
         if (!_addrFromOrderModal) { _addrFormOpen = false; editingAddrId = null; }
@@ -30656,7 +30714,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261228-7";
+      const APP_BUILD_VER = "20261228-8";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();

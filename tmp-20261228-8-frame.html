@@ -11,9 +11,11 @@
   var W = Number(q.get('w') || 390);
   var H = Number(q.get('h') || 844);
   var LAT = Number(q.get('lat') || 0);
+  var BEFORE = (q.get('v') === 'before');
   var f = document.getElementById('mockFrame');
   f.style.width = W + 'px'; f.style.height = H + 'px';
-  f.src = (MODE === 'login' ? './tmp-20261228-8-mock-login.html' : './tmp-20261228-8-mock-order.html') + '?cb=' + Date.now() + '&lat=' + LAT;
+  var _base = BEFORE ? './tmp-20261228-8-before-mock-' : './tmp-20261228-8-mock-';
+  f.src = _base + (MODE === 'login' ? 'login.html' : 'order.html') + '?cb=' + Date.now() + '&lat=' + LAT;
   window.__mode = MODE; window.__w = W; window.__h = H; window.__lat = LAT;
   function fw(){ return f.contentWindow; }
   function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
