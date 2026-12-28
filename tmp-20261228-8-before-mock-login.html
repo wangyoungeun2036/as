@@ -69,7 +69,7 @@
     if (url.indexOf("/storage/v1/object/public/") >= 0) {
       try { return _origFetch(url, opt); } catch (_) { return Promise.reject(new Error("img fetch fail")); }
     }
-    if (url.indexOf("version.json") >= 0) return _mockJson({ v: "20261228-8" });
+    if (url.indexOf("version.json") >= 0) return _mockJson({ v: "20261228-7" });
     var bodyStr = (opt && opt.body) ? String(opt.body) : "";
     window.__REQ_LOG.push({ t: Math.round(performance.now()), url: url, body: bodyStr.slice(0, 120) });
     var body = {};
