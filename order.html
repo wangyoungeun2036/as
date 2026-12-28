@@ -9233,9 +9233,13 @@
         ctx.textAlign = "left";
         y += itemPriceLineH;
         // 🏷️ 상품 내역 아래에 상품코드 바코드 (실제 리더기에서 읽히는 Code 128)
+        // 🏷️ 지그재그 배치: 첫 번째(0·2·4…) 품목은 왼쪽, 두 번째(1·3·5…) 품목은 오른쪽 정렬 — 리더기로 읽기 편하게
+        //   · 바코드 흰 바탕(좌우 조용한 여백 10모듈 포함) 폭 그대로, 왼쪽은 pad / 오른쪽은 W-pad 에 맞춥니다 (굵기·높이·대비 그대로)
         if (barValue && barModW) {
           y += BARCODE_TOP_GAP;
-          drawCode128(ctx, barValue, pad, y, barModW, BARCODE_H);
+          const barBlockW = (code128Modules(barValue).length + 20) * barModW;
+          const barX = (itemIdx % 2 === 1) ? (W - pad - barBlockW) : pad;
+          drawCode128(ctx, barValue, barX, y, barModW, BARCODE_H);
           y += BARCODE_H + BARCODE_BOTTOM_GAP;
         }
         // 관리자 영수증에는 상품 사이마다 얇은 구분선 표시
@@ -28349,7 +28353,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261228-1";
+      const APP_BUILD_VER = "20261228-2";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
