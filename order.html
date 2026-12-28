@@ -23285,6 +23285,53 @@
       if (modal) modal.onclick = (ev) => { if (ev.target === modal) closeMyOrdDelConfirm(); };
     })();
 
+    // 🔁 내 주문내역 → 다시 담기: 주문 당시 품목을 현재 라이브 상품 목록에서 찾아(상품 id 우선, 없으면 상품코드 일치)
+    //  · 삭제·품절(재고 0 포함)·가격 문의(0원)·관리자 전용(부품·입고예정·예약방)·변환 대기 상품은 제외하고 셉니다
+    //  · 담을 수 있는 상품만 현재 판매가 기준으로 cart(장바구니)에 더해 넣습니다 (이미 담긴 수량과 합산, 재고 초과 방지)
+    function reorderFromOrder(o) {
+      const prods = (typeof getMergedProducts === "function") ? getMergedProducts() : [];
+      const byId = new Map();
+      const byCode = new Map();
+      prods.forEach(p => {
+        if (!p) return;
+        byId.set(String(p.id), p);
+        const c = String(p.code || "").trim();
+        if (c && !byCode.has(c)) byCode.set(c, p);
+      });
+      ensureCartNotExpired(false);
+      let added = 0, excluded = 0, priceChanged = 0;
+      const items = (o && Array.isArray(o.items)) ? o.items : [];
+      items.forEach(it => {
+        if (!it) { excluded++; return; }
+        const idKey = String(it.id || "").trim();
+        const codeKey = String(it.code || "").trim();
+        let p = idKey ? byId.get(idKey) : null;
+        if (!p && codeKey) p = byCode.get(codeKey) || null;
+        if (!p) { excluded++; return; } // 삭제됐거나 현재 목록에 없음
+        if (isAdminOnlyProd(p) || isPendingProd(p) || isProdSoldOut(p) || !(Number(p.price) > 0)) { excluded++; return; }
+        const qty = Math.max(0, Math.round(Number(it.qty) || 0));
+        if (!(qty > 0)) { excluded++; return; }
+        const minStep = (Number(p.stepQty) > 0) ? Number(p.stepQty) : 1;
+        const baseMin = (Number(p.halfBoxQty) > 0) ? Number(p.halfBoxQty) : minStep;
+        const hasStockLimit = (p.stock !== null && p.stock !== undefined && p.stock !== "");
+        const stockNum = hasStockLimit ? Math.max(0, Number(p.stock) || 0) : null;
+        const cur = Number(cart[p.id] || 0) || 0;
+        // 처음 담을 때는 기존 +수량 버튼과 같이 최소수량(baseMin) 이상으로 담고, 이미 담긴 상품이면 수량을 더합니다
+        let next = cur === 0 ? Math.max(baseMin, qty) : cur + qty;
+        if (hasStockLimit) {
+          while (next > 0 && calcProdBonus(p, next).totalQty > stockNum) next = Math.max(0, next - minStep);
+          if (next < baseMin) next = 0;
+        }
+        if (next <= cur) { excluded++; return; } // 재고가 모자라 더 담을 수 없음
+        cart[p.id] = next;
+        added++;
+        const rawPrice = it.price;
+        const hasOldPrice = !(rawPrice === undefined || rawPrice === null || String(rawPrice).trim() === "");
+        if (hasOldPrice && Number(rawPrice) !== Number(p.price)) priceChanged++;
+      });
+      return { added: added, excluded: excluded, priceChanged: priceChanged };
+    }
+
     function renderHistoryTab() {
       const addrs = loadAddrs();
       const myPhones = new Set(addrs.map(a => String(a.phone || "").replace(/\D/g, "")).filter(Boolean));
@@ -23397,6 +23444,7 @@
                 ${(!o.canceled && !o.done) ? (printCountOf(o) === 0
                   ? `<div style="flex:1 1 100%;display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:2px;"><button type="button" data-cust-cancel="${escapeHtml(o.id)}" style="width:50%;min-width:140px;padding:6px 10px;border-radius:9px;font-size:12.5px;font-weight:900;border:1.5px solid #fca5a5;background:#fff1f2;color:#b91c1c;cursor:pointer;">❌ 주문취소하기</button><div style="text-align:center;font-size:11px;font-weight:700;color:#64748b;">관리자 확인전 주문서에 한해서 취소가능합니다</div></div>`
                   : `<div style="flex:1 1 100%;text-align:center;font-size:11.5px;font-weight:800;color:#64748b;padding:5px 8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">🖨️ 인쇄가 진행돼 취소할 수 없어요 (매장에 문의해 주세요)</div>`) : ""}
+                <button type="button" data-myord-reorder="${escapeHtml(o.id)}" style="flex:1 1 100%;display:block;width:100%;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:900;letter-spacing:-0.01em;border:1.5px solid #cbd5e1;background:#f8fafc;color:#0f172a;cursor:pointer;">🔁 다시 담기</button>
               </div>
             </div>
           `;
@@ -23556,6 +23604,27 @@
           const oid = btn.getAttribute("data-cust-receipt");
           const target = loadOrders().find(x => x.id === oid);
           if (target) openReceiptModal(target, true);
+        };
+      });
+      document.querySelectorAll("[data-myord-reorder]").forEach(btn => {
+        btn.onclick = () => {
+          const oid = String(btn.getAttribute("data-myord-reorder") || "").trim();
+          const target = myOrders.find(x => x && String(x.id) === oid);
+          if (!target) return;
+          let r = { added: 0, excluded: 0, priceChanged: 0 };
+          try { r = reorderFromOrder(target); } catch (_) { r = { added: 0, excluded: 0, priceChanged: 0 }; }
+          if (r.added > 0) {
+            try { saveCartToStorage(true); } catch (_) {} // 30분 보관 타이머도 새로 시작
+            let msg = r.added + "건 다시 담았어요";
+            if (r.excluded > 0) msg += " · " + r.excluded + "건 품절·제외";
+            if (r.priceChanged > 0) msg += " · 가격 변동 " + r.priceChanged + "건";
+            switchTab("order");
+            try { updateCartBar(); } catch (_) {}
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            showToast(msg, 3200);
+          } else {
+            showToast("담을 수 있는 상품이 없어요 (모두 품절·종료)", 3000);
+          }
         };
       });
     }
@@ -28280,7 +28349,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261227-4";
+      const APP_BUILD_VER = "20261228-1";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
