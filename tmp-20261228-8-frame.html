@@ -1,0 +1,168 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>20261228-8 성능 측정 프레임</title>
+<style>html,body{margin:0;padding:0;background:#e2e8f0;font-family:sans-serif;}
+#wrap{position:relative;}
+#mockFrame{display:block;border:0;background:#fff;}</style></head>
+<body>
+<div id="wrap"><iframe id="mockFrame" src=""></iframe></div>
+<script>
+(function(){
+  var q = new URLSearchParams(location.search);
+  var MODE = q.get('mock') === 'login' ? 'login' : 'order';
+  var W = Number(q.get('w') || 390);
+  var H = Number(q.get('h') || 844);
+  var LAT = Number(q.get('lat') || 0);
+  var f = document.getElementById('mockFrame');
+  f.style.width = W + 'px'; f.style.height = H + 'px';
+  f.src = (MODE === 'login' ? './tmp-20261228-8-mock-login.html' : './tmp-20261228-8-mock-order.html') + '?cb=' + Date.now() + '&lat=' + LAT;
+  window.__mode = MODE; window.__w = W; window.__h = H; window.__lat = LAT;
+  function fw(){ return f.contentWindow; }
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  window.__waitReady = async function(maxMs){
+    var t0 = Date.now(), last = null;
+    while (Date.now() - t0 < (maxMs || 20000)) {
+      try {
+        var w = fw(), d = w.document;
+        if (w && d && d.readyState === 'complete' && typeof w.switchTab === 'function' && typeof w.getMergedProducts === 'function') {
+          var root = d.getElementById('mainRoot');
+          var hasContent = root && root.innerHTML.trim().length > 400;
+          var tiles = d.querySelectorAll('[data-grid-tile]').length;
+          var adminUi = d.getElementById('adminSubTabs') && d.getElementById('adminSubTabs').children.length > 0;
+          var loginUi = !!d.getElementById('adminPwIn');
+          last = { tiles: tiles, adminUi: adminUi, loginUi: loginUi, hasContent: hasContent, activeTab: (w.sessionStorage.getItem('ord_active_tab') || '') };
+          if (hasContent && (tiles > 0 || adminUi || (MODE === 'login' && loginUi))) {
+            await sleep(700);
+            return last;
+          }
+        }
+      } catch (e) { last = { err: String(e) }; }
+      await sleep(150);
+    }
+    return last;
+  };
+  window.__installProf = function(){
+    var w = fw();
+    if (w.__PROF && w.__PROF.installed) { w.__PROF_RESET(); return true; }
+    var P = w.__PROF = { installed: true, counts: {}, ms: {}, events: [], mergedCalls: 0, mergedMs: 0, renderMerged: {} };
+    w.__PROF_RESET = function(){ P.counts = {}; P.ms = {}; P.events = []; P.mergedCalls = 0; P.mergedMs = 0; };
+    var names = ['render','renderOrderTab','renderAddressTab','renderAdminTab','renderBizTab','renderHistoryTab','getMergedProducts','pullOrderMeta','pullOrders','loadClientDB','refreshMyAddrsFromServer','refreshHistoryFab','refreshPendingBadge','updateCartBar','updateSearchFab'];
+    names.forEach(function(n){
+      var orig = w[n];
+      if (typeof orig !== 'function') return;
+      w[n] = function(){
+        var t0 = performance.now();
+        var argThis = this, arg = arguments;
+        if (n === 'getMergedProducts') {
+          P.mergedCalls++;
+          var r0 = orig.apply(argThis, arg);
+          var d0 = performance.now() - t0;
+          P.mergedMs += d0;
+          P.counts[n] = (P.counts[n] || 0) + 1;
+          P.ms[n] = (P.ms[n] || 0) + d0;
+          P.events.push({ n: n, t: t0, d: d0 });
+          return r0;
+        }
+        var res = orig.apply(argThis, arg);
+        var d = performance.now() - t0;
+        P.counts[n] = (P.counts[n] || 0) + 1;
+        P.ms[n] = (P.ms[n] || 0) + d;
+        P.events.push({ n: n, t: t0, d: d });
+        if (res && typeof res.then === 'function') {
+          var tStart = t0;
+          res.then(function(){ P.events.push({ n: n + ':resolved', t: performance.now(), d: performance.now() - tStart }); }, function(){});
+        }
+        return res;
+      };
+    });
+    return true;
+  };
+  function snap(P){
+    var ms = {};
+    Object.keys(P.ms).forEach(function(k){ ms[k] = +P.ms[k].toFixed(1); });
+    return { counts: Object.assign({}, P.counts), ms: ms, mergedCalls: P.mergedCalls, mergedMs: +P.mergedMs.toFixed(1) };
+  }
+  function frame2(){ return new Promise(function(r){ requestAnimationFrame(function(){ requestAnimationFrame(function(){ r(); }); }); }); }
+  window.__profileTabs = async function(){
+    var w = fw(), d = w.document, P = w.__PROF;
+    function clickTab(tab){
+      var btn = d.querySelector('.tab-btn[data-tab="' + tab + '"]');
+      if (!btn) return null;
+      w.__PROF_RESET();
+      var t0 = performance.now();
+      btn.click();
+      return { t0: t0, sync: performance.now() - t0 };
+    }
+    async function run(from, tab, extraWait){
+      var c = clickTab(tab);
+      if (!c) return { from: from, to: tab, error: 'no button' };
+      var syncMs = c.sync;
+      await frame2();
+      var paintMs = performance.now() - c.t0;
+      await sleep(extraWait || 60);
+      var settledMs = performance.now() - c.t0;
+      var s = snap(P);
+      s.from = from; s.to = tab; s.syncMs = +syncMs.toFixed(1); s.paintMs = +paintMs.toFixed(1); s.settledMs = +settledMs.toFixed(1);
+      return s;
+    }
+    var out = [];
+    out.push(await run('order', 'address', 150));
+    out.push(await run('address', 'order', 150));
+    out.push(await run('order', 'admin', 150));
+    out.push(await run('admin', 'order', 150));
+    return out;
+  };
+  window.__profileLogin = async function(){
+    var w = fw(), d = w.document, P = w.__PROF;
+    var pwEl = d.getElementById('adminPwIn');
+    var btn = d.getElementById('unlockAdminBtn');
+    if (!pwEl || !btn) return { error: 'login ui missing' };
+    w.__PROF_RESET();
+    pwEl.value = 'mockpw';
+    var t0 = performance.now();
+    btn.click();
+    var uiAt = null, subAt = null, settleAt = null;
+    for (var i = 0; i < 400; i++) {
+      await new Promise(function(r){ setTimeout(r, 10); });
+      var now = performance.now();
+      var sub = d.getElementById('adminSubTabs');
+      if (!subAt && sub && sub.children.length > 0) subAt = now - t0;
+      if (!uiAt && d.querySelector('#mainRoot .admin-prod-card') === null && d.getElementById('adminSubTabs') && d.getElementById('adminSubTabs').children.length > 0 && !d.getElementById('unlockAdminBtn')) uiAt = now - t0;
+      if (!settleAt && uiAt && P.counts['loadClientDB'] && P.events.some(function(e){ return e.n === 'loadClientDB:resolved'; }) && P.events.some(function(e){ return e.n === 'render' && e.t - t0 >= uiAt; })) { settleAt = now - t0; break; }
+      if (now - t0 > 6000) break;
+    }
+    await sleep(300);
+    var ev = P.events.map(function(e){ return { n: e.n, at: +(e.t - t0).toFixed(1), ms: +e.d.toFixed(1) }; });
+    var reqs = (w.__REQ_LOG || []).filter(function(r){ return r.t >= t0 - 20; }).map(function(r){ return { at: +(r.t - t0).toFixed(1), url: String(r.url).replace('https://yvzxpfmymtiartxdqgam.supabase.co', '') }; });
+    return {
+      msToAdminSubTabs: subAt === null ? null : +subAt.toFixed(1),
+      msToAdminUi: uiAt === null ? null : +uiAt.toFixed(1),
+      msToSettled: settleAt === null ? null : +settleAt.toFixed(1),
+      snapshot: snap(P),
+      events: ev,
+      reqs: reqs,
+      adminUnlockedNow: !!w.sessionStorage.getItem('ord_admin_pw'),
+      errs: (w.__ERRS || []).slice(), consoleErrs: (w.__CONSOLE_ERRS || []).slice()
+    };
+  };
+  window.__errors = function(){
+    var w = fw();
+    return { errs: (w.__ERRS || []).slice(), consoleErrs: (w.__CONSOLE_ERRS || []).slice() };
+  };
+  window.__info = function(){
+    var w = fw(), d = w.document;
+    return {
+      activeTab: w.sessionStorage.getItem('ord_active_tab'),
+      tiles: d.querySelectorAll('[data-grid-tile]').length,
+      adminCards: d.querySelectorAll('.admin-prod-card').length,
+      addrItems: d.querySelectorAll('.addr-item').length,
+      adminSubTabs: !!d.getElementById('adminSubTabs'),
+      toast: (d.getElementById('toast') || {}).textContent || ''
+    };
+  };
+  window.__call = function(name){
+    var w = fw();
+    var args = Array.prototype.slice.call(arguments, 1);
+    try { return w[name].apply(w, args); } catch (e) { return { error: String(e) }; }
+  };
+})();
+</script>
+</body></html>
