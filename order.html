@@ -2150,6 +2150,26 @@
       key: "sb_publishable_tuRwGyCdpP1eTYB1Tdf_FQ_kL82ltS0"
     };
     window.__lastMediaUploadError = "";
+    // 🔒 사진 저장소 업로드표 — 관리자 비밀번호로 서버에서 받은 표(12시간)가 있어야 prod/ 에 올릴 수 있습니다
+    async function __getMediaTicket(forceNew) {
+      try {
+        if (!forceNew) {
+          const c = JSON.parse(sessionStorage.getItem("ord_media_tk") || "null");
+          if (c && c.tok && Number(c.until) > Date.now() + 60000) return c.tok;
+        }
+        const pw = sessionStorage.getItem("ord_admin_pw") || "";
+        if (!pw) return "";
+        const r = await fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/media_upload_ticket", {
+          method: "POST",
+          headers: { "apikey": SUPABASE_CONFIG.key, "Authorization": "Bearer " + SUPABASE_CONFIG.key, "Content-Type": "application/json" },
+          body: JSON.stringify({ p_pw: pw })
+        });
+        const j = r.ok ? await r.json() : null;
+        if (!j || !j.ok || !j.tok) return "";
+        sessionStorage.setItem("ord_media_tk", JSON.stringify({ tok: j.tok, until: Date.now() + 11 * 3600 * 1000 }));
+        return j.tok;
+      } catch (_) { return ""; }
+    }
     window.__uploadToMediaStorage = async function(dataUrlOrBlob, folder, customName) {
       window.__lastMediaUploadError = "";
       try {
@@ -2174,8 +2194,10 @@
         const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : mime.includes("mp4") ? "mp4" : mime.includes("webm") ? "webm" : "jpg";
         const safeFolder = String(folder || "misc").replace(/[^a-zA-Z0-9_\-]/g, "");
         const fname = (customName ? String(customName).replace(/[^a-zA-Z0-9_\-]/g, "") : (Date.now() + "_" + Math.random().toString(36).slice(2, 7))) + "." + ext;
-        const objPath = safeFolder + "/" + fname;
-        const res = await fetch(SUPABASE_CONFIG.url + "/storage/v1/object/media/" + objPath, {
+        let tk = await __getMediaTicket(false);
+        if (!tk) { window.__lastMediaUploadError = "관리자 로그인이 필요해요 (사진 업로드표 없음)"; return null; }
+        let objPath = safeFolder + "/" + tk + "/" + fname;
+        const doUp = () => fetch(SUPABASE_CONFIG.url + "/storage/v1/object/media/" + objPath, {
           method: "POST",
           headers: {
             "apikey": SUPABASE_CONFIG.key,
@@ -2185,6 +2207,12 @@
           },
           body: blob
         });
+        let res = await doUp();
+        if (!res.ok && (res.status === 400 || res.status === 401 || res.status === 403)) {
+          // 표가 만료됐을 수 있어 한 번만 새로 받아 다시 올립니다
+          const tk2 = await __getMediaTicket(true);
+          if (tk2 && tk2 !== tk) { tk = tk2; objPath = safeFolder + "/" + tk + "/" + fname; res = await doUp(); }
+        }
         if (!res.ok) {
           let t = "";
           try { t = await res.text(); } catch (_2) {}
@@ -30749,7 +30777,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-2";
+      const APP_BUILD_VER = "20261229-3";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();

@@ -4785,7 +4785,19 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           const sbKey = "sb_publishable_tuRwGyCdpP1eTYB1Tdf_FQ_kL82ltS0";
           const mime = f.type || "video/mp4";
           const ext = mime.includes("webm") ? "webm" : (mime.includes("quicktime") || (f.name || "").toLowerCase().endsWith(".mov") ? "mov" : "mp4");
-          const objPath = "as-video/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "." + ext;
+          // 🔒 사진·영상 저장소 업로드표 (관리자 비밀번호로 서버에서 받음, 12시간)
+          let vTk = "";
+          try {
+            const c = JSON.parse(sessionStorage.getItem("as_media_tk") || "null");
+            if (c && c.tok && Number(c.until) > Date.now() + 60000) vTk = c.tok;
+            if (!vTk) {
+              const pw = sessionStorage.getItem("as_admin_pw") || "";
+              const tr = await fetch(sbUrl + "/rest/v1/rpc/media_upload_ticket", { method: "POST", headers: { "apikey": sbKey, "Authorization": "Bearer " + sbKey, "Content-Type": "application/json" }, body: JSON.stringify({ p_pw: pw }) });
+              const tj = tr.ok ? await tr.json() : null;
+              if (tj && tj.ok && tj.tok) { vTk = tj.tok; sessionStorage.setItem("as_media_tk", JSON.stringify({ tok: vTk, until: Date.now() + 11 * 3600 * 1000 })); }
+            }
+          } catch (_) {}
+          const objPath = "as-video/" + (vTk ? vTk + "/" : "") + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "." + ext;
           const res = await fetch(sbUrl + "/storage/v1/object/media/" + objPath, {
             method: "POST",
             headers: { "apikey": sbKey, "Authorization": "Bearer " + sbKey, "Content-Type": mime, "x-upsert": "true" },
@@ -5215,7 +5227,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261225-1";
+      const AS_BUILD_VER = "20261229-1";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
