@@ -3212,7 +3212,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
 
     async function _asInqUploadMedia(blobOrFile, folder, mime, ext) {
       const sbUrl = SUPABASE_CONFIG.url;
-      const sbKey = SUPABASE_CONFIG.anonKey;
+      const sbKey = SUPABASE_CONFIG.key;
       const objPath = folder + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "." + ext;
       const res = await fetch(sbUrl + "/storage/v1/object/media/" + objPath, {
         method: "POST",
@@ -3225,7 +3225,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
 
     async function _asInqDeleteMediaUrls(urls) {
       const sbUrl = SUPABASE_CONFIG.url;
-      const sbKey = SUPABASE_CONFIG.anonKey;
+      const sbKey = SUPABASE_CONFIG.key;
       const prefix = sbUrl + "/storage/v1/object/public/media/";
       for (const u of (urls || [])) {
         const s = String(u || "");
@@ -3244,8 +3244,8 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
       const res = await fetch(SUPABASE_CONFIG.url + "/rest/v1/rpc/" + fn, {
         method: "POST",
         headers: {
-          "apikey": SUPABASE_CONFIG.anonKey,
-          "Authorization": "Bearer " + SUPABASE_CONFIG.anonKey,
+          "apikey": SUPABASE_CONFIG.key,
+          "Authorization": "Bearer " + SUPABASE_CONFIG.key,
           "Content-Type": "application/json"
         },
         body: JSON.stringify(body || {})
@@ -5227,7 +5227,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261229-1";
+      const AS_BUILD_VER = "20261229-2";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
