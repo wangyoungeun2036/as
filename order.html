@@ -1524,7 +1524,10 @@
         <button type="button" id="zbApplyCloseBtn" style="width:100%;margin-top:10px;padding:9px;border:0;border-radius:9px;background:#1d4ed8;color:#fff;font-size:13px;font-weight:900;cursor:pointer;">✅ 수정 적용하고 돌아가기</button>
       </div>
     </div>
-    <button type="button" id="zoomSaveBtn" style="display:none;margin-top:11px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid #93c5fd;background:#fff;color:#1d4ed8;font-size:13.5px;font-weight:900;cursor:pointer;">📥 사진 저장</button>
+    <div id="zoomActionRow" style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:11px;z-index:2;flex-wrap:nowrap;">
+      <button type="button" id="zoomSaveBtn" style="display:inline-flex;align-items:center;justify-content:center;padding:9px 18px;border-radius:999px;border:1px solid #93c5fd;background:#fff;color:#1d4ed8;font-size:13.5px;font-weight:900;cursor:pointer;white-space:nowrap;">📥 사진 저장</button>
+      <button type="button" id="zoomPrintBtn" style="display:inline-flex;align-items:center;justify-content:center;padding:9px 18px;border-radius:999px;border:1px solid rgba(255,255,255,0.45);background:rgba(255,255,255,0.14);color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🖨️ 인쇄</button>
+    </div>
     <span style="color:#94a3b8;font-size:12px;margin-top:8px;text-align:center;line-height:1.45;z-index:2;">마우스 휠·두 손가락으로 확대 · 사진 바깥 누르면 닫힙니다</span>
     <button type="button" id="zoomBackBtn" style="margin-top:8px;z-index:2;padding:9px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">← 이전</button>
   </div>
@@ -9875,7 +9878,7 @@
       const photoBtn = document.getElementById("guestRsvDetailPhotoBtn");
       if (photoBtn) photoBtn.onclick = function () {
         if (!img) return;
-        if (typeof window.openImgZoom === "function") window.openImgZoom([img], 0, caption);
+        if (typeof window.openImgZoom === "function") window.openImgZoom([img], 0, caption, { code: p.code || "", name: nameTxt });
       };
       const moreBtn = document.getElementById("guestRsvDetailMoreBtn");
       if (moreBtn) moreBtn.onclick = function () { closeGuestRsvDetail(); };
@@ -11375,7 +11378,7 @@
           if (trackLabel && typeof window.__trackOrdView === "function") window.__trackOrdView(trackLabel);
           if (typeof window.__trackOrdZoom === "function") window.__trackOrdZoom();
           if (typeof window.openImgZoom === "function") {
-            window.openImgZoom(imgs.length ? imgs : [zoomSrc], idx, title);
+            window.openImgZoom(imgs.length ? imgs : [zoomSrc], idx, title, prod ? { code: prod.code || "", name: prod.title || title } : null);
           } else {
             window.__zoomOpenedAt = Date.now();
             document.getElementById("zoomImg").src = zoomSrc;
@@ -11406,7 +11409,7 @@
           if (trackLabel && typeof window.__trackOrdView === "function") window.__trackOrdView(trackLabel);
           if (typeof window.__trackOrdZoom === "function") window.__trackOrdZoom();
           if (typeof window.openImgZoom === "function") {
-            window.openImgZoom(imgs.length ? imgs : [zsrc], idx, title);
+            window.openImgZoom(imgs.length ? imgs : [zsrc], idx, title, prod ? { code: prod.code || "", name: prod.title || title } : null);
           } else {
             window.__zoomOpenedAt = Date.now();
             document.getElementById("zoomImg").src = zsrc;
@@ -15586,11 +15589,13 @@
       });
       return rows.sort((x, y) => String(y.at).localeCompare(String(x.at)));
     }
-    // 📥 사진 저장 — blob 으로 내려받기 (안드로이드·사파리는 저장/공유 창, 카톡 브라우저는 길게 눌러 저장)
+    // 📥 사진 저장 — 폰(안드로이드·iOS)은 공유/저장 창(Web Share) 우선 → 실패·미지원 시 blob 다운로드,
+    //    PC 는 기존처럼 blob 다운로드, 그래도 안 되면 "사진을 길게 눌러 저장해 주세요" 안내
     function saveImageDataUrl(url, name) {
       const s = String(url || "");
       if (!s) { showToast("저장할 사진이 없어요"); return; }
-      const fileName = (String(name || "사업자등록증").replace(/[\\/:*?"<>|]/g, "_") || "사업자등록증") + ".jpg";
+      const safeBase = (String(name || "사업자등록증").replace(/[\\/:*?"<>|]/g, "_").replace(/\s+/g, "_").replace(/_+/g, "_").replace(/^_+|_+$/g, "") || "사업자등록증");
+      const fileName = safeBase + ".jpg";
       const clickDownload = function (href) {
         const a = document.createElement("a");
         a.href = href;
@@ -15600,17 +15605,113 @@
         a.click();
         a.remove();
       };
-      try {
-        fetch(s).then(function (r) { return r.blob(); }).then(function (blob) {
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") || !!(navigator.userAgentData && navigator.userAgentData.mobile);
+      const startDownload = function (blob) {
+        if (blob) {
           const href = URL.createObjectURL(blob);
           clickDownload(href);
           setTimeout(function () { try { URL.revokeObjectURL(href); } catch (_) {} }, 4000);
+        } else {
+          try { clickDownload(s); } catch (_) {}
+        }
+        showToast("📥 사진 저장을 시작했어요 · 안 되면 사진을 길게 눌러 저장해 주세요", 3200);
+      };
+      const tryShare = function (blob) {
+        if (!blob || !navigator.share || !navigator.canShare) return false;
+        try {
+          const f = new File([blob], fileName, { type: blob.type || "image/jpeg" });
+          if (!navigator.canShare({ files: [f] })) return false;
+          showToast("📥 저장할 곳을 골라 주세요 · 안 되면 사진을 길게 눌러 저장해 주세요", 3200);
+          navigator.share({ files: [f], title: fileName }).catch(function (err) {
+            if (err && err.name === "AbortError") return;
+            startDownload(blob);
+          });
+          return true;
+        } catch (_) { return false; }
+      };
+      try {
+        Promise.resolve().then(function () { return fetch(s); }).then(function (r) { return r.blob(); }).then(function (blob) {
+          if (isMobile && tryShare(blob)) return;
+          startDownload(blob);
         }).catch(function () {
           try { clickDownload(s); } catch (_) {}
+          showToast("📥 사진 저장을 시작했어요 · 안 되면 사진을 길게 눌러 저장해 주세요", 3200);
         });
-        showToast("📥 사진 저장을 시작했어요 · 안 되면 사진을 길게 눌러 저장해 주세요", 3200);
       } catch (_) {
-        try { clickDownload(s); } catch (e) { showToast("사진을 저장하지 못했어요 · 사진을 길게 눌러 저장해 주세요"); }
+        try { clickDownload(s); showToast("📥 사진 저장을 시작했어요 · 안 되면 사진을 길게 눌러 저장해 주세요", 3200); }
+        catch (e) { showToast("사진을 저장하지 못했어요 · 사진을 길게 눌러 저장해 주세요"); }
+      }
+    }
+
+    // 🖨️ 사진 인쇄 — 현재 사진 한 장을 깨끗한 A4 세로 인쇄 페이지로 열어 인쇄합니다
+    //    새 창(탭)을 먼저 시도하고, 팝업이 차단되면 숨김 iframe contentWindow.print() 로 폴백합니다
+    function printZoomPhoto(url, titleText) {
+      const src = String(url || "");
+      if (!src) { showToast("인쇄할 사진이 없어요"); return; }
+      const escH = function (s) {
+        return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      };
+      const headTxt = String(titleText || "상품 사진").trim() || "상품 사진";
+      const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escH(headTxt)}</title><style>` +
+        `@page{size:A4 portrait;margin:10mm;}` +
+        `*{box-sizing:border-box;}` +
+        `html,body{margin:0;padding:0;background:#fff;}` +
+        `body{font-family:-apple-system,BlinkMacSystemFont,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#0f172a;}` +
+        `.print-page{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:6px 0;}` +
+        `.print-head{font-size:13px;font-weight:800;color:#334155;text-align:center;line-height:1.35;margin:0 0 10px;word-break:keep-all;}` +
+        `.print-page img{display:block;max-width:100%;max-height:92vh;object-fit:contain;margin:0 auto;}` +
+        `@media print{html,body{width:100%;height:auto;}.print-page{display:block;min-height:0;height:auto;padding:0;text-align:center;}.print-head{font-size:12px;margin:0 0 6px;}.print-page img{max-height:88vh;width:auto;height:auto;margin:0 auto;}}` +
+        `</style></head><body><div class="print-page"><div class="print-head">${escH(headTxt)}</div><img src="${escH(src)}" alt="${escH(headTxt)}" /></div></body></html>`;
+      const waitAndPrint = function (win, getDoc) {
+        let done = false, tries = 0;
+        const fire = function () {
+          if (done) return;
+          done = true;
+          try { win.focus(); win.print(); } catch (_) {}
+        };
+        const tick = function () {
+          tries++;
+          try {
+            const doc = getDoc();
+            const im = doc && doc.querySelector ? doc.querySelector(".print-page img") : null;
+            if (im && im.complete && im.naturalWidth > 0) { setTimeout(fire, 220); return; }
+          } catch (_) {}
+          if (tries >= 60) { fire(); return; }
+          setTimeout(tick, 100);
+        };
+        setTimeout(tick, 80);
+      };
+      // 1) 새 창(탭) 우선
+      let w = null;
+      try { w = window.open("", "_blank", "width=760,height=980"); } catch (_) {}
+      if (w) {
+        try {
+          w.document.open();
+          w.document.write(html);
+          w.document.close();
+          waitAndPrint(w, function () { return w.document; });
+          return;
+        } catch (_) { try { w.close(); } catch (e) {} }
+      }
+      // 2) 팝업 차단 시 숨김 iframe 인쇄 폴백
+      try {
+        const oldFr = document.getElementById("zoomPrintFrame");
+        if (oldFr) oldFr.remove();
+        const fr = document.createElement("iframe");
+        fr.id = "zoomPrintFrame";
+        fr.setAttribute("aria-hidden", "true");
+        fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;";
+        document.body.appendChild(fr);
+        const doc = fr.contentDocument || (fr.contentWindow && fr.contentWindow.document);
+        if (!doc) { try { fr.remove(); } catch (_) {} showToast("인쇄 창을 열지 못했어요 · 브라우저 팝업 차단을 확인해 주세요"); return; }
+        doc.open();
+        doc.write(html);
+        doc.close();
+        const win = fr.contentWindow;
+        waitAndPrint(win, function () { return fr.contentDocument; });
+        setTimeout(function () { try { fr.remove(); } catch (_) {} }, 60000);
+      } catch (_) {
+        showToast("인쇄 창을 열지 못했어요 · 브라우저 팝업 차단을 확인해 주세요");
       }
     }
 
@@ -16174,6 +16275,8 @@
         if (!zUrl || typeof window.openImgZoom !== "function") return;
         window.__bizZoomActive = true;
         window.__bizZoomImgUrl = zUrl;
+        window.__bizZoomAt = Date.now();
+        window.__bizZoomSave = { url: zUrl, name: dispName };
         const pair = [
           ["zbBizNo", "bdOcrBizNo"], ["zbName", "bdOcrName"], ["zbCeo", "bdOcrCeo"],
           ["zbEmail", "bdOcrEmail"], ["zbType", "bdOcrType"], ["zbItem", "bdOcrItem"],
@@ -16185,7 +16288,7 @@
         });
         const stEl = document.getElementById("zbStatus");
         if (stEl) { stEl.style.display = "none"; stEl.textContent = ""; }
-        window.openImgZoom([zUrl], 0, dispName);
+        window.openImgZoom([zUrl], 0, dispName, { kind: "biz", name: dispName });
       };
       const bdZoomImgEl = document.getElementById("bdZoomImg");
       if (bdZoomImgEl) bdZoomImgEl.onclick = openBdZoom;
@@ -23863,6 +23966,7 @@
       let startX = 0, startY = 0, lastTx = 0, lastTy = 0;
       let moved = false, pinched = false;
       let zoomList = [], zoomIdx = 0;
+      let zoomMeta = null; // { code, name, kind } — 저장 파일명·인쇄 제목용
 
       const renderZoomSlide = () => {
         if (!zoomList.length) return;
@@ -23877,9 +23981,11 @@
           zoomCounter.textContent = (zoomIdx + 1) + " / " + zoomList.length;
         }
       };
-      window.openImgZoom = (imgs, startIdx, title) => {
+      window.openImgZoom = (imgs, startIdx, title, meta) => {
         zoomList = Array.isArray(imgs) ? imgs.filter(Boolean) : (imgs ? [imgs] : []);
         zoomIdx = Math.max(0, Number(startIdx) || 0);
+        zoomMeta = (meta && typeof meta === "object") ? meta : null;
+        if (!(zoomMeta && zoomMeta.kind === "biz")) { window.__bizZoomSave = null; window.__bizZoomAt = 0; }
         window.__zoomOpenedAt = Date.now();
         window.__zoomMultiAt = Date.now();
         const tEl = document.getElementById("zoomTitle");
@@ -23942,19 +24048,71 @@
       };
       window.closeImgZoom = () => closeZoom(false);
 
+      // 📥 저장 파일명·🖨️ 인쇄 제목 계산 — 상품 사진(코드·상품명)과 사업자등록증 사진 모두 지원합니다
+      const sanitizeFileBase = (code, name) => {
+        const c = String(code || "").trim();
+        const n = String(name || "").trim();
+        let base = (c && n) ? (c + "_" + n) : (c || n || "상품사진");
+        base = base
+          .replace(/[\u0000-\u001f\u007f]/g, "")
+          .replace(/[\\/:*?"<>|]/g, " ")
+          .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, " ")
+          .replace(/\s+/g, "_")
+          .replace(/_+/g, "_")
+          .replace(/^[_\-.]+|[_\-.]+$/g, "");
+        if (!base) base = "상품사진";
+        if (base.length > 90) base = base.slice(0, 90).replace(/[_\-.]+$/g, "");
+        return base;
+      };
+      const resolveZoomPhotoInfo = () => {
+        const src = String(img.getAttribute("src") || "");
+        const titleEl = document.getElementById("zoomTitle");
+        const titleTxt = String(titleEl ? titleEl.textContent : "").trim();
+        const multi = zoomList.length > 1;
+        const curIdx = multi ? zoomIdx : -1;
+        const bz = window.__bizZoomSave;
+        if (bz && bz.url && bz.url === src && bz.name) {
+          return {
+            url: src,
+            fileBase: sanitizeFileBase("", String(bz.name)),
+            printTitle: titleTxt || String(bz.name),
+            multi: multi, idx: curIdx, total: zoomList.length
+          };
+        }
+        const meta = zoomMeta;
+        let code = meta ? String(meta.code || "").trim() : "";
+        let name = meta ? String(meta.name || "").trim() : "";
+        if (!code && !name) {
+          // 직접 연 확대창 등: 화면 제목에서 표시 이름을 가져옵니다
+          name = titleTxt.replace(/^(?:📄|📷|🖼️)\s*/u, "").trim();
+        }
+        let printTitle = (code ? ("[" + code + "] ") : "") + (name || titleTxt || "상품 사진");
+        if (multi && curIdx >= 0) printTitle += " (" + (curIdx + 1) + "/" + zoomList.length + ")";
+        return {
+          url: src,
+          fileBase: sanitizeFileBase(code, name),
+          printTitle: printTitle,
+          multi: multi, idx: curIdx, total: zoomList.length
+        };
+      };
+      const isActionCtl = (t) => !!(t && t.closest && (t.closest("#zoomActionRow") || t.closest("#zoomSaveBtn") || t.closest("#zoomPrintBtn")));
+
       const obs = new MutationObserver(() => {
         if (modal.style.display === "flex") {
           resetZoom();
           if (Date.now() - (window.__zoomMultiAt || 0) > 500) {
             zoomList = [];
+            zoomMeta = null;
             if (zoomNavRow) zoomNavRow.style.display = "none";
             if (zoomPrevBtn) zoomPrevBtn.style.display = "none";
             if (zoomNextBtn) zoomNextBtn.style.display = "none";
             if (zoomCounter) zoomCounter.style.display = "none";
           }
-          // 📥 사진 저장 버튼은 사업자등록증 사진을 열었을 때만 보입니다
+          // 📥 사진 저장 · 🖨️ 인쇄 버튼은 상품 사진·사업자등록증 사진 모두에서 항상 보입니다
           const sb = document.getElementById("zoomSaveBtn");
-          if (sb && Date.now() - (window.__bizZoomAt || 0) > 800) sb.style.display = "none";
+          if (sb) sb.style.display = "inline-flex";
+          const pb = document.getElementById("zoomPrintBtn");
+          if (pb) pb.style.display = "inline-flex";
           const zbPanel = document.getElementById("zoomBizPanel");
           if (zbPanel) zbPanel.style.display = window.__bizZoomActive ? "block" : "none";
         }
@@ -23976,7 +24134,7 @@
       let mouseDragging = false, mouseMoved = false, mStartX = 0, mStartY = 0, mLastTx = 0, mLastTy = 0;
       modal.addEventListener("mousedown", (e) => {
         if (e.button !== 0) return;
-        if (isBackBtn(e.target) || isNavBtn(e.target) || (e.target && e.target.closest && (e.target.closest("#zoomSaveBtn") || e.target.closest("#zoomBizPanel")))) return;
+        if (isBackBtn(e.target) || isNavBtn(e.target) || isActionCtl(e.target) || (e.target && e.target.closest && (e.target.closest("#zoomBizPanel")))) return;
         if (e.target !== img && scale <= 1.02) return;
         mouseDragging = true; mouseMoved = false;
         mStartX = e.clientX; mStartY = e.clientY;
@@ -24056,10 +24214,19 @@
       }
       const zoomSaveBtn = document.getElementById("zoomSaveBtn");
       if (zoomSaveBtn) zoomSaveBtn.addEventListener("click", (e) => {
+        e.preventDefault();
         e.stopPropagation();
-        const t = window.__bizZoomSave;
-        if (t && t.url) saveImageDataUrl(t.url, t.name);
+        const info = resolveZoomPhotoInfo();
+        if (info.url) saveImageDataUrl(info.url, info.fileBase);
         else showToast("저장할 사진이 없어요");
+      });
+      const zoomPrintBtn = document.getElementById("zoomPrintBtn");
+      if (zoomPrintBtn) zoomPrintBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const info = resolveZoomPhotoInfo();
+        if (info.url) printZoomPhoto(info.url, info.printTitle);
+        else showToast("인쇄할 사진이 없어요");
       });
 
       // ■ 두 손가락으로 확대/축소·확대 상태에서 끌어서 이동
@@ -24101,7 +24268,7 @@
 
       // ■ 어디를 누르든 바로 닫기 (핑치·끌기·좌우 넘김이었다면 닫지 않음)
       const tapClose = (target) => {
-        if (isBackBtn(target) || isNavBtn(target)) return;
+        if (isBackBtn(target) || isNavBtn(target) || isActionCtl(target)) return;
         if (Date.now() - (window.__zoomOpenedAt || 0) < 220) return; // 여는 탭이 곧바로 닫지 않게
         closeZoom(true);
       };
@@ -24140,6 +24307,7 @@
 
       // 마우스/PC·설정에 따라 터치가 아니라 click 으로만 들어오는 경우
       modal.addEventListener("click", (e) => {
+        if (isActionCtl(e.target)) return;
         if (Date.now() - (window.__zoomOpenedAt || 0) < 220) return;
         if (Date.now() - (window.__zoomMouseDragAt || 0) < 450) return;
         if (e.target === img && scale > 1.02) return;
@@ -27698,7 +27866,7 @@
             const img = (typeof getProdImgs === "function" ? getProdImgs(p) : [])[0] || p.img || "";
             return `<div style="position:relative;display:flex;flex-direction:column;width:100%;border-radius:14px;overflow:hidden;background:#fff;border:1px solid #e5e7eb;box-shadow:0 2px 8px rgba(15,23,42,0.05);">
               <div style="position:relative;flex:0 0 auto;width:100%;aspect-ratio:1/1;overflow:hidden;background:#f1f5f9;">
-                <button type="button" data-rsv-gp-zoom="1" data-src="${escapeHtml(img)}" data-caption="${escapeHtml(caption)}" aria-label="사진 크게 보기" style="display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:zoom-in;overflow:hidden;-webkit-tap-highlight-color:transparent;">
+                <button type="button" data-rsv-gp-zoom="1" data-src="${escapeHtml(img)}" data-caption="${escapeHtml(caption)}" data-zoom-code="${escapeHtml(p.code || "")}" data-zoom-name="${escapeHtml(noteTxt || String(p.title || ""))}" aria-label="사진 크게 보기" style="display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:zoom-in;overflow:hidden;-webkit-tap-highlight-color:transparent;">
                   ${img ? `<img src="${escapeHtml(img)}" alt="" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;" />` : `<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#94a3b8;padding:4px;">사진 없음</span>`}
                 </button>
                 <span data-rsv-guest-vote="${escapeHtml(String(p.id))}" aria-label="손님 투표 ${voteN}표 (읽기 전용)" title="손님 투표 ${voteN}표 (읽기 전용)" style="position:absolute;right:4px;bottom:4px;z-index:4;display:inline-flex;align-items:center;gap:1px;border-radius:999px;padding:1px 5px;font-size:10px;font-weight:900;line-height:1.25;letter-spacing:-0.02em;white-space:nowrap;background:rgba(255,255,255,0.92);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);border:1px solid rgba(15,23,42,0.08);color:#334155;box-shadow:0 1px 4px rgba(15,23,42,0.12);pointer-events:none;user-select:none;-webkit-user-select:none;">👍 ${voteN}</span>
@@ -27721,7 +27889,9 @@
               const src = btn.getAttribute("data-src") || "";
               if (!src) return;
               const cap = btn.getAttribute("data-caption") || "입고 시 변동 가능";
-              if (typeof window.openImgZoom === "function") window.openImgZoom([src], 0, cap);
+              const zCode = btn.getAttribute("data-zoom-code") || "";
+              const zName = btn.getAttribute("data-zoom-name") || "";
+              if (typeof window.openImgZoom === "function") window.openImgZoom([src], 0, cap, (zCode || zName) ? { code: zCode, name: zName } : null);
             };
           });
         }
@@ -28321,7 +28491,8 @@
           const zoomEl = t.closest("[data-rsv-zoom]");
           if (zoomEl) {
             const zsrc = zoomEl.getAttribute("data-zoom-src") || zoomEl.getAttribute("src") || "";
-            if (zsrc && typeof window.openImgZoom === "function") window.openImgZoom([zsrc], 0, zoomEl.getAttribute("data-zoom-label") || "예약 상품");
+            const zLabel = zoomEl.getAttribute("data-zoom-label") || "예약 상품";
+            if (zsrc && typeof window.openImgZoom === "function") window.openImgZoom([zsrc], 0, zLabel, { name: zLabel });
             return;
           }
           const retry = t.closest("[data-rsv-retry]");
@@ -28353,7 +28524,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261228-2";
+      const APP_BUILD_VER = "20261228-3";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();

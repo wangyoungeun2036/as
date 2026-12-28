@@ -758,6 +758,28 @@
       font-size: 13.5px;
       font-weight: 900;
     }
+    /* 📥 사진 저장 · 🖨️ 인쇄 (주문서 확대창과 동일한 한 줄 콤팩트 배치) */
+    #zoomActionRow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 12px;
+      flex-wrap: nowrap;
+    }
+    #zoomSaveBtn, #zoomPrintBtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 9px 18px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 900;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #zoomSaveBtn { border: 1px solid #93c5fd; background: #fff; color: #1d4ed8; }
+    #zoomPrintBtn { border: 1px solid rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .14); color: #fff; }
 
     /* ───────── 20261224-13 손님창 모던 리뉴얼 (화이트·슬레이트) ───────── */
     .topbar { padding-bottom: 10px; }
@@ -1014,6 +1036,10 @@
   <div id="zoomOverlay" role="dialog" aria-modal="true" aria-label="사진 크게 보기">
     <img id="zoomImg" src="" alt="" />
     <div id="zoomCaption"></div>
+    <div id="zoomActionRow">
+      <button type="button" id="zoomSaveBtn">📥 사진 저장</button>
+      <button type="button" id="zoomPrintBtn">🖨️ 인쇄</button>
+    </div>
     <button type="button" id="zoomCloseBtn">닫기</button>
   </div>
 
@@ -1044,7 +1070,8 @@
         myVotes: {},
         voteBusy: {},
         detailId: "",
-        detailSavedY: 0
+        detailSavedY: 0,
+        zoomItem: null
       };
 
       function $(id) { return document.getElementById(id); }
@@ -2058,6 +2085,7 @@
         var p = null;
         state.catalog.forEach(function (x) { if (x.id === id) p = x; });
         if (!p || !p.img) return;
+        state.zoomItem = p;
         $("zoomImg").src = p.img;
         $("zoomImg").alt = p.title || "";
         var priceTxt = (p.estPrice && p.estPrice > 0) ? ((p.priceFixed ? "" : "예상 ") + fmtWon(p.estPrice)) : "가격 미정";
@@ -2067,6 +2095,118 @@
         $("zoomOverlay").classList.add("open");
       }
       function closeZoom() { $("zoomOverlay").classList.remove("open"); }
+
+      // 📥 사진 저장 · 🖨️ 인쇄 — 주문서 확대창과 같은 방식(폰은 공유/저장 창 우선 → 다운로드 폴백)
+      function zoomFileBase(p) {
+        var name = String((p && (p.reserveNote || p.title)) || "예약 상품").trim() || "예약 상품";
+        var code = String((p && p.code) || "").trim();
+        var base = code ? (code + "_" + name) : name;
+        base = base.replace(/[\u0000-\u001f\u007f]/g, "")
+          .replace(/[\\/:*?"<>|]/g, " ")
+          .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, " ")
+          .replace(/\s+/g, "_").replace(/_+/g, "_").replace(/^[_\-.]+|[_\-.]+$/g, "");
+        if (!base) base = "예약상품";
+        if (base.length > 90) base = base.slice(0, 90).replace(/[_\-.]+$/g, "");
+        return base;
+      }
+      function saveZoomPhoto() {
+        var src = String(($("zoomImg") && $("zoomImg").getAttribute("src")) || "");
+        if (!src) { toast("저장할 사진이 없어요"); return; }
+        var p = state.zoomItem || {};
+        var fileName = zoomFileBase(p) + ".jpg";
+        var clickDownload = function (href) {
+          var a = document.createElement("a");
+          a.href = href; a.download = fileName; a.rel = "noopener";
+          document.body.appendChild(a); a.click(); a.remove();
+        };
+        var isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") || !!(navigator.userAgentData && navigator.userAgentData.mobile);
+        var startDownload = function (blob) {
+          if (blob) {
+            var href = URL.createObjectURL(blob);
+            clickDownload(href);
+            setTimeout(function () { try { URL.revokeObjectURL(href); } catch (_) {} }, 4000);
+          } else { try { clickDownload(src); } catch (_) {} }
+          toast("📥 사진 저장을 시작했어요 · 안 되면 사진을 길게 눌러 저장해 주세요");
+        };
+        try {
+          Promise.resolve().then(function () { return fetch(src); }).then(function (r) { return r.blob(); }).then(function (blob) {
+            if (isMobile && blob && navigator.share && navigator.canShare) {
+              try {
+                var f = new File([blob], fileName, { type: blob.type || "image/jpeg" });
+                if (navigator.canShare({ files: [f] })) {
+                  toast("📥 저장할 곳을 골라 주세요 · 안 되면 사진을 길게 눌러 저장해 주세요");
+                  navigator.share({ files: [f], title: fileName }).catch(function (err) {
+                    if (err && err.name === "AbortError") return;
+                    startDownload(blob);
+                  });
+                  return;
+                }
+              } catch (_) {}
+            }
+            startDownload(blob);
+          }).catch(function () { try { clickDownload(src); } catch (_) {} toast("📥 사진 저장을 시작했어요 · 안 되면 사진을 길게 눌러 저장해 주세요"); });
+        } catch (_) {
+          try { clickDownload(src); } catch (e) { toast("사진을 저장하지 못했어요 · 사진을 길게 눌러 저장해 주세요"); }
+        }
+      }
+      function printZoomPhoto() {
+        var src = String(($("zoomImg") && $("zoomImg").getAttribute("src")) || "");
+        if (!src) { toast("인쇄할 사진이 없어요"); return; }
+        var p = state.zoomItem || {};
+        var headTxt = String(p.reserveNote || p.title || "예약 상품").trim() || "예약 상품";
+        var code = String(p.code || "").trim();
+        if (code) headTxt = "[" + code + "] " + headTxt;
+        var html = '<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(headTxt) + '</title><style>' +
+          '@page{size:A4 portrait;margin:10mm;}' +
+          '*{box-sizing:border-box;}' +
+          'html,body{margin:0;padding:0;background:#fff;}' +
+          'body{font-family:-apple-system,BlinkMacSystemFont,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#0f172a;}' +
+          '.print-page{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:6px 0;}' +
+          '.print-head{font-size:13px;font-weight:800;color:#334155;text-align:center;line-height:1.35;margin:0 0 10px;word-break:keep-all;}' +
+          '.print-page img{display:block;max-width:100%;max-height:92vh;object-fit:contain;margin:0 auto;}' +
+          '@media print{html,body{width:100%;height:auto;}.print-page{display:block;min-height:0;height:auto;padding:0;text-align:center;}.print-head{font-size:12px;margin:0 0 6px;}.print-page img{max-height:88vh;width:auto;height:auto;margin:0 auto;}}' +
+          '</style></head><body><div class="print-page"><div class="print-head">' + esc(headTxt) + '</div><img src="' + esc(src) + '" alt="' + esc(headTxt) + '" /></div></body></html>';
+        var waitAndPrint = function (win, getDoc) {
+          var done = false, tries = 0;
+          var fire = function () { if (done) return; done = true; try { win.focus(); win.print(); } catch (_) {} };
+          var tick = function () {
+            tries++;
+            try {
+              var doc = getDoc();
+              var im = doc && doc.querySelector ? doc.querySelector(".print-page img") : null;
+              if (im && im.complete && im.naturalWidth > 0) { setTimeout(fire, 220); return; }
+            } catch (_) {}
+            if (tries >= 60) { fire(); return; }
+            setTimeout(tick, 100);
+          };
+          setTimeout(tick, 80);
+        };
+        var w = null;
+        try { w = window.open("", "_blank", "width=760,height=980"); } catch (_) {}
+        if (w) {
+          try {
+            w.document.open(); w.document.write(html); w.document.close();
+            waitAndPrint(w, function () { return w.document; });
+            return;
+          } catch (_) { try { w.close(); } catch (e) {} }
+        }
+        try {
+          var oldFr = document.getElementById("rsvZoomPrintFrame");
+          if (oldFr) oldFr.remove();
+          var fr = document.createElement("iframe");
+          fr.id = "rsvZoomPrintFrame";
+          fr.setAttribute("aria-hidden", "true");
+          fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;";
+          document.body.appendChild(fr);
+          var doc = fr.contentDocument || (fr.contentWindow && fr.contentWindow.document);
+          if (!doc) { try { fr.remove(); } catch (_) {} toast("인쇄 창을 열지 못했어요 · 브라우저 팝업 차단을 확인해 주세요"); return; }
+          doc.open(); doc.write(html); doc.close();
+          waitAndPrint(fr.contentWindow, function () { return fr.contentDocument; });
+          setTimeout(function () { try { fr.remove(); } catch (_) {} }, 60000);
+        } catch (_) {
+          toast("인쇄 창을 열지 못했어요 · 브라우저 팝업 차단을 확인해 주세요");
+        }
+      }
 
       // ───────── 🗓️ 예약 상품 상세페이지 (20261224-17) ─────────
       function openDetail(id) {
@@ -2188,6 +2328,8 @@
       $("zoomOverlay").addEventListener("click", function (e) {
         if (e.target === $("zoomOverlay") || e.target === $("zoomCloseBtn")) closeZoom();
       });
+      $("zoomSaveBtn").addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); saveZoomPhoto(); });
+      $("zoomPrintBtn").addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); printZoomPhoto(); });
       // 🗓️ 예약 상세페이지 — 사진(확대) · 투표 · 수량 버튼 · 예약 신청 · 목록 복귀
       $("viewDetail").addEventListener("click", function (e) {
         var t = e.target;
