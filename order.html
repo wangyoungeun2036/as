@@ -12756,7 +12756,7 @@
                     : `🔑 <b>등록한 주소가 안 보이면 전화번호+핀번호 4자리를 입력하세요</b>`}
                 </div>
                 ${authReady
-                  ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><button type="button" class="mini-btn" id="custAuthToggleBtn" style="flex:1;min-width:0;font-size:12px;padding:7px 10px;font-weight:900;">주소록 불러오기</button><button type="button" class="mini-btn" id="custAuthDisconnectBtn" style="flex:0 0 auto;font-size:12px;padding:7px 10px;color:#dc2626;border-color:#fca5a5;background:#fef2f2;font-weight:900;">연결 끊기</button></div>`
+                  ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><button type="button" class="mini-btn" id="custAuthToggleBtn" style="flex:1;min-width:0;font-size:12px;padding:7px 10px;font-weight:900;">주소록 불러오기</button><button type="button" class="mini-btn" id="custPinChangeBtn" style="flex:0 0 auto;font-size:12px;padding:7px 10px;font-weight:900;color:#1d4ed8;border-color:#93c5fd;background:#eff6ff;">🔑 PIN 변경</button><button type="button" class="mini-btn" id="custAuthDisconnectBtn" style="flex:0 0 auto;font-size:12px;padding:7px 10px;color:#dc2626;border-color:#fca5a5;background:#fef2f2;font-weight:900;">연결 끊기</button></div>`
                   : `<button type="button" class="mini-btn" id="custAuthToggleBtn" style="width:100%;font-size:12px;padding:7px 10px;font-weight:900;background:#fff;color:#1d4ed8;border-color:#93c5fd;">주소록 불러오기</button>`}
               </div>
               <div id="custAuthFields" style="display:none;margin-top:0;">
@@ -13024,6 +13024,31 @@
         if (open) {
           const el = document.getElementById("regPhoneIn");
           if (el) { try { el.focus(); } catch (_) {} }
+        }
+      };
+      const custPinChangeBtn = document.getElementById("custPinChangeBtn");
+      if (custPinChangeBtn) custPinChangeBtn.onclick = async () => {
+        const auth = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : { phone: "", pin: "" };
+        if (!auth.phone) { showToast("먼저 전화번호와 PIN으로 주소록을 불러와 주세요."); return; }
+        const oldPin = prompt("지금 PIN 4자리를 입력해 주세요.");
+        if (oldPin == null) return;
+        const newPin = prompt("새 PIN 4자리를 입력해 주세요.");
+        if (newPin == null) return;
+        if (!/^\d{4}$/.test(String(newPin).trim())) { alert("새 PIN은 숫자 4자리로 입력해 주세요."); return; }
+        const again = prompt("새 PIN을 한 번 더 입력해 주세요.");
+        if (again == null) return;
+        if (String(again).trim() !== String(newPin).trim()) { alert("새 PIN이 서로 달라요. 다시 시도해 주세요."); return; }
+        const doneBusy = (window.setBtnBusy ? window.setBtnBusy(custPinChangeBtn, "바꾸는 중...") : function () {});
+        try {
+          const r = await FS.rpc("change_pin", { p_phone: auth.phone, p_old: String(oldPin).trim(), p_new: String(newPin).trim() });
+          const j = r && r.json;
+          if (!(j && j.ok)) throw new Error((j && j.error) || "PIN을 바꾸지 못했어요");
+          saveCustomerAuth(auth.phone, String(newPin).trim());
+          showToast("🔑 PIN을 바꿨어요. 다음부터 새 PIN으로 들어오세요.");
+        } catch (e) {
+          alert((e && (e.userMessage || e.message)) || "PIN을 바꾸지 못했어요.");
+        } finally {
+          doneBusy();
         }
       };
       const custAuthDisconnectBtn = document.getElementById("custAuthDisconnectBtn");
@@ -15827,7 +15852,7 @@
                 ? `<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:900;white-space:nowrap;">🆕 미주문 신규</span>`
                 : `<span style="background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:900;white-space:nowrap;">주문 ${r.n}건</span>`}
               <span style="margin-left:auto;font-size:11px;color:#64748b;white-space:nowrap;">배송지 ${r.addrs.length}개${fmtAddrKst(addrTimeMs(null, r.rec)) ? ` · 🕒 ${fmtAddrKst(addrTimeMs(null, r.rec))}` : ""}</span>
-              <button type="button" class="mini-btn" data-ab-del-customer="${escapeHtml(custKey)}" style="font-size:10.5px;padding:2px 7px;background:#fef2f2;color:#dc2626;border-color:#fca5a5;font-weight:900;">🗑️ 묶음삭제 (${r.addrs.length})</button>
+              <button type="button" class="mini-btn" data-ab-pin-reset="${escapeHtml(custKey)}" style="font-size:10.5px;padding:2px 7px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">🔑 PIN 초기화</button><button type="button" class="mini-btn" data-ab-del-customer="${escapeHtml(custKey)}" style="font-size:10.5px;padding:2px 7px;background:#fef2f2;color:#dc2626;border-color:#fca5a5;font-weight:900;">🗑️ 묶음삭제 (${r.addrs.length})</button>
             </div>
             ${!isAddrExpanded ? "" : (() => {
               const pNorm = normPhone(r.phone || r.phoneRaw);
@@ -19869,6 +19894,28 @@
           doneBusy();
         }
       };
+      document.querySelectorAll("[data-ab-pin-reset]").forEach(btn => {
+        btn.onclick = async () => {
+          const ph = String(btn.getAttribute("data-ab-pin-reset") || "").trim();
+          if (!ph) return;
+          const np = prompt(`${courierHyphenPhone(ph)} 손님의 새 PIN 4자리를 입력해 주세요.\n(PIN만 바뀌고 배송지·연락처는 그대로입니다)`);
+          if (np == null) return;
+          if (!/^\d{4}$/.test(String(np).trim())) { alert("PIN은 숫자 4자리로 입력해 주세요."); return; }
+          const pw = (sessionStorage.getItem("ord_admin_pw") || localStorage.getItem("ord_admin_pw") || "") || prompt("관리자 비밀번호를 입력해 주세요:");
+          if (!pw) return;
+          const doneBusy = window.setBtnBusy(btn, "바꾸는 중...");
+          try {
+            const r = await FS.rpc("admin_reset_pin", { p_pw: pw, p_phone: ph, p_new: String(np).trim() });
+            const j = (r && r.json !== undefined) ? r.json : r;
+            if (!(j && j.ok)) throw new Error((j && j.error) || "PIN을 바꾸지 못했어요");
+            showToast("🔑 PIN을 바꿨어요. 손님께 새 PIN을 알려 주세요.");
+          } catch (e) {
+            alert((e && (e.userMessage || e.message)) || "PIN을 바꾸지 못했어요.");
+          } finally {
+            doneBusy();
+          }
+        };
+      });
       document.querySelectorAll("[data-ab-del-customer]").forEach(btn => {
         btn.onclick = async () => {
           const ph = String(btn.getAttribute("data-ab-del-customer") || "").trim();
@@ -30777,7 +30824,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-3";
+      const APP_BUILD_VER = "20261229-4";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
