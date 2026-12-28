@@ -3230,8 +3230,41 @@
 
     const ADDR_BLOCK_MAP_KEY = "ord_addr_block_map";
     const ADDR_LINK_MAP_KEY = "ord_addr_link_map";
+    // 🔒 손님 기기는 거래처·배송지 교정표 전체를 받지 않고, 전화번호+PIN으로 「내 것만」 받아 ordmy_ 키에 둡니다 (20261229-1)
+    function __isAdminDev() { try { return !!sessionStorage.getItem("ord_admin_pw"); } catch (_) { return false; } }
+    function __myKvGet(key) { try { return localStorage.getItem("ordmy_" + key); } catch (_) { return null; } }
+    async function loadMyKvFromServer(p, k) {
+      if (__isAdminDev()) return;
+      try {
+        const r = await FS.rpc("get_my_kv", { p_phone: p, p_pin: k });
+        const j = r && r.json;
+        if (!j || j.ok !== true) return;
+        localStorage.setItem("ordmy_ord_addr_fix", JSON.stringify(j.addr_fix || {}));
+        localStorage.setItem("ordmy_ord_addr_block_map", JSON.stringify(j.block || {}));
+        localStorage.setItem("ordmy_ord_addr_link_map", JSON.stringify(j.link || {}));
+      } catch (_) {}
+    }
+    let __myGstAt = 0;
+    async function loadMyGstFromServer() {
+      if (__isAdminDev()) return;
+      if (Date.now() - __myGstAt < 30000) return;
+      __myGstAt = Date.now();
+      try {
+        const my = (typeof loadMyOrders === "function") ? loadMyOrders() : [];
+        if (!Array.isArray(my) || !my.length) return;
+        const auth = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : { phone: "" };
+        const items = my.filter(function (o) { return o && o.id; }).slice(0, 200).map(function (o) {
+          return { id: String(o.id), phone: String((o.addr && o.addr.phone) || o.phone || (auth && auth.phone) || "") };
+        });
+        if (!items.length) return;
+        const r = await FS.rpc("get_my_gst", { p_items: items });
+        const j = r && r.json;
+        if (!j || j.ok !== true || !j.gst) return;
+        Object.keys(j.gst).forEach(function (id) { try { localStorage.setItem("ordmy_gst_" + id, String(j.gst[id])); } catch (_) {} });
+      } catch (_) {}
+    }
     function loadAddrBlockMap() {
-      try { const o = JSON.parse(localStorage.getItem(ADDR_BLOCK_MAP_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (_) { return {}; }
+      try { const o = JSON.parse(localStorage.getItem(ADDR_BLOCK_MAP_KEY) || __myKvGet(ADDR_BLOCK_MAP_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (_) { return {}; }
     }
     function _syncClientLinkDiff(prevObj, nextObj, isBlock) {
       try {
@@ -3262,7 +3295,7 @@
       _syncClientLinkDiff(prev, m, true);
     }
     function loadAddrLinkMap() {
-      try { const o = JSON.parse(localStorage.getItem(ADDR_LINK_MAP_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (_) { return {}; }
+      try { const o = JSON.parse(localStorage.getItem(ADDR_LINK_MAP_KEY) || __myKvGet(ADDR_LINK_MAP_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (_) { return {}; }
     }
     function saveAddrLinkMap(m) {
       const prev = loadAddrLinkMap();
@@ -3278,6 +3311,7 @@
       // PIN 확인·조회는 DB 함수(get_addresses)가 직접 합니다 (남의 배송지는 못 봅니다)
       const d = await FS.getAddresses(p, k);
       if (!d || d.ok !== true) return { ok: false, error: (d && d.error) || "PIN 번호가 일치하지 않습니다." };
+      try { await Promise.race([loadMyKvFromServer(p, k), new Promise(function (r) { setTimeout(r, 3000); })]); } catch (_) {}
       const addrs = Array.isArray(d.addrs) ? d.addrs : [];
       // 📮 관리자가 고친 배송지가 있으면 여기서 바꿔 끼우고, 손님 PIN으로 서버 배송지에도 저장합니다
       let fixedChanged = false;
@@ -7105,7 +7139,7 @@
     const ORDER_ADDR_FIX_KEY = "ord_addr_fix";
     function loadAddrFixMap() {
       try {
-        const o = JSON.parse(localStorage.getItem(ORDER_ADDR_FIX_KEY) || "{}");
+        const o = JSON.parse(localStorage.getItem(ORDER_ADDR_FIX_KEY) || __myKvGet(ORDER_ADDR_FIX_KEY) || "{}");
         return (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
       } catch (_) { return {}; }
     }
@@ -8918,7 +8952,7 @@
         let changed = false;
         my.forEach(function (o) {
           if (!o || !o.id) return;
-          const raw = localStorage.getItem("ord_gst_" + String(o.id));
+          const raw = localStorage.getItem("ord_gst_" + String(o.id)) || localStorage.getItem("ordmy_gst_" + String(o.id));
           if (!raw) return;
           try {
             const st = JSON.parse(raw);
@@ -8949,6 +8983,7 @@
       } catch (_) { return false; }
     }
     async function refreshMyOrdersFromServer(force) {
+      try { await Promise.race([loadMyGstFromServer(), new Promise(function (r) { setTimeout(r, 3000); })]); } catch (_) {}
       syncGuestMyOrdersFromKv();
       const auth = (typeof loadCustomerAuth === "function") ? loadCustomerAuth() : { phone: "", pin: "" };
       if (!auth || !auth.phone) return true;
@@ -30663,7 +30698,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261228-9";
+      const APP_BUILD_VER = "20261229-1";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
