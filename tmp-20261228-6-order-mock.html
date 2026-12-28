@@ -33,7 +33,7 @@
   } catch (_) {}
 
   _memFor(sessionStorage, { "ord_admin_pw": "mock_admin_pw", "ord_prod_cat": "전체", "ord_active_tab": "admin", "ord_admin_subtab": "upload" });
-  _memFor(localStorage, { "ord_orders": "[]", "ord_my_order_ids": "[]", "ord_saved_cart_v1": "{\"items\": {\"cp_1799000000001\": 24}, \"updatedAt\": 1798453277510}" });
+  _memFor(localStorage, { "ord_orders": "[]", "ord_my_order_ids": "[]", "ord_saved_cart_v1": "{\"items\": {\"cp_1799000000001\": 24}, \"updatedAt\": 1798453592437}" });
 
   // ── 격리된 가짜 IDB (실제 브라우저 IDB 무접촉) ──
   (function () {
@@ -29624,9 +29624,11 @@
         let i = -1;
         for (let k = 0; k < recs.length; k++) { if (recs[k].rt === 0x00EB) { i = k; break; } }
         if (i < 0) return [];
+        // 일부 작성기(WPS 등)는 MSODRAWINGGROUP(0xEB)을 8224바이트 넘게 쓸 때
+        // CONTINUE(0x3C) 대신 0xEB 레코드를 한 번 더 이어 쓰므로 둘 다 붙입니다
         const parts = [recs[i].body];
         let j = i + 1;
-        while (j < recs.length && recs[j].rt === 0x003C) { parts.push(recs[j].body); j++; }
+        while (j < recs.length && (recs[j].rt === 0x003C || recs[j].rt === 0x00EB)) { parts.push(recs[j].body); j++; }
         const dg = mfConcat(parts);
         if (dg.length < 16) return [];
         const dv = new DataView(dg.buffer, dg.byteOffset, dg.byteLength);
