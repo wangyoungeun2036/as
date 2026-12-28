@@ -44,7 +44,7 @@
     if (w.__PROF && w.__PROF.installed) { w.__PROF_RESET(); return true; }
     var P = w.__PROF = { installed: true, counts: {}, ms: {}, events: [], mergedCalls: 0, mergedMs: 0, renderMerged: {} };
     w.__PROF_RESET = function(){ P.counts = {}; P.ms = {}; P.events = []; P.mergedCalls = 0; P.mergedMs = 0; };
-    var names = ['render','renderOrderTab','renderAddressTab','renderAdminTab','renderBizTab','renderHistoryTab','getMergedProducts','pullOrderMeta','pullOrders','loadClientDB','refreshMyAddrsFromServer','refreshHistoryFab','refreshPendingBadge','updateCartBar','updateSearchFab'];
+    var names = ['switchTab','render','renderOrderTab','renderAddressTab','renderAdminTab','renderBizTab','renderHistoryTab','getMergedProducts','pullOrderMeta','pullOrders','loadClientDB','refreshMyAddrsFromServer','refreshHistoryFab','refreshPendingBadge','updateCartBar','updateSearchFab']; 
     names.forEach(function(n){
       var orig = w[n];
       if (typeof orig !== 'function') return;
@@ -109,6 +109,19 @@
     out.push(await run('order', 'admin', 150));
     out.push(await run('admin', 'order', 150));
     return out;
+  };
+  window.__traceTab = async function(tab, waitMs){
+    var w = fw(), d = w.document, P = w.__PROF;
+    var btn = d.querySelector('.tab-btn[data-tab="' + tab + '"]');
+    if (!btn) return { error: 'no button' };
+    w.__PROF_RESET();
+    var t0 = performance.now();
+    btn.click();
+    var sync = performance.now() - t0;
+    await sleep(waitMs || 300);
+    var ev = P.events.map(function(e){ return { n: e.n, at: +(e.t - t0).toFixed(1), ms: +e.d.toFixed(1) }; });
+    var s = snap(P);
+    return { to: tab, syncMs: +sync.toFixed(1), snapshot: s, events: ev, info: window.__info() };
   };
   window.__profileLogin = async function(){
     var w = fw(), d = w.document, P = w.__PROF;
