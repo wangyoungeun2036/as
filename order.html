@@ -1626,10 +1626,10 @@
         <div id="detailRsvBackChoice" style="display:none;">
           <div id="detailRsvBackChoiceMsg" style="font-size:11px;font-weight:800;color:#7c2d12;line-height:1.4;word-break:keep-all;margin-bottom:6px;"></div>
           <div style="display:flex;gap:5px;align-items:stretch;">
-            <button type="button" id="detailRsvBackPrivBtn" style="flex:1;min-width:0;padding:8px 5px;border-radius:9px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🙈 비공개로 되돌리기</button>
-            <button type="button" id="detailRsvBackPubBtn" style="flex:1;min-width:0;padding:8px 5px;border-radius:9px;border:0;background:#16a34a;color:#fff;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap;">● 공개로 되돌리기</button>
+            <button type="button" id="detailRsvBackCancelBtn" style="flex:0 0 auto;padding:8px 8px;border-radius:9px;border:1px solid #cbd5e1;background:#fff;color:#475569;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;">← 취소</button>
+            <button type="button" id="detailRsvBackPrivBtn" style="flex:1;min-width:0;padding:8px 5px;border-radius:9px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap;">🙈 비공개로</button>
+            <button type="button" id="detailRsvBackPubBtn" style="flex:1.1;min-width:0;padding:8px 5px;border-radius:9px;border:0;background:#16a34a;color:#fff;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap;">● 공개로</button>
           </div>
-          <button type="button" id="detailRsvBackCancelBtn" style="width:100%;margin-top:5px;padding:6px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#475569;font-size:11px;font-weight:800;cursor:pointer;">취소</button>
         </div>
         <div id="detailRsvBackMsg" style="display:none;margin-top:5px;font-size:11.5px;font-weight:800;line-height:1.35;word-break:keep-all;"></div>
       </div>
@@ -27437,21 +27437,8 @@
         if (rsvBackChoice) rsvBackChoice.style.display = "block";
         setRsvBackMsg("", "#b91c1c");
         if (rsvBackChoiceMsg) {
-          let msg = "";
-          if (bak) {
-            const bits = [];
-            if (bak.costEntered && Number(bak.costPrice) > 0) bits.push("원가 ¥" + Number(bak.costPrice).toFixed(2));
-            const noteTxt = String(bak.reserveNote || "").replace(/\s+/g, " ").trim();
-            if (noteTxt) bits.push("비고 " + noteTxt.slice(0, 16));
-            if (String(bak.reserveCapacity || "").trim()) bits.push("용량 " + String(bak.reserveCapacity).trim().slice(0, 10));
-            if (Number(bak.boxQty) > 0) bits.push("1박스 " + Number(bak.boxQty) + "개");
-            if (bak.isTumbler) bits.push("🥤 텀블러");
-            if (bak.rsvConfirmed) bits.push("✅ 입고확정");
-            msg = "되돌리면 " + (bits.length ? bits.join(" · ") + " 이(가) 자동 복원돼요." : "시장조사 상품으로 돌아가요.");
-          } else {
-            msg = "백업이 없어 원가·비고 없이 시장조사(예약방)로 보내요.";
-          }
-          rsvBackChoiceMsg.textContent = msg + " · 손님 공개를 고르고 한 번 더 눌러 주세요.";
+          const bakHas = !!bak;
+          rsvBackChoiceMsg.textContent = (bakHas ? "되돌리면 백업된 원가·비고가 자동 복원돼요." : "백업이 없어 원가·비고 없이 시장조사(예약방)로 보내요.") + " · 손님 공개를 고르고 한 번 더 눌러 주세요.";
         }
       }
       async function runRestoreToReserve(wantPublic) {
