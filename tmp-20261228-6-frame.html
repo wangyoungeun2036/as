@@ -5,7 +5,7 @@
 #meta{position:absolute;left:-9999px;top:0;}
 </style></head>
 <body>
-<div id="phone"><iframe id="mockFrame" src="./tmp-20261228-6-order-mock.html?cb=1"></iframe></div>
+<div id="phone"><iframe id="mockFrame"></iframe></div>
 <div id="meta">loading</div>
 
 <script>
@@ -295,6 +295,7 @@
   };
 
   var f = document.getElementById('mockFrame');
+  f.src = './tmp-20261228-6-order-mock.html?cb=' + Date.now();
   f.addEventListener('load', function(){
     var tries = 0;
     (function wait(){
