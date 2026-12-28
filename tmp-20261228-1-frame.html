@@ -1,0 +1,31 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>390 목업 · 20261228-1 다시 담기</title>
+<style>html,body{margin:0;padding:0;background:#e2e8f0;font-family:sans-serif;}iframe{display:block;width:390px;height:900px;border:0;background:#fff;margin:0 auto;} #bar{font:12px monospace;text-align:center;padding:4px;color:#0f172a;}</style></head>
+<body>
+<iframe id="mockFrame" src="./tmp-20261228-1-order-guest.html?cb=1"></iframe>
+<div id="bar">loading</div>
+<script>
+(function(){
+  window.__OID = ["o_1798420168746", "o_1798416568746"];
+  function fw(){ return document.getElementById('mockFrame').contentWindow; }
+  window.__ready = function(){
+    var w = fw();
+    try { return { loaded: !!(w && w.document && w.document.readyState === 'complete' && w.document.querySelectorAll('[data-myord-reorder]').length > 0), buttons: w.document.querySelectorAll('[data-myord-reorder]').length, errs: w.__ERRS || [] }; } catch(e){ return { err: String(e) }; }
+  };
+  window.__state = function(){
+    var w = fw(), d = w.document;
+    var toast = d.getElementById('toast');
+    return {
+      activeTab: w.eval('typeof activeTab !== "undefined" ? activeTab : ""'),
+      cart: w.eval('JSON.stringify(cart)'),
+      toast: toast ? toast.textContent : '',
+      toastVisible: toast ? (toast.style.display !== 'none') : false,
+      cartSummary: (d.getElementById('cartSummary') || {}).innerText || '',
+      histCount: d.querySelectorAll('.myord-card').length,
+      reorderBtns: d.querySelectorAll('[data-myord-reorder]').length,
+      hScroll: d.documentElement.scrollWidth > w.innerWidth,
+      errs: (w.__ERRS || []).slice()
+    };
+  };
+  document.getElementById('bar').textContent = 'mock frame ready';
+})();
+</script></body></html>
