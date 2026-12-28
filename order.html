@@ -1763,6 +1763,54 @@
       </div>
     </div>
   </div>
+
+  <!-- 📑 선적서 등록 — 관리자 전용 · 엑셀(.xls/.xlsx) 브라우저 안 변환 · 일괄 등록 (20261228-6) -->
+  <div class="modal-bg" id="manifestModal" style="z-index:113;">
+    <div class="modal-sheet" id="manifestSheet" style="max-width:660px;max-height:92vh;padding-bottom:calc(16px + env(safe-area-inset-bottom));">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">
+        <h2 style="margin:0;font-size:16px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;">📑 선적서 등록 <span style="font-size:10px;color:#047857;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:999px;padding:1px 6px;vertical-align:middle;letter-spacing:-0.02em;">관리자 전용</span></h2>
+        <button type="button" id="manifestCloseBtn" class="mini-btn" style="padding:5px 10px;font-size:11.5px;font-weight:800;background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;border-radius:8px;cursor:pointer;">✕ 닫기</button>
+      </div>
+      <div style="font-size:11px;font-weight:800;color:#475569;line-height:1.45;background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:6px 8px;margin-bottom:8px;">
+        🔒 파일은 외부 서버로 보내지 않고 <b>브라우저 안에서만</b> 변환돼요 · ※ 원가·환율·물류비·세금 정보는 절대 앱(손님 화면)에 저장되지 않아요
+      </div>
+
+      <div id="manifestStep1">
+        <label for="manifestFileInput" id="manifestDropZone" style="display:block;border:2px dashed #60a5fa;border-radius:14px;background:#eff6ff;padding:22px 12px;text-align:center;cursor:pointer;transition:background-color .15s ease,border-color .15s ease;">
+          <input type="file" id="manifestFileInput" accept=".xls,.xlsx" style="display:none;" />
+          <div style="font-size:30px;line-height:1;">📄</div>
+          <div style="font-size:14px;font-weight:900;color:#1d4ed8;margin-top:6px;">선적서 엑셀 파일 선택</div>
+          <div style="font-size:11.5px;font-weight:800;color:#475569;margin-top:4px;line-height:1.45;">여기를 누르거나 파일을 이 칸에 끌어다 놓으세요<br>(.xls / .xlsx)</div>
+        </label>
+        <div id="manifestParseStatus" style="display:none;margin-top:8px;font-size:12px;font-weight:800;line-height:1.5;border-radius:9px;padding:8px 10px;"></div>
+      </div>
+
+      <div id="manifestStep2" style="display:none;">
+        <div style="border:1.5px solid #bfdbfe;background:#f8fbff;border-radius:12px;padding:8px;margin-bottom:7px;">
+          <div id="manifestSummary" style="font-size:13px;font-weight:900;color:#1d4ed8;line-height:1.35;">총 0개 · 선택 0개 · 합계 0개</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:6px;">
+            <button type="button" id="manifestSelAllBtn" class="mini-btn" style="padding:5px 9px;font-size:11px;font-weight:900;background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;border-radius:8px;cursor:pointer;">전체 선택</button>
+            <button type="button" id="manifestSelNoneBtn" class="mini-btn" style="padding:5px 9px;font-size:11px;font-weight:900;background:#f8fafc;color:#475569;border:1px solid #cbd5e1;border-radius:8px;cursor:pointer;">전체 해제</button>
+            <span style="flex:1 1 8px;"></span>
+            <span style="font-size:11px;font-weight:900;color:#334155;">일괄 분류</span>
+            <select id="manifestBulkCat" aria-label="일괄 분류" style="padding:5px 5px;border:1px solid #cbd5e1;border-radius:8px;font-size:11.5px;font-weight:800;background:#fff;">
+              <option value="텀블러">텀블러</option>
+              <option value="미니용">미니용</option>
+              <option value="중형용">중형용</option>
+              <option value="사물함">사물함</option>
+              <option value="기타">기타</option>
+            </select>
+            <button type="button" id="manifestBulkCatApplyBtn" class="mini-btn" style="padding:5px 9px;font-size:11px;font-weight:900;background:#ecfdf5;color:#047857;border:1px solid #6ee7b7;border-radius:8px;cursor:pointer;">적용</button>
+          </div>
+          <div id="manifestPhotoInfo" style="font-size:11px;font-weight:800;color:#166534;margin-top:5px;line-height:1.4;"></div>
+        </div>
+        <div id="manifestCards"></div>
+        <div id="manifestRegProgress" style="display:none;margin:6px 0;padding:8px 10px;border-radius:9px;background:#eff6ff;border:1px solid #93c5fd;font-size:12.5px;font-weight:900;color:#1d4ed8;text-align:center;"></div>
+        <button type="button" id="manifestRegisterBtn" class="btn btn-primary" style="width:100%;padding:13px;font-size:15px;font-weight:900;">🛒 앱에 일괄 등록</button>
+        <button type="button" id="manifestReselectBtn" class="mini-btn" style="width:100%;margin-top:6px;padding:8px;font-size:12px;font-weight:800;background:#f8fafc;color:#475569;border:1px solid #cbd5e1;border-radius:9px;cursor:pointer;">↩ 다른 파일 선택</button>
+      </div>
+    </div>
+  </div>
   <div id="shortcutFloatingWrap" style="display:none !important;"></div>
   <div id="pendingFloatingWrap" style="display:none;position:fixed;left:14px;bottom:calc(136px + env(safe-area-inset-bottom));z-index:40;flex-direction:column;align-items:flex-start;gap:6px;">
     <button type="button" id="todayOrderCountBadge" onclick="jumpToTodayOrders()" style="padding:7px 13px;border-radius:999px;border:2px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:13px;font-weight:900;box-shadow:0 4px 12px rgba(15,23,42,.16);cursor:pointer;backdrop-filter:blur(4px);white-space:nowrap;">📊 오늘 누적 0건</button>
@@ -9694,11 +9742,15 @@
       const showCartBar = (activeTab === "order" && !onRsvDetail) || (isAddrTab && (totalQty > 0 || _addrFromOrderModal));
       const _cbEl = document.getElementById("cartBar");
       _cbEl.style.display = showCartBar ? "flex" : "none";
-      const isSingleFocus = (activeTab === "order" && !!focusItemCode);
+      // 🗓️ 20261228-6: 시장조사(예약방) 탭에서는 일반 상품용 하단 수량 바(수량초기화/+최소/+수량/+1박스)가 절대 뜨지 않게 가드
+      const isSingleFocus = (activeTab === "order" && !!focusItemCode && activeProdCategory !== "예약방");
       const _pctEl = document.getElementById("prodCatTabs");
       if (_pctEl) _pctEl.style.display = (activeTab === "order" && !isSingleFocus) ? "" : "none";
       const _sfqEl = document.getElementById("singleFocusQtyBar");
-      if (_sfqEl) _sfqEl.style.display = isSingleFocus ? "grid" : "none";
+      if (_sfqEl) {
+        _sfqEl.style.display = isSingleFocus ? "grid" : "none";
+        if (!isSingleFocus) _sfqEl.innerHTML = "";
+      }
       const _sfWrap = document.getElementById("searchFabWrap");
       if (_sfWrap) _sfWrap.style.display = activeTab === "order" ? "flex" : "none";
       const _prevBtn = document.getElementById("addrCartPrevBtn");
@@ -16664,9 +16716,10 @@
       const subWrap = document.getElementById("adminSubTabs");
       if (subWrap) {
         subWrap.style.display = "block";
-        subWrap.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 8px 6px;">` +
+        subWrap.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 8px 6px;flex-wrap:wrap;">` +
           `<span style="font-size:11px;font-weight:800;color:#15803d;white-space:nowrap;">🔓 관리자 로그인 유지 중</span>` +
-          `<span style="display:flex;align-items:center;gap:4px;flex:0 0 auto;">` +
+          `<span style="display:flex;align-items:center;gap:4px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;">` +
+          `<button type="button" id="openManifestModalBtn" class="mini-btn" style="padding:4px 8px;font-size:11px;font-weight:900;background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7;border-radius:8px;cursor:pointer;white-space:nowrap;">📑 선적서 등록</button>` +
           `<button type="button" id="adminAuthLogsBtn" class="mini-btn" style="padding:4px 8px;font-size:11px;font-weight:800;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:8px;cursor:pointer;white-space:nowrap;">🔐 접속 기기</button>` +
           `<button type="button" id="adminLogoutBtn" class="mini-btn" style="padding:4px 10px;font-size:11px;font-weight:800;background:#fff1f2;color:#be123c;border:1px solid #fda4af;border-radius:8px;cursor:pointer;">로그아웃</button>` +
           `</span>` +
@@ -16676,6 +16729,9 @@
           `</div>`;
         const authLogsBtn = document.getElementById("adminAuthLogsBtn");
         if (authLogsBtn) authLogsBtn.onclick = () => { openAdmAuthLogsModal(); };
+        // 📑 선적서 등록 — 관리자 로그인 상태에서만 보이는 버튼 (손님 화면에는 이 영역 자체가 없음)
+        const openManifestBtn = document.getElementById("openManifestModalBtn");
+        if (openManifestBtn) openManifestBtn.onclick = () => { try { if (typeof window.__openManifestModal === "function") window.__openManifestModal(); } catch (_) {} };
         const logoutBtn = document.getElementById("adminLogoutBtn");
         if (logoutBtn) {
           logoutBtn.onclick = () => {
@@ -26352,6 +26408,32 @@
             }
           } catch (_) {}
         }
+        // 🧹 20261228-6: 실 판매로 옮긴 상품의 예약 선택 상태(예약 박스 장바구니·예약 상세·단일 상품 선택)가 남지 않게 정리
+        try {
+          const oldCode2 = String(p.code || "").trim();
+          if (focusItemCode && (focusItemCode === oldCode2 || focusItemCode === id)) {
+            focusItemCode = "";
+            if (window.__singleProdNavLayer) {
+              const lyr2 = window.__singleProdNavLayer;
+              window.__singleProdNavLayer = null;
+              if (typeof window.__ordNavConsume === "function") { try { window.__ordNavConsume(lyr2); } catch (_) {} }
+            }
+            window.__fromListSingleProd = false;
+            try { delete window.__singleProdSavedY; delete window.__singleProdSavedLimit; } catch (_) {}
+          }
+          if (rsvDetailId && String(rsvDetailId) === id) {
+            rsvDetailId = "";
+            if (window.__rsvDetailNavLayer) {
+              const lyr3 = window.__rsvDetailNavLayer;
+              window.__rsvDetailNavLayer = null;
+              if (typeof window.__ordNavConsume === "function") { try { window.__ordNavConsume(lyr3); } catch (_) {} }
+            }
+          }
+          if (rsvCart && Object.prototype.hasOwnProperty.call(rsvCart, id)) {
+            delete rsvCart[id];
+            try { if (typeof saveRsvCartToStorage === "function") saveRsvCartToStorage(); } catch (_) {}
+          }
+        } catch (_) {}
         return { adminCleanOk: adminCleanOk, pubOk: pubOk };
       }
       window.__moveReserveToSale = moveReserveToSale;
@@ -26496,6 +26578,30 @@
             }
           } catch (_) {}
         }
+        // 🧹 20261228-6: 되돌린 상품의 상세 선택 상태·장바구니 수량이 남으면 시장조사 탭 아래에 일반 상품용
+        //    수량 바(수량초기화/+최소/+수량/+1박스)가 그대로 남습니다 — 즉시 선택 해제·정리합니다.
+        try {
+          const oldCode = String(p.code || "").trim();
+          if (focusItemCode && (focusItemCode === oldCode || focusItemCode === id || focusItemCode === rsvCode)) {
+            focusItemCode = "";
+            if (window.__singleProdNavLayer) {
+              const lyr = window.__singleProdNavLayer;
+              window.__singleProdNavLayer = null;
+              if (typeof window.__ordNavConsume === "function") { try { window.__ordNavConsume(lyr); } catch (_) {} }
+            }
+            window.__fromListSingleProd = false;
+            try { delete window.__singleProdSavedY; delete window.__singleProdSavedLimit; } catch (_) {}
+          }
+          if (rsvDetailId && String(rsvDetailId) === id) rsvDetailId = "";
+          if (cart && Object.prototype.hasOwnProperty.call(cart, id)) {
+            delete cart[id];
+            try { if (typeof saveCartToStorage === "function") saveCartToStorage(true); } catch (_) {}
+          }
+          const _sfqNow = document.getElementById("singleFocusQtyBar");
+          if (_sfqNow) { _sfqNow.style.display = "none"; _sfqNow.innerHTML = ""; }
+          const _dpmNow = document.getElementById("detailProdEditModal");
+          if (_dpmNow && _dpmNow.classList.contains("open")) { try { _dpmNow.classList.remove("open"); } catch (_) {} }
+        } catch (_) {}
         return { pubCleanOk: pubCleanOk, bakCleanOk: bakCleanOk, pubListOk: pubListOk, restoredFromBackup: !!bak, code: rsvCode, rsvPublic: wantPublic };
       }
       window.__restoreSaleToReserve = restoreSaleToReserve;
@@ -26507,10 +26613,10 @@
         preMoveTitle = titleEl ? titleEl.textContent : "";
         // 분류 — 기존 p.isTumbler === true 면 텀블러 자동 선택, 아니면 기타
         if (moveCat) moveCat.value = (p.isTumbler === true) ? "텀블러" : "기타";
-        // 상품코드 — 기존 p.code 자동 채움 (RSV- 접두사는 실 판매 코드로 쓸 수 없어 떼고 채웁니다)
+        // 🔖 20261228-6: 상품코드는 지정해 주지 않으면 빈칸 — 자동 부여된 RSV- 임시 코드를 실 판매 코드로 바꿔 넣지 않습니다
         const rawCode = String(p.code || "").trim();
-        const saleCode = /^RSV-/i.test(rawCode) ? rawCode.replace(/^RSV-/i, "").trim() : rawCode;
-        if (moveCode) moveCode.value = saleCode || ("P" + String(Date.now()).slice(-10));
+        const saleCode = /^RSV-/i.test(rawCode) ? "" : rawCode;
+        if (moveCode) moveCode.value = saleCode;
         // 상품명 — 📝 비고(reserveNote) 우선! 비고가 있으면 그 내용을 상품명으로 자동 채움
         //        (비고가 비어 있을 때만 기존 상품명 사용 · 의미 없는 기본값 '예약 상품' 뿐이면 빈칸으로 두고 입력 유도)
         const noteName = String(p.reserveNote || "").replace(/\r\n/g, "\n").replace(/\s+/g, " ").trim();
@@ -27077,8 +27183,8 @@
         if (!pid) { setMoveMsg("시장조사 상품을 찾지 못했어요."); return; }
         const cat = moveCat ? String(moveCat.value || "").trim() : "";
         if (SALE_MOVE_CATS.indexOf(cat) < 0) { setMoveMsg("분류를 골라 주세요."); return; }
+        // 🔖 20261228-6: 상품코드가 비어 있어도 실 판매 등록 가능 (임의 코드를 만들지 않고 "" 그대로 저장) · RSV- 로 시작할 때만 차단
         const code = moveCode ? String(moveCode.value || "").trim() : "";
-        if (!code) { setMoveMsg("상품코드를 입력해 주세요."); if (moveCode) { try { moveCode.focus(); } catch (_) {} } return; }
         if (/^RSV-/i.test(code)) { setMoveMsg("상품코드는 RSV- 로 시작할 수 없어요 · 앞의 RSV- 를 빼고 입력해 주세요."); if (moveCode) { try { moveCode.focus(); } catch (_) {} } return; }
         const name = moveName ? String(moveName.value || "").trim() : "";
         if (!name) { setMoveMsg("상품명을 입력해 주세요."); if (moveName) { try { moveName.focus(); } catch (_) {} } return; }
@@ -27088,8 +27194,10 @@
         // 같은 상품코드가 이미 실 판매 상품에 있으면 알려만 줍니다 (진행은 가능)
         let dupWarn = "";
         try {
-          const dup = getMergedProducts().find(x => String(x.id) !== pid && String(x.code || "").trim() === code && String(x.category || "").trim() !== "예약방");
-          if (dup) dupWarn = "⚠️ 같은 상품코드(" + code + ")가 이미 있어요 · 필요하면 코드를 바꿔 주세요.";
+          if (code) {
+            const dup = getMergedProducts().find(x => String(x.id) !== pid && String(x.code || "").trim() === code && String(x.category || "").trim() !== "예약방");
+            if (dup) dupWarn = "⚠️ 같은 상품코드(" + code + ")가 이미 있어요 · 필요하면 코드를 바꿔 주세요.";
+          }
         } catch (_) {}
         moveBusy = true;
         if (moveConfirmBtn) { moveConfirmBtn.disabled = true; moveConfirmBtn.textContent = "⏳ 옮기는 중..."; }
@@ -29140,9 +29248,1092 @@
       window.__reloadRsvOrderMgr = load;
     })();
 
+    // ===== 📑 선적서 엑셀(.xls/.xlsx) 자동 변환 · 일괄 등록 (관리자 전용 · 20261228-6) =====
+    //  · 파일은 브라우저 안에서만 변환합니다 (외부 서버 전송 0건)
+    //  · 저장은 화이트리스트(상품코드·상품명·규격·판매가·재고·한박스·분류·사진)만 —
+    //    원가·환율·물류비·세금 정보는 절대 앱(손님 화면)에 저장하지 않습니다
+    //  · 상품코드는 엑셀에 적힌 값만 그대로 사용하고, 비어 있으면 빈칸("")으로 둡니다 (임의 코드 생성 금지)
+    (function initManifestImport() {
+      const XLSX_CDN = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+      const XLSX_SRI = "sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw";
+      const MANIFEST_CATS = ["텀블러", "미니용", "중형용", "사물함", "기타"];
+      let xlsxPromise = null;
+      const mfState = { fileName: "", items: [], busy: false, step: 1 };
+
+      // ── SheetJS 로더 (SHA-384 SRI + crossOrigin) ──
+      function loadSheetJS() {
+        if (window.XLSX && window.XLSX.read) return Promise.resolve(window.XLSX);
+        if (xlsxPromise) return xlsxPromise;
+        xlsxPromise = new Promise(function (resolve, reject) {
+          const s = document.createElement("script");
+          s.src = XLSX_CDN;
+          s.crossOrigin = "anonymous";
+          s.integrity = XLSX_SRI;
+          s.onload = function () {
+            if (window.XLSX && window.XLSX.read) resolve(window.XLSX);
+            else { xlsxPromise = null; reject(new Error("SheetJS를 불러오지 못했어요")); }
+          };
+          s.onerror = function () { xlsxPromise = null; reject(new Error("엑셀 라이브러리(CDN)를 불러오지 못했어요 · 인터넷 확인 후 다시 시도")); };
+          document.head.appendChild(s);
+        });
+        return xlsxPromise;
+      }
+
+      function mfEsc(s) {
+        return String(s === undefined || s === null ? "" : s)
+          .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+      function mfCellText(v) {
+        if (v === undefined || v === null) return "";
+        if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(v).replace(/\.0+$/, "");
+        return String(v).replace(/\u00a0/g, " ").trim();
+      }
+      function mfNormCode(v) {
+        let s = mfCellText(v).trim();
+        if (/^\d+\.0+$/.test(s)) s = s.replace(/\.0+$/, "");
+        return s.replace(/\s+/g, "");
+      }
+      function mfParseNum(v) {
+        if (typeof v === "number") return isFinite(v) ? v : 0;
+        const s = mfCellText(v).replace(/[^\d.\-]/g, "");
+        const n = Number(s);
+        return isFinite(n) ? n : 0;
+      }
+
+      // ── 바이트 유틸 ──
+      function mfConcat(parts) {
+        let total = 0;
+        parts.forEach(function (p) { total += p.length; });
+        const out = new Uint8Array(total);
+        let pos = 0;
+        parts.forEach(function (p) { out.set(p, pos); pos += p.length; });
+        return out;
+      }
+      function mfIndexOfBytes(hay, pat, from) {
+        const start = from || 0;
+        const n = hay.length, m = pat.length;
+        if (m === 0 || n < m) return -1;
+        outer: for (let i = start; i <= n - m; i++) {
+          for (let j = 0; j < m; j++) { if (hay[i + j] !== pat[j]) continue outer; }
+          return i;
+        }
+        return -1;
+      }
+      function mfBytesToDataUrl(blip) {
+        if (!blip || !blip.bytes || !blip.bytes.length) return "";
+        const b = blip.bytes;
+        let bin = "";
+        const chunk = 0x8000;
+        for (let i = 0; i < b.length; i += chunk) {
+          bin += String.fromCharCode.apply(null, b.subarray(i, Math.min(b.length, i + chunk)));
+        }
+        return "data:" + (blip.mime || "image/png") + ";base64," + btoa(bin);
+      }
+
+      // ── OLE2(CFB) 안에서 Workbook 스트림 꺼내기 (BIFF8 .xls 내장 사진 추출용) ──
+      function mfReadCfbWorkbookStream(u8) {
+        if (!u8 || u8.length < 512) return null;
+        if (!(u8[0] === 0xD0 && u8[1] === 0xCF && u8[2] === 0x11 && u8[3] === 0xE0)) return null;
+        const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+        const u16 = function (o) { return dv.getUint16(o, true); };
+        const u32 = function (o) { return dv.getUint32(o, true); };
+        const secShift = u16(30), miniShift = u16(32);
+        const secSize = 1 << secShift, miniSize = 1 << miniShift;
+        const numFat = u32(44), firstDir = u32(48), miniCutoff = u32(56);
+        const firstMiniFat = u32(60), firstDifat = u32(68);
+        const secOff = function (s) { return 512 + s * secSize; };
+        const fatSects = [];
+        for (let i = 0; i < 109; i++) {
+          const v = u32(76 + i * 4);
+          if (v < 0xFFFFFFFA) fatSects.push(v);
+        }
+        let dif = firstDifat, guard = 0;
+        while (dif < 0xFFFFFFFA && guard++ < 10000) {
+          const per = secSize / 4;
+          const base = secOff(dif);
+          if (base + secSize > u8.length) break;
+          for (let i = 0; i < per - 1; i++) {
+            const v = u32(base + i * 4);
+            if (v < 0xFFFFFFFA) fatSects.push(v);
+          }
+          dif = u32(base + (per - 1) * 4);
+        }
+        const fat = [];
+        for (let i = 0; i < Math.min(fatSects.length, numFat); i++) {
+          const off = secOff(fatSects[i]);
+          if (off + secSize > u8.length) continue;
+          for (let j = 0; j < secSize / 4; j++) fat.push(u32(off + j * 4));
+        }
+        const chainOf = function (start) {
+          const out = []; let cur = start, g = 0;
+          while (cur < 0xFFFFFFFA && cur < fat.length && g++ < 200000) { out.push(cur); cur = fat[cur]; }
+          return out;
+        };
+        const readSectors = function (chain) {
+          const b = new Uint8Array(chain.length * secSize);
+          for (let i = 0; i < chain.length; i++) {
+            const off = secOff(chain[i]);
+            if (off + secSize > u8.length) break;
+            b.set(u8.subarray(off, off + secSize), i * secSize);
+          }
+          return b;
+        };
+        const dirBytes = readSectors(chainOf(firstDir));
+        if (!dirBytes.length) return null;
+        let dec16 = null;
+        try { dec16 = new TextDecoder("utf-16le"); } catch (_) {}
+        const entries = [];
+        for (let i = 0; i < Math.floor(dirBytes.length / 128); i++) {
+          const base = i * 128;
+          const nlen = dirBytes[base + 64] | (dirBytes[base + 65] << 8);
+          let name = "";
+          if (nlen >= 2) {
+            const nb = dirBytes.subarray(base, base + nlen - 2);
+            if (dec16) name = dec16.decode(nb);
+            else { for (let k = 0; k < nb.length; k += 2) name += String.fromCharCode(nb[k] | (nb[k + 1] << 8)); }
+          }
+          const type = dirBytes[base + 66];
+          const start = (dirBytes[base + 116]) | (dirBytes[base + 117] << 8) | (dirBytes[base + 118] << 16) | (dirBytes[base + 119] << 24);
+          const size = (dirBytes[base + 120]) | (dirBytes[base + 121] << 8) | (dirBytes[base + 122] << 16) | (dirBytes[base + 123] << 24);
+          entries.push({ name: name, type: type, start: start, size: size });
+        }
+        const root = entries.find(function (e) { return e.type === 5; });
+        const wbEntry = entries.find(function (e) { return e.type === 2 && /^(workbook|book)$/i.test(e.name); });
+        if (!root || !wbEntry) return null;
+        if (wbEntry.size >= miniCutoff) {
+          const bytes = readSectors(chainOf(wbEntry.start));
+          return bytes.subarray(0, Math.min(bytes.length, wbEntry.size));
+        }
+        const miniStream = readSectors(chainOf(root.start));
+        const miniFatBytes = readSectors(chainOf(firstMiniFat));
+        const miniFat = [];
+        for (let i = 0; i + 4 <= miniFatBytes.length; i += 4) {
+          miniFat.push(miniFatBytes[i] | (miniFatBytes[i + 1] << 8) | (miniFatBytes[i + 2] << 16) | (miniFatBytes[i + 3] << 24));
+        }
+        const out = new Uint8Array(wbEntry.size);
+        let cur = wbEntry.start, pos = 0, g2 = 0;
+        while (cur < 0xFFFFFFFA && cur < miniFat.length && pos < wbEntry.size && g2++ < 200000) {
+          const off = cur * miniSize;
+          const take = Math.min(miniSize, wbEntry.size - pos);
+          if (off + take <= miniStream.length) out.set(miniStream.subarray(off, off + take), pos);
+          pos += take; cur = miniFat[cur];
+        }
+        return out;
+      }
+
+      // ── BIFF 레코드 · Escher(그림) 파싱 ──
+      function mfBiffRecords(wb) {
+        const recs = [];
+        const dv = new DataView(wb.buffer, wb.byteOffset, wb.byteLength);
+        let pos = 0;
+        while (pos + 4 <= wb.length) {
+          const rt = dv.getUint16(pos, true);
+          const sz = dv.getUint16(pos + 2, true);
+          if (pos + 4 + sz > wb.length) break;
+          recs.push({ off: pos, rt: rt, body: wb.subarray(pos + 4, pos + 4 + sz) });
+          pos += 4 + sz;
+        }
+        return recs;
+      }
+      function mfBoundsheets(recs) {
+        const list = [];
+        let dec16 = null;
+        try { dec16 = new TextDecoder("utf-16le"); } catch (_) {}
+        for (let i = 0; i < recs.length; i++) {
+          const r = recs[i];
+          if (r.rt !== 0x0085) continue;
+          const b = r.body;
+          if (b.length < 8) continue;
+          const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+          const off = dv.getUint32(0, true);
+          const cch = b[6], flags = b[7];
+          let name = "";
+          if (flags & 0x01) {
+            if (dec16) name = dec16.decode(b.subarray(8, 8 + cch * 2));
+            else { for (let k = 0; k < cch; k++) { const lo = b[8 + k * 2], hi = b[8 + k * 2 + 1]; if (lo || hi) name += String.fromCharCode(lo | (hi << 8)); } }
+          } else {
+            for (let k = 0; k < cch; k++) name += String.fromCharCode(b[8 + k]);
+          }
+          list.push({ name: name, offset: off });
+        }
+        return list;
+      }
+      function mfLooksLikeEscher(b) {
+        if (!b || b.length < 8) return false;
+        const fbt = b[2] | (b[3] << 8);
+        const len = (b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24)) >>> 0;
+        return fbt >= 0xF000 && fbt <= 0xF130 && len <= 200000;
+      }
+      function mfExtractImageFromBlip(blip) {
+        if (!blip || blip.length < 16) return null;
+        const png = mfIndexOfBytes(blip, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], 0);
+        if (png >= 0) {
+          const iend = mfIndexOfBytes(blip, [0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82], png);
+          const end = iend >= 0 ? iend + 8 : blip.length;
+          return { mime: "image/png", bytes: blip.subarray(png, end) };
+        }
+        const jpg = mfIndexOfBytes(blip, [0xFF, 0xD8, 0xFF], 0);
+        if (jpg >= 0) {
+          let end = blip.length;
+          for (let k = blip.length - 2; k >= jpg; k--) {
+            if (blip[k] === 0xFF && blip[k + 1] === 0xD9) { end = k + 2; break; }
+          }
+          return { mime: "image/jpeg", bytes: blip.subarray(jpg, end) };
+        }
+        return null;
+      }
+      // MSODRAWINGGROUP(0xEB)+CONTINUE 안의 BStoreContainer → BLIP 목록 (pib 1 = index 0)
+      function mfExtractBlips(recs) {
+        let i = -1;
+        for (let k = 0; k < recs.length; k++) { if (recs[k].rt === 0x00EB) { i = k; break; } }
+        if (i < 0) return [];
+        const parts = [recs[i].body];
+        let j = i + 1;
+        while (j < recs.length && recs[j].rt === 0x003C) { parts.push(recs[j].body); j++; }
+        const dg = mfConcat(parts);
+        if (dg.length < 16) return [];
+        const dv = new DataView(dg.buffer, dg.byteOffset, dg.byteLength);
+        const u16 = function (o) { return dv.getUint16(o, true); };
+        const u32 = function (o) { return dv.getUint32(o, true); };
+        const topEnd = Math.min(dg.length, 8 + u32(4));
+        let o = 8;
+        const out = [];
+        while (o + 8 <= topEnd) {
+          const fbt = u16(o + 2), len = u32(o + 4);
+          if (fbt === 0xF001) {
+            let bo = o + 8;
+            const be = Math.min(dg.length, o + 8 + len);
+            while (bo + 8 <= be) {
+              const bseLen = u32(bo + 4);
+              if (bseLen < 36 || bo + 8 + bseLen > dg.length + 8) break;
+              const blipStart = bo + 8 + 36;
+              const blipEnd = Math.min(dg.length, bo + 8 + bseLen);
+              out.push(mfExtractImageFromBlip(dg.subarray(blipStart, blipEnd)));
+              bo += 8 + bseLen;
+            }
+            break;
+          }
+          o += 8 + len;
+        }
+        return out;
+      }
+      function mfParseDgContainer(B, shapes) {
+        if (B.length < 8) return;
+        const dv = new DataView(B.buffer, B.byteOffset, B.byteLength);
+        const u16 = function (o) { return dv.getUint16(o, true); };
+        const u32 = function (o) { return dv.getUint32(o, true); };
+        function walk(start, end, depth) {
+          if (depth > 12) return;
+          let o = start;
+          while (o + 8 <= end) {
+            const fbt = u16(o + 2), len = u32(o + 4);
+            if (len > B.length) break;
+            const recEnd = Math.min(end, o + 8 + len);
+            if (recEnd <= o) break;
+            if (fbt === 0xF004) {
+              let co = o + 8;
+              let pib = 0, anchor = null;
+              while (co + 8 <= recEnd) {
+                const f2 = u16(co + 2), l2 = u32(co + 4);
+                if (l2 > B.length) break;
+                const cEnd = Math.min(recEnd, co + 8 + l2);
+                if (cEnd <= co) break;
+                if (f2 === 0xF00B || f2 === 0xF121 || f2 === 0xF122) {
+                  const cnt = u16(co) >> 4;
+                  const bodyStart = co + 8;
+                  const maxK = Math.min(cnt, Math.floor(l2 / 6));
+                  for (let k = 0; k < maxK; k++) {
+                    const opid = u16(bodyStart + k * 6);
+                    if ((opid & 0x3FFF) === 0x0104) {
+                      const v = u32(bodyStart + k * 6 + 2);
+                      if (v > 0 && v < 100000) pib = v;
+                      break;
+                    }
+                  }
+                } else if (f2 === 0xF010) {
+                  if (l2 >= 18) anchor = { colL: u16(co + 8 + 2), rowL: u16(co + 8 + 6) };
+                }
+                co = cEnd;
+              }
+              if (pib > 0) shapes.push({ pib: pib, row: anchor ? anchor.rowL : -1, col: anchor ? anchor.colL : -1 });
+              o = recEnd;
+            } else if (fbt === 0xF002 || fbt === 0xF003 || fbt === 0xF001 || fbt === 0xF000) {
+              walk(o + 8, recEnd, depth + 1);
+              o = recEnd;
+            } else {
+              o = recEnd;
+            }
+          }
+        }
+        walk(0, B.length, 0);
+      }
+      function mfExtractSheetShapes(recs, sheetOffset) {
+        let si = -1;
+        for (let k = 0; k < recs.length; k++) { if (recs[k].off === sheetOffset) { si = k; break; } }
+        if (si < 0) return [];
+        const parts = [];
+        for (let k = si + 1; k < recs.length; k++) {
+          const r = recs[k];
+          if (r.rt === 0x000A) break;
+          if (r.rt === 0x00EC) parts.push(r.body);
+          else if (r.rt === 0x003C && mfLooksLikeEscher(r.body)) parts.push(r.body);
+        }
+        if (!parts.length) return [];
+        const B = mfConcat(parts);
+        const shapes = [];
+        mfParseDgContainer(B, shapes);
+        return shapes;
+      }
+
+      // ── 시트 값 파싱 (헤더명 기반 자동 탐색) ──
+      function mfSheetMatrix(XLSX, ws) {
+        let colBase = 0, rowBase = 0;
+        try {
+          if (ws && ws["!ref"]) {
+            const rg = XLSX.utils.decode_range(ws["!ref"]);
+            if (rg && rg.s) { colBase = rg.s.c || 0; rowBase = rg.s.r || 0; }
+          }
+        } catch (_) {}
+        let rows = [];
+        try { rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "", blankrows: true }); } catch (_) { rows = []; }
+        while (rows.length && !(rows[rows.length - 1] || []).some(function (v) { return v !== "" && v !== null && v !== undefined; })) rows.pop();
+        return { rows: rows, colBase: colBase, rowBase: rowBase };
+      }
+      function mfNormHeader(v) { return mfCellText(v).replace(/\s+/g, ""); }
+      function mfFindHeaderRow(rows) {
+        let best = null;
+        const maxScan = Math.min(rows.length, 40);
+        for (let r = 0; r < maxScan; r++) {
+          const row = rows[r] || [];
+          let code = -1, name = -1, name1 = -1;
+          const col = {};
+          for (let c = 0; c < row.length; c++) {
+            const t = mfNormHeader(row[c]);
+            if (!t) continue;
+            if (t === "상품코드" && code < 0) code = c;
+            if (t === "상품명" && name < 0) name = c;
+            if (t === "상품명1" && name1 < 0) name1 = c;
+            if ((t === "총수량" || t === "총수량(개)" || t === "총수량(개수)" || t === "총수량(EA)") && col.totalQty === undefined) col.totalQty = c;
+            if ((t === "수량/박스" || t === "수량/박스(개)" || t === "박스당수량" || t === "내품수량") && col.perBox === undefined) col.perBox = c;
+            if ((t === "매출가" || t === "매출가(원)" || t === "판매가" || t === "판매가(원)") && col.price === undefined) col.price = c;
+            if ((t === "규격" || t === "스펙") && col.spec === undefined) col.spec = c;
+            if (t === "발주박스" && col.boxes === undefined) col.boxes = c;
+          }
+          if (code < 0) continue;
+          const h = { rowIndex: r, code: code, name: name >= 0 ? name : name1, totalQty: col.totalQty, perBox: col.perBox, price: col.price, spec: col.spec, boxes: col.boxes };
+          let score = 1;
+          if (h.name >= 0) score++;
+          if (h.totalQty !== undefined) score++;
+          if (h.perBox !== undefined) score++;
+          if (h.price !== undefined) score++;
+          if (h.spec !== undefined) score++;
+          if (!best || score > best.score) best = Object.assign({}, h, { score: score });
+        }
+        return best;
+      }
+      function mfFindMainSheet(XLSX, wb) {
+        let best = null;
+        wb.SheetNames.forEach(function (sn) {
+          const ws = wb.Sheets[sn];
+          if (!ws) return;
+          const sm = mfSheetMatrix(XLSX, ws);
+          const hdr = mfFindHeaderRow(sm.rows);
+          if (!hdr) return;
+          let score = hdr.score + (/^sheet1$/i.test(sn) ? 0.5 : 0);
+          if (!best || score > best.score) best = { name: sn, rows: sm.rows, colBase: sm.colBase, rowBase: sm.rowBase, hdr: hdr, score: score };
+        });
+        return best;
+      }
+      function mfParseMainSheet(sm) {
+        const out = [];
+        const seen = {};
+        const h = sm.hdr;
+        for (let r = h.rowIndex + 1; r < sm.rows.length; r++) {
+          const row = sm.rows[r] || [];
+          const rowText = row.map(mfCellText).join(" ");
+          if (rowText.indexOf("마스터수식") >= 0) continue;
+          const code = mfNormCode(row[h.code]);
+          const title = h.name >= 0 ? mfCellText(row[h.name]) : "";
+          // 🔖 코드가 비어 있으면 임의로 만들지 않습니다 — 상품명이 있는 실제 데이터 행만 빈 코드("")로 포함
+          if (!code) {
+            if (!title) continue;
+            if (rowText.indexOf("상품코드") >= 0) continue;
+            out.push({
+              code: "",
+              title: title,
+              spec: h.spec !== undefined ? mfCellText(row[h.spec]) : "",
+              price: h.price !== undefined ? Math.max(0, Math.round(mfParseNum(row[h.price]))) : 0,
+              stock: h.totalQty !== undefined ? Math.max(0, Math.round(mfParseNum(row[h.totalQty]))) : 0,
+              boxQty: h.perBox !== undefined ? Math.max(0, Math.round(mfParseNum(row[h.perBox]))) : 0,
+              row: sm.rowBase + r
+            });
+            continue;
+          }
+          if (code === "상품코드" || !/\d/.test(code)) continue;
+          if (seen["c:" + code]) continue;
+          seen["c:" + code] = 1;
+          out.push({
+            code: code,
+            title: title,
+            spec: h.spec !== undefined ? mfCellText(row[h.spec]) : "",
+            price: h.price !== undefined ? Math.max(0, Math.round(mfParseNum(row[h.price]))) : 0,
+            stock: h.totalQty !== undefined ? Math.max(0, Math.round(mfParseNum(row[h.totalQty]))) : 0,
+            boxQty: h.perBox !== undefined ? Math.max(0, Math.round(mfParseNum(row[h.perBox]))) : 0,
+            row: sm.rowBase + r
+          });
+        }
+        return out;
+      }
+      // '앱등록용' 같은 카드형 시트: 코드 칸 아래로 상품명·규격·매출가가 붙는 2열 카드 구조
+      function mfParseAppCardSheet(sm) {
+        const cards = [];
+        const rows = sm.rows;
+        let maxCols = 0;
+        rows.forEach(function (r) { if (r && r.length > maxCols) maxCols = r.length; });
+        for (let c = 0; c < maxCols; c++) {
+          let r = 0;
+          while (r < rows.length) {
+            const t = mfCellText((rows[r] || [])[c]);
+            if (/^\d{4,12}$/.test(t)) {
+              const card = { code: t, title: "", spec: "", price: 0, absRow: sm.rowBase + r, col: sm.colBase + c };
+              let rr = r + 1;
+              const limit = Math.min(rows.length, r + 6);
+              while (rr < limit) {
+                const vv = (rows[rr] || [])[c];
+                const s = mfCellText(vv);
+                if (s && /^\d{4,12}$/.test(s)) break;
+                if (s) {
+                  const isNum = (typeof vv === "number") || /^[\d,]+(\.\d+)?$/.test(s);
+                  if (isNum && !card.price) card.price = Math.max(0, Math.round(mfParseNum(vv)));
+                  else if ((s.indexOf("/") >= 0 && s.indexOf("(") >= 0) || /소박|완박/.test(s)) { if (!card.spec) card.spec = s; }
+                  else if (!card.title) card.title = s;
+                  else if (!card.spec) card.spec = s;
+                }
+                rr++;
+              }
+              cards.push(card);
+              r = rr;
+            } else r++;
+          }
+        }
+        return cards;
+      }
+      function mfFindAppCardSheet(XLSX, wb, mainName, mainItems) {
+        const mainCodes = {};
+        mainItems.forEach(function (it) { if (it.code) mainCodes[it.code] = 1; });
+        let best = null;
+        wb.SheetNames.forEach(function (sn) {
+          if (sn === mainName) return;
+          const ws = wb.Sheets[sn];
+          if (!ws) return;
+          const sm = mfSheetMatrix(XLSX, ws);
+          const cards = mfParseAppCardSheet(sm);
+          if (!cards.length) return;
+          let overlap = 0;
+          cards.forEach(function (c) { if (mainCodes[c.code]) overlap++; });
+          const nameBonus = /등록/.test(sn) ? 2 : 0;
+          const score = overlap + nameBonus;
+          if (overlap >= Math.min(2, Math.max(1, mainItems.length)) || (/등록/.test(sn) && cards.length)) {
+            if (!best || score > best.score) best = { name: sn, cards: cards, rows: sm.rows, colBase: sm.colBase, rowBase: sm.rowBase, score: score };
+          }
+        });
+        return best;
+      }
+      // .xls 내장 사진 → 상품별 매칭 (Sheet1 그림의 행 위치 → 상품코드, 보조로 앱등록용 카드 위치)
+      function mfExtractXlsPhotos(u8, main, app, items) {
+        const wbStream = mfReadCfbWorkbookStream(u8);
+        if (!wbStream) return { assigned: 0 };
+        const recs = mfBiffRecords(wbStream);
+        if (!recs.length) return { assigned: 0 };
+        const bounds = mfBoundsheets(recs);
+        if (!bounds.length) return { assigned: 0 };
+        const blips = mfExtractBlips(recs);
+        if (!blips.length) return { assigned: 0 };
+        function dataUrlForPib(pib) {
+          const b = blips[pib - 1];
+          return (b && b.bytes) ? mfBytesToDataUrl(b) : "";
+        }
+        function boundOf(name) {
+          const nm = String(name || "").trim().toLowerCase();
+          for (let i = 0; i < bounds.length; i++) {
+            if (String(bounds[i].name || "").trim().toLowerCase() === nm) return bounds[i];
+          }
+          return null;
+        }
+        let assigned = 0;
+        const itemByRow = {};
+        items.forEach(function (it) { if (it.row >= main.rowBase) itemByRow[it.row] = it; });
+        const mainBound = boundOf(main.name);
+        if (mainBound) {
+          const shapes = mfExtractSheetShapes(recs, mainBound.offset);
+          shapes.forEach(function (sh) {
+            if (!sh.pib) return;
+            const it = itemByRow[sh.row];
+            if (!it || it.photoDataUrl) return;
+            const u = dataUrlForPib(sh.pib);
+            if (u) { it.photoDataUrl = u; it.photoSource = "auto"; assigned++; }
+          });
+        }
+        const remain = items.filter(function (it) { return !it.photoDataUrl && it.code; });
+        if (app && remain.length) {
+          const appBound = boundOf(app.name);
+          if (appBound) {
+            const shapes2 = mfExtractSheetShapes(recs, appBound.offset);
+            shapes2.forEach(function (sh) {
+              if (!sh.pib) return;
+              let bestCard = null;
+              app.cards.forEach(function (c) {
+                if (c.col !== sh.col) return;
+                if (c.absRow > sh.row) return;
+                if (sh.row - c.absRow > 6) return;
+                if (!bestCard || c.absRow > bestCard.absRow) bestCard = c;
+              });
+              if (!bestCard) return;
+              let it = null;
+              for (let i = 0; i < items.length; i++) { if (items[i].code && items[i].code === bestCard.code) { it = items[i]; break; } }
+              if (!it || it.photoDataUrl) return;
+              const u = dataUrlForPib(sh.pib);
+              if (u) { it.photoDataUrl = u; it.photoSource = "auto"; assigned++; }
+            });
+          }
+        }
+        return { assigned: assigned };
+      }
+
+      // ── 분류 자동 추천 ──
+      function mfRecommendCategory(fileName, title) {
+        const hay = String(fileName || "").toLowerCase() + " " + String(title || "").toLowerCase();
+        if (hay.indexOf("텀블러") >= 0) return "텀블러";
+        if (hay.indexOf("미니") >= 0) return "미니용";
+        if (hay.indexOf("중형") >= 0) return "중형용";
+        if (hay.indexOf("사물함") >= 0) return "사물함";
+        return "기타";
+      }
+
+      // ── 상태 → 화면 ──
+      function mfNewItem(o) {
+        return {
+          code: o.code || "",
+          title: o.title || "",
+          spec: o.spec || "",
+          price: Math.max(0, Math.round(Number(o.price) || 0)),
+          stock: Math.max(0, Math.round(Number(o.stock) || 0)),
+          boxQty: Math.max(0, Math.round(Number(o.boxQty) || 0)),
+          row: (o.row === undefined ? -1 : o.row),
+          category: o.category || "기타",
+          photoDataUrl: "",
+          photoSource: "",
+          duplicate: !!o.duplicate,
+          dupMode: "skip",
+          checked: o.checked !== false,
+          existingId: o.existingId || ""
+        };
+      }
+      function mfSetStatus(msg, fg, bg, bd) {
+        const el = document.getElementById("manifestParseStatus");
+        if (!el) return;
+        if (!msg) { el.style.display = "none"; el.textContent = ""; return; }
+        el.style.display = "block";
+        el.style.color = fg || "#1d4ed8";
+        el.style.background = bg || "#eff6ff";
+        el.style.border = "1px solid " + (bd || "#93c5fd");
+        el.textContent = msg;
+      }
+      function mfExistCodeMap() {
+        const map = {};
+        try {
+          getMergedProducts().forEach(function (p) {
+            const c = String((p && p.code) || "").trim();
+            if (c && !map[c]) map[c] = String(p.id || "");
+          });
+        } catch (_) {}
+        return map;
+      }
+      function mfCardHtml(it, i) {
+        const dupHtml = it.duplicate
+          ? `<span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:6px;padding:1px 5px;font-size:10.5px;font-weight:900;white-space:nowrap;">⚠️ 중복</span>` +
+            `<select data-mf-dup="${i}" aria-label="중복 상품 처리" style="padding:2px 4px;border:1px solid #fca5a5;border-radius:6px;font-size:10.5px;font-weight:800;background:#fff;color:#7f1d1d;">` +
+            `<option value="skip"${it.dupMode === "overwrite" ? "" : " selected"}>건너뛰기</option>` +
+            `<option value="overwrite"${it.dupMode === "overwrite" ? " selected" : ""}>덮어쓰기</option>` +
+            `</select>`
+          : "";
+        const photoBadge = it.photoDataUrl
+          ? `<span style="font-size:10px;font-weight:900;color:#166534;background:#dcfce7;border:1px solid #86efac;border-radius:6px;padding:1px 4px;white-space:nowrap;">${it.photoSource === "auto" ? "📷 자동" : "📷 선택"}</span>`
+          : `<span style="font-size:10px;font-weight:900;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;padding:1px 4px;white-space:nowrap;">📷 사진 없음</span>`;
+        const catOpts = MANIFEST_CATS.map(function (c) {
+          return `<option value="${c}"${it.category === c ? " selected" : ""}>${c}</option>`;
+        }).join("");
+        return `<div class="manifest-card" data-mcard="${i}" style="border:1.5px solid ${it.duplicate ? "#fca5a5" : "#cbd5e1"};border-radius:12px;padding:8px;margin-bottom:8px;background:${it.duplicate ? "#fffafa" : "#fff"};">`
+          + `<div style="display:flex;gap:7px;align-items:flex-start;">`
+          + `<input type="checkbox" data-mf-check="${i}"${it.checked ? " checked" : ""} style="flex:0 0 auto;width:19px;height:19px;margin:1px 0 0;cursor:pointer;" />`
+          + `<div style="flex:0 0 auto;position:relative;width:62px;">`
+          + `<label for="manifestPhoto_${i}" style="display:block;cursor:pointer;margin:0;" title="누르면 사진 교체/첨부">`
+          + `<img data-mf-img="${i}" src="${it.photoDataUrl ? mfEsc(it.photoDataUrl) : ""}" alt="" style="width:62px;height:62px;object-fit:cover;border-radius:9px;border:1.5px solid ${it.photoDataUrl ? "#93c5fd" : "#cbd5e1"};background:#f8fafc;display:block;" />`
+          + `<span style="position:absolute;right:-5px;bottom:-5px;background:#1d4ed8;color:#fff;border:1.5px solid #fff;border-radius:999px;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:11px;box-shadow:0 1px 3px rgba(15,23,42,.25);">📷</span>`
+          + `</label>`
+          + `<input type="file" id="manifestPhoto_${i}" data-mf-photo="${i}" accept="image/*" style="display:none;" />`
+          + `</div>`
+          + `<div style="flex:1 1 auto;min-width:0;">`
+          + `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:4px;">${dupHtml}${photoBadge}</div>`
+          + `<div style="display:grid;grid-template-columns:92px minmax(0,1fr);gap:5px;margin-bottom:4px;">`
+          + `<div><div style="font-size:10px;font-weight:900;color:#475569;margin-bottom:2px;">상품코드</div><input type="text" data-mf-code="${i}" value="${mfEsc(it.code)}" placeholder="빈칸 가능" autocomplete="off" style="width:100%;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:800;" /></div>`
+          + `<div><div style="font-size:10px;font-weight:900;color:#475569;margin-bottom:2px;">분류</div><select data-mf-cat="${i}" style="width:100%;box-sizing:border-box;padding:6px 4px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:800;background:#fff;">${catOpts}</select></div>`
+          + `</div>`
+          + `<div style="margin-bottom:4px;"><div style="font-size:10px;font-weight:900;color:#475569;margin-bottom:2px;">상품명</div><input type="text" data-mf-title="${i}" value="${mfEsc(it.title)}" autocomplete="off" style="width:100%;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:7px;font-size:11.5px;font-weight:800;" /></div>`
+          + `<div style="display:grid;grid-template-columns:1fr 1fr 0.8fr;gap:5px;margin-bottom:4px;">`
+          + `<div><div style="font-size:10px;font-weight:900;color:#92400e;margin-bottom:2px;">판매가(원)</div><input type="number" inputmode="numeric" data-mf-price="${i}" value="${it.price}" style="width:100%;box-sizing:border-box;padding:6px;border:1.5px solid #eab308;border-radius:7px;font-size:12px;font-weight:800;background:#fef9c3;" /></div>`
+          + `<div><div style="font-size:10px;font-weight:900;color:#0369a1;margin-bottom:2px;">초기 재고(개)</div><input type="number" inputmode="numeric" data-mf-stock="${i}" value="${it.stock}" style="width:100%;box-sizing:border-box;padding:6px;border:1.5px solid #38bdf8;border-radius:7px;font-size:12px;font-weight:800;background:#f0f9ff;" /></div>`
+          + `<div><div style="font-size:10px;font-weight:900;color:#475569;margin-bottom:2px;">한박스</div><input type="number" inputmode="numeric" data-mf-box="${i}" value="${it.boxQty}" style="width:100%;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:800;" /></div>`
+          + `</div>`
+          + `<div><div style="font-size:10px;font-weight:900;color:#475569;margin-bottom:2px;">규격</div><input type="text" data-mf-spec="${i}" value="${mfEsc(it.spec)}" autocomplete="off" style="width:100%;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:7px;font-size:11.5px;font-weight:800;" /></div>`
+          + `</div></div></div>`;
+      }
+      function mfRenderCards() {
+        const wrap = document.getElementById("manifestCards");
+        if (!wrap) return;
+        wrap.innerHTML = mfState.items.map(function (it, i) { return mfCardHtml(it, i); }).join("");
+        mfUpdateSummary();
+      }
+      function mfUpdateSummary() {
+        const selected = mfState.items.filter(function (it) { return it.checked && !(it.duplicate && it.dupMode === "skip"); });
+        const sum = selected.reduce(function (a, it) { return a + Math.max(0, Number(it.stock) || 0); }, 0);
+        const el = document.getElementById("manifestSummary");
+        if (el) el.textContent = "총 " + mfState.items.length + "개 · 선택 " + selected.length + "개 · 합계 " + sum.toLocaleString("ko-KR") + "개";
+        const btn = document.getElementById("manifestRegisterBtn");
+        if (btn && !mfState.busy) btn.textContent = "🛒 앱에 일괄 등록 (선택 " + selected.length + "개)";
+        const ph = document.getElementById("manifestPhotoInfo");
+        if (ph) {
+          const auto = mfState.items.filter(function (it) { return it.photoDataUrl && it.photoSource === "auto"; }).length;
+          const manual = mfState.items.filter(function (it) { return it.photoDataUrl && it.photoSource === "manual"; }).length;
+          const none = mfState.items.length - auto - manual;
+          let s = "📷 사진 자동 매칭 " + auto + "/" + mfState.items.length;
+          if (manual) s += " · 직접 첨부 " + manual;
+          if (none > 0) s += " · 사진 없는 카드는 📷 를 눌러 첨부";
+          ph.textContent = s;
+        }
+      }
+
+      function mfReset() {
+        mfState.fileName = "";
+        mfState.items = [];
+        mfState.busy = false;
+        mfState.step = 1;
+        const s1 = document.getElementById("manifestStep1");
+        const s2 = document.getElementById("manifestStep2");
+        if (s1) s1.style.display = "";
+        if (s2) s2.style.display = "none";
+        mfSetStatus("");
+        const fi = document.getElementById("manifestFileInput");
+        if (fi) { try { fi.value = ""; } catch (_) {} }
+        const cards = document.getElementById("manifestCards");
+        if (cards) cards.innerHTML = "";
+        const prog = document.getElementById("manifestRegProgress");
+        if (prog) { prog.style.display = "none"; prog.textContent = ""; }
+        const regBtn = document.getElementById("manifestRegisterBtn");
+        if (regBtn) { regBtn.disabled = false; regBtn.textContent = "🛒 앱에 일괄 등록"; }
+        const dz = document.getElementById("manifestDropZone");
+        if (dz) { dz.style.background = "#eff6ff"; dz.style.borderColor = "#60a5fa"; }
+      }
+      function mfClose(force) {
+        if (mfState.busy && !force) return;
+        const modal = document.getElementById("manifestModal");
+        if (modal) modal.classList.remove("open");
+      }
+
+      function mfReadFileAsDataUrl(file) {
+        return new Promise(function (resolve, reject) {
+          const r = new FileReader();
+          r.onload = function () { resolve(String(r.result || "")); };
+          r.onerror = function () { reject(new Error("파일 읽기 실패")); };
+          r.readAsDataURL(file);
+        });
+      }
+      function mfDataUrlToFile(dataUrl, name) {
+        const m = /^data:([^;]+);base64,(.*)$/.exec(String(dataUrl || ""));
+        if (!m) return null;
+        const bin = atob(m[2]);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        try { return new File([arr], name || "manifest.png", { type: m[1] || "image/png" }); }
+        catch (_) { return new Blob([arr], { type: m[1] || "image/png" }); }
+      }
+      function mfReadFileBuffer(file) {
+        if (file && typeof file.arrayBuffer === "function") return file.arrayBuffer();
+        return new Promise(function (resolve, reject) {
+          const r = new FileReader();
+          r.onload = function () { resolve(r.result); };
+          r.onerror = function () { reject(new Error("파일을 읽지 못했어요")); };
+          r.readAsArrayBuffer(file);
+        });
+      }
+
+      async function mfHandleFile(file) {
+        if (!file) return;
+        const name = String(file.name || "선적서");
+        if (!/\.(xls|xlsx)$/i.test(name)) {
+          mfSetStatus("⚠️ .xls 또는 .xlsx 엑셀 파일만 올릴 수 있어요", "#b45309", "#fffbeb", "#fcd34d");
+          return;
+        }
+        mfSetStatus("⏳ 파일을 브라우저에서 읽고 변환하는 중...", "#1d4ed8", "#eff6ff", "#93c5fd");
+        let stage = "파일 읽기";
+        try {
+          const buf = await mfReadFileBuffer(file);
+          const u8 = new Uint8Array(buf);
+          stage = "엑셀 라이브러리 준비";
+          const XLSX = await loadSheetJS();
+          stage = "엑셀 해석";
+          const wb = XLSX.read(u8, { type: "array" });
+          const main = mfFindMainSheet(XLSX, wb);
+          if (!main) throw new Error("'상품코드' 헤더가 있는 시트를 찾지 못했어요");
+          const mainItems = mfParseMainSheet(main);
+          if (!mainItems.length) throw new Error("등록할 상품 행을 찾지 못했어요 (마스터수식·빈 행 제외)");
+          const app = mfFindAppCardSheet(XLSX, wb, main.name, mainItems);
+          const items = [];
+          mainItems.forEach(function (m) {
+            items.push(mfNewItem({
+              code: m.code, title: m.title, spec: m.spec, price: m.price, stock: m.stock, boxQty: m.boxQty, row: m.row,
+              category: mfRecommendCategory(name, m.title), checked: true
+            }));
+          });
+          if (app) {
+            const byCode = {};
+            app.cards.forEach(function (c) { if (c.code && !byCode[c.code]) byCode[c.code] = c; });
+            items.forEach(function (it) {
+              if (!it.code) return;
+              const c = byCode[it.code];
+              if (!c) return;
+              if (c.title) it.title = c.title;
+              if (c.spec) it.spec = c.spec;
+              if (c.price > 0) it.price = c.price;
+              it.category = mfRecommendCategory(name, it.title);
+            });
+            app.cards.forEach(function (c) {
+              if (!c.code) return;
+              if (items.some(function (it) { return it.code === c.code; })) return;
+              items.push(mfNewItem({
+                code: c.code, title: c.title, spec: c.spec, price: c.price, stock: 0, boxQty: 0, row: -1,
+                category: mfRecommendCategory(name, c.title), checked: true
+              }));
+            });
+          }
+          // 중복 상품코드 표시 (기존 ORDER_PROD 상품과 겹치면 기본 체크 해제 + 건너뛰기/덮어쓰기)
+          const exist = mfExistCodeMap();
+          items.forEach(function (it) {
+            const c = String(it.code || "").trim();
+            if (c && exist[c]) {
+              it.duplicate = true;
+              it.dupMode = "skip";
+              it.checked = false;
+              it.existingId = exist[c];
+            }
+          });
+          stage = ".xls 내장 사진 추출";
+          let photoInfo = "";
+          if (u8[0] === 0xD0 && u8[1] === 0xCF && u8[2] === 0x11 && u8[3] === 0xE0) {
+            try {
+              const res = mfExtractXlsPhotos(u8, main, app, items);
+              photoInfo = " · 내장 사진 자동 매칭 " + (res.assigned || 0) + "개";
+            } catch (_) { photoInfo = " · 내장 사진 자동 추출 실패 (카드에서 직접 첨부 가능)"; }
+          }
+          mfState.fileName = name;
+          mfState.items = items;
+          mfState.step = 2;
+          const s1 = document.getElementById("manifestStep1");
+          const s2 = document.getElementById("manifestStep2");
+          if (s1) s1.style.display = "none";
+          if (s2) s2.style.display = "block";
+          mfRenderCards();
+          mfSetStatus("✅ 변환 완료 · " + items.length + "개 상품을 찾았어요" + photoInfo, "#166534", "#f0fdf4", "#86efac");
+          try { const sh = document.getElementById("manifestSheet"); if (sh) sh.scrollTop = 0; } catch (_) {}
+          const bulkSel = document.getElementById("manifestBulkCat");
+          if (bulkSel) {
+            const counts = {};
+            items.forEach(function (it) { counts[it.category] = (counts[it.category] || 0) + 1; });
+            const topCat = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; })[0];
+            if (topCat) { try { bulkSel.value = topCat; } catch (_) {} }
+          }
+        } catch (e) {
+          const emsg = (e && e.message) ? e.message : String(e);
+          mfSetStatus("⚠️ 변환 실패 (" + stage + "): " + emsg, "#b91c1c", "#fef2f2", "#fecaca");
+        }
+      }
+
+      // ── 선택 항목 일괄 등록 ──
+      async function mfRegisterSelected() {
+        if (mfState.busy) return;
+        const selected = mfState.items.filter(function (it) { return it.checked && !(it.duplicate && it.dupMode === "skip"); });
+        if (!selected.length) { try { showToast("등록할 상품을 선택해 주세요"); } catch (_) {} return; }
+        // 같은 코드가 두 번 있으면 막습니다 (빈칸 코드는 여러 개 허용 — 임의 코드를 만들지 않음)
+        const codeCnt = {};
+        selected.forEach(function (it) {
+          const c = String(it.code || "").trim();
+          if (c) codeCnt[c] = (codeCnt[c] || 0) + 1;
+        });
+        const dupCodes = Object.keys(codeCnt).filter(function (c) { return codeCnt[c] > 1; });
+        if (dupCodes.length) {
+          try { showToast("⚠️ 같은 상품코드가 두 번 들어 있어요: " + dupCodes.join(", "), 3200); } catch (_) {}
+          const progErr = document.getElementById("manifestRegProgress");
+          if (progErr) { progErr.style.display = "block"; progErr.textContent = "⚠️ 같은 상품코드가 두 번 들어 있어요: " + dupCodes.join(", "); }
+          return;
+        }
+        mfState.busy = true;
+        const regBtn = document.getElementById("manifestRegisterBtn");
+        const reselectBtn = document.getElementById("manifestReselectBtn");
+        const closeBtn = document.getElementById("manifestCloseBtn");
+        if (regBtn) { regBtn.disabled = true; regBtn.textContent = "⏳ 등록 중..."; }
+        if (reselectBtn) reselectBtn.disabled = true;
+        if (closeBtn) closeBtn.disabled = true;
+        const prog = document.getElementById("manifestRegProgress");
+        if (prog) { prog.style.display = "block"; prog.style.color = "#1d4ed8"; prog.style.background = "#eff6ff"; prog.style.borderColor = "#93c5fd"; prog.textContent = "⏳ 0 / " + selected.length + " 등록 중..."; }
+        let photoFail = 0, kvFail = false;
+        const existingProducts = getMergedProducts();
+        const baseTime = Date.now();
+        try {
+          for (let i = 0; i < selected.length; i++) {
+            const it = selected[i];
+            if (prog) prog.textContent = "⏳ " + (i + 1) + " / " + selected.length + " 등록 중...";
+            const code = String(it.code || "").trim();
+            const prevProd = it.duplicate && it.dupMode === "overwrite"
+              ? existingProducts.find(function (p) { return String(p.code || "").trim() === code; })
+              : null;
+            let imgUrl = "";
+            if (it.photoDataUrl) {
+              try {
+                const f = mfDataUrlToFile(it.photoDataUrl, "manifest_" + (code || ("item" + i)) + ".png");
+                if (f && typeof window.__compressProdImageFile === "function") {
+                  const out = await window.__compressProdImageFile(f);
+                  if (typeof out === "string" && /^https?:\/\//i.test(out)) imgUrl = out;
+                  else photoFail++;
+                } else photoFail++;
+              } catch (_) { photoFail++; }
+            }
+            const title = String(it.title || "").trim() || ("상품" + (code ? " " + code : ""));
+            const spec = String(it.spec || "").trim();
+            const price = Math.max(0, Math.round(Number(it.price) || 0));
+            const stockVal = Math.max(0, Math.round(Number(it.stock) || 0));
+            const boxQty = Math.max(0, Math.round(Number(it.boxQty) || 0));
+            const stepQty = 1, halfBoxQty = 0;
+            const category = MANIFEST_CATS.indexOf(it.category) >= 0 ? it.category : "기타";
+            const createdAt = prevProd ? ((Number(prevProd.createdAt) > 0) ? Number(prevProd.createdAt) : (baseTime - i)) : (baseTime - i);
+            const id = prevProd ? String(prevProd.id) : ("cp_" + (baseTime - i));
+            const imgForSave = imgUrl || (prevProd ? String(prevProd.img || "") : "");
+            let prevCp = null;
+            if (prevProd) { try { prevCp = JSON.parse(localStorage.getItem("ord_cprod_" + id) || "null"); } catch (_) { prevCp = null; } }
+            // 🔒 화이트리스트 필드만 저장 (원가·환율·물류비·세금·현지가·도착가·매입가 등 절대 미포함)
+            const item = {
+              id: id,
+              code: code,
+              title: title,
+              unit: stepQty + "개 단위",
+              stepQty: stepQty,
+              halfBoxQty: halfBoxQty,
+              boxQty: boxQty,
+              spec: spec,
+              category: category,
+              price: price,
+              stock: stockVal,
+              promoBuy: 0,
+              promoFree: 0,
+              img: imgForSave,
+              imgs: [],
+              createdAt: createdAt
+            };
+            if (!prevProd || prevCp) {
+              // 새 상품이거나 기존 cp_ 상품 덮어쓰기 — 같은 id로 갱신
+              localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
+            }
+            saveProdConfig(id, stepQty + "개 단위", price, stepQty, boxQty, stockVal, false, title, code, 0, 0, (imgForSave ? [imgForSave] : undefined), spec, halfBoxQty, category);
+          }
+          if (prog) prog.textContent = "⏳ 서버에 저장하는 중...";
+          try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
+          kvFail = !!window.__ordKvFailed;
+          if (kvFail) {
+            if (prog) { prog.textContent = "⚠️ 서버에 저장하지 못했어요 · 인터넷을 확인하고 다시 한 번 등록해 주세요"; prog.style.color = "#b91c1c"; prog.style.background = "#fef2f2"; prog.style.borderColor = "#fecaca"; }
+            try { showToast("⚠️ 서버에 저장하지 못했어요 · 인터넷 확인 후 다시 시도해 주세요", 3600); } catch (_) {}
+            mfState.busy = false;
+            if (regBtn) { regBtn.disabled = false; }
+            if (reselectBtn) reselectBtn.disabled = false;
+            if (closeBtn) closeBtn.disabled = false;
+            mfUpdateSummary();
+            return;
+          }
+          const cats = {};
+          selected.forEach(function (it) { cats[it.category] = (cats[it.category] || 0) + 1; });
+          const mainCat = Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; })[0] || "기타";
+          let toastMsg = "✅ " + selected.length + "개 상품을 [" + mainCat + "]에 등록했어요";
+          if (photoFail > 0) toastMsg += " · ⚠️ 사진 " + photoFail + "건은 업로드 실패로 사진 없이 등록";
+          try { showToast(toastMsg, 4200); } catch (_) {}
+          mfState.busy = false;
+          mfClose(true);
+          // 주문하기 화면 자동 갱신 — 새 상품이 바로 보이도록 전체 분류로 전환
+          try {
+            focusItemCode = "";
+            window.__fromListSingleProd = false;
+            activeProdCategory = "전체";
+            try { sessionStorage.setItem("ord_prod_cat", "전체"); } catch (_) {}
+            try { sessionStorage.setItem("ord_active_tab", "order"); } catch (_) {}
+            switchTab("order");
+          } catch (_) {
+            try { activeTab = "order"; render(); } catch (_2) {}
+          }
+          try { render(); } catch (_) {}
+          mfReset();
+        } catch (e) {
+          const emsg = (e && e.message) ? e.message : String(e);
+          if (prog) { prog.style.display = "block"; prog.style.color = "#b91c1c"; prog.style.background = "#fef2f2"; prog.style.borderColor = "#fecaca"; prog.textContent = "⚠️ 등록 중 오류: " + emsg; }
+          mfState.busy = false;
+          if (regBtn) regBtn.disabled = false;
+          if (reselectBtn) reselectBtn.disabled = false;
+          if (closeBtn) closeBtn.disabled = false;
+          mfUpdateSummary();
+        }
+      }
+
+      // ── 이벤트 연결 ──
+      const mfFileInput = document.getElementById("manifestFileInput");
+      if (mfFileInput) {
+        mfFileInput.addEventListener("change", function () {
+          const f = mfFileInput.files && mfFileInput.files[0];
+          if (f) mfHandleFile(f);
+          try { mfFileInput.value = ""; } catch (_) {}
+        });
+      }
+      const mfDropZone = document.getElementById("manifestDropZone");
+      if (mfDropZone) {
+        ["dragenter", "dragover"].forEach(function (ev) {
+          mfDropZone.addEventListener(ev, function (e) {
+            e.preventDefault(); e.stopPropagation();
+            mfDropZone.style.background = "#dbeafe";
+            mfDropZone.style.borderColor = "#2563eb";
+          });
+        });
+        ["dragleave", "dragend"].forEach(function (ev) {
+          mfDropZone.addEventListener(ev, function (e) {
+            e.preventDefault(); e.stopPropagation();
+            mfDropZone.style.background = "#eff6ff";
+            mfDropZone.style.borderColor = "#60a5fa";
+          });
+        });
+        mfDropZone.addEventListener("drop", function (e) {
+          e.preventDefault(); e.stopPropagation();
+          mfDropZone.style.background = "#eff6ff";
+          mfDropZone.style.borderColor = "#60a5fa";
+          const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (f) mfHandleFile(f);
+        });
+      }
+      const mfCardsWrap = document.getElementById("manifestCards");
+      if (mfCardsWrap) {
+        mfCardsWrap.addEventListener("input", function (e) {
+          const t = e.target;
+          if (!t || !t.getAttribute) return;
+          let i;
+          const g = function (a) { const v = t.getAttribute(a); return v === null ? -1 : Number(v); };
+          if ((i = g("data-mf-code")) >= 0) { mfState.items[i].code = String(t.value || "").trim(); }
+          else if ((i = g("data-mf-title")) >= 0) { mfState.items[i].title = String(t.value || ""); }
+          else if ((i = g("data-mf-spec")) >= 0) { mfState.items[i].spec = String(t.value || ""); }
+          else if ((i = g("data-mf-price")) >= 0) { mfState.items[i].price = Math.max(0, Math.round(Number(t.value) || 0)); }
+          else if ((i = g("data-mf-stock")) >= 0) { mfState.items[i].stock = Math.max(0, Math.round(Number(t.value) || 0)); mfUpdateSummary(); }
+          else if ((i = g("data-mf-box")) >= 0) { mfState.items[i].boxQty = Math.max(0, Math.round(Number(t.value) || 0)); }
+        });
+        mfCardsWrap.addEventListener("change", function (e) {
+          const t = e.target;
+          if (!t || !t.getAttribute) return;
+          const attr = function (a) { return t.getAttribute(a); };
+          const chk = attr("data-mf-check");
+          if (chk !== null) {
+            const i = Number(chk), it = mfState.items[i];
+            if (!it) return;
+            it.checked = !!t.checked;
+            if (it.duplicate) {
+              it.dupMode = it.checked ? "overwrite" : "skip";
+              const sel = mfCardsWrap.querySelector('[data-mf-dup="' + i + '"]');
+              if (sel) sel.value = it.dupMode;
+            }
+            mfUpdateSummary();
+            return;
+          }
+          const dup = attr("data-mf-dup");
+          if (dup !== null) {
+            const i = Number(dup), it = mfState.items[i];
+            if (!it) return;
+            it.dupMode = (t.value === "overwrite") ? "overwrite" : "skip";
+            it.checked = (it.dupMode === "overwrite");
+            const cb = mfCardsWrap.querySelector('[data-mf-check="' + i + '"]');
+            if (cb) cb.checked = it.checked;
+            mfUpdateSummary();
+            return;
+          }
+          const cat = attr("data-mf-cat");
+          if (cat !== null) {
+            const i = Number(cat);
+            if (mfState.items[i]) mfState.items[i].category = t.value;
+            return;
+          }
+          const ph = attr("data-mf-photo");
+          if (ph !== null) {
+            const i = Number(ph), it = mfState.items[i];
+            const f = t.files && t.files[0];
+            if (!it || !f) return;
+            mfReadFileAsDataUrl(f).then(function (url) {
+              if (!url) return;
+              it.photoDataUrl = url;
+              it.photoSource = "manual";
+              mfRenderCards();
+            }).catch(function () { try { showToast("사진을 읽지 못했어요 · 다른 사진으로 시도해 주세요"); } catch (_) {} });
+          }
+        });
+      }
+      const mfCloseBtn = document.getElementById("manifestCloseBtn");
+      if (mfCloseBtn) mfCloseBtn.onclick = function () { mfClose(false); };
+      const mfReselectBtn = document.getElementById("manifestReselectBtn");
+      if (mfReselectBtn) mfReselectBtn.onclick = function () { if (!mfState.busy) mfReset(); };
+      const mfRegBtn = document.getElementById("manifestRegisterBtn");
+      if (mfRegBtn) mfRegBtn.onclick = function () { mfRegisterSelected(); };
+      const mfSelAllBtn = document.getElementById("manifestSelAllBtn");
+      if (mfSelAllBtn) mfSelAllBtn.onclick = function () {
+        mfState.items.forEach(function (it) {
+          it.checked = true;
+          if (it.duplicate) it.dupMode = "overwrite";
+        });
+        mfRenderCards();
+      };
+      const mfSelNoneBtn = document.getElementById("manifestSelNoneBtn");
+      if (mfSelNoneBtn) mfSelNoneBtn.onclick = function () {
+        mfState.items.forEach(function (it) { it.checked = false; if (it.duplicate) it.dupMode = "skip"; });
+        mfRenderCards();
+      };
+      const mfBulkApplyBtn = document.getElementById("manifestBulkCatApplyBtn");
+      if (mfBulkApplyBtn) mfBulkApplyBtn.onclick = function () {
+        const sel = document.getElementById("manifestBulkCat");
+        const cat = sel ? String(sel.value || "기타") : "기타";
+        if (MANIFEST_CATS.indexOf(cat) < 0) return;
+        mfState.items.forEach(function (it) { it.category = cat; });
+        const wrap = document.getElementById("manifestCards");
+        if (wrap) {
+          wrap.querySelectorAll("[data-mf-cat]").forEach(function (el) { el.value = cat; });
+        }
+      };
+      const mfModalEl = document.getElementById("manifestModal");
+      if (mfModalEl) {
+        mfModalEl.addEventListener("click", function (e) { if (e.target === mfModalEl) mfClose(false); });
+      }
+
+      window.__openManifestModal = function () {
+        if (typeof adminUnlocked !== "undefined" && !adminUnlocked) return;
+        const modal = document.getElementById("manifestModal");
+        if (!modal) return;
+        mfReset();
+        modal.classList.add("open");
+        try { const sh = document.getElementById("manifestSheet"); if (sh) sh.scrollTop = 0; } catch (_) {}
+      };
+      // 검증용(읽기 전용) 상태 조회 — 목업/디버그에서만 사용
+      window.__manifestState = function () { return mfState; };
+    })();
+
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261228-5";
+      const APP_BUILD_VER = "20261228-6";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
