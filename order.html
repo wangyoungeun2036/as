@@ -29701,11 +29701,17 @@
               while (rr < limit) {
                 const vv = (rows[rr] || [])[c];
                 const s = mfCellText(vv);
-                if (s && /^\d{4,12}$/.test(s)) break;
+                if (s && /^\d{4,12}$/.test(s)) {
+                  // 숫자 칸: 상품명·규격이 이미 있고 매출가가 비어 있으면 '매출가', 아니면 다음 카드의 상품코드
+                  if (!card.price && (card.title || card.spec)) {
+                    card.price = Math.max(0, Math.round(mfParseNum(vv)));
+                    rr++;
+                    continue;
+                  }
+                  break;
+                }
                 if (s) {
-                  const isNum = (typeof vv === "number") || /^[\d,]+(\.\d+)?$/.test(s);
-                  if (isNum && !card.price) card.price = Math.max(0, Math.round(mfParseNum(vv)));
-                  else if ((s.indexOf("/") >= 0 && s.indexOf("(") >= 0) || /소박|완박/.test(s)) { if (!card.spec) card.spec = s; }
+                  if ((s.indexOf("/") >= 0 && s.indexOf("(") >= 0) || /소박|완박/.test(s)) { if (!card.spec) card.spec = s; }
                   else if (!card.title) card.title = s;
                   else if (!card.spec) card.spec = s;
                 }
@@ -29721,9 +29727,10 @@
       function mfFindAppCardSheet(XLSX, wb, mainName, mainItems) {
         const mainCodes = {};
         mainItems.forEach(function (it) { if (it.code) mainCodes[it.code] = 1; });
-        let best = null;
+        const cands = [];
         wb.SheetNames.forEach(function (sn) {
           if (sn === mainName) return;
+          if (/hidden|숨김/i.test(sn)) return;   // 숨김 백업 시트는 카드 시트 후보에서 제외
           const ws = wb.Sheets[sn];
           if (!ws) return;
           const sm = mfSheetMatrix(XLSX, ws);
@@ -29731,13 +29738,19 @@
           if (!cards.length) return;
           let overlap = 0;
           cards.forEach(function (c) { if (mainCodes[c.code]) overlap++; });
-          const nameBonus = /등록/.test(sn) ? 2 : 0;
-          const score = overlap + nameBonus;
-          if (overlap >= Math.min(2, Math.max(1, mainItems.length)) || (/등록/.test(sn) && cards.length)) {
-            if (!best || score > best.score) best = { name: sn, cards: cards, rows: sm.rows, colBase: sm.colBase, rowBase: sm.rowBase, score: score };
-          }
+          const isNamed = /등록/.test(sn);
+          cands.push({ name: sn, cards: cards, rows: sm.rows, colBase: sm.colBase, rowBase: sm.rowBase, overlap: overlap, isNamed: isNamed });
         });
-        return best;
+        if (!cands.length) return null;
+        // 이름에 '등록'이 들어간 카드 시트(예: 앱등록용)를 최우선 — 없을 때만 상품코드 겹침이 많은 시트를 고릅니다
+        let pool = cands.filter(function (c) { return c.isNamed; });
+        if (!pool.length) {
+          const need = Math.min(2, Math.max(1, mainItems.length));
+          pool = cands.filter(function (c) { return c.overlap >= need; });
+        }
+        if (!pool.length) return null;
+        pool.sort(function (a, b) { return (b.overlap - a.overlap) || (b.cards.length - a.cards.length); });
+        return pool[0];
       }
       // .xls 내장 사진 → 상품별 매칭 (Sheet1 그림의 행 위치 → 상품코드, 보조로 앱등록용 카드 위치)
       function mfExtractXlsPhotos(u8, main, app, items) {
