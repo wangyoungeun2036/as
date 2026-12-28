@@ -62,7 +62,7 @@
       if (ok && start < 0) start = yy;
       if (!ok && start >= 0) {
         var h = yy - start;
-        if (h >= 8 && h <= 30) {
+        if (h >= 15 && h <= 25) {
           var mid = start + Math.floor(h / 2);
           var r = rowInfo[mid];
           var span = r.mx - r.mn + 1;
@@ -75,7 +75,9 @@
     var calls = window.__CALLS || [];
     var out = [];
     for (var bi = 0; bi < bands.length; bi++) {
-      var b = bands[bi], call = calls[bi] || null;
+      var b = bands[bi];
+      var call = null;
+      for (var ci = 0; ci < calls.length; ci++) { if (Math.abs(calls[ci].y - b.y) < 4) { call = calls[ci]; break; } }
       var res = { band: b, order: bi, value: call ? call.value : null, callX: call ? call.x : null };
       if (call) {
         var mods = call.modulesStr || null;
@@ -105,6 +107,9 @@
           var qL = 0; for (var xl = b.startX - 1; xl >= 0 && !dark(xl, ymid); xl--) qL++;
           var qR = 0; for (var xr = b.endX + 1; xr < W && !dark(xr, ymid); xr++) qR++;
           res.quietLeftPx = qL; res.quietRightPx = qR;
+          res.pos = (b.startX === 58) ? 'LEFT' : ((b.startX === 314) ? 'RIGHT' : 'OTHER');
+          res.blockWhiteLeft = b.startX - call.x;
+          res.blockWhiteRight = (call.x + call.blockW) - 1 - b.endX;
           // bar color sample
           var pi = (ymid * W + b.startX) * 4;
           res.barRGB = [d[pi], d[pi+1], d[pi+2]];
