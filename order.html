@@ -30458,6 +30458,33 @@
         });
       }
 
+      // 📦 현황판(AI 직원) 선적서 목록 동기화 (2026-12-29) — 원가·환율·물류비는 주문서에 저장하지 않고 서버가 현황판으로 바로 보냄
+      function mfShipXd(v) { if (v === "" || v == null) return ""; if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10); const k = String(v).trim().match(/(20\d\d)[.\-\/](\d{1,2})[.\-\/](\d{1,2})/); return k ? k[1] + "-" + k[2].padStart(2, "0") + "-" + k[3].padStart(2, "0") : ""; }
+      function mfShipParse(A) {
+        let h = -1, h0 = -1;
+        for (let i = 0; i < Math.min(12, A.length); i++) { const r = (A[i] || []).map(x => String(x).replace(/\s+/g, "").trim()); if (r.includes("상품코드")) { if (h0 < 0) h0 = i; if (r.includes("단가")) { h = i; break; } } }
+        if (h < 0) h = h0; if (h < 0) return null;
+        const nm = i => (A[i] || []).map(x => String(x).replace(/\s+/g, "").trim()), H = nm(h), H0 = h0 >= 0 ? nm(h0) : [];
+        const col = (...n) => { for (const x of n) { let k = H.indexOf(x); if (k < 0) k = H0.indexOf(x); if (k >= 0) return k; } return -1; };
+        const C = { box: col("박스번호"), sd: col("선적일"), cd: col("통관예정일", "일자"), code: col("상품코드"), bc: col("바코드2"), n1: col("상품명1"), n: col("상품명"), memo: col("비고/특이사항"), boxes: col("발주박스"), per: col("수량/박스", "내품수량"), qty: col("총수량", "수량"), up: col("단가"), amt: col("총금액"), rate: col("환률", "환율"), krw: col("현지총금액"), logi: col("품목물류비"), tax: col("세금합"), cost: col("매입가", "도착가"), tot: col("품목계"), sale: col("매출가"), whole: col("보정후2"), spec: col("규격"), c1: col("대분류명"), c2: col("중분류명"), c3: col("소분류명") };
+        const g = (r, k) => k >= 0 ? r[k] : "", num = v => { const x = Number(String(v).replace(/,/g, "")); return isFinite(x) ? x : 0; }, str = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+        const items = [];
+        for (let i = h + 1; i < A.length; i++) { const r = A[i] || [], code = str(g(r, C.code)).replace(/\.0$/, ""), box = str(g(r, C.box)); if (!/^\d{3,}$/.test(code) || /마스터/.test(box)) continue;
+          items.push({ box, code, bc: str(g(r, C.bc)).replace(/\.0$/, ""), n1: str(g(r, C.n1)), n: str(g(r, C.n)), memo: str(g(r, C.memo)), boxes: num(g(r, C.boxes)), per: num(g(r, C.per)), qty: num(g(r, C.qty)), up: num(g(r, C.up)), amt: num(g(r, C.amt)), krw: num(g(r, C.krw)), logi: num(g(r, C.logi)), tax: num(g(r, C.tax)), cost: num(g(r, C.cost)), tot: num(g(r, C.tot)), sale: num(g(r, C.sale)), whole: num(g(r, C.whole)), spec: str(g(r, C.spec)), c1: str(g(r, C.c1)), c2: str(g(r, C.c2)), c3: str(g(r, C.c3)), _sd: g(r, C.sd), _cd: g(r, C.cd), _rate: num(g(r, C.rate)) }); }
+        if (!items.length) return null;
+        const S = k => Math.round(items.reduce((a, x) => a + x[k], 0) * 100) / 100, f = items[0];
+        return { sd: mfShipXd(f._sd), cd: mfShipXd(f._cd), rate: f._rate || "", boxes: S("boxes"), qty: S("qty"), cny: S("amt"), krw: Math.round(S("krw")), logi: Math.round(S("logi")), tax: Math.round(S("tax")), cost: Math.round(S("tot")), items: items.map(x => { const y = Object.assign({}, x); delete y._sd; delete y._cd; delete y._rate; return y; }) };
+      }
+      async function mfPushToBoard(name, XLSX, wb) {
+        const pw = sessionStorage.getItem("ord_admin_pw") || localStorage.getItem("ord_admin_pw") || "";
+        if (!pw) return;
+        const A = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" });
+        const P = mfShipParse(A);
+        if (!P) return;
+        const r = await FS.rpc("admin_ship_push", { p_pw: pw, p: Object.assign({ file: name, co: null }, P) });
+        const j = (r && r.json !== undefined) ? r.json : r;
+        if (j && j.ok) showToast("📦 현황판 선적서 목록에도 보냈어요 · 상품 " + P.items.length + "종");
+      }
       async function mfHandleFile(file) {
         if (!file) return;
         const name = String(file.name || "선적서");
@@ -30474,6 +30501,7 @@
           const XLSX = await loadSheetJS();
           stage = "엑셀 해석";
           const wb = XLSX.read(u8, { type: "array" });
+          try { mfPushToBoard(name, XLSX, wb); } catch (_) {} // 📦 현황판 선적서 목록에도 보냄 (실패해도 등록은 계속)
           const main = mfFindMainSheet(XLSX, wb);
           if (!main) throw new Error("'상품코드' 헤더가 있는 시트를 찾지 못했어요");
           const mainItems = mfParseMainSheet(main);
@@ -30824,7 +30852,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-5";
+      const APP_BUILD_VER = "20261229-6";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
