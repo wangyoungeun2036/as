@@ -1416,7 +1416,7 @@
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
         <button type="button" id="rsvQuickCamBtn" style="padding:10px 8px;border-radius:11px;border:1.5px solid #f59e0b;background:#fef3c7;color:#92400e;font-size:13px;font-weight:900;cursor:pointer;">📸 사진 촬영</button>
-        <button type="button" id="rsvQuickPickBtn" style="padding:10px 8px;border-radius:11px;border:1.5px solid #fcd34d;background:#fffbeb;color:#92400e;font-size:13px;font-weight:900;cursor:pointer;">🖼️ 앨범에서 선택</button>
+        <button type="button" id="rsvQuickPickBtn" style="padding:10px 8px;border-radius:11px;border:1.5px solid #fcd34d;background:#fffbeb;color:#92400e;font-size:13px;font-weight:900;cursor:pointer;">🖼️ 앨범에서 선택 <small style="font-weight:800;opacity:.75;">· PC는 Ctrl+V</small></button>
       </div>
       <button type="button" id="rsvQuickSavePhotoBtn" style="width:100%;padding:10px;border-radius:11px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:13px;font-weight:900;cursor:pointer;">📥 사진 저장 (폰 갤러리)</button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
@@ -27814,6 +27814,22 @@
       };
       if (fileIn) fileIn.onchange = (e) => onReservePhotoPicked(e, fileIn);
       if (camIn) camIn.onchange = (e) => onReservePhotoPicked(e, camIn);
+      // 📋 Ctrl+V 로 사진 붙여넣기 — 시장조사 창이 열려 있을 때만 (사진첩에서 올리기와 똑같이 처리) (2026-12-29)
+      document.addEventListener("paste", (e) => {
+        if (!modal || !modal.classList.contains("open")) return;
+        const cd = e.clipboardData || window.clipboardData;
+        if (!cd || !cd.items) return;
+        let f = null;
+        for (let i = 0; i < cd.items.length; i++) {
+          const it = cd.items[i];
+          if (it && it.kind === "file" && String(it.type || "").indexOf("image") === 0) { f = it.getAsFile(); if (f) break; }
+        }
+        if (!f) return;  // 글자 붙여넣기는 그대로
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const named = (f.name && f.name !== "image.png") ? f : new File([f], "붙여넣기_" + Date.now() + "." + ((String(f.type).split("/")[1] || "png").replace("jpeg", "jpg")), { type: f.type });
+        onReservePhotoPicked({ target: { files: [named] } }, fileIn);
+      }, true);
       // 원가·판매가·박스 수량 칸에서 엔터를 눌러도 바로 저장
       [costIn, priceIn, boxIn, capIn].forEach((inp) => {
         if (!inp) return;
@@ -30901,7 +30917,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-15";
+      const APP_BUILD_VER = "20261229-16";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
