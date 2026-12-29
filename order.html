@@ -17530,7 +17530,7 @@
                 <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:5px;min-width:0;">
                   ${_pCatLbl ? `<span data-cat-badge="${escapeHtml(_pCatLbl)}" style="background:${_pCatSt.bg};color:${_pCatSt.fg};border:1px solid ${_pCatSt.bd};padding:1px 5px;border-radius:5px;font-size:11.5px;font-weight:900;white-space:nowrap;display:inline-block;">🏷️ ${escapeHtml(_pCatLbl)}</span>` : ""}
                   <span style="color:#0369a1;background:#e0f2fe;padding:1px 5px;border-radius:5px;font-size:11.5px;font-weight:900;white-space:nowrap;display:inline-block;">📦 ${(p.stock !== null && p.stock !== undefined && p.stock !== '') ? "재고 " + p.stock + "개" : "재고 무한"}</span>
-                  ${isPendingProd(p) ? `<span style="background:#0f172a;color:#fff;padding:1px 5px;border-radius:5px;font-size:11.5px;font-weight:900;white-space:nowrap;">⏳ 변환 대기</span>` : ""}
+                  ${isPendingProd(p) ? `<span style="background:#0f172a;color:#fff;padding:1px 5px;border-radius:5px;font-size:11.5px;font-weight:900;white-space:nowrap;">⏳ 변환 대기</span>${_pImgs[0] ? `<button type="button" class="mini-btn" data-reocr-id="${escapeHtml(p.id)}" data-reocr-img="${escapeHtml(_pImgs[0])}" style="padding:2px 7px;font-size:11px;font-weight:900;background:#ecfdf5;color:#047857;border-color:#6ee7b7;white-space:nowrap;">🔍 사진으로 인식</button>` : ""}` : ""}
                   ${_soldNow ? `<span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;padding:1px 5px;border-radius:5px;font-size:11px;font-weight:900;white-space:nowrap;line-height:1.35;">⏳ 품절 ${_soldLeft}일 남음 · 3일 내 미해제 시 자동삭제</span>` : ""}
                 </div>
               </div>
@@ -30824,7 +30824,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-4";
+      const APP_BUILD_VER = "20261229-5";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
@@ -30854,5 +30854,29 @@
       });
     })();
   </script>
+
+<script>
+/* 🔍 변환 대기 상품 — 사진으로 다시 인식 (2026-12-29, 피클 5분 자동 인식 대신 버튼)
+   읽은 값은 칸에만 채우고, 확인 후 [저장]을 눌러야 저장됩니다 (OCR 값 자동 저장 금지 규칙) */
+document.addEventListener("click", async function (e) {
+  var b = e.target.closest && e.target.closest("[data-reocr-id]");
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var id = b.getAttribute("data-reocr-id"), img = b.getAttribute("data-reocr-img");
+  var fn = window.__extractProdLabelFields;
+  if (typeof fn !== "function") { (window.showToast || alert)("➕ 상품 올리기 탭을 한 번 열었다가 다시 눌러 주세요 (글자 인식 준비)"); return; }
+  var old = b.textContent; b.disabled = true; b.textContent = "🔍 읽는 중…";
+  try {
+    var res = await fn(img), f = (res && res.fields) || {};
+    var q = function (k) { return document.querySelector("[data-" + k + '-id="' + id + '"]'); };
+    var set = function (k, v) { var el = q(k); if (el && v !== undefined && v !== null && v !== "" && v !== 0) { el.value = v; el.style.background = "#fef9c3"; } };
+    if (!f.code && !f.title) { (window.showToast || alert)("⚠️ 사진에서 글자를 못 읽었어요 · 상품코드·상품명을 직접 입력하고 저장해 주세요"); return; }
+    set("code", f.code); set("title", f.title); if (f.stepQty > 0) set("step", f.stepQty); set("box", f.boxQty); set("spec", f.spec);
+    (window.showToast || alert)("✅ 인식 완료" + (f.code ? " · " + f.code : "") + " — 노란 칸 확인 후 [저장]을 눌러 주세요");
+  } catch (err) {
+    (window.showToast || alert)("⚠️ 인식 중 오류: " + ((err && err.message) || "다시 시도해 주세요"));
+  } finally { b.disabled = false; b.textContent = old; }
+}, true);
+</script>
 </body>
 </html>
