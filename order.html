@@ -10650,7 +10650,7 @@
           <div data-rsv-empty="album" role="button" tabindex="0" aria-label="🖼️ 사진첩에서 사진 선택" style="position:relative;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:5px;width:100%;height:56px;box-sizing:border-box;aspect-ratio:auto !important;padding:0 6px;border-radius:10px;border:2px dashed #38bdf8;background:repeating-linear-gradient(135deg,#f0f9ff 0 10px,#e0f2fe 10px 20px);color:#075985;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;overflow:hidden;">
             <span style="font-size:18px;font-weight:900;line-height:1;color:#0284c7;flex:0 0 auto;">＋</span>
             <span style="display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0;line-height:1.12;">
-              <span style="font-size:12px;font-weight:900;color:#0369a1;white-space:nowrap;letter-spacing:-0.04em;">🖼️ 사진첩</span>
+              <span style="font-size:12px;font-weight:900;color:#0369a1;white-space:nowrap;letter-spacing:-0.04em;">🖼️ 사진첩 <small style="font-weight:800;opacity:.75;">· Ctrl+V</small></span>
               <span style="font-size:9.5px;font-weight:900;color:#0369a1;white-space:nowrap;letter-spacing:-0.03em;">1번 탭</span>
             </span>
           </div>
@@ -27816,7 +27816,16 @@
       if (camIn) camIn.onchange = (e) => onReservePhotoPicked(e, camIn);
       // 📋 Ctrl+V 로 사진 붙여넣기 — 시장조사 창이 열려 있을 때만 (사진첩에서 올리기와 똑같이 처리) (2026-12-29)
       document.addEventListener("paste", (e) => {
-        if (!modal || !modal.classList.contains("open")) return;
+        if (!modal) return;
+        const inModal = modal.classList.contains("open");
+        // 시장조사 탭 화면(다른 창 없음)에서 Ctrl+V → 🖼️ 사진첩 칸과 똑같이 새 상품 등록
+        let onMarket = false;
+        try {
+          onMarket = !inModal && adminUnlocked && typeof activeTab !== "undefined" && activeTab === "order"
+            && typeof activeProdCategory !== "undefined" && activeProdCategory === "예약방"
+            && !document.querySelector(".modal-bg.open");
+        } catch (_) {}
+        if (!inModal && !onMarket) return;
         const cd = e.clipboardData || window.clipboardData;
         if (!cd || !cd.items) return;
         let f = null;
@@ -27828,6 +27837,7 @@
         e.preventDefault();
         e.stopImmediatePropagation();
         const named = (f.name && f.name !== "image.png") ? f : new File([f], "붙여넣기_" + Date.now() + "." + ((String(f.type).split("/")[1] || "png").replace("jpeg", "jpg")), { type: f.type });
+        if (!inModal) pendingCtx = { editId: "" };
         onReservePhotoPicked({ target: { files: [named] } }, fileIn);
       }, true);
       // 원가·판매가·박스 수량 칸에서 엔터를 눌러도 바로 저장
@@ -30917,7 +30927,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-16";
+      const APP_BUILD_VER = "20261229-17";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
