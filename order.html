@@ -1433,6 +1433,10 @@
         <div id="rsvQuickManualMargin" style="display:none;flex:1 0 100%;padding-top:4px;margin-top:2px;border-top:1px dashed #93c5fd;font-size:12px;font-weight:900;color:#1d4ed8;line-height:1.35;"></div>
       </div>
       <div style="margin-top:8px;">
+        <label for="rsvQuickTitle" style="font-size:11.5px;font-weight:900;color:#0f172a;">🏷️ 상품명</label>
+        <input type="text" id="rsvQuickTitle" autocomplete="off" maxlength="80" placeholder="예: 헬로키티 3D 피규어 텀블러 핑크" style="width:100%;box-sizing:border-box;margin-top:3px;padding:9px;border:2px solid #94a3b8;border-radius:10px;font-size:14px;font-weight:800;" />
+      </div>
+      <div style="margin-top:8px;">
         <label style="font-size:11.5px;font-weight:900;color:#7c2d12;">📦 박스 수량(한 박스에 몇 개)</label>
         <input type="number" id="rsvQuickBoxQty" min="0" inputmode="numeric" placeholder="예: 24" style="width:100%;box-sizing:border-box;margin-top:3px;padding:9px;border:2px solid #fdba74;border-radius:10px;font-size:15px;font-weight:900;background:#fff7ed;" />
       </div>
@@ -10074,10 +10078,12 @@
     }
     window.__rsvOrderTotals = rsvOrderTotals;
     // 예약 품목 표시 이름 — reserveNote(예: A-7032-T) 우선, 없으면 상품명(보통 '예약 상품')
+    // 2026-12-29: 상품명(title) 우선, 없으면 예전처럼 비고(reserveNote)
     function rsvItemDisplayName(x) {
+      const title = String((x && x.title) || "").trim();
+      if (title && title !== "예약 상품") return title;
       const note = String((x && x.reserveNote) || "").replace(/\r\n/g, "\n").trim();
       if (note) return note;
-      const title = String((x && x.title) || "").trim();
       return title || "예약 상품";
     }
     window.__rsvItemDisplayName = rsvItemDisplayName;
@@ -10369,7 +10375,7 @@
             ? ((p.priceFixed ? "" : "예상 ") + fmtWon(p.estPrice))
             : "가격 미정";
           const priceUnknown = (priceTxt === "가격 미정");
-          const noteTxt = String(p.reserveNote || "").replace(/\r\n/g, "\n").trim();
+          const noteTxt = [(function(){var t=String((p&&p.title)||"").trim();return (t&&t!=="예약 상품")?t:"";})(), String(p.reserveNote || "").replace(/\r\n/g, "\n").trim()].filter(Boolean).join(" · ");
           // 📏 용량/사이즈 — 값이 있을 때만 표시 (없으면 줄 자체를 그리지 않음)
           const capTxt = String(p.capacity || "").replace(/\r\n/g, "\n").trim();
           const voted = (typeof rsvGuestVoted === "function") ? rsvGuestVoted(p.id) : false;
@@ -10739,7 +10745,7 @@
               // 📦 박스 수량(한 박스에 몇 개) — 사진 아래 흰색 정보 칸 첫 줄에 표시 (0/미입력이면 줄 숨김)
               const rsvBoxN = Math.max(0, Math.round(Number(p.boxQty) || 0));
               // 📝 비고(reserveNote) — 사진 아래 흰색 정보 칸에 2줄 말줄임 (XSS 방지 escapeHtml)
-              const rsvNoteText = String(p.reserveNote || "").replace(/\r\n/g, "\n").trim();
+              const rsvNoteText = [(function(){var t=String((p&&p.title)||"").trim();return (t&&t!=="예약 상품")?t:"";})(), String(p.reserveNote || "").replace(/\r\n/g, "\n").trim()].filter(Boolean).join(" · ");
               // 📏 용량/사이즈(reserveCapacity) — 값이 있을 때만 정보 칸에 한 줄 배지로 표시
               const rsvCapText = String(p.reserveCapacity || "").replace(/\r\n/g, "\n").trim();
               html += `<div data-rsv-tile="${escapeHtml(p.id)}" data-grid-tile="1" data-search="${escapeHtml(searchHay)}" data-rsv-search="${escapeHtml(rsvSearchHayOf(p, true))}" data-cat="예약방" role="button" tabindex="0" aria-label="시장조사 상품 수정" style="position:relative;display:${isMatch ? 'flex' : 'none'};flex-direction:column;width:100%;border-radius:10px;overflow:hidden;background:#fffbeb;border:1px solid #fcd34d;box-shadow:0 2px 8px rgba(180,83,9,0.12);cursor:pointer;-webkit-tap-highlight-color:transparent;">
@@ -26582,6 +26588,7 @@
       const boxIn = document.getElementById("rsvQuickBoxQty");
       const capIn = document.getElementById("rsvQuickCapacity");
       const noteIn = document.getElementById("rsvQuickNote");
+      const titleIn = document.getElementById("rsvQuickTitle");
       const calcBox = document.getElementById("rsvQuickCalcBox");
       const calcText = document.getElementById("rsvQuickCalcText");
       const applyPriceBtn = document.getElementById("rsvQuickApplyPriceBtn");
@@ -27011,7 +27018,7 @@
         const noteName = String(p.reserveNote || "").replace(/\r\n/g, "\n").replace(/\s+/g, " ").trim();
         const srcTitle = String(p.name || p.title || "").trim();
         const fallbackName = (srcTitle && srcTitle !== "예약 상품") ? srcTitle : "";
-        if (moveName) moveName.value = noteName || fallbackName;
+        if (moveName) moveName.value = fallbackName || noteName;  // 2026-12-29 상품명 우선
         // 판매가 — 수동 확정가(p.price) > 계산된 예상판매가 > 0
         const manualPrice = Math.max(0, Math.round(Number(p.price) || 0));
         let prePrice = manualPrice;
@@ -27481,7 +27488,7 @@
         (boxQtyVal !== undefined) ? boxQtyVal : (curP ? curP.boxQty : 0),
         curP ? curP.stock : undefined,
         undefined,
-        curP ? curP.title : undefined,
+        (titleIn && titleIn.value.trim()) ? titleIn.value.trim() : (curP ? curP.title : undefined),
         curP ? curP.code : undefined,
         curP ? curP.promoBuy : 0,
         curP ? curP.promoFree : 0,
@@ -27520,6 +27527,7 @@
         if (boxIn) boxIn.value = "";
         if (capIn) capIn.value = "";
         if (noteIn) noteIn.value = "";
+        if (titleIn) titleIn.value = "";
         if (publicChk) publicChk.checked = false;
         if (tumblerChk) tumblerChk.checked = false;
         if (confirmedChk) confirmedChk.checked = false;
@@ -27540,6 +27548,7 @@
           // 📏 용량/사이즈 — 예전 저장값에 없어도 빈칸으로 안전하게 시작
           if (capIn) capIn.value = (p && p.reserveCapacity) ? String(p.reserveCapacity) : "";
           if (noteIn) noteIn.value = (p && p.reserveNote) ? String(p.reserveNote) : "";
+          if (titleIn) titleIn.value = (p && p.title && p.title !== "예약 상품") ? String(p.title) : "";
           // ✅ 20261224-15: 항상 최신 saved cfg 에서 rsvPublic · isTumbler 를 읽어 체크 상태를 맞춥니다 (바둑판 토글 직후에도 최신)
           const cfgNow = (typeof getProdConfig === "function") ? (getProdConfig(editingId) || {}) : {};
           const pubNow = (cfgNow.rsvPublic !== undefined) ? (cfgNow.rsvPublic === true) : !!(p && p.rsvPublic === true);
@@ -27857,7 +27866,7 @@
               const item = {
                 id,
                 code: rsvCode,
-                title: "예약 상품",
+                title: (titleIn && titleIn.value.trim()) ? titleIn.value.trim() : "예약 상품",
                 unit: "1개 단위",
                 stepQty: 1,
                 halfBoxQty: 0,
@@ -27874,7 +27883,7 @@
                 createdAt: Date.now()
               };
               localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
-              saveProdConfig(id, "1개 단위", price, 1, 0, 999, undefined, undefined, undefined, 0, 0, [imgVal], "", 0, "예약방", cost, !cBlank, !pBlank, noteTxt, rsvPublicVal, priceManualVal, capTxt, rsvTumblerVal, rsvConfirmedVal, rsvShowEstVal, rsvPriceConfirmedVal);
+              saveProdConfig(id, "1개 단위", price, 1, 0, 999, undefined, (titleIn && titleIn.value.trim()) ? titleIn.value.trim() : undefined, undefined, 0, 0, [imgVal], "", 0, "예약방", cost, !cBlank, !pBlank, noteTxt, rsvPublicVal, priceManualVal, capTxt, rsvTumblerVal, rsvConfirmedVal, rsvShowEstVal, rsvPriceConfirmedVal);
             }
             try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
             // 공개/비공개·가격·비고 변경을 손님용 공개 목록(ord_rsv_pub_list)에도 즉시 반영
@@ -29068,7 +29077,7 @@
             const priceTxt = !estRawP ? "가격 미정" : (p.priceConfirmed === true ? fmtEstWon(estRawP) : (itemShowEst ? ("예상 " + fmtEstWon(estRawP)) : "가격 미정"));
             const priceUnknown = (priceTxt === "가격 미정");
             const boxN = Math.max(0, Math.round(Number(p.boxQty) || 0));
-            const noteTxt = String(p.reserveNote || "").replace(/\r\n/g, "\n").trim();
+            const noteTxt = [(function(){var t=String((p&&p.title)||"").trim();return (t&&t!=="예약 상품")?t:"";})(), String(p.reserveNote || "").replace(/\r\n/g, "\n").trim()].filter(Boolean).join(" · ");
             const capTxt = String(p.reserveCapacity || "").replace(/\r\n/g, "\n").trim();
             const voteN = (typeof rsvGuestVoteCount === "function") ? rsvGuestVoteCount(p.id) : 0;
             const caption = priceTxt + (boxN > 0 ? " · 📦 1박스 " + boxN + "개" : "") + (capTxt ? " · 용량 " + capTxt : "") + (noteTxt ? " · 📝 " + noteTxt : "") + " · 입고 시 가격이 변동될 수 있어요";
@@ -29412,7 +29421,7 @@
         const boxQty = Number((x && x.boxQty) || 0) || (info && info.boxQty) || 0;
         const storedTitle = String((x && x.title) || "").trim();
         // 상품 이름을 고치면 예약 목록·합계·접수증에 바로 반영되도록 지금 상품 정보를 먼저 씀 (2026-12-29)
-        let label = info ? (String(info.reserveNote || "").trim() || ((info.title && info.title !== "예약 상품") ? info.title : "")) : "";
+        let label = info ? (((info.title && info.title !== "예약 상품") ? info.title : "") || String(info.reserveNote || "").trim()) : "";
         if (!label) label = note;
         if (!label) {
           if (storedTitle && storedTitle !== "예약 상품") label = storedTitle;
@@ -30892,7 +30901,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-11";
+      const APP_BUILD_VER = "20261229-12";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
