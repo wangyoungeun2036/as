@@ -29501,7 +29501,7 @@
             name: String((o && (o.name || o.customer_name || o.customer || o.p_name)) || ""),
             memo: String((o && (o.memo || o.p_memo || o.note)) || "").trim(),
             status: status,
-            items: it.map(function (x) {
+            items: it.map(function (x, xi) {
               if (typeof x !== "object" || !x) return null;
               let boxes = Number(x.boxes !== undefined ? x.boxes : (x.qty !== undefined ? x.qty : (x.boxCount !== undefined ? x.boxCount : 0)));
               if (!isFinite(boxes)) boxes = 0;
@@ -29511,7 +29511,9 @@
                 reserveNote: String(x.reserveNote || "").trim(),
                 boxes: Math.max(0, Math.round(boxes)),
                 boxQty: Math.max(0, Math.round(Number(x.boxQty) || 0)),
-                estPrice: (Number(x.estPrice) > 0) ? Math.round(Number(x.estPrice)) : null
+                estPrice: (Number(x.estPrice) > 0) ? Math.round(Number(x.estPrice)) : null,
+                _i: xi,
+                shippedAt: /^\d{4}-\d{2}-\d{2}$/.test(String(x.shippedAt || "")) ? String(x.shippedAt) : ""
               };
             }).filter(Boolean)
           };
@@ -29603,6 +29605,11 @@
                     '</span>' +
                   '</span>' +
                   '<span style="flex:0 0 auto;font-weight:900;color:#b45309;white-space:nowrap;">' + x.boxes + '박스</span>' +
+                  // ✅ 상품별 출고 체크 — 체크하면 오늘 날짜로 출고일 저장 (2026-12-29)
+                  '<label style="flex:0 0 auto;display:flex;align-items:center;gap:4px;padding:4px 7px;border-radius:8px;border:1.5px solid ' + (x.shippedAt ? '#86efac;background:#f0fdf4;color:#15803d' : '#cbd5e1;background:#f8fafc;color:#475569') + ';font-size:11.5px;font-weight:900;white-space:nowrap;cursor:pointer;">' +
+                    '<input type="checkbox" data-rsv-ship-id="' + esc(o.id) + '" data-rsv-ship-idx="' + x._i + '"' + (x.shippedAt ? ' checked' : '') + ' style="width:16px;height:16px;margin:0;">' +
+                    (x.shippedAt ? '출고 ' + esc(x.shippedAt.slice(5).replace("-", "/")) : '출고') +
+                  '</label>' +
                 '</div>';
               }).join("")
             : '<div style="padding:4px 0;font-size:12px;color:#94a3b8;font-weight:700;">담은 상품 없음</div>';
@@ -29687,8 +29694,31 @@
         });
       }
 
+      function setItemShip(cb) {
+        const id = cb.getAttribute("data-rsv-ship-id");
+        const idx = Number(cb.getAttribute("data-rsv-ship-idx"));
+        const o = st.orders.filter(x => x.id === id)[0];
+        const it = o ? o.items.filter(x => x._i === idx)[0] : null;
+        if (!it || busy) { cb.checked = !cb.checked; return; }
+        const k = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+        const d = cb.checked ? k : "";
+        busy = true; cb.disabled = true;
+        adminRpc("admin_set_reserve_item_ship", { p_id: id, p_idx: idx, p_date: d || null }).then(function (r) {
+          busy = false;
+          if (rpcOk(r) && !(r.json && r.json.ok === false)) {
+            it.shippedAt = d;
+            showToast(d ? "✅ 출고일 " + d + " 저장" : "출고 체크를 풀었어요", 1800);
+            render();
+            return;
+          }
+          cb.disabled = false; cb.checked = !cb.checked;
+          showToast("⚠️ 출고 저장 실패 · " + ((r.json && r.json.error) || errMsg(r)), 2600);
+        });
+      }
       if (bodyEl) {
         bodyEl.addEventListener("change", function (e) {
+          const sc = e.target && e.target.closest ? e.target.closest("input[data-rsv-ship-id]") : null;
+          if (sc) { setItemShip(sc); return; }
           const sel = e.target && e.target.closest ? e.target.closest("select[data-rsv-status-id]") : null;
           if (!sel) return;
           const id = sel.getAttribute("data-rsv-status-id");
@@ -30859,7 +30889,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-7";
+      const APP_BUILD_VER = "20261229-8";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
