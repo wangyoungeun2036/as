@@ -28935,7 +28935,7 @@
               const itemsHtml = items.map(function (x) {
                 const bx = Math.max(0, Math.round(Number(x.boxes !== undefined ? x.boxes : (x.qty || 0)) || 0));
                 total += bx;
-                return `<li style="display:flex;justify-content:space-between;gap:8px;padding:1px 0;"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(x.reserveNote || x.title || "예약 상품")}</span><span style="flex:0 0 auto;">${bx}박스</span></li>`;
+                return `<li style="display:flex;justify-content:space-between;gap:8px;padding:1px 0;"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc((x && x.id && typeof window.__rsvLabel === "function") ? window.__rsvLabel(x) : (x.reserveNote || x.title || "예약 상품"))}</span><span style="flex:0 0 auto;">${bx}박스</span></li>`;
               }).join("");
               const st = String((o && (o.status || o.p_status)) || "예약접수");
               const when = fmtWhen(o && (o.created_at || o.createdAt));
@@ -29148,7 +29148,7 @@
         const boxes = Math.max(0, Math.round(Number(it && it.boxes) || 0));
         const boxQty = Math.max(0, Math.round(Number(it && it.boxQty) || 0));
         const estPrice = Number(it && it.estPrice) > 0 ? Math.round(Number(it.estPrice)) : 0;
-        const nameLines = wrapLines(String((it && it.title) || "예약 상품"), innerW, "bold 21px 'Pretendard', sans-serif");
+        const nameLines = wrapLines(String((it && it.id && typeof window.__rsvLabel === "function") ? window.__rsvLabel(it) : ((it && it.title) || "예약 상품")), innerW, "bold 21px 'Pretendard', sans-serif");
         const specTxt = "1박스 " + (boxQty > 0 ? boxQty + "개" : "입수 미정") + " · 예약 " + boxes + "박스" + (estPrice > 0 ? " · 예상 단가 " + estPrice.toLocaleString("ko-KR") + "원" : "");
         const specLines = wrapLines(specTxt, innerW - 116, "17px 'Pretendard', sans-serif");
         const amtTxt = estPrice > 0 ? (estPrice * (boxQty > 0 ? boxQty : 1) * boxes).toLocaleString("ko-KR") + "원" : "가격 미정";
@@ -29411,7 +29411,9 @@
         const img = (info && info.img) || "";
         const boxQty = Number((x && x.boxQty) || 0) || (info && info.boxQty) || 0;
         const storedTitle = String((x && x.title) || "").trim();
-        let label = note;
+        // 상품 이름을 고치면 예약 목록·합계·접수증에 바로 반영되도록 지금 상품 정보를 먼저 씀 (2026-12-29)
+        let label = info ? (String(info.reserveNote || "").trim() || ((info.title && info.title !== "예약 상품") ? info.title : "")) : "";
+        if (!label) label = note;
         if (!label) {
           if (storedTitle && storedTitle !== "예약 상품") label = storedTitle;
           else if (info && info.title && info.title !== "예약 상품") label = info.title;
@@ -29419,6 +29421,7 @@
         }
         return { label: label, img: img, boxQty: boxQty, sub: boxQty > 0 ? ("1박스=" + boxQty + "개") : "", code: (info && info.code) || "" };
       }
+      window.__rsvLabel = function (x) { try { return resolveRsvItem(x).label; } catch (_) { return String((x && (x.reserveNote || x.title)) || "예약 상품"); } };
       function rsvThumbHtml(info, label) {
         const ph = '<span data-rsv-thumb-ph="1" style="flex:0 0 auto;width:44px;height:44px;border-radius:6px;background:#f1f5f9;border:1px solid #e2e8f0;display:' + (info.img ? "none" : "flex") + ';align-items:center;justify-content:center;font-size:18px;color:#94a3b8;">📦</span>';
         if (!info.img) return ph;
@@ -30889,7 +30892,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-8";
+      const APP_BUILD_VER = "20261229-9";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
