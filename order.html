@@ -1433,8 +1433,8 @@
         <div id="rsvQuickManualMargin" style="display:none;flex:1 0 100%;padding-top:4px;margin-top:2px;border-top:1px dashed #93c5fd;font-size:12px;font-weight:900;color:#1d4ed8;line-height:1.35;"></div>
       </div>
       <div style="margin-top:8px;">
-        <label for="rsvQuickTitle" style="font-size:11.5px;font-weight:900;color:#0f172a;">🏷️ 상품명</label>
-        <input type="text" id="rsvQuickTitle" autocomplete="off" maxlength="80" placeholder="예: 헬로키티 3D 피규어 텀블러 핑크" style="width:100%;box-sizing:border-box;margin-top:3px;padding:9px;border:2px solid #94a3b8;border-radius:10px;font-size:14px;font-weight:800;" />
+        <label for="rsvQuickProdName" style="font-size:11.5px;font-weight:900;color:#0f172a;">🏷️ 상품명</label>
+        <input type="text" id="rsvQuickProdName" autocomplete="off" maxlength="80" placeholder="예: 헬로키티 3D 피규어 텀블러 핑크" style="width:100%;box-sizing:border-box;margin-top:3px;padding:9px;border:2px solid #94a3b8;border-radius:10px;font-size:14px;font-weight:800;" />
       </div>
       <div style="margin-top:8px;">
         <label style="font-size:11.5px;font-weight:900;color:#7c2d12;">📦 박스 수량(한 박스에 몇 개)</label>
@@ -26588,7 +26588,7 @@
       const boxIn = document.getElementById("rsvQuickBoxQty");
       const capIn = document.getElementById("rsvQuickCapacity");
       const noteIn = document.getElementById("rsvQuickNote");
-      const titleIn = document.getElementById("rsvQuickTitle");
+      const titleIn = document.getElementById("rsvQuickProdName");  // 상품명 입력칸 (rsvQuickTitle 은 창 제목)
       const calcBox = document.getElementById("rsvQuickCalcBox");
       const calcText = document.getElementById("rsvQuickCalcText");
       const applyPriceBtn = document.getElementById("rsvQuickApplyPriceBtn");
@@ -30901,7 +30901,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-14";
+      const APP_BUILD_VER = "20261229-15";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
