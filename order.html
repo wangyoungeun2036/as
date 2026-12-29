@@ -1039,7 +1039,7 @@
   </header>
 
   <nav class="tabs">
-    <button type="button" class="tab-btn active" data-tab="order">🛒 주문하기</button>
+    <button type="button" class="tab-btn active" data-tab="order">🛒 상품보기</button>
     <button type="button" class="tab-btn" data-tab="address" id="tabAddress">📍 배송지 (<span id="addrCountBadge">0</span>/15)</button>
     <button type="button" class="tab-btn tab-long" data-tab="biz" id="tabBiz" style="display:none;">📄 사업자등록증 (<span id="bizCountBadge">0</span>/15)</button>
     <button type="button" class="tab-btn tab-admin-stealth" data-tab="admin" id="tabAdmin">📋 관리자</button>
@@ -1195,7 +1195,8 @@
   </div>
   <div class="modal-bg" id="orderModal">
     <div class="modal-sheet" style="border:3px solid #1e293b;box-shadow:0 12px 32px rgba(15,23,42,0.28);">
-      <h2 style="margin:0 0 10px;font-size:17px;">📦 주문서 확인 (아직 접수 전)</h2>
+      <h2 style="margin:0 0 4px;font-size:17px;">📦 주문서 확인 (아직 접수 전)</h2>
+      <div style="margin:0 0 10px;color:#dc2626;font-weight:800;font-size:13.5px;">주문합계 200만원 이상이면 3% 자동할인 적용</div>
       <div id="orderModalBody"></div>
       <div style="display:flex;gap:8px;margin-top:12px;">
         <button type="button" class="btn" style="flex:1;" id="closeOrderModalBtn">🛍️ 상품 더 보기</button>
@@ -23986,7 +23987,7 @@
       const hiddenLeft = mine.filter(o => hidden.has(String(o.id))).length;
       let html = `
         <div style="display:flex;gap:8px;margin-bottom:10px;">
-          <button type="button" class="btn" id="historyBackBtn" style="flex:0 0 auto;padding:10px 14px;font-size:13.5px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전 (주문하기)</button>
+          <button type="button" class="btn" id="historyBackBtn" style="flex:0 0 auto;padding:10px 14px;font-size:13.5px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">← 이전 (상품보기)</button>
         </div>
         <div class="card-box">
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
@@ -23998,7 +23999,7 @@
           </div>
       `;
       if (!myOrders.length) {
-        html += `<div style="padding:20px 0;text-align:center;color:#64748b;font-size:13.5px;">${hiddenLeft ? "이 화면에서 지운 주문만 있어요." : "아직 주문한 내역이 없어요."}<br/><b>🛒 주문하기</b>에서 상품을 담아 주문해 보세요!</div>`;
+        html += `<div style="padding:20px 0;text-align:center;color:#64748b;font-size:13.5px;">${hiddenLeft ? "이 화면에서 지운 주문만 있어요." : "아직 주문한 내역이 없어요."}<br/><b>🛒 상품보기</b>에서 상품을 담아 주문해 보세요!</div>`;
       } else {
         // 🎨 보기 버튼 색: 처리완료=초록(영수증) · 접수완료=파랑(주문서) · 주문취소=연한 빨강(주문서)
         const _viewBtnBase = "flex:1 1 100%;display:block;width:100%;padding:13px 16px;border-radius:11px;font-size:15.5px;font-weight:900;letter-spacing:-0.01em;text-align:center;cursor:pointer;";
@@ -30936,7 +30937,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-21";
+      const APP_BUILD_VER = "20261229-22";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
