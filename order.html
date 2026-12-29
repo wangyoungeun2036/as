@@ -2131,7 +2131,7 @@
     function rsvSearchHayOf(p, includeAdmin) {
       const cap = (p && p.capacity !== undefined) ? p.capacity : (p && p.reserveCapacity);
       const parts = [p && p.title, p && p.reserveNote, cap];
-      if (includeAdmin) parts.push(p && p.code, p && p.boxQty, p && p.id);
+      if (includeAdmin) parts.push(p && p.code, p && p.boxQty);  // 내부 번호(id)는 검색에서 뺌 (2026-12-29)
       return parts.filter(function (v) { return v !== null && v !== undefined && String(v) !== ""; }).join(" ").toLowerCase();
     }
     function rsvSearchMatch(p, qRaw, includeAdmin) {
@@ -10691,7 +10691,7 @@
             const escSpec = specStr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
             displayTitle = displayTitle.replace(new RegExp("\\s*" + escSpec + "\\s*$", "i"), "").trim();
           }
-          const searchHay = (String(p.title || "") + " " + displayTitle + " " + (p.code || "") + " " + (p.id || "") + " " + specStr + " " + (p.category || "") + " " + String(p.reserveNote || "") + " " + String(p.reserveCapacity || "") + " " + String(p.boxQty || "")).toLowerCase();
+          const searchHay = (String(p.title || "") + " " + displayTitle + " " + (p.code || "") + " " + specStr + " " + (p.category || "") + " " + String(p.reserveNote || "") + " " + String(p.reserveCapacity || "") + " " + String(p.boxQty || "")).toLowerCase();
           const pCat = String((p && p.category) || "").trim();
           const isAdmOnly = isAdminOnlyProd(p);
           const catMatch = isAdmOnly ? (adminUnlocked && activeProdCategory === pCat) : (!!qTrim || (activeProdCategory === "전체") || ((p.category || "기타") === activeProdCategory));
@@ -17511,7 +17511,7 @@
         const _soldAt = soldOutAtOf(p);
         const _soldLeft = _soldNow && _soldAt ? Math.max(0, Math.ceil((SOLD_OUT_AUTO_DEL_MS - (Date.now() - _soldAt)) / 86400000)) : 0;
         const _pImgs = getProdImgs(p);
-        const pSearchHay = [p.code, p.id, p.title, p.spec, p.category, p.price, p.unit, p.reserveNote, p.reserveCapacity].filter(Boolean).join(" ").toLowerCase();
+        const pSearchHay = [p.code, p.title, p.spec, p.category, p.price, p.unit, p.reserveNote, p.reserveCapacity].filter(Boolean).join(" ").toLowerCase();
         const pCatNorm = normalizeProdCategory(p.category);
         const _pCatRaw = String(p.category || "").trim();
         const _pCatLbl = _pCatRaw ? prodCatLabel(_pCatRaw) : "";
@@ -30892,7 +30892,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-10";
+      const APP_BUILD_VER = "20261229-11";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
