@@ -10184,7 +10184,7 @@
       const escD = (s) => escapeHtml(String(s == null ? "" : s));
       const boxN = Math.max(0, Math.round(Number(p.boxQty) || 0));
       const capTxt = String(p.capacity || "").replace(/\r\n/g, "\n").trim();
-      const nameTxt = String(p.reserveNote || "").replace(/\r\n/g, "\n").trim() || String(p.title || "").trim() || "예약 상품";
+      const nameTxt = rsvItemDisplayName(p);  // 2026-12-29 상품명 우선
       const priceUnknown = !(p.estPrice && Number(p.estPrice) > 0);
       const priceTxt = priceUnknown ? "가격 미정" : ((p.priceFixed ? "" : "예상 ") + fmtWonD(p.estPrice));
       const img = String(p.img || "");
@@ -10398,7 +10398,7 @@
                 ${capTxt ? `<div data-guest-market-cap="1" title="용량: ${escapeHtml(capTxt)}" style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;box-sizing:border-box;border-radius:999px;padding:1px 4px;font-size:8.5px;font-weight:800;line-height:1.3;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#f1f5f9;border:0;color:#475569;">용량 ${escapeHtml(capTxt)}</div>` : ""}
               </div>
               <div style="display:flex;flex-direction:column;align-items:stretch;gap:1px;min-width:0;">
-                <div title="${escapeHtml(noteTxt)}" style="flex:1 1 auto;min-width:0;min-height:14px;font-size:10px;font-weight:600;line-height:1.3;letter-spacing:-0.02em;color:#64748b;"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${noteTxt ? escapeHtml(noteTxt) : ''}</span></div>
+                <div title="${escapeHtml(noteTxt)}" style="flex:1 1 auto;min-width:0;min-height:14px;font-size:10px;font-weight:600;line-height:1.3;letter-spacing:-0.02em;color:#64748b;"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${(function(){const nm=rsvItemDisplayName(p);const nt=String(p.reserveNote||"").replace(/\r\n/g,"\n").trim();const hasNm=!!nm&&nm!=="예약 상품"&&nm!==nt;return (hasNm?'<b style="color:#0f172a;font-weight:900;">'+escapeHtml(nm)+'</b>':'')+(nt?(hasNm?' · ':'')+'📝 '+escapeHtml(nt):'');})()}</span></div>
                 <div style="flex:0 0 auto;align-self:flex-end;white-space:nowrap;${priceUnknown ? 'color:#64748b;font-size:10.5px;font-weight:600;' : 'color:#0f172a;font-size:12px;font-weight:800;'}line-height:1.2;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;">${escapeHtml(priceTxt)}</div>
               </div>
               <div data-guest-rsv-qty-row="${escapeHtml(p.id)}" style="margin-top:1px;display:flex;align-items:center;justify-content:space-between;gap:2px;background:${pickedBoxes > 0 ? '#eff6ff' : '#f3f4f6'};border:0;border-radius:8px;height:28px;padding:0 2px;box-sizing:border-box;">
@@ -10766,7 +10766,7 @@
                     <div data-rsv-boxqty="${rsvBoxN}" title="한 박스에 ${rsvBoxN}개" style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;box-sizing:border-box;border-radius:999px;padding:1px 4px;font-size:8.5px;font-weight:800;line-height:1.3;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;${rsvBoxN > 0 ? '' : 'visibility:hidden;'}">📦 1박스 ${rsvBoxN}개</div>
                     ${rsvCapText ? `<div data-rsv-cap="1" title="용량: ${escapeHtml(rsvCapText)}" style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;box-sizing:border-box;border-radius:999px;padding:1px 4px;font-size:8.5px;font-weight:800;line-height:1.3;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;">용량 ${escapeHtml(rsvCapText)}</div>` : ""}
                   </div>
-                  <div data-rsv-note="1" title="${escapeHtml(rsvNoteText)}" style="align-self:stretch;min-width:0;min-height:14px;font-size:10px;font-weight:700;line-height:1.3;letter-spacing:-0.02em;color:#334155;"><span data-rsv-note-text="1" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${rsvNoteText ? '📝 ' + escapeHtml(rsvNoteText) : ''}</span></div>
+                  <div data-rsv-note="1" title="${escapeHtml(rsvNoteText)}" style="align-self:stretch;min-width:0;min-height:14px;font-size:10px;font-weight:700;line-height:1.3;letter-spacing:-0.02em;color:#334155;"><span data-rsv-note-text="1" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${(function(){const nm=rsvItemDisplayName(p);const nt=String(p.reserveNote||"").replace(/\r\n/g,"\n").trim();const hasNm=!!nm&&nm!=="예약 상품"&&nm!==nt;return (hasNm?'<b style="color:#0f172a;font-weight:900;">'+escapeHtml(nm)+'</b>':'')+(nt?(hasNm?' · ':'')+'📝 '+escapeHtml(nt):'');})()}</span></div>
                   <div data-rsv-price-row="1" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:nowrap;width:100%;gap:5px;min-width:0;">
                     <span data-rsv-cost="1" title="원가(¥)" style="flex:0 0 auto;font-size:8.5px;font-weight:800;line-height:1.2;color:#64748b;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;white-space:nowrap;">${escapeHtml(rsvCostText)}</span>
                     <div data-rsv-sale="1" style="flex:0 1 auto;min-width:0;white-space:nowrap;font-weight:900;font-size:${rsvIsManualPrice ? '9px' : '9.5px'};line-height:1.25;letter-spacing:-0.035em;font-variant-numeric:tabular-nums;${rsvIsManualPrice ? 'background:#1d4ed8;color:#fff;padding:1px 4px;border-radius:999px;box-shadow:0 1px 4px rgba(29,78,216,0.28);' : ('color:' + (rsvSaleUnknown ? '#94a3b8' : '#0f172a') + ';')}">${escapeHtml(rsvSaleText)}</div>
@@ -29096,7 +29096,7 @@
                   ${capTxt ? `<div data-rsv-gp-cap="1" title="용량: ${escapeHtml(capTxt)}" style="display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;box-sizing:border-box;border-radius:999px;padding:1px 4px;font-size:8.5px;font-weight:800;line-height:1.3;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#f1f5f9;border:0;color:#475569;">용량 ${escapeHtml(capTxt)}</div>` : ""}
                 </div>
                 <div style="display:flex;flex-direction:column;align-items:stretch;gap:1px;min-width:0;">
-                  <div title="${escapeHtml(noteTxt)}" style="flex:1 1 auto;min-width:0;min-height:14px;font-size:10px;font-weight:600;line-height:1.3;letter-spacing:-0.02em;color:#64748b;"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${noteTxt ? escapeHtml(noteTxt) : ''}</span></div>
+                  <div title="${escapeHtml(noteTxt)}" style="flex:1 1 auto;min-width:0;min-height:14px;font-size:10px;font-weight:600;line-height:1.3;letter-spacing:-0.02em;color:#64748b;"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;">${(function(){const nm=(typeof window.__rsvItemDisplayName==="function"?window.__rsvItemDisplayName(p):String(p.title||""));const nt=String(p.reserveNote||"").replace(/\r\n/g,"\n").trim();const hasNm=!!nm&&nm!=="예약 상품"&&nm!==nt;return (hasNm?'<b style="color:#0f172a;font-weight:900;">'+escapeHtml(nm)+'</b>':'')+(nt?(hasNm?' · ':'')+'📝 '+escapeHtml(nt):'');})()}</span></div>
                   <div data-rsv-gp-price="1" style="flex:0 0 auto;align-self:flex-end;white-space:nowrap;${priceUnknown ? 'color:#64748b;font-size:10.5px;font-weight:600;' : 'color:#0f172a;font-size:12px;font-weight:800;'}line-height:1.2;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;">${escapeHtml(priceTxt)}</div>
                 </div>
               </div>
@@ -30901,7 +30901,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-13";
+      const APP_BUILD_VER = "20261229-14";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
