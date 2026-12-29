@@ -630,7 +630,7 @@
       box-shadow: 0 8px 22px rgba(15, 23, 42, 0.34);
       font-size: 13px;
       font-weight: 800;
-      z-index: 9999;
+      z-index: 100001;
       display: none;
       max-width: calc(100vw - 24px);
       text-align: center;
@@ -4983,12 +4983,19 @@
       };
     };
 
+    // 알림은 최소 2초 보이게: 앞 알림이 2초 안 지났으면 이어서 띄움 (2026-12-29)
     function showToast(msg, ms) {
       const t = document.getElementById("toast");
-      t.textContent = msg;
-      t.style.display = "block";
-      clearTimeout(window._tt);
-      window._tt = setTimeout(() => { t.style.display = "none"; }, ms || 2200);
+      const dur = Math.max(ms || 2200, 2000);
+      const now = Date.now();
+      const start = Math.max(now, window._tnext || 0);
+      window._tnext = start + 2000;
+      setTimeout(() => {
+        t.textContent = msg;
+        t.style.display = "block";
+        clearTimeout(window._tt);
+        window._tt = setTimeout(() => { t.style.display = "none"; }, dur);
+      }, start - now);
     }
 
 
@@ -30852,7 +30859,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-6";
+      const APP_BUILD_VER = "20261229-7";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
