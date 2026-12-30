@@ -1245,6 +1245,7 @@
     <div class="modal-sheet" style="border:3px solid #1e293b;box-shadow:0 12px 32px rgba(15,23,42,0.28);">
       <h2 style="margin:0 0 4px;font-size:17px;">📦 주문서 확인 (아직 접수 전)</h2>
       <div style="margin:0 0 10px;color:#dc2626;font-weight:800;font-size:13.5px;">주문합계 200만원 이상이면 3% 자동할인 적용</div>
+      <div id="orderShipNotice" style="margin:-4px 0 10px;color:#0f766e;font-weight:900;font-size:13.5px;">🚚 택배비 별도 (합계금액에 포함되지 않음)</div>
       <div id="orderModalBody"></div>
       <div style="display:flex;gap:8px;margin-top:12px;">
         <button type="button" class="btn" style="flex:1;" id="closeOrderModalBtn">🛍️ 상품 더 보기</button>
@@ -1715,6 +1716,7 @@
         <div style="min-width:0;"><div style="font-size:11px;font-weight:900;color:#475569;margin-bottom:3px;">가격(원)</div><input type="number" min="0" id="detailEditPrice" style="width:100%;min-width:0;box-sizing:border-box;padding:7px 4px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;" /></div>
         <div style="min-width:0;"><div style="font-size:11px;font-weight:900;color:#a16207;margin-bottom:3px;">재고</div><input type="number" min="0" id="detailEditStock" placeholder="무제한" style="width:100%;min-width:0;box-sizing:border-box;padding:7px 4px;background:#fef08a;border:2px solid #eab308;border-radius:8px;font-size:12px;font-weight:800;" /></div>
       </div>
+      <div style="margin-bottom:6px;"><div style="font-size:11px;font-weight:900;color:#0f766e;margin-bottom:3px;">🚚 1박스 예상 택배비 (원) · 손님에게 보임</div><input type="text" id="detailEditShip" placeholder="예: 6000 또는 규격초과 · 비우면 '택배비 별도'만 표시" autocomplete="off" style="width:100%;box-sizing:border-box;padding:7px;border:1.5px solid #5eead4;border-radius:8px;font-size:12.5px;font-weight:800;" /></div>
       <div style="margin-bottom:6px;"><div style="font-size:11px;font-weight:900;color:#475569;margin-bottom:3px;">분류</div>
         <select id="detailEditCat" style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;font-weight:800;background:#fff;">
           <option value="텀블러">텀블러</option><option value="미니용">미니용</option><option value="중형용">중형용</option><option value="사물함">사물함</option><option value="기타">기타</option>
@@ -8097,6 +8099,7 @@
           price: Math.max(0, Math.round(Number(p.price) || 0)),
           boxQty: Math.max(0, Math.round(Number(p.boxQty) || 0)),
           capacity: String(p.reserveCapacity || "").trim(),
+          shipFee: normShipFee(p.shipFee),
           title: String(p.title || "").trim() || "입고예정 상품"
         };
       });
@@ -8546,6 +8549,28 @@
     }
     window.__refreshRsvAdminFilterCounts = refreshRsvAdminFilterCounts;
     window.__refreshRsvGuestStateBadge = refreshRsvGuestStateBadge;
+    // 🚚 1박스 예상 택배비 (선적서 '예상택배비' 칸) — 숫자(원) 또는 '규격초과' 같은 글자, 없으면 ""
+    function normShipFee(v) {
+      const t = String(v === undefined || v === null ? "" : v).replace(/\s+/g, " ").trim();
+      if (!t) return "";
+      const n = Number(t.replace(/[,원\s]/g, ""));
+      if (isFinite(n)) return n > 0 ? Math.round(n) : "";
+      return t.slice(0, 20);
+    }
+    function shipFeeText(v) {
+      const f = normShipFee(v);
+      return f === "" ? "" : (typeof f === "number" ? f.toLocaleString("ko-KR") + "원" : f);
+    }
+    function shipFeeNote(p) {
+      const t = shipFeeText(p && p.shipFee);
+      return "🚚 택배비 별도" + (t ? " · 1박스 예상 " + t : "");
+    }
+    // saveProdConfig 를 부른 바로 뒤에 불러 택배비만 바꿉니다
+    function setProdShipFee(id, v) {
+      const cfg = getProdConfig(id);
+      if (!cfg) return;
+      localStorage.setItem("ord_cfg_" + id, JSON.stringify(Object.assign({}, cfg, { shipFee: normShipFee(v) })));
+    }
     function saveProdConfig(id, unit, price, stepQty, boxQty, stock, soldout, title, code, promoBuy, promoFree, imgs, spec, halfBoxQty, category, costPrice, costEntered, priceEntered, reserveNote, rsvPublic, priceManual, reserveCapacity, isTumbler, rsvConfirmed, rsvShowEstPrice, priceConfirmed) {
       const prev = getProdConfig(id) || {};
       const nextStock = stock === undefined
@@ -8615,6 +8640,7 @@
         promoFree: nextPromoFree,
         priceEntered: nextPriceEntered
       };
+      if (prev.shipFee !== undefined) payload.shipFee = normShipFee(prev.shipFee); // 🚚 택배비는 다른 저장에서도 유지
       // 🔒 원가(costPrice)는 관리자 전용 상품(예약방·부품·입고예정·RSV-)에만 남깁니다.
       //    일반 판매 상품으로 바뀌면 공개 ORDER_PROD로 넘어가므로 원가 필드를 빼서 노출을 막습니다.
       if (isAdminProdState(id, nextCategory, nextCode)) {
@@ -8843,6 +8869,7 @@
           spec: (cfg && cfg.spec !== undefined) ? String(cfg.spec) : String(p.spec || ""),
           category: (cfg && cfg.category) ? normalizeProdCategory(cfg.category) : (p.category ? normalizeProdCategory(p.category) : "기타"),
           unit: (cfg && cfg.unit) ? cfg.unit : p.unit,
+          shipFee: normShipFee((cfg && cfg.shipFee !== undefined) ? cfg.shipFee : p.shipFee),
           price: (cfg && cfg.price !== undefined) ? Number(cfg.price) : p.price,
           stock: (cfg && cfg.stock !== undefined) ? cfg.stock : (p.stock !== undefined ? p.stock : null),
           soldout: (cfg && cfg.soldout !== undefined) ? (cfg.soldout === true) : (p.soldout === true),
@@ -10666,6 +10693,7 @@
             <div style="font-size:9px;font-weight:800;color:#475569;min-height:12px;">${esc(sub)}</div>
             <div style="flex:1 1 auto;font-size:10.5px;font-weight:700;line-height:1.3;color:#334155;word-break:break-word;overflow-wrap:anywhere;">${esc(p.title)}</div>
             <div style="text-align:right;font-size:12px;font-weight:900;color:#0f172a;white-space:nowrap;">${priceOf(p)}</div>
+            <div data-ship-fee="1" style="font-size:9px;font-weight:800;color:#0f766e;line-height:1.3;">${esc(shipFeeNote(p))}</div>
             <div style="text-align:center;font-size:10px;font-weight:900;color:#6b21a8;background:#f3e8ff;border-radius:7px;padding:3px 0;">입고 후 주문</div>
           </div>
         </div>`;
@@ -11004,6 +11032,7 @@
                   <span style="color:#64748b;font-size:12px;font-weight:800;letter-spacing:-0.02em;line-height:1.25;">${specStr ? escapeHtml(specStr) : ""}</span>
                   <span style="color:#1d4ed8;font-size:15px;font-weight:900;letter-spacing:-0.02em;white-space:nowrap;flex:0 0 auto;">${isPriceInquiry ? '💬 가격문의' : `${Number(p.price || 0).toLocaleString()}원`}</span>
                 </div>
+                <div data-ship-fee="1" style="color:#0f766e;font-size:12.5px;font-weight:900;letter-spacing:-0.02em;line-height:1.3;">${escapeHtml(shipFeeNote(p))}</div>
                 ${adminUnlocked ? `<button type="button" id="detailAdminEditBtn" data-detail-edit="${escapeHtml(p.id)}" style="margin-top:5px;width:100%;padding:10px 12px;border-radius:11px;border:1.5px solid #f59e0b;background:#fffbeb;color:#92400e;font-size:13.5px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 2px 6px rgba(180,83,9,0.14);">✏️ 수정하기</button>` : ""}
               </div>
             </div>`;
@@ -11059,6 +11088,7 @@
                   })() : `<span class="price-text" style="font-size:16.5px;">${formatWon(p.price)}</span>`}
                   <span class="qty-val" style="min-width:0;flex:0 0 auto;font-size:16.5px;line-height:1.1;letter-spacing:-0.03em;white-space:nowrap;font-weight:900;color:${q > 0 ? '#1d4ed8' : '#0f172a'};">${q}개</span>
                 </div>
+                <div data-ship-fee="1" style="font-size:10.5px;font-weight:800;color:#0f766e;line-height:1.25;">${escapeHtml(shipFeeNote(p))}</div>
                 ${(q > 0 && p.promoBuy > 0 && p.promoFree > 0) ? (() => {
                   const qb = calcProdBonus(p, q);
                   if (qb.bonus <= 0) return "";
@@ -27111,6 +27141,7 @@
           halfBoxQty: Math.max(0, Number(p.halfBoxQty) || 0),
           boxQty: Math.max(0, Number(p.boxQty) || 0),
           spec: String(f.spec || ""),
+          shipFee: normShipFee(p.shipFee),
           category: String(f.category),
           price: Math.max(0, Math.round(Number(f.price) || 0)),
           stock: Math.max(0, Math.floor(Number(f.stock) || 0)),
@@ -27132,6 +27163,7 @@
           halfBoxQty: Math.max(0, Number(p.halfBoxQty) || 0),
           boxQty: Math.max(0, Number(p.boxQty) || 0),
           spec: String(f.spec || ""),
+          shipFee: normShipFee(p.shipFee),
           category: String(f.category),
           stock: Math.max(0, Math.floor(Number(f.stock) || 0)),
           soldout: false,
@@ -27332,6 +27364,7 @@
           stepQty: stepQtyVal,
           halfBoxQty: halfBoxVal,
           boxQty: boxQtyVal,
+          shipFee: normShipFee(p.shipFee),
           spec: specVal,
           category: "예약방",
           price: curPrice,
@@ -27349,6 +27382,7 @@
           stepQty: stepQtyVal,
           halfBoxQty: halfBoxVal,
           boxQty: boxQtyVal,
+          shipFee: normShipFee(p.shipFee),
           spec: specVal,
           category: "예약방",
           stock: stockVal,
@@ -28428,6 +28462,7 @@
       const halfIn = document.getElementById("detailEditHalf");
       const stepIn = document.getElementById("detailEditStep");
       const boxIn = document.getElementById("detailEditBox");
+      const shipIn = document.getElementById("detailEditShip");
       const priceIn = document.getElementById("detailEditPrice");
       const stockIn = document.getElementById("detailEditStock");
       const catIn = document.getElementById("detailEditCat");
@@ -28669,6 +28704,7 @@
         halfIn.value = Math.max(0, Number(p.halfBoxQty) || 0);
         stepIn.value = Math.max(1, Number(p.stepQty) || 1);
         boxIn.value = Math.max(0, Number(p.boxQty) || 0);
+        if (shipIn) shipIn.value = normShipFee(p.shipFee);
         priceIn.value = Number(p.price) || 0;
         stockIn.value = (p.stock !== null && p.stock !== undefined && p.stock !== "") ? p.stock : "";
         const catNow = String(p.category || "").trim();
@@ -28740,7 +28776,7 @@
             stock: st === "" ? null : Math.max(0, Math.floor(Number(st) || 0)),
             spec: /^소박\(\s*\)\s*\/\s*완박\(\s*\)$/.test(rawSpec) ? "" : rawSpec,
             imgs: curImgs.slice(0, 3),
-            over: { unit: stepQty + "개 단위", stepQty: stepQty, halfBoxQty: Math.max(0, Number(halfIn.value) || 0), boxQty: Math.max(0, Number(boxIn.value) || 0), promoBuy: Math.max(0, Number(pBuyIn.value) || 0), promoFree: Math.max(0, Number(pFreeIn.value) || 0) }
+            over: { unit: stepQty + "개 단위", stepQty: stepQty, halfBoxQty: Math.max(0, Number(halfIn.value) || 0), boxQty: Math.max(0, Number(boxIn.value) || 0), shipFee: normShipFee(shipIn ? shipIn.value : ""), promoBuy: Math.max(0, Number(pBuyIn.value) || 0), promoFree: Math.max(0, Number(pFreeIn.value) || 0) }
           });
           try { if (focusItemCode && (String(focusItemCode) === beforeCode || String(focusItemCode) === String(pid))) focusItemCode = code || pid; } catch (_) {}
           closeModal();
@@ -28791,6 +28827,7 @@
           const beforeP = getMergedProducts().find(x => String(x.id) === pid);
           const beforeCode = beforeP ? String(beforeP.code || "") : "";
           saveProdConfig(pid, stepQty + "개 단위", price, stepQty, boxQty, stockVal === "" ? null : Number(stockVal), undefined, newTitle, newCode, pBuy, pFree, curImgs, newSpec, halfBoxQty, newCat);
+          if (shipIn) setProdShipFee(pid, shipIn.value);
           // 🧩 사진을 ord_cfg_ 에만 쓰면 ord_cprod_ 에는 옛 대표사진이 남습니다 — 두 곳을 같은 사진으로 맞춥니다 (📷 사진 관리 창과 같은 규칙)
           try {
             const rawCp = (window.__ordCprodGet ? window.__ordCprodGet("ord_cprod_" + pid) : localStorage.getItem("ord_cprod_" + pid));
@@ -30719,9 +30756,10 @@
             if ((t === "매출가" || t === "매출가(원)" || t === "판매가" || t === "판매가(원)") && col.price === undefined) col.price = c;
             if ((t === "규격" || t === "스펙") && col.spec === undefined) col.spec = c;
             if (t === "발주박스" && col.boxes === undefined) col.boxes = c;
+            if (/^(예상택배비|택배비)(\(원\))?$/.test(t) && (col.ship === undefined || (t.indexOf("예상") === 0 && !col.shipExact))) { col.ship = c; col.shipExact = t.indexOf("예상") === 0; }
           }
           if (code < 0) continue;
-          const h = { rowIndex: r, code: code, name: name >= 0 ? name : name1, totalQty: col.totalQty, perBox: col.perBox, price: col.price, spec: col.spec, boxes: col.boxes };
+          const h = { rowIndex: r, code: code, name: name >= 0 ? name : name1, totalQty: col.totalQty, perBox: col.perBox, price: col.price, spec: col.spec, boxes: col.boxes, ship: col.ship };
           let score = 1;
           if (h.name >= 0) score++;
           if (h.totalQty !== undefined) score++;
@@ -30766,6 +30804,7 @@
               price: h.price !== undefined ? Math.max(0, Math.round(mfParseNum(row[h.price]))) : 0,
               stock: h.totalQty !== undefined ? Math.max(0, Math.round(mfParseNum(row[h.totalQty]))) : 0,
               boxQty: h.perBox !== undefined ? Math.max(0, Math.round(mfParseNum(row[h.perBox]))) : 0,
+              shipFee: h.ship !== undefined ? normShipFee(row[h.ship]) : "",
               row: sm.rowBase + r
             });
             continue;
@@ -30780,6 +30819,7 @@
             price: h.price !== undefined ? Math.max(0, Math.round(mfParseNum(row[h.price]))) : 0,
             stock: h.totalQty !== undefined ? Math.max(0, Math.round(mfParseNum(row[h.totalQty]))) : 0,
             boxQty: h.perBox !== undefined ? Math.max(0, Math.round(mfParseNum(row[h.perBox]))) : 0,
+            shipFee: h.ship !== undefined ? normShipFee(row[h.ship]) : "",
             row: sm.rowBase + r
           });
         }
@@ -30933,6 +30973,7 @@
           price: Math.max(0, Math.round(Number(o.price) || 0)),
           stock: Math.max(0, Math.round(Number(o.stock) || 0)),
           boxQty: Math.max(0, Math.round(Number(o.boxQty) || 0)),
+          shipFee: normShipFee(o.shipFee),
           row: (o.row === undefined ? -1 : o.row),
           category: o.category || "기타",
           photoDataUrl: "",
@@ -30999,6 +31040,7 @@
           + `<div><div style="font-size:10px;font-weight:900;color:#0369a1;margin-bottom:2px;">초기 재고(개)</div><input type="number" inputmode="numeric" data-mf-stock="${i}" value="${it.stock}" style="width:100%;box-sizing:border-box;padding:6px;border:1.5px solid #38bdf8;border-radius:7px;font-size:12px;font-weight:800;background:#f0f9ff;" /></div>`
           + `<div><div style="font-size:10px;font-weight:900;color:#475569;margin-bottom:2px;">한박스</div><input type="number" inputmode="numeric" data-mf-box="${i}" value="${it.boxQty}" style="width:100%;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:800;" /></div>`
           + `</div>`
+          + `<div style="margin-bottom:4px;"><div style="font-size:10px;font-weight:900;color:#0f766e;margin-bottom:2px;">🚚 1박스 예상 택배비(원)</div><input type="text" data-mf-ship="${i}" value="${mfEsc(it.shipFee)}" placeholder="비우면 '택배비 별도'만 표시" autocomplete="off" style="width:100%;box-sizing:border-box;padding:6px;border:1.5px solid #5eead4;border-radius:7px;font-size:12px;font-weight:800;" /></div>`
           + `<div><div style="font-size:10px;font-weight:900;color:#475569;margin-bottom:2px;">규격</div><input type="text" data-mf-spec="${i}" value="${mfEsc(it.spec)}" autocomplete="off" style="width:100%;box-sizing:border-box;padding:6px;border:1px solid #cbd5e1;border-radius:7px;font-size:11.5px;font-weight:800;" /></div>`
           + `</div></div></div>`;
       }
@@ -31089,11 +31131,11 @@
         if (h < 0) h = h0; if (h < 0) return null;
         const nm = i => (A[i] || []).map(x => String(x).replace(/\s+/g, "").trim()), H = nm(h), H0 = h0 >= 0 ? nm(h0) : [];
         const col = (...n) => { for (const x of n) { let k = H.indexOf(x); if (k < 0) k = H0.indexOf(x); if (k >= 0) return k; } return -1; };
-        const C = { box: col("박스번호"), sd: col("선적일"), cd: col("통관예정일", "일자"), code: col("상품코드"), bc: col("바코드2"), n1: col("상품명1"), n: col("상품명"), memo: col("비고/특이사항"), boxes: col("발주박스"), per: col("수량/박스", "내품수량"), qty: col("총수량", "수량"), up: col("단가"), amt: col("총금액"), rate: col("환률", "환율"), krw: col("현지총금액"), logi: col("품목물류비"), tax: col("세금합"), cost: col("매입가", "도착가"), tot: col("품목계"), sale: col("매출가"), whole: col("보정후2"), spec: col("규격"), c1: col("대분류명"), c2: col("중분류명"), c3: col("소분류명") };
+        const C = { box: col("박스번호"), sd: col("선적일"), cd: col("통관예정일", "일자"), code: col("상품코드"), bc: col("바코드2"), n1: col("상품명1"), n: col("상품명"), memo: col("비고/특이사항"), boxes: col("발주박스"), per: col("수량/박스", "내품수량"), qty: col("총수량", "수량"), up: col("단가"), amt: col("총금액"), rate: col("환률", "환율"), krw: col("현지총금액"), logi: col("품목물류비"), tax: col("세금합"), cost: col("매입가", "도착가"), tot: col("품목계"), sale: col("매출가"), whole: col("보정후2"), ship: col("예상택배비", "택배비"), spec: col("규격"), c1: col("대분류명"), c2: col("중분류명"), c3: col("소분류명") };
         const g = (r, k) => k >= 0 ? r[k] : "", num = v => { const x = Number(String(v).replace(/,/g, "")); return isFinite(x) ? x : 0; }, str = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
         const items = [];
         for (let i = h + 1; i < A.length; i++) { const r = A[i] || [], code = str(g(r, C.code)).replace(/\.0$/, ""), box = str(g(r, C.box)); if (!/^\d{3,}$/.test(code) || /마스터/.test(box)) continue;
-          items.push({ box, code, bc: str(g(r, C.bc)).replace(/\.0$/, ""), n1: str(g(r, C.n1)), n: str(g(r, C.n)), memo: str(g(r, C.memo)), boxes: num(g(r, C.boxes)), per: num(g(r, C.per)), qty: num(g(r, C.qty)), up: num(g(r, C.up)), amt: num(g(r, C.amt)), krw: num(g(r, C.krw)), logi: num(g(r, C.logi)), tax: num(g(r, C.tax)), cost: num(g(r, C.cost)), tot: num(g(r, C.tot)), sale: num(g(r, C.sale)), whole: num(g(r, C.whole)), spec: str(g(r, C.spec)), c1: str(g(r, C.c1)), c2: str(g(r, C.c2)), c3: str(g(r, C.c3)), _sd: g(r, C.sd), _cd: g(r, C.cd), _rate: num(g(r, C.rate)) }); }
+          items.push({ box, code, bc: str(g(r, C.bc)).replace(/\.0$/, ""), n1: str(g(r, C.n1)), n: str(g(r, C.n)), memo: str(g(r, C.memo)), boxes: num(g(r, C.boxes)), per: num(g(r, C.per)), qty: num(g(r, C.qty)), up: num(g(r, C.up)), amt: num(g(r, C.amt)), krw: num(g(r, C.krw)), logi: num(g(r, C.logi)), tax: num(g(r, C.tax)), cost: num(g(r, C.cost)), tot: num(g(r, C.tot)), sale: num(g(r, C.sale)), whole: num(g(r, C.whole)), ship: num(g(r, C.ship)) || str(g(r, C.ship)), spec: str(g(r, C.spec)), c1: str(g(r, C.c1)), c2: str(g(r, C.c2)), c3: str(g(r, C.c3)), _sd: g(r, C.sd), _cd: g(r, C.cd), _rate: num(g(r, C.rate)) }); }
         if (!items.length) return null;
         const S = k => Math.round(items.reduce((a, x) => a + x[k], 0) * 100) / 100, f = items[0];
         return { sd: mfShipXd(f._sd), cd: mfShipXd(f._cd), rate: f._rate || "", boxes: S("boxes"), qty: S("qty"), cny: S("amt"), krw: Math.round(S("krw")), logi: Math.round(S("logi")), tax: Math.round(S("tax")), cost: Math.round(S("tot")), items: items.map(x => { const y = Object.assign({}, x); delete y._sd; delete y._cd; delete y._rate; return y; }) };
@@ -31133,7 +31175,7 @@
           const items = [];
           mainItems.forEach(function (m) {
             items.push(mfNewItem({
-              code: m.code, title: m.title, spec: m.spec, price: m.price, stock: m.stock, boxQty: m.boxQty, row: m.row,
+              code: m.code, title: m.title, spec: m.spec, price: m.price, stock: m.stock, boxQty: m.boxQty, shipFee: m.shipFee, row: m.row,
               category: mfRecommendCategory(name, m.title), checked: true
             }));
           });
@@ -31285,6 +31327,7 @@
               localStorage.setItem("ord_cprod_" + id, JSON.stringify(item));
             }
             saveProdConfig(id, stepQty + "개 단위", price, stepQty, boxQty, stockVal, false, title, code, 0, 0, (imgForSave ? [imgForSave] : undefined), spec, halfBoxQty, category);
+            if (normShipFee(it.shipFee) !== "" || !prevProd) setProdShipFee(id, it.shipFee);
           }
           if (prog) prog.textContent = "⏳ 서버에 저장하는 중...";
           try { if (typeof window.flushOrderKV === "function") await window.flushOrderKV(); } catch (_) {}
@@ -31377,6 +31420,7 @@
           else if ((i = g("data-mf-price")) >= 0) { mfState.items[i].price = Math.max(0, Math.round(Number(t.value) || 0)); }
           else if ((i = g("data-mf-stock")) >= 0) { mfState.items[i].stock = Math.max(0, Math.round(Number(t.value) || 0)); mfUpdateSummary(); }
           else if ((i = g("data-mf-box")) >= 0) { mfState.items[i].boxQty = Math.max(0, Math.round(Number(t.value) || 0)); }
+          else if ((i = g("data-mf-ship")) >= 0) { mfState.items[i].shipFee = normShipFee(t.value); }
         });
         mfCardsWrap.addEventListener("change", function (e) {
           const t = e.target;
@@ -31475,7 +31519,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-10";
+      const APP_BUILD_VER = "20261230-11";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
