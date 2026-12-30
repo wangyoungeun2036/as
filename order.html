@@ -15475,9 +15475,9 @@
     }
 
     // ── 📒 거래처 DB 관리 카드 (검색 · 신규 추가 · 수정) ──
-    // 🔗 손님 배송지에 자동으로 붙는 거래처인지 — 서버 _cli_by_phone 과 같은 기준 (약칭에 ~ ! @ # , " ' : 중 하나)
+    // 🔗 손님 배송지에 자동으로 붙는 거래처인지 — 서버 _cli_by_phone 과 같은 기준 (약칭에 ~ ! @ # , " ' : ` % * 중 하나)
     function clientLinkState(c) {
-      if (!/[~!@#,"':]/.test(String(c.l || ""))) return "⚪ 배송지 연결 안 됨 · 약칭에 기호 없음";
+      if (!/[~!@#,"':`%*]/.test(String(c.l || ""))) return "⚪ 배송지 연결 안 됨 · 약칭에 기호 없음";
       if (!String(c.a || "").trim()) return "🟠 배송지 연결 안 됨 · 주소 없음";
       if (!clientPhones(c).some(p => String(p).replace(/\D/g, "").length >= 8)) return "🟠 배송지 연결 안 됨 · 전화번호 없음";
       return "🟢 배송지 연결 가능";
@@ -18213,7 +18213,7 @@
             <input type="text" id="clientDbSearch" value="${escapeHtml(CLIENT_DB_Q)}" placeholder="상호 · 대표자 · 코드 · 전화번호 검색" style="flex:1;min-width:0;padding:7px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;" />
             <button type="button" class="mini-btn" id="clientDbReload" title="DB에서 다시 불러오기" style="flex:0 0 auto;background:#fff;color:#92400e;border-color:#fcd34d;">🔄</button>
           </div>
-          <div style="font-size:11.5px;color:#92400e;line-height:1.5;margin-top:5px;">약칭에 <b>~ ! @ # , " ' :</b> 중 하나가 있는 거래처만 손님 배송지에 자동으로 연결돼요.</div>
+          <div style="font-size:11.5px;color:#92400e;line-height:1.5;margin-top:5px;">약칭에 <b>~ ! @ # , " ' : \` % *</b> 중 하나가 있는 거래처만 손님 배송지에 자동으로 연결돼요.</div>
           <div id="clientDbResults" style="margin-top:6px;max-height:420px;overflow:auto;"></div>
           <div id="clientDbFormBox" style="margin-top:10px;border-top:1px dashed #fcd34d;padding-top:9px;display:${(CLIENT_EDIT_CODE || CLIENT_FORM.c || CLIENT_FORM.n || CLIENT_FORM.r || CLIENT_FORM.b || CLIENT_FORM.a || CLIENT_FORM.p) ? "block" : "none"};">
             <div style="font-size:12.5px;font-weight:900;color:#92400e;margin-bottom:6px;">${CLIENT_EDIT_CODE ? "✏️ 거래처 수정 — [" + escapeHtml(CLIENT_EDIT_CODE) + "]" : "➕ 신규 거래처 추가"}</div>
@@ -31917,7 +31917,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-29";
+      const APP_BUILD_VER = "20261230-30";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
