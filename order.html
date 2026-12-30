@@ -17532,6 +17532,22 @@
           </div>
       `;
       const cardPriceMap = ordPriceLookupMap();
+      // 📷 접수 목록 품목 사진: 상품번호(id) → 상품코드 순으로 찾고, 목록에서 지운 상품도 사진이 남아 있으면 씁니다
+      const cardImgMap = new Map();
+      getMergedProducts().concat(loadCustomProducts()).forEach(p => {
+        const src = getProdImgs(p)[0];
+        if (!src) return;
+        ["i:" + p.id, "c:" + String(p.code || "").trim()].forEach(k => { if (k.length > 2 && !cardImgMap.has(k)) cardImgMap.set(k, src); });
+      });
+      const cardItemHtml = (it) => {
+        const code = String((it && (it.code || it.id)) || "").trim();
+        const src = cardImgMap.get("i:" + ((it && it.id) || "")) || cardImgMap.get("c:" + code) || "";
+        const box = "flex:0 0 40px;width:40px;height:40px;border-radius:7px;border:1px solid #cbd5e1;background:#f1f5f9;";
+        const pic = src
+          ? `<img data-ord-item-img="${escapeHtml(src)}" data-ord-item-code="${escapeHtml(code)}" src="${escapeHtml(src)}" alt="" title="누르면 크게 보기" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'" style="${box}object-fit:cover;cursor:zoom-in;" />`
+          : `<span title="사진 없음" style="${box}display:flex;align-items:center;justify-content:center;font-size:16px;">📦</span>`;
+        return `<div style="display:flex;align-items:center;gap:7px;margin-top:4px;line-height:1.4;">${pic}<span style="min-width:0;word-break:break-word;overflow-wrap:anywhere;">${escapeHtml(ordItemLine(it, cardPriceMap))}</span></div>`;
+      };
       if (!filteredOrders.length) {
         ordersHtml += `<div style="font-size:13px;color:#64748b;">표시할 주문이 없어요.</div>`;
       } else {
@@ -17548,7 +17564,7 @@
           // 📦 관리자 접수 목록 카드: 품목마다 [상품코드]를 앞에 붙이고 "수량 × 단가"로 보여 줍니다
           //  · 예: "[927639] 4종 짱구 파스텔 시계 (20개 × 5,100원)" ("(20개 × 가격문의)"는 단가 0 품목)
           //  · 📋 여러 품목은 쉼표로 붙이지 않고 **한 줄에 한 품목씩**(<br>) 보여 줍니다
-          const itemsTxt = o.items.map(it => escapeHtml(ordItemLine(it, cardPriceMap))).join("<br>");
+          const itemsTxt = o.items.map(cardItemHtml).join("");
           // 🏷️ 거래처코드가 연결된 주문은 주문자 줄에 [코드] 약칭을 함께 보여 줍니다
           const cardCode = effectiveClientCode(o);
           const cardCodeRec = cardCode ? CLIENT_DB.byCode[cardCode] : null;
@@ -19465,6 +19481,13 @@
             render();
             refreshPendingBadge();
           }
+        };
+      });
+      document.querySelectorAll("[data-ord-item-img]").forEach(im => {
+        im.onclick = (e) => {
+          e.stopPropagation();
+          const code = im.getAttribute("data-ord-item-code") || "";
+          if (typeof window.openImgZoom === "function") window.openImgZoom([im.getAttribute("data-ord-item-img")], 0, code ? "[" + code + "]" : "");
         };
       });
       document.querySelectorAll("[data-toggle-shipped]").forEach(btn => {
@@ -31557,7 +31580,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-14";
+      const APP_BUILD_VER = "20261230-15";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
