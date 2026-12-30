@@ -3527,6 +3527,16 @@
         const metaBlocked = fixedAddrs.filter(a => a && a.isMetaBlocked);
         const blockedAddrSet = new Set([].concat(blockedList, metaBlocked.map(a => a && a.addrKey)).map(x => String(x || "").trim()).filter(Boolean));
         const cmRes = await FS.getClientAddrsByPin(p, k, []);
+        // 📮 이미 붙어 있는 자동 주소: 빈 우편번호를 채우고, 받는 분이 장부의 대표자 이름 그대로면 배송지 닉네임(상호)으로 맞춥니다
+        //    (손님이 직접 등록하거나 고친 값은 건드리지 않음)
+        ((cmRes && Array.isArray(cmRes.addrs)) ? cmRes.addrs : []).forEach(c => {
+          const a = shipAddrs.find(x => x && x.autoClient === true && String(x.clientCode || "").trim() === String(c.code || "").trim());
+          if (!a) return;
+          const nick = String(a.nick || "").trim(), nm = String(a.name || "").trim();
+          if (nick && nm !== nick && nm === String(c.name || "").trim()) { a.name = nick; fixedChanged = true; }
+          const z = normalizeZip(c.zip);
+          if (z && !normalizeZip(a.zip) && String(a.addr || "").trim() === String(c.addr || "").trim() && isZipMatchingRegion(a.addr, z)) { a.zip = z; fixedChanged = true; }
+        });
         const linkMap = loadAddrLinkMap();
         const manualLinks = Array.isArray(linkMap[p]) ? linkMap[p] : [];
         const seenMan = new Set(tblManualCands.map(x => x.code));
@@ -3607,11 +3617,11 @@
             const itemObj = {
               id: (c.manualLink ? "cl_" : "ca_") + (cCode || Date.now()) + "_" + i,
               nick: String(c.nick || c.name || "거래처").trim(),
-              name: String(c.name || c.nick || "거래처").trim(),
+              name: String(c.nick || c.name || "거래처").trim(),   // 상호·받는 분은 배송지 닉네임과 같게
               phone: String(c.phone || displayPhone(p)).trim(),
               addr: cAddr,
               memo: "",
-              zip: "",
+              zip: isZipMatchingRegion(cAddr, c.zip) ? normalizeZip(c.zip) : "",
               clientCode: cCode,
               autoClient: !c.manualLink
             };
@@ -13742,7 +13752,7 @@
 
       document.getElementById("saveAddrBtn").onclick = async () => {
         const list = loadAddrs();
-        if (list.length >= MAX_ADDR) {
+        if (!editingAddrId && list.length >= MAX_ADDR) {
           showToast("배송지는 최대 15개까지 등록할 수 있어요.");
           return;
         }
@@ -25994,7 +26004,7 @@
           if (adminUnlocked || new URLSearchParams(location.search).get("r")) return;
           const auth = loadCustomerAuth(), d = digits(auth.phone || localStorage.getItem("ord_gate_phone")), p = normPhone(d);
           if (d.length < 9) return;
-          const key = "ord_biz_auto_" + p, today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+          const key = "ord_biz_auto2_" + p, today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
           if (localStorage.getItem(key) === today) return;
           let k = String(auth.pin || "");
           if (k.length !== 4) {
@@ -31923,7 +31933,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-32";
+      const APP_BUILD_VER = "20261230-33";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
