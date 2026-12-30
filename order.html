@@ -581,6 +581,10 @@
       font-weight: 700;
       cursor: pointer;
     }
+    /* 🛍️ 상세 화면: 스크롤해도 아래에 붙어 있는 [다른 상품 더 보기] — 엄지로 누르기 좋은 높이 */
+    #singleFocusMoreBar:empty { display: none; }
+    #singleFocusMoreBar button { width: 100%; min-height: 56px; padding: 10px 14px; border-radius: 15px; border: 2px solid #93c5fd; background: linear-gradient(135deg, #ffffff 0%, #dbeafe 100%); color: #0f172a; font-size: 17px; font-weight: 900; letter-spacing: -0.02em; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+    #singleFocusMoreBar button:active { transform: scale(0.97); filter: brightness(0.9); }
     #singleFocusQtyBar .mini-btn {
       transition: transform 0.08s ease, filter 0.08s ease, box-shadow 0.12s ease;
       box-shadow: 0 2px 0 rgba(15, 23, 42, 0.16);
@@ -1206,6 +1210,7 @@
         <button type="button" class="cat-tab-btn" id="reserveCatTabBtn" data-prod-cat="예약방" style="display:none;background:#fef3c7;color:#92400e;border-color:#fcd34d;">🗓️ 시장조사 및 예약주문</button>
       </div>
     </div>
+    <div id="singleFocusMoreBar"></div>
     <div id="singleFocusQtyBar" style="display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;"></div>
     <div style="display:flex;align-items:stretch;justify-content:space-between;gap:10px;">
       <div id="cartLeftCol" style="display:flex;flex-direction:column;justify-content:center;gap:6px;flex:0 0 auto;min-width:0;">
@@ -10351,6 +10356,8 @@
       const isSingleFocus = (activeTab === "order" && !!focusItemCode && activeProdCategory !== "예약방");
       const _pctEl = document.getElementById("prodCatTabs");
       if (_pctEl) _pctEl.style.display = (activeTab === "order" && !isSingleFocus) ? "" : "none";
+      const _moreEl = document.getElementById("singleFocusMoreBar");
+      if (_moreEl && (activeTab !== "order" || !focusItemCode)) _moreEl.innerHTML = "";
       const _sfqEl = document.getElementById("singleFocusQtyBar");
       if (_sfqEl) {
         _sfqEl.style.display = isSingleFocus ? "grid" : "none";
@@ -11333,16 +11340,9 @@
       if (hasMoreProds) {
         html += `<div id="prodLoadMoreWrap" style="margin:12px 0 4px;text-align:center;"><button type="button" id="prodLoadMoreBtn" class="btn btn-ghost" style="width:100%;padding:12px;font-size:13.5px;font-weight:800;border-radius:12px;border:1.5px dashed #93c5fd;color:#1d4ed8;background:#eff6ff;">📦 상품 더 보기 (${renderProds.length} / ${matchedProds.length}개)</button></div>`;
       }
-      if (focusedProd) {
-        html += `
-        <button type="button" data-show-all-prods="1" style="width:100%;margin-top:10px;padding:11px 14px;border-radius:16px;background:linear-gradient(135deg,#ffffff 0%,#f1f5f9 100%);border:1.5px solid #93c5fd;box-shadow:0 8px 20px rgba(37,99,235,0.14),0 2px 6px rgba(15,23,42,0.06);display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;animation:addrSparkle 1.35s ease-in-out infinite;">
-          <span style="width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border:1px solid #bfdbfe;display:flex;align-items:center;justify-content:center;font-size:17px;flex:0 0 auto;">🛍️</span>
-          <span style="display:flex;flex-direction:column;gap:1px;min-width:0;text-align:center;">
-            <span style="font-size:14.5px;font-weight:900;color:#0f172a;letter-spacing:-0.02em;">다른 상품 더 보기</span>
-            <span style="font-size:11px;font-weight:700;color:#475569;letter-spacing:-0.01em;">전체 상품 목록으로 이동</span>
-          </span>
-        </button>`;
-      }
+      // 🛍️ [다른 상품 더 보기]는 본문이 아니라 아래 고정 바에 둡니다 (스크롤해도 항상 보임)
+      const _moreBar = document.getElementById("singleFocusMoreBar");
+      if (_moreBar) _moreBar.innerHTML = focusedProd ? `<button type="button" data-show-all-prods="1">🛍️ 다른 상품 더 보기</button>` : "";
       document.getElementById("mainRoot").innerHTML = html;
       // ✏️ 상세페이지 관리자 전용 수정하기 버튼 (관리자에게만 버튼이 렌더됩니다)
       const detailAdminEditBtn = document.getElementById("detailAdminEditBtn");
@@ -25535,7 +25535,7 @@
         return applyOrderSearchFilter();
       }
       let shown = 0, total = 0;
-      const inFocusView = !!document.querySelector("[data-show-all-prods]");
+      const inFocusView = !!document.querySelector("#singleFocusMoreBar button");
       document.querySelectorAll(".prod-list .prod-card, .prod-grid-test [data-grid-tile]").forEach(card => {
         const hay = card.getAttribute("data-search") || "";
         const cat = card.getAttribute("data-cat") || "기타";
@@ -25589,7 +25589,7 @@
     function updateSearchFab() {
       const wrap = document.getElementById("searchFabWrap");
       if (!wrap) return;
-      const inFocusView = !!document.querySelector("[data-show-all-prods]");
+      const inFocusView = !!document.querySelector("#singleFocusMoreBar button");
       const show = (activeTab === "order") && !inFocusView;
       wrap.style.display = show ? "flex" : "none";
       if (!show) closeSearchBar();
@@ -25666,7 +25666,7 @@
       if (closeBtn) closeBtn.onclick = () => closeSearchBar();
       inp.oninput = () => {
         searchQ = inp.value;
-        if (focusItemCode || document.querySelector("[data-show-all-prods]")) {
+        if (focusItemCode || document.querySelector("#singleFocusMoreBar button")) {
           if (window.__singleProdNavLayer && typeof window.__ordNavDrop === "function") {
             window.__ordNavDrop(window.__singleProdNavLayer);
             window.__singleProdNavLayer = null;
@@ -31863,7 +31863,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-26";
+      const APP_BUILD_VER = "20261230-27";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
