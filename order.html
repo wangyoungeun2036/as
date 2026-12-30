@@ -11228,7 +11228,7 @@
             html += `
             <div style="position:relative;border-radius:20px;overflow:hidden;background:#fff;border:1.5px solid ${isPicked ? '#3b82f6' : '#cbd5e1'};box-shadow:0 12px 28px rgba(15,23,42,0.16);">
               <div class="prod-img-wrap" data-slider-prod="${escapeHtml(p.id)}" style="position:relative;width:100%;height:42vh;min-height:240px;max-height:375px;aspect-ratio:auto;border-radius:0;background:#0f172a;">
-                ${p.code && qrMatrix(p.code) ? `<button type="button" data-prod-qr="${escapeHtml(p.code)}" data-prod-qr-title="${escapeHtml(displayTitle)}" aria-label="상품코드 QR 크게 보기" title="누르면 크게 보여요" style="position:absolute;left:10px;top:10px;z-index:7;padding:0;border:0;border-radius:9px;overflow:hidden;background:#fff;box-shadow:0 3px 10px rgba(0,0,0,0.35);cursor:pointer;-webkit-tap-highlight-color:transparent;">${qrSvg(p.code, 84)}</button>` : ""}
+                ${p.code && qrMatrix(p.code) ? `<button type="button" data-prod-qr="${escapeHtml(p.code)}" data-prod-qr-title="${escapeHtml(displayTitle)}" aria-label="상품코드 QR 크게 보기" title="누르면 크게 보여요" style="position:absolute;left:10px;top:10px;z-index:7;padding:0;border:0;border-radius:9px;overflow:hidden;background:#fff;box-shadow:0 3px 10px rgba(0,0,0,0.35);cursor:pointer;-webkit-tap-highlight-color:transparent;">${qrSvg(p.code, 84)}<span data-prod-qr-code="1" style="display:block;max-width:84px;box-sizing:border-box;margin-top:-5px;padding:0 4px 4px;font-size:12px;font-weight:900;line-height:1.2;color:#0f172a;text-align:center;word-break:break-all;">${escapeHtml(p.code)}</span></button>` : ""}
                 ${prodImgs.length ? `
                   <div class="prod-img-track" data-track-prod="${escapeHtml(p.id)}" data-real-count="${prodImgs.length}" style="height:100%;">
                     ${(hasMultiImgs ? prodImgs.concat([prodImgs[0]]) : prodImgs).map((src, sIdx) => `
@@ -31863,7 +31863,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-25";
+      const APP_BUILD_VER = "20261230-26";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
