@@ -389,14 +389,11 @@
       border-color: var(--accent);
     }
 
-    /* 대분류 바둑판: 폰 2칸, 넓은 화면 3칸 */
+    /* 대분류 바둑판: 폰·PC 모두 한 줄 3칸 */
     .cat-grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 5px;
-    }
-    @media (min-width: 520px) {
-      .cat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     body.is-home .cat-grid > .row-with-edit {
       display: flex;
@@ -439,6 +436,21 @@
       white-space: normal;
       word-break: keep-all;
       overflow-wrap: anywhere;
+    }
+    @media (max-width: 519px) {
+      body.is-home .cat-grid > .row-with-edit > .cat-box { padding: 8px 4px; }
+      .cat-grid .cat-thumb { width: 72px; height: 72px; }
+      body.is-home .cat-grid .cat-name { font-size: clamp(13.5px, 4vw, 16px); }
+      body.is-home .cat-grid > .row-with-edit { gap: 3px; }
+      body.is-home .cat-grid > .row-with-edit > .mini-move-btn,
+      body.is-home .cat-grid > .row-with-edit > .mini-edit-btn {
+        flex: 1 1 0;
+        min-width: 0;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        text-align: center;
+        white-space: nowrap;
+      }
     }
 
     .cat-pastel-0 { background: #fff1f2; border-color: #fecdd3; color: #1f2937; }
@@ -5302,7 +5314,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261230-2";
+      const AS_BUILD_VER = "20261230-3";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
