@@ -17236,6 +17236,8 @@
             try { window.pullOrderMeta(); } catch (_) {}
             showToast("관리자 로그아웃 했어요");
             render();
+            // 전화번호 기록이 없는 기기면 바로 입력창으로 (있으면 새로 열어도 상품이 그대로 보입니다)
+            setTimeout(function () { location.replace("./order.html"); }, 1200);
           };
         }
         subWrap.querySelectorAll("[data-admin-sub]").forEach(btn => {
@@ -31437,7 +31439,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-6";
+      const APP_BUILD_VER = "20261230-7";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
