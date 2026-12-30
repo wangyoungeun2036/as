@@ -1279,6 +1279,22 @@
       flex: 1 1 auto;
       animation: aiFabGlow 1.8s ease-in-out infinite;
     }
+    /* 폰: 버튼 크기 줄이기 (글씨는 읽히는 크기로 유지) */
+    @media (max-width: 519px) {
+      #asBottomDock { padding: 5px 8px calc(5px + env(safe-area-inset-bottom)) !important; gap: 4px !important; }
+      #asBottomDock > button { padding: 5px 8px !important; font-size: 11px !important; line-height: 1.4; }
+      #copyAsNoticeBtn,
+      [data-as-addr-copy] {
+        padding: 3px 8px !important;
+        font-size: 11px !important;
+        line-height: 1.4;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+      }
+      [data-as-addr] { padding: 5px 9px !important; }
+      [data-as-addr-toggle] { min-height: 28px !important; }
+      body.is-home .topbar .settings-btn { padding: 3px 8px; font-size: 11px; }
+    }
     #asAiChatModal {
       position: fixed;
       inset: 0;
@@ -5327,7 +5343,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261230-4";
+      const AS_BUILD_VER = "20261230-5";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
