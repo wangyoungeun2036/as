@@ -3238,14 +3238,16 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
         return { t: String(r.t || "").trim() || t, x: String(r.x || "").trim() };
       });
     }
+    // 주소 칸별 펼침 상태 — 처음에는 모두 접혀 있고, 화면을 다시 그려도 유지됩니다
+    const asAddrOpen = {};
     function asAddrCardsHtml(list, isAdmin) {
       return list.map((a, i) => (a.x || isAdmin) ? `
         <div data-as-addr="${i}" style="border:1px solid #fde68a;border-radius:10px;background:#fff;padding:9px 11px;margin-bottom:6px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <span style="min-width:0;font-size:13.5px;font-weight:900;color:#92400e;">${isAdmin ? (i + 1) + ". " : ""}${escapeHtml(a.t)}</span>
+          <div data-as-addr-toggle="${i}" role="button" tabindex="0" aria-expanded="${asAddrOpen[i] ? "true" : "false"}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;cursor:pointer;">
+            <span style="min-width:0;font-size:13.5px;font-weight:900;color:#92400e;">${isAdmin ? (i + 1) + ". " : ""}${escapeHtml(a.t)} <span data-as-addr-label style="font-size:11.5px;color:#b45309;font-weight:800;margin-left:4px;white-space:nowrap;">${asAddrOpen[i] ? "▲ 접기" : "▼ 펼치기"}</span></span>
             ${a.x ? `<button type="button" class="pill-btn dark" data-as-addr-copy="${i}" style="flex:0 0 auto;padding:6px 12px;font-size:12px;">📋 복사</button>` : ""}
           </div>
-          <div style="margin-top:5px;white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.55;color:${a.x ? "#1e293b" : "#94a3b8"};user-select:text;">${a.x ? escapeHtml(a.x) : "내용 없음 · 손님에게 안 보임"}</div>
+          <div data-as-addr-body style="display:${asAddrOpen[i] ? "block" : "none"};margin-top:5px;white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.55;color:${a.x ? "#1e293b" : "#94a3b8"};user-select:text;">${a.x ? escapeHtml(a.x) : "내용 없음 · 손님에게 안 보임"}</div>
         </div>` : "").join("");
     }
     function openAsNoticeModal() {
@@ -3891,6 +3893,17 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
           }
           document.querySelectorAll("[data-as-addr-copy]").forEach(b => {
             b.onclick = () => { const a = getAsAddrList()[Number(b.getAttribute("data-as-addr-copy"))]; if (a) copyText(a.x, a.t + "를 복사했어요!"); };
+          });
+          document.querySelectorAll("[data-as-addr-toggle]").forEach(h => {
+            const toggle = () => {
+              const i = Number(h.getAttribute("data-as-addr-toggle"));
+              const open = asAddrOpen[i] = !asAddrOpen[i];
+              h.setAttribute("aria-expanded", open ? "true" : "false");
+              h.querySelector("[data-as-addr-label]").textContent = open ? "▲ 접기" : "▼ 펼치기";
+              h.parentElement.querySelector("[data-as-addr-body]").style.display = open ? "block" : "none";
+            };
+            h.onclick = (e) => { if (!e.target.closest("button")) toggle(); };
+            h.onkeydown = (e) => { if (e.target === h && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(); } };
           });
           const editAsNoticeBtn = document.getElementById("editAsNoticeBtn");
           if (editAsNoticeBtn) {
@@ -5314,7 +5327,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261230-3";
+      const AS_BUILD_VER = "20261230-4";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
