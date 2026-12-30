@@ -1050,12 +1050,21 @@
     //  · 제외: 지금 관리자로 로그인한 기기, ?owner=1, 받은 영수증 링크(?r=) — 영수증은 닫으면 입력창이 나옵니다
     (function () {
       window.__gateNeed = false;
+      // 🔄 새로고침(F5·버튼·자동 업데이트)이면 떠나기 직전 위치를 이어 씁니다 — 이때 주소에 남은 링크(?item= 등)는 무시
+      window.__ordReloadPos = null;
+      try {
+        var nav = (performance.getEntriesByType && performance.getEntriesByType("navigation")[0]) || {};
+        var re = nav.type === "reload" || (!nav.type && performance.navigation && performance.navigation.type === 1) || sessionStorage.getItem("ord_pos_keep") === "1";
+        sessionStorage.removeItem("ord_pos_keep");
+        var pos = JSON.parse(sessionStorage.getItem("ord_pos_v1") || "null");
+        if (re && pos && typeof pos === "object") window.__ordReloadPos = pos;
+      } catch (_) {}
       try {
         var q = new URLSearchParams(location.search), L = localStorage, X = sessionStorage;
         var admin = X.getItem("ord_admin_unlocked") === "1" || X.getItem("ord_admin_pw") || L.getItem("ord_admin_unlocked") === "1" || L.getItem("ord_admin_pw") || q.get("owner") === "1";
         var auth = {}; try { auth = JSON.parse(L.getItem("ord_customer_auth") || "{}") || {}; } catch (_) {}
         if (admin || (auth.phone && String(auth.pin || "").length === 4) || L.getItem("ord_gate_phone")) return;
-        if ((q.get("r") || "").trim()) { window.__gateAfterReceipt = true; return; }
+        if ((q.get("r") || "").trim() && !(window.__ordReloadPos && !window.__ordReloadPos.receipt)) { window.__gateAfterReceipt = true; return; }
         window.__gateNeed = true;
         document.documentElement.classList.add("gate-on");
         // 안전장치: 입력창이 준비되지 않으면 화면을 열어 주문이 막히지 않게 합니다
@@ -1995,15 +2004,16 @@
 
     // 새로고침(F5·↻ 새로고침)해도 보던 탭 그대로 — sessionStorage 는 새로고침에는 남고,
     // 새 링크·새 탭으로 열면 비어 있어서 처음 화면으로 시작합니다
-    const _qs = new URLSearchParams(location.search);
+    const _reloadPos = window.__ordReloadPos || null; // 새로고침이면 직전 위치 (없으면 링크·처음 접속)
+    const _qs = new URLSearchParams(_reloadPos ? "" : location.search);
     const _tabParam = (_qs.get("tab") || "").trim().toLowerCase();
     const _specialLink = ["item", "share", "r", "tab"].some(k => (_qs.get(k) || "").trim());
     // 🔗 ?tab=market (별칭 ?tab=reserve) — 🗓️ 시장조사 탭으로 바로 여는 전용 링크
     const _marketLink = (_tabParam === "market" || _tabParam === "reserve");
     let activeTab = (_tabParam === "addr" || _tabParam === "address") ? "address" : (_tabParam === "biz" ? "biz" : "order");
     let searchQ = "";
-    let focusItemCode = (new URLSearchParams(location.search).get("item") || "").trim();
-    let autoShareCode = (new URLSearchParams(location.search).get("share") || "").trim();
+    let focusItemCode = _reloadPos ? String(_reloadPos.focus || "") : (_qs.get("item") || "").trim();
+    let autoShareCode = (_qs.get("share") || "").trim();
     const CART_STORAGE_KEY = "ord_saved_cart_v1";
     const CART_TTL_MS = 30 * 60 * 1000;
     let __cartUpdatedAt = 0;
@@ -2103,7 +2113,7 @@
     }
     let rsvCart = loadRsvSavedCart(); // 예약 상품 id -> 박스 수 (일반 cart 와 분리)
     // 🗓️ 예약 상품 상세페이지 (20261224-17) — 손님 시장조사 탭에서 사진 탭 → 일반 상품 상세페이지와 같은 화면
-    let rsvDetailId = "";
+    let rsvDetailId = _reloadPos ? String(_reloadPos.rsv || "") : "";
     let rsvDetailSavedY = 0;
     try {
       const savedAdmPw = localStorage.getItem("ord_admin_pw") || "";
@@ -7869,7 +7879,7 @@
       try {
         // 🔗 ?tab=market · ?tab=reserve 전용 링크로 열면 sessionStorage 의 직전 분류보다 우선해 🗓️ 시장조사(예약방)
         if (_marketLink) return "예약방";
-        let v = sessionStorage.getItem("ord_prod_cat") || "전체";
+        let v = (_reloadPos && _reloadPos.cat) || sessionStorage.getItem("ord_prod_cat") || "전체";
         if (v === "잡화") v = "미니용";
         return (v === "전체" || PROD_CATEGORIES.includes(v)) ? v : "전체";
       } catch (_) { return _marketLink ? "예약방" : "전체"; }
@@ -25581,13 +25591,47 @@
     applyAdminBackdrop();
     // 🔗 ?tab=market 전용 링크로 처음 들어온 손님 — 공개 목록이 아직 없으면 시장조사 탭에서 잠깐 기다립니다
     try { if (typeof beginMarketLinkWait === "function") beginMarketLinkWait(); } catch (_) {}
+    if (_reloadPos && Number(_reloadPos.lim) > 40) { window.__prodRenderLimit = Number(_reloadPos.lim); window.__prodFilterKey = activeProdCategory; }
     switchTab(activeTab);
+    // 🔄 떠나는 순간의 위치를 이 창에만 기억하고, 새로고침 뒤 같은 자리로 돌려놓습니다
+    (function keepReloadPos() {
+      const box = () => document.getElementById("appScrollWrap");
+      window.addEventListener("pagehide", () => {
+        try {
+          const el = box(), rm = document.getElementById("receiptModal");
+          sessionStorage.setItem("ord_pos_v1", JSON.stringify({
+            focus: focusItemCode || "", cat: activeProdCategory || "", rsv: rsvDetailId || "",
+            y: Math.round(el ? el.scrollTop : window.scrollY) || 0, lim: Number(window.__prodRenderLimit) || 0,
+            receipt: !!(rm && rm.classList.contains("open") && !_receiptPrintOrderId && new URLSearchParams(location.search).get("r"))
+          }));
+        } catch (_) {}
+      });
+      const y = _reloadPos ? Number(_reloadPos.y) || 0 : 0;
+      if (y <= 0) return;
+      // 상품·주문을 다시 받는 동안 화면이 다시 그려지므로 잠깐 자리를 지키고, 손을 대면 바로 멈춥니다
+      const t0 = Date.now();
+      let reachedAt = 0;
+      const stop = () => { clearInterval(tm); ["touchstart", "wheel", "keydown", "mousedown"].forEach(k => window.removeEventListener(k, stop, true)); };
+      const tick = () => {
+        const el = box();
+        const max = el ? el.scrollHeight - el.clientHeight : document.documentElement.scrollHeight - window.innerHeight;
+        if (max >= y) {
+          const cur = el ? el.scrollTop : window.scrollY;
+          if (Math.abs(cur - y) > 2) { if (el) el.scrollTo(0, y); else window.scrollTo(0, y); }
+          if (!reachedAt) reachedAt = Date.now();
+        }
+        if ((reachedAt && Date.now() - reachedAt > 2000) || Date.now() - t0 > 6000) stop();
+      };
+      const tm = setInterval(tick, 100);
+      ["touchstart", "wheel", "keydown", "mousedown"].forEach(k => window.addEventListener(k, stop, true));
+      requestAnimationFrame(tick);
+    })();
     // 관리자로 열려 있으면 새 주문 알림을 바로 켭니다
     if (adminUnlocked) setTimeout(() => { try { startOrderWatch(); } catch (_) {} }, 600);
     // 손님 화면도 열어 둔 동안 1분에 한 번 신호만 확인합니다 (상품·재고 즉시 반영)
     setTimeout(() => { try { startGuestPing(); } catch (_) {} }, 1200);
     try {
-      const rParam = new URLSearchParams(location.search).get("r");
+      const rParam = (_reloadPos && !_reloadPos.receipt) ? "" : new URLSearchParams(location.search).get("r");
       if (rParam) {
         const decodedOrder = JSON.parse(decodeURIComponent(escape(atob(rParam))));
         if (decodedOrder && Array.isArray(decodedOrder.items)) {
@@ -31717,7 +31761,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-21";
+      const APP_BUILD_VER = "20261230-22";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
@@ -31736,6 +31780,7 @@
             if (sessionStorage.getItem("ord_auto_upd_v") === sv) return;
             sessionStorage.setItem("ord_auto_upd_v", sv);
           } catch (_) {}
+          try { sessionStorage.setItem("ord_pos_keep", "1"); } catch (_) {} // 업데이트 뒤에도 보던 자리 그대로
           const u = new URL(location.href);
           u.searchParams.set("v", sv);
           location.replace(u.toString());
