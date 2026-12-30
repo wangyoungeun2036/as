@@ -17590,7 +17590,7 @@
                   </button>`}
                 </span>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:4px;margin-bottom:4px;border-bottom:1px solid #93c5fd;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1 1 auto;flex-wrap:wrap;">
                   <span style="flex:0 0 auto;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">👤 주문자</span>
                   <span style="font-size:14.5px;font-weight:900;color:#0f172a;white-space:nowrap;">${escapeHtml(o.ordererPhone || o.addr.phone || "")}</span>
@@ -17605,6 +17605,7 @@
                   </div>
                 </div>
               </div>
+              <div data-ord-client-box="1" style="padding-bottom:6px;margin-bottom:5px;border-bottom:1px solid #93c5fd;">${clientMatchBlockHtml(o)}</div>
               <div style="line-height:1.35;word-break:keep-all;">
                       <div style="display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;margin-top:3px;">
                         <span style="flex:0 0 auto;background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:900;letter-spacing:-0.03em;">📦 받는분</span>
@@ -17660,7 +17661,6 @@
               })()}
               ${o.doneAt ? `<div style="margin-top:4px;font-size:11.5px;color:#15803d;">처리시각: ${escapeHtml(displayKst24(o.doneAt))}</div>` : ''}
               ${(o.shipped && !o.canceled) ? `<div style="margin-top:3px;font-size:12px;font-weight:900;color:#1d4ed8;">🚚 발송완료${o.shippedAt ? " · " + escapeHtml(displayKst24(o.shippedAt)) : ""}</div>` : ''}
-              ${clientMatchBlockHtml(o)}
               <div class="ord-act-grid">
                 <button type="button" class="mini-btn" data-edit-ord-addr="${escapeHtml(o.id)}">✏️ 배송지 수정</button>
                 ${o.canceled ? "" : `<button type="button" class="mini-btn" data-edit-ord-qty="${escapeHtml(o.id)}" style="background:#fffbeb;color:#b45309;border-color:#fcd34d;font-weight:900;">✏️ 수량변경</button>`}
@@ -31580,7 +31580,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-15";
+      const APP_BUILD_VER = "20261230-16";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
