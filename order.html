@@ -11053,6 +11053,11 @@
                 <span style="position:absolute;right:4px;bottom:4px;background:${isPicked ? '#475569' : 'rgba(15,23,42,0.82)'};color:#fff;font-size:11.5px;font-weight:900;padding:2px 6px;border-radius:7px;line-height:1.2;letter-spacing:-0.03em;box-shadow:0 2px 6px rgba(0,0,0,0.22);pointer-events:none;">${isPicked ? `✓ ${escapeHtml(priceLabel)} (${q}개)` : escapeHtml(priceLabel)}</span>
               </button>
               ${_catLbl ? `<span data-cat-badge="${escapeHtml(_catLbl)}" aria-label="분류 ${escapeHtml(_catLbl)}" style="position:absolute;right:4px;top:4px;z-index:3;background:${_catSt.bg};color:${_catSt.fg};border:1px solid ${_catSt.bd};font-size:9.5px;font-weight:900;padding:1px 5px;border-radius:999px;line-height:1.25;letter-spacing:-0.03em;box-shadow:0 1px 4px rgba(0,0,0,0.14);pointer-events:none;white-space:nowrap;">${escapeHtml(_catLbl)}</span>` : ''}
+              ${adminUnlocked ? (() => {
+                // 📦 관리자만: 현재 재고 (초록=있음 · 주황=최소수량보다 적음 · 빨강=0 · 회색=무제한)
+                const st = !hasStockLimit ? ["재고 무제한", "#475569"] : [`재고 ${stockNum.toLocaleString("ko-KR")}`, stockNum <= 0 ? "#dc2626" : (stockNum < gridMinQty ? "#c2410c" : "#15803d")];
+                return `<span data-grid-stock="${escapeHtml(p.id)}" style="position:absolute;right:4px;top:${_catLbl ? 23 : 4}px;z-index:3;background:${st[1]};color:#fff;font-size:10px;font-weight:900;padding:1.5px 6px;border-radius:999px;line-height:1.25;letter-spacing:-0.03em;box-shadow:0 1px 4px rgba(0,0,0,0.25);pointer-events:none;white-space:nowrap;">${st[0]}</span>`;
+              })() : ""}
               ${!noOrder ? `<button type="button" data-grid-pick-id="${escapeHtml(p.id)}" aria-label="최소수량 선택" style="position:absolute;top:0;left:0;z-index:4;width:32px;height:32px;padding:4px 0 0 4px;border:0;background:transparent;display:flex;align-items:flex-start;justify-content:flex-start;cursor:pointer;-webkit-tap-highlight-color:transparent;"><span style="width:21px;height:21px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;line-height:1;box-shadow:0 1px 4px rgba(15,23,42,0.28);${isPicked ? 'background:#475569;color:#fff;border:1.5px solid #cbd5e1;' : 'background:rgba(255,255,255,0.88);color:#64748b;border:1.5px solid #94a3b8;'}">✓</span></button>` : ''}
             </div>`;
             return;
@@ -31648,7 +31653,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-18";
+      const APP_BUILD_VER = "20261230-19";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
