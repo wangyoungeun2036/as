@@ -1245,7 +1245,7 @@
     <div class="modal-sheet" style="border:3px solid #1e293b;box-shadow:0 12px 32px rgba(15,23,42,0.28);">
       <h2 style="margin:0 0 4px;font-size:17px;">📦 주문서 확인 (아직 접수 전)</h2>
       <div style="margin:0 0 10px;color:#dc2626;font-weight:800;font-size:13.5px;">주문합계 200만원 이상이면 3% 자동할인 적용</div>
-      <div id="orderShipNotice" style="margin:-4px 0 10px;color:#0f766e;font-weight:900;font-size:13.5px;">🚚 택배비 별도 (합계금액에 포함되지 않음)</div>
+      <div id="orderShipNotice" style="margin:-4px 0 10px;color:#0f766e;font-weight:900;font-size:13.5px;">🚚 택배비 별도 (합계금액에 포함되지 않음)<div data-ship-extra="1" style="margin-top:2px;color:#64748b;font-weight:700;font-size:12px;">※ 택배사에서 임의로 금액이 추가될 수 있습니다.</div></div>
       <div id="orderModalBody"></div>
       <div style="display:flex;gap:8px;margin-top:12px;">
         <button type="button" class="btn" style="flex:1;" id="closeOrderModalBtn">🛍️ 상품 더 보기</button>
@@ -10677,7 +10677,7 @@
       const priceOf = (p) => Number(p.price) > 0 ? Math.round(Number(p.price)).toLocaleString("ko-KR") + "원" : "가격 미정";
       let html = `<div id="guestUpcomingWrap" style="display:flex;flex-direction:column;gap:10px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid #e9d5ff;border-radius:14px;padding:10px 12px;">
-          <div style="min-width:0;line-height:1.35;"><div style="font-size:14px;font-weight:900;color:#6b21a8;">📦 입고예정 상품 (${list.length})</div><div style="font-size:11.5px;font-weight:800;color:#64748b;">입고되면 주문할 수 있어요 · 지금은 보기만 가능</div></div>
+          <div style="min-width:0;line-height:1.35;"><div style="font-size:14px;font-weight:900;color:#6b21a8;">📦 입고예정 상품 (${list.length})</div><div style="font-size:11.5px;font-weight:800;color:#64748b;">입고되면 주문할 수 있어요 · 지금은 보기만 가능</div><div data-ship-extra="1" style="margin-top:2px;font-size:11px;font-weight:700;color:#64748b;">※ 택배비는 택배사에서 임의로 금액이 추가될 수 있습니다.</div></div>
           <button type="button" id="guestUpcomingBackBtn" style="flex:0 0 auto;padding:6px 10px;border-radius:999px;border:1px solid #e2e8f0;background:#fff;color:#334155;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;">일반 상품</button>
         </div>
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch;">`;
@@ -11033,6 +11033,7 @@
                   <span style="color:#1d4ed8;font-size:15px;font-weight:900;letter-spacing:-0.02em;white-space:nowrap;flex:0 0 auto;">${isPriceInquiry ? '💬 가격문의' : `${Number(p.price || 0).toLocaleString()}원`}</span>
                 </div>
                 <div data-ship-fee="1" style="color:#0f766e;font-size:12.5px;font-weight:900;letter-spacing:-0.02em;line-height:1.3;">${escapeHtml(shipFeeNote(p))}</div>
+                <div data-ship-extra="1" style="color:#64748b;font-size:11.5px;font-weight:700;letter-spacing:-0.02em;line-height:1.35;">※ 택배사에서 임의로 금액이 추가될 수 있습니다.</div>
                 ${adminUnlocked ? `<button type="button" id="detailAdminEditBtn" data-detail-edit="${escapeHtml(p.id)}" style="margin-top:5px;width:100%;padding:10px 12px;border-radius:11px;border:1.5px solid #f59e0b;background:#fffbeb;color:#92400e;font-size:13.5px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 2px 6px rgba(180,83,9,0.14);">✏️ 수정하기</button>` : ""}
               </div>
             </div>`;
@@ -31519,7 +31520,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-11";
+      const APP_BUILD_VER = "20261230-12";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
