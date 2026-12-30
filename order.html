@@ -3471,7 +3471,7 @@
       try { await Promise.race([loadMyKvFromServer(p, k), new Promise(function (r) { setTimeout(r, 3000); })]); } catch (_) {}
       const addrs = Array.isArray(d.addrs) ? d.addrs : [];
       // 📮 관리자가 고친 배송지가 있으면 여기서 바꿔 끼우고, 손님 PIN으로 서버 배송지에도 저장합니다
-      let fixedChanged = false;
+      let fixedChanged = false, autoAdded = 0;
       let fixedAddrs = addrs;
       try {
         const fx = applyAddrFix(p, addrs);
@@ -3548,6 +3548,7 @@
           seenShipKeys.add(dupKey);
           dedupedShip.push(a);
         });
+        dedupedShip.sort((x, y) => shipAddrs.indexOf(x) - shipAddrs.indexOf(y));
         if (dedupedShip.length !== shipAddrs.length) {
           shipAddrs.length = 0;
           dedupedShip.forEach(x => shipAddrs.push(x));
@@ -3563,9 +3564,10 @@
           }).filter(Boolean));
           const existCodeSet = new Set(shipAddrs.map(a => String((a && a.clientCode) || "").trim()).filter(Boolean));
           let added = 0;
-          const pendingAutoCands = [];
+          // 1번은 손님 자리라서, 직접 등록한 주소가 없으면 한 칸을 남깁니다
+          const autoMax = shipAddrs.some(a => !isAutoAddr(a)) ? MAX_ADDR : MAX_ADDR - 1;
           for (let i = 0; i < candidates.length; i++) {
-            if (shipAddrs.length + pendingAutoCands.length >= MAX_ADDR) break;
+            if (shipAddrs.length >= autoMax) break;
             const c = candidates[i] || {};
             const cCode = String(c.code || "").trim();
             const cAddr = String(c.addr || "").trim();
@@ -3576,6 +3578,8 @@
             if (!c.manualLink && cCode && blockedSet.has(cCode)) continue;
             if (!c.manualLink && key && (blockedAddrSet.has(key) || blockedSet.has("addr:" + key))) continue;
             if (cCode && existCodeSet.has(cCode)) continue;
+            // 장부에 두 번 입력된 같은 사업자: 이미 있거나 손님이 끊은 것이면 다른 코드로도 다시 붙이지 않음
+            if (!c.manualLink && Array.isArray(c.dups) && c.dups.some(x => existCodeSet.has(String(x)) || blockedSet.has(String(x)))) continue;
             if (!key) continue;
             if (c.manualLink ? existAddrNameSet.has(keyNm) : existSet.has(key)) continue;
             existSet.add(key);
@@ -3583,7 +3587,7 @@
             if (cCode) existCodeSet.add(cCode);
             const itemObj = {
               id: (c.manualLink ? "cl_" : "ca_") + (cCode || Date.now()) + "_" + i,
-              nick: String(c.name || c.nick || "거래처").trim(),
+              nick: String(c.nick || c.name || "거래처").trim(),
               name: String(c.name || c.nick || "거래처").trim(),
               phone: String(c.phone || displayPhone(p)).trim(),
               addr: cAddr,
@@ -3592,35 +3596,22 @@
               clientCode: cCode,
               autoClient: !c.manualLink
             };
-            if (c.manualLink) {
-              shipAddrs.push(itemObj);
-              added++;
-            } else {
-              pendingAutoCands.push(itemObj);
-            }
+            shipAddrs.push(itemObj);
+            added++;
           }
           if (added > 0) {
             fixedAddrs = shipAddrs.concat(bizAddrs, metaBlocked);
             fixedChanged = true;
+            autoAdded = added;
           }
-          // ✅ 처음 주문(등록된 배송지 0개)에는 묻지 않고, 2번째 주문(배송지 1개 이상)부터 최대 5번까지만 물어봅니다
-          const askCntKey = "ord_cand_ask_cnt_" + p;
-          const askCnt = (function () { try { return Number(localStorage.getItem(askCntKey) || "0") || 0; } catch (_) { return 0; } })();
-          if (shipAddrs.length >= 1 && askCnt < 5 && pendingAutoCands.length && typeof window.__openClientAddrConfirmModal === "function") {
-            window.__lastPendingClientCands = { cands: pendingAutoCands, phone: p };
-            const skippedSess = (function () { try { return sessionStorage.getItem("ord_cand_skipped_" + p) === "1"; } catch (_) { return false; } })();
-            if (!skippedSess) {
-              try { localStorage.setItem(askCntKey, String(askCnt + 1)); } catch (_) {}
-              setTimeout(() => { window.__openClientAddrConfirmModal(pendingAutoCands, p); }, 280);
-            }
-          } else {
-            window.__lastPendingClientCands = null;
-          }
+          window.__lastPendingClientCands = null;   // 묻지 않고 바로 붙입니다 (주문할 때 배송지를 고름)
         }
       } catch (_) {}
 
-      if (fixedChanged) { try { await FS.saveAddresses(p, k, fixedAddrs); } catch (_) {} }
-      return { ok: true, isNew: d.found === false, addrs: fixedAddrs };
+      // 아직 등록하지 않은 번호는 여기서 서버에 만들지 않습니다 (불러오기만으로 PIN이 정해지지 않게)
+      const unreg = d.found === false;
+      if (fixedChanged && !unreg) { try { await FS.saveAddresses(p, k, fixedAddrs); } catch (_) {} }
+      return { ok: true, isNew: unreg && !fixedAddrs.length, unreg: unreg, added: autoAdded, addrs: fixedAddrs };
     }
     async function remoteSaveAddrs(phone, pin, addrs) {
       const p = normPhone(phone);
@@ -7540,8 +7531,8 @@
         if (!data || !data.ok || !Array.isArray(data.addrs)) return false;
         const phKey = "ord_had_server_addrs_" + String(auth.phone || "").replace(/\D/g, "");
         if (data.addrs.length > 0) {
-          try { localStorage.setItem(phKey, "1"); } catch (_) {}
-          saveAddrs(data.addrs);
+          if (!data.unreg) { try { localStorage.setItem(phKey, "1"); } catch (_) {} }
+          saveAddrs(data.unreg ? mergeAddrs(loadAddrs(), data.addrs) : data.addrs);
         } else {
           // 서버에 1건이라도 있었던 손님이 관리자 삭제로 빈 경우에만 폰 목록도 비움
           const hadBefore = (function () { try { return localStorage.getItem(phKey) === "1"; } catch (_) { return false; } })();
@@ -7552,6 +7543,16 @@
     }
     window.refreshMyAddrsFromServer = refreshMyAddrsFromServer;
 
+    // 🔢 배송지 번호: 1번은 손님이 직접 등록하는 자리, 장부에서 자동으로 붙인 사업자는 2번부터
+    function isAutoAddr(a) { return !!(a && (a.autoClient === true || /^c[al]_/.test(String(a.id || "")))); }
+    function addrSlots(list) {
+      const l = (list || []).slice(), i = l.findIndex(a => !isAutoAddr(a));
+      return !l.length ? [] : (i < 0 ? [null].concat(l) : l.splice(i, 1).concat(l));
+    }
+    function nextAddrSlotNo() {
+      const sl = addrSlots(loadAddrs().filter(a => !isBizAddr(a)));
+      return sl.length && !sl[0] ? 1 : sl.length + 1;
+    }
     function saveAddrs(list) {
       const seenExact = new Set();
       const rawArr = (Array.isArray(list) ? list : []).filter(Boolean);
@@ -7566,7 +7567,7 @@
         if (seenExact.has(k)) return false;
         seenExact.add(k);
         return true;
-      });
+      }).sort((x, y) => rawArr.indexOf(x) - rawArr.indexOf(y));   // 겹친 것만 빼고 원래 순서는 그대로 (1번 자리가 밀리지 않게)
       const prevMeta = (function () {
         try {
           const raw = JSON.parse(localStorage.getItem("ord_addrs") || "[]");
@@ -7599,8 +7600,12 @@
     }
     function setSelectedAddrId(id) {
       localStorage.setItem("ord_selected_addr_id", id);
+      // 주문서 창(또는 거기서 넘어온 배송지 탭)에서 고른 것만 '이번 주문 배송지'로 칩니다
+      if (_addrFromOrderModal || document.getElementById("orderModal").classList.contains("open")) window.__orderAddrPicked = id;
     }
 
+    // 주소가 여러 곳이거나 장부에서 자동으로 붙인 주소뿐이면 주문할 때 손님이 직접 고르게 합니다
+    function orderAddrMustPick(list) { return list.length > 1 || (list.length === 1 && isAutoAddr(list[0])); }
     function calcProdBonus(p, qty) {
       const buy = Math.max(0, Number(p && p.promoBuy) || 0);
       const free = Math.max(0, Number(p && p.promoFree) || 0);
@@ -13023,14 +13028,15 @@
       const authReady = !!(auth.phone && String(auth.pin || "").length === 4);
       const authPhoneText = formatAuthPhone(auth.phone);
       const showForm = _addrFormOpen || !!editingAddrId;
-      const slotTotal = Math.max(4, addrs.length);
+      const slots = addrSlots(addrs);
+      const slotTotal = Math.max(4, slots.length);
       const slotBtns = [];
       for (let si = 0; si < slotTotal; si++) {
-        const a = addrs[si];
+        const a = slots[si];
         if (a) {
-          slotBtns.push(`<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-tab-slot-pick="${escapeHtml(a.id)}" style="font-size:11.5px;padding:7px 4px;white-space:nowrap;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`);
+          slotBtns.push(`<button type="button" class="addr-chip ${a.id === selId ? 'active' : ''}" data-tab-slot-pick="${escapeHtml(a.id)}" style="font-size:11.5px;padding:7px 4px;white-space:nowrap;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;">${si + 1}. ${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick)}</button>`);
         } else {
-          slotBtns.push(`<button type="button" class="addr-chip" data-tab-slot-add="${si + 1}" style="border:1.5px dashed #93c5fd;background:#f8fbff;color:#1d4ed8;font-weight:800;font-size:11.5px;padding:7px 2px;white-space:nowrap;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;">+${si + 1}번 등록</button>`);
+          slotBtns.push(`<button type="button" class="addr-chip" data-tab-slot-add="${si + 1}" style="border:1.5px dashed #93c5fd;background:#f8fbff;color:#1d4ed8;font-weight:800;font-size:11.5px;padding:7px 2px;white-space:nowrap;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;">${(si === 0 && slots.length) ? "+1번 내 주소" : "+" + (si + 1) + "번 등록"}</button>`);
         }
       }
       let html = `
@@ -13113,11 +13119,12 @@
           ` : ""}
       `;
       if (addrs.length) {
-        addrs.forEach(a => {
+        slots.forEach((a, si) => {
+          if (!a) return;
           html += `
             <div class="addr-item ${a.id === selId ? 'active' : ''}">
               <div class="addr-item-top">
-                <span class="addr-nick">${a.isDefault ? '⭐ ' : ''}${escapeHtml(a.nick)} ${a.id === selId ? '✅ 선택됨' : ''}</span>
+                <span class="addr-nick">${si + 1}. ${a.isDefault ? '⭐ ' : ''}${escapeHtml(a.nick)} ${a.id === selId ? '✅ 선택됨' : ''}</span>
                 <div class="small-actions">
                   ${a.isDefault
                     ? `<span style="display:inline-block;padding:5px 8px;border-radius:8px;border:1px solid #fcd34d;background:#fef3c7;color:#92400e;font-size:11.5px;font-weight:900;white-space:nowrap;">⭐ 기본 배송지</span>`
@@ -13192,7 +13199,7 @@
       };
       const textAutoBtn = document.getElementById("textAutoAddrOpenBtn");
       if (textAutoBtn) textAutoBtn.onclick = () => {
-        _activeAddrSlotNo = (loadAddrs().length || 0) + 1;
+        _activeAddrSlotNo = nextAddrSlotNo();
         openAddrFormInTab();
       };
       const setupSearchAddrGuide = (needPin) => {
@@ -13343,7 +13350,7 @@
       const searchAddrRegOpenBtn = document.getElementById("searchAddrRegOpenBtn");
       if (searchAddrRegOpenBtn) searchAddrRegOpenBtn.onclick = () => {
         openDaumAddrSearchModal((picked) => {
-          _activeAddrSlotNo = (loadAddrs().length || 0) + 1;
+          _activeAddrSlotNo = nextAddrSlotNo();
           editingAddrId = null;
           _addrFormOpen = true;
           render();
@@ -13365,7 +13372,7 @@
       };
       const addMoreBtn = document.getElementById("addrTabAddMoreBtn");
       if (addMoreBtn) addMoreBtn.onclick = () => {
-        _activeAddrSlotNo = Math.max(6, (loadAddrs().length || 0) + 1);
+        _activeAddrSlotNo = nextAddrSlotNo();
         openAddrFormInTab();
       };
       document.querySelectorAll("[data-tab-slot-add]").forEach(btn => {
@@ -22634,24 +22641,27 @@
       let selId = getSelectedAddrId();
       if (!addrs.some(a => a.id === selId) && addrs.length) {
         selId = addrs[0].id;
-        setSelectedAddrId(selId);
+        localStorage.setItem("ord_selected_addr_id", selId);
       }
+      const lastSelId = selId, mustPick = orderAddrMustPick(addrs);
+      if (mustPick) selId = addrs.some(a => a.id === window.__orderAddrPicked) ? window.__orderAddrPicked : "";
       const selAddr = addrs.find(a => a.id === selId) || null;
 
       let addrHtml = "";
       if (addrs.length && !window.__modalForceNewAddr) {
-        const sortedAddrs = addrs.slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
-        const addrCardsHtml = sortedAddrs.map(a => {
+        const addrCardsHtml = addrSlots(addrs.slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0))).map((a, si) => {
+          if (!a) return "";
           const zip = zipOfAddr(a);
           const isSel = (a.id === selId);
           const badge = isSel
             ? `<span style="flex:0 0 auto;font-size:11px;font-weight:900;color:#1d4ed8;background:#dbeafe;border:1px solid #93c5fd;border-radius:999px;padding:2px 8px;">선택됨</span>`
+            : (mustPick && a.id === lastSelId && !isAutoAddr(a)) ? `<span style="flex:0 0 auto;font-size:11px;font-weight:900;color:#475569;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:999px;padding:2px 8px;">지난번 선택</span>`
             : (a.isDefault
               ? `<span style="flex:0 0 auto;font-size:11px;font-weight:900;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;border-radius:999px;padding:2px 8px;">기본</span>`
               : "");
           return `<button type="button" data-modal-addr="${escapeHtml(a.id)}" style="display:block;width:100%;text-align:left;padding:10px 12px;border-radius:12px;border:2px solid ${isSel ? "#2563eb" : (a.isDefault ? "#fcd34d" : "#cbd5e1")};background:${isSel ? "#eff6ff" : (a.isDefault ? "#fffbeb" : "#fff")};cursor:pointer;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <span style="font-size:15px;font-weight:900;color:#0f172a;min-width:0;word-break:keep-all;">${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick || "배송지")}</span>
+                <span style="font-size:15px;font-weight:900;color:#0f172a;min-width:0;word-break:keep-all;">${si + 1}. ${a.isDefault ? "⭐ " : ""}${escapeHtml(a.nick || "배송지")}</span>
                 ${badge}
               </div>
               <div style="margin-top:2px;font-size:12.5px;color:#475569;line-height:1.45;">${escapeHtml(a.name || "")} · ${escapeHtml(displayPhone(a.phone))}</div>
@@ -22659,12 +22669,12 @@
             </button>`;
         }).join("");
         addrHtml = `
-          <div style="margin-bottom:10px;">
-            <div style="font-size:13.5px;font-weight:900;color:#0f172a;margin-bottom:6px;">📍 어디로 보낼까요? <span style="font-size:12px;font-weight:700;color:#64748b;">(${addrs.length}개)</span></div>
+          <div id="orderAddrPickBox" style="margin-bottom:10px;${(mustPick && !selId) ? "border:2px solid #f97316;border-radius:13px;padding:9px;background:#fff7ed;" : ""}">
+            <div style="font-size:13.5px;font-weight:900;color:#0f172a;margin-bottom:6px;">📍 어디로 보낼까요? <span style="font-size:12px;font-weight:700;color:#64748b;">(${addrs.length}개)</span>${(mustPick && !selId) ? `<div style="margin-top:2px;font-size:12.5px;font-weight:900;color:#c2410c;">👇 이번 주문을 받을 곳을 눌러 주세요</div>` : ""}</div>
             <div style="display:flex;flex-direction:column;gap:7px;max-height:240px;overflow-y:auto;">
               ${addrCardsHtml}
             </div>
-            <button type="button" id="modalPickOtherAddrBtn" style="width:100%;margin-top:8px;padding:10px 12px;border-radius:10px;border:1.5px dashed #2563eb;background:#f8fbff;color:#1d4ed8;font-size:13px;font-weight:900;cursor:pointer;">📍 다른 주소 선택</button>
+            <button type="button" id="modalPickOtherAddrBtn" style="width:100%;margin-top:8px;padding:10px 12px;border-radius:10px;border:1.5px dashed #2563eb;background:#f8fbff;color:#1d4ed8;font-size:13px;font-weight:900;cursor:pointer;">✏️ 여기 없어요 · 주소 직접 입력</button>
           </div>`;
       } else {
         const pickedModalAddr = window.__modalPickedAddr || null;
@@ -23037,6 +23047,7 @@
           const prefAddr = remoteAddrs.find(a => a && a.isDefault) || remoteAddrs[0];
           const prefId = String((prefAddr && prefAddr.id) || "");
           if (prefId) setSelectedAddrId(prefId);
+          window.__orderAddrPicked = "";   // 불러온 주소 중에서 손님이 직접 고르게 함
           // 모달을 닫지 않고, 입력해 둔 비고·세금계산서·주문자 번호 값을 그대로 유지한 채 다시 그립니다
           try {
             const memoNow = document.getElementById("orderMemoInput");
@@ -23552,6 +23563,7 @@
     window.openOrderModalNow = openOrderModalNow;
 
     document.getElementById("openOrderModalBtn").onclick = () => {
+      window.__orderAddrPicked = "";   // 새 주문마다 배송지를 다시 고름
       if (ensureCartNotExpired(true)) {
         render();
         return;
@@ -24018,7 +24030,16 @@
         try { renderAddrList(); renderMemberBar(); refreshOrderModalAddrUI(); } catch (_) {}
       } else {
         const addrs = loadAddrs();
-        selAddr = addrs.find(a => a.id === getSelectedAddrId()) || addrs[0];
+        selAddr = orderAddrMustPick(addrs) ? (addrs.find(a => a.id === window.__orderAddrPicked) || null) : (addrs.find(a => a.id === getSelectedAddrId()) || addrs[0]);
+        if (!selAddr && addrs.length && !window.__modalForceNewAddr) {
+          showToast("받을 곳을 골라 주세요. 목록에 없으면 [주소 직접 입력]을 눌러 주세요.", 3000);
+          const pb = document.getElementById("orderAddrPickBox");
+          if (pb) {
+            pb.scrollIntoView({ block: "center", behavior: "smooth" });
+            try { pb.animate([{ boxShadow: "0 0 0 0 rgba(249,115,22,.9)" }, { boxShadow: "0 0 0 8px rgba(249,115,22,0)" }], { duration: 600, iterations: 4 }); } catch (_) {}
+          }
+          return;
+        }
         if (!selAddr || window.__modalForceNewAddr) {
           const searchWrapOpen = document.getElementById("modalSearchAddrWrap")?.style.display !== "none" && (window.__modalPickedAddr || (document.getElementById("mSearchBaseAddr")?.textContent || "").trim());
           const bulkRawIn = (document.getElementById("ordBulkAddrInput")?.value || "").trim();
@@ -25684,7 +25705,6 @@
       let pinTouched = false, busy = false, idleT = null, step = "phone";
       // 주문자 번호만 남아 있는 기존 손님은 그 번호를 미리 채워 둡니다
       let phoneVal = (function () { try { const d = String(localStorage.getItem("ord_orderer_phone") || "").replace(/\D/g, ""); return d.length >= 9 && d.length <= 11 ? d : ""; } catch (_) { return ""; } })();
-      let candFail = false;
       let pinVal = "", chkNo = 0, chkT = null, chkP = null;
       const $g = (id) => document.getElementById(id);
       const digits = (v) => String(v || "").replace(/\D/g, "");
@@ -25794,19 +25814,14 @@
             err(/잠겼/.test(m) ? m : "PIN이 맞지 않아요. 전에 정하신 PIN 4자리를 넣어 주세요.", true);
             $g("egPin").focus(); return;
           }
-          const mine = Array.isArray(r.addrs) ? r.addrs : [];
-          if (shipOf(mine).length) {   // 이미 등록한 손님: 서버 주소록은 그대로 두고 이 기기로 불러오기만 합니다
-            saveCustomerAuth(d, k);
-            loadIn(mine);
-            open(); showToast("등록해 두신 주소록을 불러왔어요."); return;
-          }
-          let list = [];
-          candFail = false;
-          try { list = await wait(candidates(p, k, d, mine)); } catch (_) { list = []; candFail = true; }
           saveCustomerAuth(d, k);
-          if (mine.length) loadIn(mine);   // 사업자등록증만 있던 손님
-          if (!list.length) { open(); showToast(candFail ? "사업자 조회가 늦어 상품을 먼저 보여 드려요. 주소는 배송지에서 넣을 수 있어요." : "이 번호로 등록된 사업자 주소가 없어요. 주소는 주문할 때 넣어 주세요.", 3800); return; }
-          drawPick(list, p, k, d);
+          let added = -1;
+          try { added = await wait(attach(p, k)); } catch (_) { if (Array.isArray(r.addrs) && r.addrs.length) loadIn(r.addrs); }
+          open();
+          showToast(added > 0 ? "장부에 있는 사업자 " + added + "곳을 배송지에 넣었어요. 주문할 때 골라 주세요."
+            : shipOf(loadAddrs()).length ? "등록해 두신 주소록을 불러왔어요."
+            : added < 0 ? "사업자 조회가 늦어 상품을 먼저 보여 드려요. 주소는 배송지에서 넣을 수 있어요."
+            : "이 번호로 등록된 사업자 주소가 없어요. 주소는 주문할 때 넣어 주세요.", 3800);
         } finally {
           busy = false;
           const b = $g("egOk"); if (b) { b.disabled = false; b.textContent = "확인"; }
@@ -25817,92 +25832,37 @@
         const local = loadAddrs();
         saveAddrs(local.length ? mergeAddrs(rows, local) : rows);
       }
-      const addrKey = function (v) { return String(v || "").replace(/\(\s*\d{5}\s*\)|\[\s*\d{5}\s*\]/g, "").replace(/[\s,]+/g, ""); };
-      async function candidates(p, k, d, mine) {
-        const local = loadAddrs(), have = new Set(local.map(function (a) { return addrKey(a.addr); }).filter(Boolean));
-        const room = Math.max(0, MAX_ADDR - local.filter(function (a) { return !isBizAddr(a); }).length);
-        const got = await Promise.all([FS.getClientAddrsByPin(p, k, []), FS.getClientLinks(p, k)]);
-        candFail = !(got[0] && got[0].ok === true);
-        const links = Array.isArray(got[1]) ? got[1] : [];
-        const off = new Set(links.filter(function (x) { return x && x.status === "unlinked"; }).map(function (x) { return String(x.client_code || "").trim(); })
-          .concat((mine || []).filter(function (a) { return a && a.isMetaBlocked; }).map(function (a) { return String(a.clientCode || "").trim(); })));
-        const rows = links.filter(function (x) { return x && x.status === "linked" && x.addr; }).map(function (x) { return { code: x.client_code, name: x.name || x.nick, phone: x.c_phone, addr: x.addr }; })
-          .concat((got[0] && Array.isArray(got[0].addrs)) ? got[0].addrs : []);
-        const seen = new Set(), out = [];
-        let fresh = 0;
-        rows.forEach(function (c) {
-          const code = String(c.code || "").trim(), addr = String(c.addr || "").trim(), name = String(c.name || c.nick || "거래처").trim();
-          const key = addr.replace(/[\s,]+/g, "") + "|" + name.replace(/\s+/g, "");
-          if (!addr || (code && (off.has(code) || seen.has("c:" + code))) || seen.has(key)) return;
-          const saved = have.has(addrKey(addr));   // 이 기기에 이미 있는 주소도 목록에는 보여 줍니다 (빼면 '사업자가 안 뜬다'고 보임)
-          if (!saved && fresh >= room) return;
-          if (!saved) fresh++;
-          seen.add(key); if (code) seen.add("c:" + code);
-          out.push({ id: "ca_" + (code || Date.now()) + "_" + out.length, nick: name, name: name, phone: String(c.phone || "").trim() || formatAuthPhone(d), addr: addr, memo: "", zip: "", clientCode: code, autoClient: true, _saved: saved });
-        });
-        return out;
+      // 서버 주소록 + 장부 사업자를 이 기기로 가져옵니다 (손님이 등록한 주소는 그대로, 없는 사업자만 뒤에 붙임)
+      async function attach(p, k) {
+        const x = await remoteLoadAddrs(p, k);
+        if (!x || x.ok !== true) throw new Error("load");
+        const keep = x.addrs.filter(function (a) { return a && a.isMetaBlocked; });
+        loadIn(x.addrs);
+        const now = loadAddrs();
+        if (x.unreg && now.length) { try { await FS.saveAddresses(p, k, now.concat(keep)); } catch (_) {} }
+        return x.added;
       }
-      function drawPick(list, p, k, d0) {
-        clearTimeout(idleT); step = "pick";
-        box.innerHTML = `<div class="eg-card"><h2>🏢 사업자 선택 (${list.length}곳)</h2><p>고른 곳은 배송지 주소록에 들어갑니다. <b style="color:#dc2626;">아닌 곳은 눌러서 ✔ 체크를 지워 주세요.</b></p>
-          <div id="egList">${list.map(function (a, i) { return `<label class="eg-item on"><input type="checkbox" data-eg-i="${i}" checked${a._saved ? " disabled" : ""} /><span style="min-width:0;"><b style="color:#1e40af;">${escapeHtml(a.nick)}</b>${a._saved ? ' <span style="color:#15803d;font-size:11px;font-weight:900;">이 기기에 있음</span>' : ""} · <span style="color:#475569;">${escapeHtml(a.phone)}</span><br/>${escapeHtml(a.addr)}</span></label>`; }).join("")}</div>
-          <div class="eg-err" id="egErr" role="alert"></div>
-          <button type="button" class="eg-main" id="egSave" style="width:100%;"></button></div>`;
-        box.scrollTop = 0;
-        const chks = Array.from(box.querySelectorAll("[data-eg-i]")), btn = $g("egSave");
-        const upd = function () {
-          const n = chks.filter(function (c) { return c.checked; }).length;
-          chks.forEach(function (c) { c.closest(".eg-item").classList.toggle("on", c.checked); });
-          btn.textContent = n ? "✔ " + n + "곳 등록하고 상품 보기" : "주소 없이 상품 보기";
-        };
-        chks.forEach(function (c) { c.onchange = upd; });
-        upd();
-        btn.onclick = async function () {
-          if (busy) return; busy = true; btn.disabled = true;
-          const chosen = list.filter(function (_, i) { return chks[i].checked; });
-          const pick = chosen.filter(function (a) { return !a._saved; }).map(function (a) { const c = Object.assign({}, a); delete c._saved; return c; });
-          // 여기서 고른 뒤에는 '거래처 주소를 찾았어요' 창이 같은 주소를 다시 묻지 않게 합니다
-          try { localStorage.setItem("ord_cand_ask_cnt_" + p, "5"); } catch (_) {}
-          let msg = "";
-          if (!chosen.length) { try { localStorage.setItem("ord_biz_asked_" + p, "1"); } catch (_) {} }   // 주소 없이 보기로 고르면 다시 묻지 않음
-          if (chosen.length) {
-            if (String(loadCustomerAuth().pin || "").length !== 4) saveCustomerAuth(formatAuthPhone(d0 || p), k);
-            const before = loadAddrs();
-            if (pick.length) saveAddrs(before.length ? mergeAddrs(before, pick) : pick);
-            if (!before.length) { try { setSelectedAddrId(pick[0].id); } catch (_) {} }
-            try {
-              // 저장 직전에 다시 확인: 그 사이 다른 기기에서 등록한 주소가 있으면 덮어쓰지 않고 그것을 불러옵니다
-              const now = await FS.getAddresses(p, k);
-              if (now && now.ok === true && shipOf(now.addrs).length) { loadIn(now.addrs); msg = "등록해 두신 주소록을 불러왔어요."; }
-              else if (now && now.ok === true) { if (Array.isArray(now.addrs) && now.addrs.length) loadIn(now.addrs); const keep = (now.addrs || []).filter(function (a) { return a && a.isMetaBlocked; });   /* '끊은 사업자' 표시 유지 */ const sv = await FS.saveAddresses(p, k, loadAddrs().filter(function (a) { return !(a && a.isMetaBlocked); }).concat(keep)); if (!sv || sv.ok !== true) throw new Error("save"); msg = "✔ 주소 " + chosen.length + "곳을 주소록에 등록했어요."; }
-              else throw new Error("auth");
-            } catch (_) { msg = "이 기기에 저장했어요. 서버 저장은 주문할 때 다시 합니다."; }
-          }
-          busy = false; open(); if (msg) showToast(msg);
-        };
-      }
-      // 🏢 전화번호만 있고 배송지가 없는 손님: 다음 접속 때 사업자 선택창을 띄웁니다
-      //  · PIN을 정해 둔 번호인데 이 기기에 PIN이 없으면(PIN 모름으로 들어온 손님) 주소를 열 수 없어 묻지 않습니다
+      // 🏢 이미 번호가 있는 손님도 접속하면(하루 한 번) 장부 사업자를 배송지에 붙입니다
+      //  · PIN을 정해 둔 번호인데 이 기기에 PIN이 없으면(PIN 모름으로 들어온 손님) 주소를 열 수 없어 건너뜁니다
       async function askLater() {
         try {
           if (adminUnlocked || new URLSearchParams(location.search).get("r")) return;
           const auth = loadCustomerAuth(), d = digits(auth.phone || localStorage.getItem("ord_gate_phone")), p = normPhone(d);
-          if (d.length < 9 || shipOf(loadAddrs()).length || localStorage.getItem("ord_biz_asked_" + p) === "1") return;
+          if (d.length < 9) return;
+          const key = "ord_biz_auto_" + p, today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+          if (localStorage.getItem(key) === today) return;
           let k = String(auth.pin || "");
-          const r = await FS.getAddresses(p, k);
-          if (!r || r.ok !== true) return;
-          const mine = Array.isArray(r.addrs) ? r.addrs : [];
-          if (k.length !== 4) { if (r.found !== false) return; k = d.slice(-4); }
-          if (shipOf(mine).length) { loadIn(mine); try { render(); } catch (_) {} return; }
-          const list = await candidates(p, k, d, mine);
-          if (!list.length) return;
-          let left = 60;
-          const t = setInterval(function () {
-            if (--left < 0 || adminUnlocked || shipOf(loadAddrs()).length) { clearInterval(t); return; }
-            if (activeTab !== "order" || document.querySelector(".modal-bg.open")) return;   // 다른 창을 쓰는 중이면 닫힐 때까지 기다림
-            clearInterval(t);
-            cover(); drawPick(list, p, k, d);
-          }, 500);
+          if (k.length !== 4) {
+            const r = await FS.getAddresses(p, "");
+            if (!r || r.ok !== true || r.found !== false) return;
+            k = d.slice(-4); saveCustomerAuth(d, k);
+          }
+          const added = await attach(p, k);
+          localStorage.setItem(key, today);
+          if (added > 0) {
+            if (!document.querySelector(".modal-bg.open") && (activeTab === "order" || activeTab === "address")) { try { render(); } catch (_) {} }
+            showToast("장부에 있는 사업자 " + added + "곳을 배송지에 넣었어요. 주문할 때 골라 주세요.", 3800);
+          }
         } catch (_) {}
       }
       if (window.__gateNeed) { cover(); drawPhone(); }
@@ -31818,7 +31778,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-23";
+      const APP_BUILD_VER = "20261230-24";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
