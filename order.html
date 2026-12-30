@@ -2735,6 +2735,17 @@
         if (!(r.json && r.json.ok)) throw rpcError(r, (r.json && r.json.error) || "약칭을 저장하지 못했어요");
         return r.json;
       }
+      // ⚠️ 주소 검수: 우편번호를 정확히 못 찾은 거래처 주소 목록 · 주소 저장
+      async function getAddrSuspects() {
+        const r = await rpc("admin_addr_suspects", { p_pw: adminPw() });
+        if (!(r.json && r.json.ok)) throw rpcError(r, "검수할 주소를 불러오지 못했어요");
+        return Array.isArray(r.json.rows) ? r.json.rows : [];
+      }
+      async function setClientAddr(code, addr, zip) {
+        const r = await rpc("admin_set_client_addr", { p_pw: adminPw(), p_code: String(code || ""), p_addr: String(addr || ""), p_zip: String(zip || "") });
+        if (!(r.json && r.json.ok)) throw rpcError(r, "주소를 저장하지 못했어요");
+        return r.json;
+      }
       async function deleteClient(code) {
         const pw = adminPw();
         if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
@@ -2830,6 +2841,8 @@
         setKV: setKV,
         getAddresses: getAddresses,
         setClientAlias: setClientAlias,
+        getAddrSuspects: getAddrSuspects,
+        setClientAddr: setClientAddr,
         getClientAddrsByPin: getClientAddrsByPin,
         getClientLinks: getClientLinks,
         setClientLinkBlocked: setClientLinkBlocked,
@@ -15497,6 +15510,103 @@
       if (!clientPhones(c).some(p => String(p).replace(/\D/g, "").length >= 8)) return "🟠 배송지 연결 안 됨 · 전화번호 없음";
       return "🟢 배송지 연결 가능";
     }
+    // ═════════ ⚠️ 주소 검수 — 장부 주소로 우편번호를 정확히 못 찾은 거래처를 보고 고칩니다 ═════════
+    const ADDR_SUS = { rows: null, loading: false, error: "", open: false, limit: 20, sug: {} };
+    async function loadAddrSuspects(force) {
+      if (ADDR_SUS.loading || (ADDR_SUS.rows && !force) || !adminUnlocked) return;
+      ADDR_SUS.loading = true; ADDR_SUS.error = "";
+      try { ADDR_SUS.rows = await FS.getAddrSuspects(); }
+      catch (e) { ADDR_SUS.error = (e && (e.userMessage || e.message)) || "불러오지 못했어요"; }
+      ADDR_SUS.loading = false;
+      drawAddrSuspects(); renderClientDbResults();
+    }
+    function addrSuspectOf(code) { return (ADDR_SUS.rows || []).find(x => String(x.c) === String(code)); }
+    function addrSuspectBoxHtml() {
+      return `<details class="card-box" id="addrSusFold" style="border-color:#fca5a5;"${ADDR_SUS.open ? " open" : ""}>
+        <summary id="addrSusHead" style="cursor:pointer;min-height:36px;padding:6px 0;box-sizing:border-box;font-size:15px;font-weight:900;color:#b91c1c;line-height:1.5;"></summary>
+        <div id="addrSusBody"></div></details>`;
+    }
+    function addrSusRowHtml(x) {
+      const code = escapeHtml(x.c), g = ADDR_SUS.sug[x.c], bad = x.kind === "addr";
+      const why = bad ? "⚠️ 이 주소로 우편번호를 찾지 못했어요" : `⚠️ 장부 우편번호 ${escapeHtml(x.z)} · 주소로 찾은 우편번호 ${escapeHtml(x.zip)}`;
+      const tip = !bad ? "" : (g === undefined ? "🔎 추천 주소 찾는 중…" : (g ? `추천: <b>${escapeHtml(g.addr)}</b> [${escapeHtml(g.zip)}] <button type="button" class="mini-btn" data-sus-use="${code}" style="padding:4px 9px;font-size:11.5px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">추천 넣기</button>` : "추천 주소 없음 · 직접 고쳐 주세요"));
+      return `<div data-sus-row="${code}" style="border:1.5px solid ${bad ? "#fca5a5" : "#fcd34d"};background:${bad ? "#fff7f7" : "#fffdf5"};border-radius:10px;padding:8px 9px;margin-top:7px;font-size:12px;line-height:1.5;word-break:keep-all;">
+        <b>[${code}] ${escapeHtml(x.l || x.n || "")}</b>
+        <div style="font-weight:800;color:${bad ? "#b91c1c" : "#92400e"};">${why}</div>
+        ${tip ? `<div data-sus-tip="${code}" style="color:#1e40af;">${tip}</div>` : ""}
+        <input type="text" data-sus-addr="${code}" value="${escapeHtml(x.a)}" autocomplete="off" style="width:100%;height:38px;box-sizing:border-box;margin-top:5px;padding:0 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;background:#fff;" />
+        <div style="display:flex;gap:5px;margin-top:5px;">
+          <input type="text" data-sus-zip="${code}" value="${escapeHtml(bad ? (x.z || "") : x.zip)}" placeholder="우편번호" inputmode="numeric" maxlength="5" autocomplete="off" style="flex:1 1 0;min-width:0;height:38px;box-sizing:border-box;padding:0 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;background:#fff;" />
+          <button type="button" class="mini-btn" data-sus-save="${code}" style="flex:0 0 auto;height:38px;padding:0 16px;background:#b91c1c;color:#fff;border-color:#b91c1c;font-weight:900;">✅ 확인 저장</button>
+        </div>
+      </div>`;
+    }
+    function drawAddrSuspects() {
+      const fold = document.getElementById("addrSusFold"), head = document.getElementById("addrSusHead"), body = document.getElementById("addrSusBody");
+      if (!fold || !head || !body) return;
+      const rows = ADDR_SUS.rows || [];
+      head.textContent = "⚠️ 주소 검수 " + (ADDR_SUS.error ? "· 불러오기 실패" : (ADDR_SUS.rows ? `(${rows.length}건)` : "· 불러오는 중…"));
+      fold.ontoggle = function () { ADDR_SUS.open = fold.open; if (fold.open) suggestAddrSuspects(); };
+      // 입력하던 값은 다시 그려도 그대로 둡니다
+      const typed = {};
+      body.querySelectorAll("[data-sus-row]").forEach(function (el) {
+        const c = el.getAttribute("data-sus-row"), i = el.querySelector("[data-sus-addr]"), z = el.querySelector("[data-sus-zip]");
+        if (i.value !== i.defaultValue || z.value !== z.defaultValue) typed[c] = [i.value, z.value];
+      });
+      if (ADDR_SUS.error) { body.innerHTML = `<div style="font-size:12.5px;color:#b91c1c;font-weight:800;">⚠️ ${escapeHtml(ADDR_SUS.error)}</div><button type="button" class="mini-btn" id="addrSusRetry" style="margin-top:6px;">다시 불러오기</button>`; document.getElementById("addrSusRetry").onclick = () => loadAddrSuspects(true); return; }
+      body.innerHTML = !rows.length ? `<div style="font-size:12.5px;color:#64748b;">검수할 주소가 없어요.</div>`
+        : `<div style="font-size:11.5px;color:#64748b;line-height:1.5;">주소를 고치고 [확인 저장]을 누르면 우편번호를 다시 찾아요. 주소가 맞는데 못 찾는 곳은 우편번호 5자리를 직접 넣고 저장하면 목록에서 빠져요.</div>`
+        + rows.slice(0, ADDR_SUS.limit).map(addrSusRowHtml).join("")
+        + (rows.length > ADDR_SUS.limit ? `<button type="button" class="mini-btn" id="addrSusMore" style="width:100%;margin-top:7px;padding:10px;font-weight:900;">더 보기 (${ADDR_SUS.limit}/${rows.length})</button>` : "");
+      body.querySelectorAll("[data-sus-row]").forEach(function (el) {
+        const c = el.getAttribute("data-sus-row"), i = el.querySelector("[data-sus-addr]"), z = el.querySelector("[data-sus-zip]"), btn = el.querySelector("[data-sus-save]"), use = el.querySelector("[data-sus-use]");
+        if (typed[c]) { i.value = typed[c][0]; z.value = typed[c][1]; }
+        btn.onclick = () => saveAddrSuspect(c, i.value, z.value, btn);
+        if (use) use.onclick = () => { const g = ADDR_SUS.sug[c]; i.value = g.addr; z.value = g.zip; };
+      });
+      const more = document.getElementById("addrSusMore");
+      if (more) more.onclick = () => { ADDR_SUS.limit += 20; drawAddrSuspects(); suggestAddrSuspects(); };
+    }
+    // 비슷한 주소를 찾아 추천만 합니다 (저장은 사람이 확인하고 누름)
+    async function suggestAddrSuspects() {
+      if (ADDR_SUS.busy) return;
+      ADDR_SUS.busy = true;
+      try {
+        for (let k = 0; k < Math.min(ADDR_SUS.limit, (ADDR_SUS.rows || []).length); k++) {
+          const x = ADDR_SUS.rows[k];
+          if (!x || x.kind !== "addr" || ADDR_SUS.sug[x.c] !== undefined) continue;
+          if (!ADDR_SUS.open || !document.getElementById("addrSusFold")) break;
+          let c = null;
+          try { c = await lookupZipCandidateForAddr(x.a, { noCache: true }); } catch (_) {}
+          let g = null;
+          if (c && c.zip && c.std) {
+            const m = String(x.a).match(/(?:로|길)\s*\d+(?:-\d+)?(?![0-9-]|번?길|[가나다라]길)(?:번지)?[\s,]*(.*)$/), rest = m ? m[1].trim() : "";
+            g = { addr: (c.std + (rest ? " " + rest : "")).trim(), zip: c.zip };
+          }
+          ADDR_SUS.sug[x.c] = g;
+          drawAddrSuspects();
+        }
+      } finally { ADDR_SUS.busy = false; }
+    }
+    async function saveAddrSuspect(code, addr, zip, btn) {
+      if (btn.disabled) return;
+      btn.disabled = true; btn.textContent = "저장 중";
+      try {
+        const r = await FS.setClientAddr(code, addr, String(zip || "").trim());
+        const c = CLIENT_DB.byCode[code];
+        if (c) { c.a = r.a; if (r.zip) c.z = r.zip; }
+        const x = addrSuspectOf(code);
+        if (r.zip) ADDR_SUS.rows = ADDR_SUS.rows.filter(y => y !== x);
+        else if (x) { x.a = r.a; delete ADDR_SUS.sug[code]; }
+        const el = document.querySelector('#addrSusBody [data-sus-row="' + CSS.escape(code) + '"]'); if (el) el.remove();
+        drawAddrSuspects(); renderClientDbResults();
+        if (!r.zip) suggestAddrSuspects();
+        showToast(r.zip ? "✅ 저장했어요 · 우편번호 " + r.zip : "주소는 저장했지만 우편번호를 아직 못 찾았어요. 우편번호를 직접 넣어 주세요.", 3000);
+      } catch (e) {
+        btn.disabled = false; btn.textContent = "✅ 확인 저장";
+        showToast((e && (e.userMessage || e.message)) || "주소를 저장하지 못했어요", 3000);
+      }
+    }
     async function saveClientAlias(code, input, btn) {
       if (btn.disabled) return;
       btn.disabled = true; btn.textContent = "저장 중";
@@ -15519,6 +15629,7 @@
         <div style="min-width:0;flex:1;font-size:12px;line-height:1.45;word-break:keep-all;">
           <b>[${escapeHtml(c.c || "")}] ${escapeHtml(disp)}</b>${sub ? `<br><span style="color:#475569;font-size:11px;">${escapeHtml(sub)}</span>` : ""}
           ${c.a ? `<div style="color:#64748b;font-size:11px;">${c.z ? "(" + escapeHtml(c.z) + ") " : ""}${escapeHtml(c.a)}</div>` : ""}
+          ${addrSuspectOf(c.c) ? `<div style="color:#b91c1c;font-size:11px;font-weight:900;">⚠️ 주소 확인 필요 · 위 [주소 검수]에서 고쳐 주세요</div>` : ""}
           ${phones.length ? `<div style="color:#0e7490;font-size:11px;">${escapeHtml(phones.join(", "))}</div>` : ""}
           <div style="display:flex;gap:5px;margin-top:5px;">
             <input type="text" data-client-alias="${escapeHtml(c.c || "")}" value="${escapeHtml(c.l || "")}" placeholder="약칭 입력" maxlength="100" autocomplete="off" enterkeyhint="done" style="flex:1;min-width:0;height:36px;box-sizing:border-box;padding:0 8px;border:1px solid #fbbf24;background:#fffdf5;border-radius:7px;font-size:13px;" />
@@ -18221,7 +18332,7 @@
       const ccDbHead = !CLIENT_DB.loaded
         ? (CLIENT_DB.loading ? "⏳ 불러오는 중…" : (CLIENT_DB.error ? "⚠️ " + escapeHtml(CLIENT_DB.error) : "⏳ 거래처 DB를 아직 불러오지 않았어요"))
         : `📄 <b>DB 거래처</b> ${CLIENT_DB.source === "cache" ? "(이 기기 캐시)" : "· Supabase"} · 메모리 ${CLIENT_DB.list.length.toLocaleString("ko-KR")}건`;
-      ccDbHtml = `
+      ccDbHtml = addrSuspectBoxHtml() + `
         <div class="card-box" style="border-color:#fcd34d;background:#fffbeb;">
           <h2 style="margin-top:0;color:#92400e;">📒 거래처 DB (${(CLIENT_DB.count || CLIENT_DB.list.length || 0).toLocaleString("ko-KR")}건)</h2>
           <div style="font-size:11.5px;color:#92400e;line-height:1.5;margin-bottom:8px;">${ccDbHead}</div>
@@ -20600,6 +20711,7 @@
       const ccDbSearchEl = document.getElementById("clientDbSearch");
       if (ccDbSearchEl) {
         ccDbSearchEl.oninput = function () { CLIENT_DB_Q = ccDbSearchEl.value; renderClientDbResults(); };
+        drawAddrSuspects(); loadAddrSuspects(); if (ADDR_SUS.open) suggestAddrSuspects();
         renderClientDbResults();
       }
       const ccDbReloadEl = document.getElementById("clientDbReload");
@@ -31933,7 +32045,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-33";
+      const APP_BUILD_VER = "20261230-34";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
