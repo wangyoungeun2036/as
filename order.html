@@ -25413,7 +25413,7 @@
       let pinTouched = false, busy = false, idleT = null, step = "phone";
       // 주문자 번호만 남아 있는 기존 손님은 그 번호를 미리 채워 둡니다
       let phoneVal = (function () { try { const d = String(localStorage.getItem("ord_orderer_phone") || "").replace(/\D/g, ""); return d.length >= 9 && d.length <= 11 ? d : ""; } catch (_) { return ""; } })();
-      let pinVal = phoneVal ? phoneVal.slice(-4) : "";
+      let pinVal = "", chkNo = 0, chkT = null, chkP = null;
       const $g = (id) => document.getElementById(id);
       const digits = (v) => String(v || "").replace(/\D/g, "");
       function resetIdle() { clearTimeout(idleT); if (step === "phone") idleT = setTimeout(function () { if (busy) resetIdle(); else leave(); }, IDLE_MS); }
@@ -25448,22 +25448,22 @@
           <form id="egForm" autocomplete="on">
             <div class="eg-in">
               <div style="flex:1 1 auto;min-width:0;"><label class="eg-l" for="egPhone">전화번호</label><input id="egPhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="13" placeholder="010-1234-5678" /></div>
-              <div style="flex:0 0 78px;"><label class="eg-l" for="egPin">PIN 4자리</label><input id="egPin" type="tel" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="자동" /></div>
+              <div style="flex:0 0 78px;"><label class="eg-l" for="egPin">PIN 4자리</label><input id="egPin" type="tel" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="4자리" /></div>
             </div>
-            <div class="eg-hint">PIN은 뒷자리 4자리 · 바꿀 수 있어요</div>
+            <div class="eg-hint" id="egHint" aria-live="polite"></div>
             <div class="eg-err" id="egErr" role="alert"></div>
             <button type="button" id="egForgot" style="display:none;width:100%;margin-top:6px;">PIN 모름 · 상품 먼저 보기</button>
             <div class="eg-row"><button type="button" id="egExit" style="flex:1;">나가기</button><button type="submit" class="eg-main" id="egOk" style="flex:2;">확인</button></div>
           </form></div>`;
         const ph = $g("egPhone"), pin = $g("egPin");
-        if (phoneVal) { ph.value = formatAuthPhone(phoneVal); pin.value = pinVal; }
+        pinTouched = false; pinVal = "";
+        if (phoneVal) ph.value = formatAuthPhone(phoneVal);
+        checkPhone();
         ph.oninput = function () {
           const d = digits(ph.value).slice(0, 11);
           const atEnd = ph.selectionStart === ph.value.length;
           if (atEnd) ph.value = d.length === 11 ? formatAuthPhone(d) : d;
-          if (d !== phoneVal) err("");
-          phoneVal = d;
-          if (!pinTouched) { pin.value = d.length >= 9 ? d.slice(-4) : ""; pinVal = pin.value; }
+          if (d !== phoneVal) { err(""); phoneVal = d; checkPhone(); }
           resetIdle();
         };
         pin.oninput = function () { pin.value = digits(pin.value).slice(0, 4); pinVal = pin.value; pinTouched = pinVal !== ""; resetIdle(); };
@@ -25477,11 +25477,34 @@
         resetIdle();
         setTimeout(function () { try { ph.focus(); } catch (_) {} }, 200);
       }
+      // PIN 칸: 처음 쓰는 번호만 뒷자리 4자리를 채우고, 이미 등록된 번호는 비워 두고 본인이 정한 PIN을 받습니다
+      function checkPhone() {
+        const no = ++chkNo, d = phoneVal;
+        clearTimeout(chkT); chkP = null;
+        const hint = function (t) { const h = $g("egHint"); if (h) h.textContent = t; };
+        const put = function (v, holder) { const e = $g("egPin"); if (!e) return; e.placeholder = holder; if (!pinTouched) { e.value = v; pinVal = v; } };
+        put("", "4자리"); hint("처음이면 PIN이 자동으로 들어가요");
+        if (d.length < 9) return;
+        const run = async function () {
+          hint("번호 확인 중...");
+          let r = null;
+          try { r = await Promise.race([FS.getAddresses(normPhone(d), ""), new Promise(function (ok) { setTimeout(function () { ok(null); }, 6000); })]); } catch (_) { r = null; }
+          if (no !== chkNo) return;
+          if (r && r.ok === false) {
+            put("", "내 PIN"); hint("등록된 번호예요 · 정하신 PIN을 넣어 주세요");
+            const f = $g("egForgot"), e = $g("egPin"); if (f) f.style.display = "block";
+            if (e && !e.value && document.activeElement === $g("egPhone")) { try { e.focus(); } catch (_) {} }
+          } else { put(d.slice(-4), "4자리"); hint("PIN은 뒷자리 4자리 · 바꿀 수 있어요"); }
+        };
+        if (d.length === 11) chkP = run();
+        else chkP = new Promise(function (ok) { chkT = setTimeout(function () { run().then(ok); }, 700); });
+      }
       async function submit() {
         if (busy) return;
+        if (chkP && !$g("egPin").value) { const w = chkP; await Promise.race([w, new Promise(function (ok) { setTimeout(ok, 7000); })]); if (busy || !$g("egPin")) return; }
         const d = digits($g("egPhone").value), k = digits($g("egPin").value);
         if (!/^0?1\d{8,9}$/.test(d) && !/^0[2-9]\d{7,9}$/.test(d)) { err("전화번호를 정확히 넣어 주세요."); $g("egPhone").focus(); return; }
-        if (k.length !== 4) { err("PIN 4자리를 넣어 주세요."); $g("egPin").focus(); return; }
+        if (k.length !== 4) { err("PIN 4자리를 넣어 주세요.", $g("egForgot").style.display === "block"); $g("egPin").focus(); return; }
         phoneVal = d; pinVal = k; busy = true; err("");
         const ok = $g("egOk"); ok.disabled = true; ok.textContent = "확인 중...";
         const p = normPhone(d);
@@ -25496,7 +25519,7 @@
           if (r.ok === false) {
             pinTouched = true; pinVal = ""; $g("egPin").value = "";
             const m = String(r.error || "");
-            err(/잠겼/.test(m) ? m : "이미 등록된 번호예요. 전에 정하신 PIN 4자리를 넣어 주세요.", true);
+            err(/잠겼/.test(m) ? m : "PIN이 맞지 않아요. 전에 정하신 PIN 4자리를 넣어 주세요.", true);
             $g("egPin").focus(); return;
           }
           const mine = Array.isArray(r.addrs) ? r.addrs : [];
@@ -31452,7 +31475,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-9";
+      const APP_BUILD_VER = "20261230-10";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
