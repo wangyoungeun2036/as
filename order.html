@@ -24354,7 +24354,7 @@
       }
       const upBtn = document.getElementById("upcomingCatTabBtn");
       if (upBtn) {
-        upBtn.style.display = "none";  // 2026-12-29 입고예정 버튼 없앰
+        upBtn.style.display = adminUnlocked ? "" : "none";
       }
       // 🗓️ 손님 화면에도 공개 ord_rsv_pub_list.items 가 1개 이상이면 '시장조사' 탭을 보여 줍니다 (0개면 숨김)
       const pubRsvItems = (typeof readReservePublicList === "function") ? readReservePublicList().items : [];
@@ -24372,7 +24372,7 @@
       if (catRow2) {
         catRow2.style.display = (adminUnlocked || guestMarketOpen) ? "flex" : "none";
       }
-      if (activeProdCategory === "입고예정" || !adminUnlocked && (activeProdCategory === "부품" || (activeProdCategory === "예약방" && !guestMarketOpen))) {
+      if (!adminUnlocked && (activeProdCategory === "입고예정" || activeProdCategory === "부품" || (activeProdCategory === "예약방" && !guestMarketOpen))) {
         activeProdCategory = "전체";
         try { sessionStorage.setItem("ord_prod_cat", "전체"); } catch (_) {}
         if (typeof renderOrderTab === "function") renderOrderTab();
@@ -30937,7 +30937,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261229-22";
+      const APP_BUILD_VER = "20261230-1";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
