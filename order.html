@@ -8667,6 +8667,8 @@
     }
 
     // 변환 전(인식대기) 임시 상품인지 — 화면에는 보이지만 주문은 받지 않습니다
+    // 📦 20261230-3: 입고예정은 관리자·손님 모두 주문할 수 없습니다 (입고되어 판매 분류로 바뀌면 주문 가능)
+    function isNoOrderProd(p) { return isPendingProd(p) || isUpcomingProd(p); }
     function isPendingProd(p) {
       if (!p) return false;
       if (String(p.code || "").trim() === "인식대기") return true;
@@ -10790,7 +10792,8 @@
           const isSoldOut = isProdSoldOut(p);
           const isPending = isPendingProd(p);
           const isPriceInquiry = !(Number(p.price) > 0);
-          const noOrder = isSoldOut || isPending || isPriceInquiry;
+          const isUpcomingNow = isUpcomingProd(p);
+          const noOrder = isSoldOut || isPending || isPriceInquiry || isUpcomingNow;
           if (noOrder && cart[p.id]) delete cart[p.id];
           const isPicked = !noOrder && (Number(cart[p.id] || 0) > 0);
           const specStr = (p.spec && String(p.spec).trim()) ? String(p.spec).trim() : "";
@@ -10929,6 +10932,7 @@
                 ` : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:13px;">등록된 사진이 없어요</div>`}
                 ${isSoldOut ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;"><span style="background:rgba(220,38,38,0.92);color:#fff;font-size:20px;font-weight:900;padding:6px 16px;border-radius:10px;">품절</span></div>` : ''}
                 ${isPending ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;"><span style="background:rgba(15,23,42,0.85);color:#fff;font-size:13px;font-weight:900;padding:8px 12px;border-radius:10px;text-align:center;">⏳ 변환 대기중 · 주문 불가</span></div>` : ''}
+              ${isUpcomingNow ? `<span style="position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:5;pointer-events:none;background:#7c3aed;color:#fff;font-size:11.5px;font-weight:900;padding:5px 10px;border-radius:999px;white-space:nowrap;">입고 후 주문</span>` : ''}
                 ${q > 0 ? `<div style="position:absolute;right:10px;bottom:10px;z-index:6;pointer-events:none;background:#2563eb;color:#fff;border:1.5px solid #bfdbfe;border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:900;box-shadow:0 4px 12px rgba(37,99,235,0.45);${_tapInfo ? 'animation:qtyPopBadge 0.28s ease-out;' : ''}">🛒 ${q}개 담김${_tapInfo && _tapInfo.delta > 0 ? ` (+${_tapInfo.delta})` : ''}</div>` : ''}
               </div>
               <div style="padding:8px 12px;background:#fff;border-top:1px solid #e2e8f0;display:flex;flex-direction:column;gap:3px;">
@@ -10966,6 +10970,7 @@
               ` : `<div class="prod-img" style="position:absolute;inset:0;width:100%;height:100%;flex:0 0 auto;"></div>`}
               ${isSoldOut ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;"><span style="background:rgba(220,38,38,0.92);color:#fff;font-size:16px;font-weight:900;padding:4px 12px;border-radius:9px;letter-spacing:1px;box-shadow:0 4px 12px rgba(0,0,0,0.25);">품절</span></div>` : ''}
               ${isPending ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;"><span style="background:rgba(15,23,42,0.8);color:#fff;font-size:11px;font-weight:900;padding:5px 6px;border-radius:9px;letter-spacing:-0.02em;text-align:center;line-height:1.3;">⏳ 변환 대기중<br>주문 불가</span></div>` : ''}
+              ${isUpcomingNow ? `<span style="position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:5;pointer-events:none;background:#7c3aed;color:#fff;font-size:11.5px;font-weight:900;padding:5px 10px;border-radius:999px;white-space:nowrap;">입고 후 주문</span>` : ''}
             </div>
             <button type="button" class="zoom-open-btn" data-zprod-id="${escapeHtml(p.id)}" data-zsrc="${prodImgs[0] || ''}" data-ztitle="${escapeHtml(p.title)}" ${prodImgs.length ? '' : 'disabled'} style="width:100%;padding:3px 0;font-size:10.5px;">🔍 크게보기${hasMultiImgs ? ` (${prodImgs.length}장)` : ''}</button>
             </div>
@@ -11449,7 +11454,7 @@
           e.stopPropagation();
           const pid = btn.getAttribute("data-grid-pick-id");
           const prod = getMergedProducts().find(x => String(x.id) === String(pid));
-          if (!prod || (isAdminOnlyProd(prod) && (!adminUnlocked || isReserveProd(prod))) || isProdSoldOut(prod) || isPendingProd(prod) || !(Number(prod.price) > 0)) return;
+          if (!prod || (isAdminOnlyProd(prod) && (!adminUnlocked || isReserveProd(prod))) || isProdSoldOut(prod) || isNoOrderProd(prod) || !(Number(prod.price) > 0)) return;
           const cur = cart[prod.id] || 0;
           if (cur > 0) {
             delete cart[prod.id];
@@ -12004,6 +12009,7 @@
           const delta = Number(btn.getAttribute("data-delta"));
           const prod = getMergedProducts().find(x => x.id === id);
           if (prod && isAdminOnlyProd(prod) && (!adminUnlocked || isReserveProd(prod))) return;
+          if (isUpcomingProd(prod)) { delete cart[id]; showToast("📦 입고예정 상품이에요 · 입고되면 주문할 수 있어요"); return; }
           if (isPendingProd(prod)) { showToast("변환 대기중인 상품이에요 · 정식 등록되면 주문할 수 있어요"); return; }
           if (!prod || !(Number(prod.price) > 0)) { showToast("가격 문의 상품은 주문할 수 없어요."); return; }
           const hasStockLimit = prod && (prod.stock !== null && prod.stock !== undefined && prod.stock !== "");
@@ -22352,7 +22358,7 @@
 
     function renderOrderModalBody() {
       const prods = getMergedProducts();
-      const picked = prods.filter(p => (cart[p.id] || 0) > 0 && !isPendingProd(p));
+      const picked = prods.filter(p => (cart[p.id] || 0) > 0 && !isNoOrderProd(p));
       const addrs = loadAddrs();
       let selId = getSelectedAddrId();
       if (!addrs.some(a => a.id === selId) && addrs.length) {
@@ -22532,7 +22538,7 @@
           const rawRank = localStorage.getItem("ord_sales_rank");
           if (rawRank) rankMap = JSON.parse(rawRank) || {};
         } catch (_) {}
-        const eligible = prods.filter(p => !(cart[p.id] > 0) && !isProdSoldOut(p) && !isPendingProd(p) && !isAdminOnlyProd(p) && p.price > 0);
+        const eligible = prods.filter(p => !(cart[p.id] > 0) && !isProdSoldOut(p) && !isNoOrderProd(p) && !isAdminOnlyProd(p) && p.price > 0);
         const withScore = eligible.map(p => ({
           p: p,
           sales: Math.max(Number(rankMap[p.id] || 0), Number(rankMap[p.code] || 0)),
@@ -23281,15 +23287,15 @@
       }
       const prods = getMergedProducts();
       // 변환 전(인식대기) 상품은 장바구니에서 빼고 주문을 막습니다
-      const pendingPicked = prods.filter(p => (cart[p.id] || 0) > 0 && isPendingProd(p));
+      const pendingPicked = prods.filter(p => (cart[p.id] || 0) > 0 && isNoOrderProd(p));
       if (pendingPicked.length) {
         pendingPicked.forEach(p => { delete cart[p.id]; });
-        showToast("변환 대기중인 상품은 주문할 수 없어요 · 정식 등록되면 다시 담아 주세요");
+        showToast("입고예정·변환 대기 상품은 주문할 수 없어서 장바구니에서 뺐어요");
         render();
       }
-      const picked = prods.filter(p => (cart[p.id] || 0) > 0 && !isPendingProd(p));
+      const picked = prods.filter(p => (cart[p.id] || 0) > 0 && !isNoOrderProd(p));
       if (!picked.length) {
-        showToast(pendingPicked.length ? "변환 대기중인 상품은 주문할 수 없어요" : "먼저 주문할 상품을 담아 주세요.");
+        showToast(pendingPicked.length ? "입고예정·변환 대기 상품은 주문할 수 없어요" : "먼저 주문할 상품을 담아 주세요.");
         return;
       }
       openOrderModalNow();
@@ -23636,11 +23642,11 @@
 
     document.getElementById("submitOrderBtn").onclick = async () => {
       const prods = getMergedProducts();
-      if (prods.some(p => (cart[p.id] || 0) > 0 && isPendingProd(p))) {
-        showToast("변환 대기중인 상품은 주문할 수 없어요 · 정식 등록된 뒤 다시 시도해 주세요");
+      if (prods.some(p => (cart[p.id] || 0) > 0 && isNoOrderProd(p))) {
+        showToast("입고예정·변환 대기 상품은 주문할 수 없어요 · 장바구니에서 빼고 다시 시도해 주세요");
         return;
       }
-      const picked = prods.filter(p => (cart[p.id] || 0) > 0 && !isPendingProd(p));
+      const picked = prods.filter(p => (cart[p.id] || 0) > 0 && !isNoOrderProd(p));
       if (_guestOrderStep === 1) {
         if (!picked.length) {
           showToast("장바구니가 비었어요 · 먼저 상품을 골라 주세요.");
@@ -25924,6 +25930,7 @@
         if (!voPendingItem || !voPendingItem.p) return;
         const pid = voPendingItem.p.id;
         const qAdd = voPendingItem.qty;
+        if (isNoOrderProd(voPendingItem.p)) { showToast("📦 입고예정 상품은 주문할 수 없어요"); return; }
         const pTitle = voPendingItem.p.title || voPendingItem.p.name || "";
         cart[pid] = (cart[pid] || 0) + qAdd;
         if (typeof updateCartBar === "function") updateCartBar();
@@ -26070,6 +26077,7 @@
           btn.onclick = () => {
             const pid = btn.getAttribute("data-vo-add");
             const qAdd = parseInt(btn.getAttribute("data-vo-qty") || "1", 10) || 1;
+            if (isNoOrderProd(getMergedProducts().find(x => String(x.id) === String(pid)))) { showToast("📦 입고예정 상품은 주문할 수 없어요"); return; }
             cart[pid] = (cart[pid] || 0) + qAdd;
             if (typeof updateCartBar === "function") updateCartBar();
             if (typeof renderOrderTab === "function") renderOrderTab();
@@ -31107,7 +31115,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-2";
+      const APP_BUILD_VER = "20261230-3";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
