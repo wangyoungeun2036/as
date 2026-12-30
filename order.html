@@ -91,6 +91,10 @@
     html.admin-mode, body.admin-mode, body.admin-mode #appScrollWrap { background: #fef3c7; }
     body.admin-mode #appScrollWrap { padding-bottom: calc(300px + env(safe-area-inset-bottom)); }
     body.admin-mode .tabs { background: #fffbeb; }
+    /* 🔗 관리자만: 제목 아래 '배송지 최대…' 자리에 메인페이지 링크 복사 버튼 */
+    #adminCopyMainLinkBtn { display: none; margin-top: 3px; padding: 4px 9px; border-radius: 999px; border: 1.5px solid #86efac; background: #dcfce7; color: #166534; font-size: 11px; font-weight: 900; line-height: 1.2; white-space: nowrap; cursor: pointer; }
+    body.admin-mode #adminCopyMainLinkBtn { display: inline-block; }
+    body.admin-mode .topbar .sub { display: none; }
     body.admin-mode .tab-btn.active { background: #fef9c3; }
     .topbar {
       position: sticky;
@@ -1078,6 +1082,7 @@
     <div>
       <h1>🛒 상품 주문서</h1>
       <div class="sub">배송지 최대 15개 저장</div>
+      <button type="button" id="adminCopyMainLinkBtn" title="손님에게 보낼 메인페이지 주소를 복사합니다">🔗 링크 복사</button>
     </div>
     <div class="topbar-actions" style="gap:4px;">
       <button type="button" onclick="this.innerHTML='⏳'; this.disabled=true; try{sessionStorage.setItem('ord_force_sync','1');}catch(_){} setTimeout(function(){location.reload();}, 60);" style="padding:5px 8px;border-radius:999px;border:1.5px solid #eab308;background:#facc15;color:#111827;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap;">↻ 새로고침</button>
@@ -24628,6 +24633,32 @@
       } catch (_) {}
     }
     window.applyAdminBackdrop = applyAdminBackdrop;
+    (function initAdminCopyMainLink() {
+      const btn = document.getElementById("adminCopyMainLinkBtn");
+      if (!btn) return;
+      const link = "https://wangyoungeun2036.github.io/as/order.html";
+      const done = () => showToast("🔗 메인페이지 링크를 복사했어요 · 카톡에 붙여넣기 하세요", 2200);
+      const fallback = () => {
+        let ok = false;
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = link;
+          ta.setAttribute("readonly", "");
+          ta.style.cssText = "position:fixed;left:-9999px;top:0;";
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          ok = document.execCommand("copy");
+          ta.remove();
+        } catch (_) {}
+        if (ok) done(); else showToast("🔗 " + link, 4000);
+      };
+      btn.onclick = () => {
+        if (!adminUnlocked) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done).catch(fallback);
+        else fallback();
+      };
+    })();
 
     function render() {
       applyAdminBackdrop();
@@ -31686,7 +31717,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-20";
+      const APP_BUILD_VER = "20261230-21";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
