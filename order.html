@@ -9399,6 +9399,90 @@
     }
 
     // 바코드에 넣을 실제 값 (상품코드 + 선택적으로 엔터)
+    // 📱 상품코드 QR (외부 라이브러리 없이 직접 그림 · 오류복원 M · 42바이트까지) — 매장 스캐너가 상품코드 글자를 그대로 읽습니다
+    function qrMatrix(text) {
+      const bytes = Array.from(new TextEncoder().encode(String(text)));
+      const V = [[16, 10], [28, 16], [44, 26]].findIndex(c => bytes.length <= c[0] - 2);
+      if (!bytes.length || V < 0) return null;
+      const nData = [16, 28, 44][V], nEc = [10, 16, 26][V], N = 21 + V * 4;
+      let bits = "0100" + bytes.length.toString(2).padStart(8, "0") + bytes.map(x => x.toString(2).padStart(8, "0")).join("");
+      bits += "0".repeat(Math.min(4, nData * 8 - bits.length));
+      while (bits.length % 8) bits += "0";
+      const data = bits.match(/.{8}/g).map(x => parseInt(x, 2));
+      for (let i = 0; data.length < nData; i++) data.push(i % 2 ? 17 : 236);
+      // 오류복원 부호 (GF256)
+      const mul = (x, y) => { let r = 0; for (let i = 7; i >= 0; i--) { r = (r << 1) ^ ((r >>> 7) * 0x11d); r ^= ((y >>> i) & 1) * x; } return r & 255; };
+      let gen = [1], root = 1;
+      for (let i = 0; i < nEc; i++) {
+        const g2 = gen.concat(0);
+        gen.forEach((c, j) => { g2[j + 1] ^= mul(c, root); });
+        gen = g2; root = mul(root, 2);
+      }
+      const ec = new Array(nEc).fill(0);
+      data.forEach(d => { const f = d ^ ec.shift(); ec.push(0); for (let j = 0; j < nEc; j++) ec[j] ^= mul(gen[j + 1], f); });
+      const all = data.concat(ec);
+      const M = Array.from({ length: N }, () => new Array(N).fill(0)), F = M.map(r => r.slice());
+      const set = (r, c, val) => { if (r >= 0 && c >= 0 && r < N && c < N) { M[r][c] = val ? 1 : 0; F[r][c] = 1; } };
+      for (let i = 0; i < N; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+      [[3, 3], [3, N - 4], [N - 4, 3]].forEach(([cr, cc]) => {
+        for (let r = -4; r <= 4; r++) for (let c = -4; c <= 4; c++) { const d = Math.max(Math.abs(r), Math.abs(c)); set(cr + r, cc + c, d !== 2 && d !== 4); }
+      });
+      if (V > 0) for (let r = -2; r <= 2; r++) for (let c = -2; c <= 2; c++) set(N - 7 + r, N - 7 + c, Math.max(Math.abs(r), Math.abs(c)) !== 1);
+      let rem = 0;                                         // 형식 정보: 복원 M(00) + 무늬 0(000)
+      for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+      const fmt = rem ^ 0x5412, fb = i => (fmt >>> i) & 1;
+      for (let i = 0; i <= 5; i++) set(i, 8, fb(i));
+      set(7, 8, fb(6)); set(8, 8, fb(7)); set(8, 7, fb(8));
+      for (let i = 9; i < 15; i++) set(8, 14 - i, fb(i));
+      for (let i = 0; i < 8; i++) set(8, N - 1 - i, fb(i));
+      for (let i = 8; i < 15; i++) set(N - 15 + i, 8, fb(i));
+      set(N - 8, 8, 1);
+      let k = 0;
+      for (let right = N - 1; right >= 1; right -= 2) {
+        if (right === 6) right = 5;
+        for (let vert = 0; vert < N; vert++) for (let j = 0; j < 2; j++) {
+          const c = right - j, r = ((right + 1) & 2) === 0 ? N - 1 - vert : vert;
+          if (F[r][c]) continue;
+          const bit = k < all.length * 8 ? (all[k >>> 3] >>> (7 - (k & 7))) & 1 : 0;
+          k++;
+          M[r][c] = bit ^ ((r + c) % 2 === 0 ? 1 : 0);
+        }
+      }
+      return M;
+    }
+    function qrSvg(text, px) {
+      const M = qrMatrix(text);
+      if (!M) return "";
+      const q = 4, W = M.length + q * 2;
+      let d = "";
+      M.forEach((row, r) => { for (let c = 0; c < row.length; c++) { if (!row[c]) continue; let w = 1; while (row[c + w]) w++; d += `M${c + q} ${r + q}h${w}v1h-${w}z`; c += w; } });
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${W}" width="${px}" height="${px}" shape-rendering="crispEdges" style="display:block;"><path fill="#fff" d="M0 0h${W}v${W}H0z"/><path fill="#000" d="${d}"/></svg>`;
+    }
+    // 누르면 화면 가득 크게 — 매장에서 스캐너에 보여 주기 좋게 흰 바탕
+    function openProdQr(code, title) {
+      const old = document.getElementById("prodQrBig");
+      if (old) old.remove();
+      const el = document.createElement("div");
+      el.id = "prodQrBig";
+      el.setAttribute("role", "dialog");
+      el.setAttribute("aria-label", "상품코드 QR");
+      el.style.cssText = "position:fixed;inset:0;z-index:99990;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;cursor:pointer;";
+      const px = Math.min(360, Math.floor(Math.min(window.innerWidth - 32, window.innerHeight - 190)));
+      el.innerHTML = `${qrSvg(code, px)}<div style="font-size:30px;font-weight:900;color:#0f172a;letter-spacing:1px;">${escapeHtml(code)}</div><div style="font-size:14px;font-weight:700;color:#475569;">${escapeHtml(title || "")}</div><div style="margin-top:6px;padding:11px 30px;border-radius:999px;background:#0f172a;color:#fff;font-size:14.5px;font-weight:900;">닫기</div>`;
+      document.body.appendChild(el);
+      let layer = null;
+      const close = () => { el.remove(); };
+      if (typeof window.__ordNavPush === "function") layer = window.__ordNavPush({ kind: "prodQr", close: () => { layer = null; close(); } });
+      el.onclick = (e) => { e.stopPropagation(); const l = layer; layer = null; close(); if (l && typeof window.__ordNavConsume === "function") window.__ordNavConsume(l); };
+    }
+    document.addEventListener("click", (e) => {
+      const b = e.target && e.target.closest ? e.target.closest("[data-prod-qr]") : null;
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openProdQr(b.getAttribute("data-prod-qr"), b.getAttribute("data-prod-qr-title"));
+    }, true);
+
     function barcodeValueOf(code) {
       var s = String(code == null ? "" : code).trim();
       if (!s) return "";
@@ -11144,6 +11228,7 @@
             html += `
             <div style="position:relative;border-radius:20px;overflow:hidden;background:#fff;border:1.5px solid ${isPicked ? '#3b82f6' : '#cbd5e1'};box-shadow:0 12px 28px rgba(15,23,42,0.16);">
               <div class="prod-img-wrap" data-slider-prod="${escapeHtml(p.id)}" style="position:relative;width:100%;height:42vh;min-height:240px;max-height:375px;aspect-ratio:auto;border-radius:0;background:#0f172a;">
+                ${p.code && qrMatrix(p.code) ? `<button type="button" data-prod-qr="${escapeHtml(p.code)}" data-prod-qr-title="${escapeHtml(displayTitle)}" aria-label="상품코드 QR 크게 보기" title="누르면 크게 보여요" style="position:absolute;left:10px;top:10px;z-index:7;padding:0;border:0;border-radius:9px;overflow:hidden;background:#fff;box-shadow:0 3px 10px rgba(0,0,0,0.35);cursor:pointer;-webkit-tap-highlight-color:transparent;">${qrSvg(p.code, 84)}</button>` : ""}
                 ${prodImgs.length ? `
                   <div class="prod-img-track" data-track-prod="${escapeHtml(p.id)}" data-real-count="${prodImgs.length}" style="height:100%;">
                     ${(hasMultiImgs ? prodImgs.concat([prodImgs[0]]) : prodImgs).map((src, sIdx) => `
@@ -31778,7 +31863,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-24";
+      const APP_BUILD_VER = "20261230-25";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
