@@ -16657,9 +16657,10 @@
       const rows = loadBizCertRows();
       const shown = rows.filter(r => !r.hidden);
       const hiddenRows = rows.filter(r => r.hidden);
+      const waitN = shown.filter(r => (r.img || !r.drive_url) && !(loadBizOcr(r.id) || {}).confirmed).length;   // 접어 둬도 확인할 것이 보이게
       let html = `
-        <div class="card-box">
-          <h2 style="margin-bottom:6px;">📄 등록된 사업자등록증 (총 ${shown.length}건)</h2>
+        <details class="card-box" id="bizCertFold"${window.__bizCertOpen ? " open" : ""} ontoggle="window.__bizCertOpen=this.open">
+          <summary style="cursor:pointer;min-height:36px;padding:6px 0;box-sizing:border-box;font-size:15px;font-weight:900;color:#0f172a;line-height:1.5;">📄 등록된 사업자등록증 (${shown.length}건)${ADDR_BOOK.error ? ` <span style="color:#b91c1c;">⚠️ 불러오기 실패</span>` : (waitN ? ` <span style="color:#c2410c;font-size:12.5px;">검수전 ${waitN}건</span>` : "")}</summary>
           <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:8px;">손님이 <b>📄 사업자등록증</b> 탭에서 올린 사업자등록증입니다 · <b style="color:#1d4ed8;">등록자 전화번호</b>를 함께 보여 드려요${ADDR_BOOK.at ? ` · ${escapeHtml(ADDR_BOOK.at)} 기준` : ""}</div>
           <button type="button" class="mini-btn" id="bizCertReloadBtn" style="width:100%;margin-bottom:9px;padding:9px;background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;font-weight:900;">${ADDR_BOOK.loading ? "⏳ 불러오는 중..." : "🔄 새로고침"}</button>
       `;
@@ -16725,7 +16726,7 @@
           <button type="button" id="bizCertRestoreAllBtn" style="width:100%;margin-top:6px;padding:7px;border:1px solid #93c5fd;border-radius:8px;background:#fff;color:#1d4ed8;font-size:12px;font-weight:900;cursor:pointer;">↩️ 전체 되살리기</button>
         </div>`;
       }
-      html += `</div>`;
+      html += `</details>`;
       // 📒 거래처 DB(검색 · 신규 추가 · 캡처 인식)는 장부·송장에서 이 탭으로 옮겼습니다
       if (extraHtml) html += extraHtml;
       return html;
@@ -17550,7 +17551,7 @@
         { key: "ledger", label: "📥 장부·송장" },
         { key: "trash", label: `🗑️ 삭제 복구 (${deletedRows.length})` },
         { key: "addrbook", label: "📍 등록 주소" },
-        { key: "bizcert", label: "📄 사업자등록증" },
+        { key: "bizcert", label: "🏢 거래처" },
         { key: "visitors", label: "👁️ 방문자 조회" },
         { key: "settings", label: "⚙️ 셋팅" }
       ];
@@ -31917,7 +31918,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-30";
+      const APP_BUILD_VER = "20261230-31";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
