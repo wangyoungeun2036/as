@@ -423,6 +423,11 @@
       border-color: #38bdf8;
       font-weight: 900;
     }
+    /* 📍 지금 보고 있는 특별 분류(부품·입고예정·시장조사)는 진한 색 + 노란 테두리 */
+    #prodCatTabsRow2 .cat-tab-btn.active { color: #fff !important; border-color: #fff !important; box-shadow: 0 0 0 2px #facc15; margin: 0 2px; }
+    #partCatTabBtn.active { background: #0369a1 !important; }
+    #upcomingCatTabBtn.active { background: #7e22ce !important; }
+    #reserveCatTabBtn.active { background: #b45309 !important; }
     /* 📂 관리자 상품 올리기 — 카테고리 분류 필터 바 (390px 2줄 균등 배치 · 잘림 없음) */
     .admin-pcat-bar {
       display: flex;
@@ -10971,6 +10976,14 @@
       if (isReserveTab) {
         html += `<div id="rsvAdminSearchEmpty" style="display:none;grid-column:1 / -1;padding:22px 12px;text-align:center;font-size:13px;font-weight:800;color:#64748b;background:#fffbeb;border:1px dashed #fcd34d;border-radius:12px;line-height:1.6;">검색 조건에 맞는 상품이 없어요.<br><button type="button" id="rsvAdminSearchEmptyClear" style="margin-top:8px;padding:6px 14px;border-radius:999px;border:1.5px solid #f59e0b;background:#fff;color:#92400e;font-size:12px;font-weight:900;cursor:pointer;">검색어 지우기</button></div>`;
       }
+      // 📭 고른 분류에 상품이 하나도 없으면 빈 화면 대신 지금 위치와 돌아가는 버튼을 보여 줍니다
+      if (!isReserveTab && !focusedProd && !qTrim && matchedProds.length === 0) {
+        html += `<div id="prodCatEmpty" style="grid-column:1 / -1;padding:30px 14px;text-align:center;background:#fff;border:1.5px dashed #94a3b8;border-radius:14px;">
+          <div style="font-size:15px;font-weight:900;color:#0f172a;">📍 지금 [${escapeHtml(activeProdCategory)}] 을 보고 있어요</div>
+          <div style="margin-top:5px;font-size:13px;font-weight:700;color:#64748b;">여기에는 상품이 없어요.</div>
+          ${activeProdCategory === "전체" ? "" : `<button type="button" data-show-all-prods="1" style="margin-top:12px;padding:10px 18px;border-radius:999px;border:0;background:#1d4ed8;color:#fff;font-size:13.5px;font-weight:900;cursor:pointer;">🛒 전체 상품 보기</button>`}
+        </div>`;
+      }
       renderProds.forEach((p, prodIdx) => {
         const q = cart[p.id] || 0;
         const step = p.stepQty || 1;
@@ -11099,6 +11112,7 @@
                 const st = !hasStockLimit ? ["재고 무제한", "#475569"] : [`재고 ${stockNum.toLocaleString("ko-KR")}`, stockNum <= 0 ? "#dc2626" : (stockNum < gridMinQty ? "#c2410c" : "#15803d")];
                 return `<span data-grid-stock="${escapeHtml(p.id)}" style="position:absolute;right:4px;top:${_catLbl ? 23 : 4}px;z-index:3;background:${st[1]};color:#fff;font-size:10px;font-weight:900;padding:1.5px 6px;border-radius:999px;line-height:1.25;letter-spacing:-0.03em;box-shadow:0 1px 4px rgba(0,0,0,0.25);pointer-events:none;white-space:nowrap;">${st[0]}</span>`;
               })() : ""}
+              ${(adminUnlocked && p.code) ? `<span data-grid-code="${escapeHtml(p.id)}" title="상품코드" style="position:absolute;left:4px;bottom:24px;z-index:3;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis;background:#fffbeb;color:#1e40af;border:1px solid #f59e0b;font-size:10px;font-weight:900;padding:1px 5px;border-radius:6px;line-height:1.25;letter-spacing:-0.03em;box-shadow:0 1px 4px rgba(0,0,0,0.18);pointer-events:none;white-space:nowrap;">${escapeHtml(p.code)}</span>` : ""}
               ${!noOrder ? `<button type="button" data-grid-pick-id="${escapeHtml(p.id)}" aria-label="최소수량 선택" style="position:absolute;top:0;left:0;z-index:4;width:32px;height:32px;padding:4px 0 0 4px;border:0;background:transparent;display:flex;align-items:flex-start;justify-content:flex-start;cursor:pointer;-webkit-tap-highlight-color:transparent;"><span style="width:21px;height:21px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;line-height:1;box-shadow:0 1px 4px rgba(15,23,42,0.28);${isPicked ? 'background:#475569;color:#fff;border:1.5px solid #cbd5e1;' : 'background:rgba(255,255,255,0.88);color:#64748b;border:1.5px solid #94a3b8;'}">✓</span></button>` : ''}
             </div>`;
             return;
@@ -25655,15 +25669,22 @@
         }, 700);
         return;
       }
-      if (!box || !window.__gateNeed) return;
+      if (!box) return;
       const root = document.documentElement;
       // 뒤에 비치는 상품은 보기만 되고 누르거나 키보드로 들어갈 수 없습니다
-      const behind = Array.from(document.body.children).filter(function (el) { return el !== box && el.id !== "toast" && !/^(SCRIPT|STYLE)$/.test(el.tagName) && !el.inert; });
-      behind.forEach(function (el) { el.inert = true; });
+      let behind = [];
+      function cover() {
+        behind = Array.from(document.body.children).filter(function (el) { return el !== box && el.id !== "toast" && !/^(SCRIPT|STYLE)$/.test(el.tagName) && !el.inert; });
+        behind.forEach(function (el) { el.inert = true; });
+        root.classList.add("gate-on");
+      }
+      // 배송지로 쓰는 주소만 (사업자등록증·끊음 표시 제외)
+      const shipOf = function (rows) { return (Array.isArray(rows) ? rows : []).filter(function (a) { return a && !isBizAddr(a) && !a.isMetaBlocked && String(a.addr || "").trim(); }); };
       const IDLE_MS = 60000;
       let pinTouched = false, busy = false, idleT = null, step = "phone";
       // 주문자 번호만 남아 있는 기존 손님은 그 번호를 미리 채워 둡니다
       let phoneVal = (function () { try { const d = String(localStorage.getItem("ord_orderer_phone") || "").replace(/\D/g, ""); return d.length >= 9 && d.length <= 11 ? d : ""; } catch (_) { return ""; } })();
+      let candFail = false;
       let pinVal = "", chkNo = 0, chkT = null, chkP = null;
       const $g = (id) => document.getElementById(id);
       const digits = (v) => String(v || "").replace(/\D/g, "");
@@ -25774,16 +25795,18 @@
             $g("egPin").focus(); return;
           }
           const mine = Array.isArray(r.addrs) ? r.addrs : [];
-          if (mine.length) {   // 이미 등록한 손님: 서버 주소록은 그대로 두고 이 기기로 불러오기만 합니다
+          if (shipOf(mine).length) {   // 이미 등록한 손님: 서버 주소록은 그대로 두고 이 기기로 불러오기만 합니다
             saveCustomerAuth(d, k);
             loadIn(mine);
             open(); showToast("등록해 두신 주소록을 불러왔어요."); return;
           }
           let list = [];
-          try { list = await wait(candidates(p, k, d)); } catch (_) { list = []; }
+          candFail = false;
+          try { list = await wait(candidates(p, k, d, mine)); } catch (_) { list = []; candFail = true; }
           saveCustomerAuth(d, k);
-          if (!list.length) { open(); showToast("확인됐어요. 주소는 주문할 때 등록하시면 됩니다."); return; }
-          drawPick(list, p, k);
+          if (mine.length) loadIn(mine);   // 사업자등록증만 있던 손님
+          if (!list.length) { open(); showToast(candFail ? "사업자 조회가 늦어 상품을 먼저 보여 드려요. 주소는 배송지에서 넣을 수 있어요." : "이 번호로 등록된 사업자 주소가 없어요. 주소는 주문할 때 넣어 주세요.", 3800); return; }
+          drawPick(list, p, k, d);
         } finally {
           busy = false;
           const b = $g("egOk"); if (b) { b.disabled = false; b.textContent = "확인"; }
@@ -25795,28 +25818,34 @@
         saveAddrs(local.length ? mergeAddrs(rows, local) : rows);
       }
       const addrKey = function (v) { return String(v || "").replace(/\(\s*\d{5}\s*\)|\[\s*\d{5}\s*\]/g, "").replace(/[\s,]+/g, ""); };
-      async function candidates(p, k, d) {
+      async function candidates(p, k, d, mine) {
         const local = loadAddrs(), have = new Set(local.map(function (a) { return addrKey(a.addr); }).filter(Boolean));
         const room = Math.max(0, MAX_ADDR - local.filter(function (a) { return !isBizAddr(a); }).length);
         const got = await Promise.all([FS.getClientAddrsByPin(p, k, []), FS.getClientLinks(p, k)]);
+        candFail = !(got[0] && got[0].ok === true);
         const links = Array.isArray(got[1]) ? got[1] : [];
-        const off = new Set(links.filter(function (x) { return x && x.status === "unlinked"; }).map(function (x) { return String(x.client_code || "").trim(); }));
+        const off = new Set(links.filter(function (x) { return x && x.status === "unlinked"; }).map(function (x) { return String(x.client_code || "").trim(); })
+          .concat((mine || []).filter(function (a) { return a && a.isMetaBlocked; }).map(function (a) { return String(a.clientCode || "").trim(); })));
         const rows = links.filter(function (x) { return x && x.status === "linked" && x.addr; }).map(function (x) { return { code: x.client_code, name: x.name || x.nick, phone: x.c_phone, addr: x.addr }; })
           .concat((got[0] && Array.isArray(got[0].addrs)) ? got[0].addrs : []);
         const seen = new Set(), out = [];
+        let fresh = 0;
         rows.forEach(function (c) {
           const code = String(c.code || "").trim(), addr = String(c.addr || "").trim(), name = String(c.name || c.nick || "거래처").trim();
           const key = addr.replace(/[\s,]+/g, "") + "|" + name.replace(/\s+/g, "");
-          if (!addr || (code && (off.has(code) || seen.has("c:" + code))) || seen.has(key) || have.has(addrKey(addr)) || out.length >= room) return;
+          if (!addr || (code && (off.has(code) || seen.has("c:" + code))) || seen.has(key)) return;
+          const saved = have.has(addrKey(addr));   // 이 기기에 이미 있는 주소도 목록에는 보여 줍니다 (빼면 '사업자가 안 뜬다'고 보임)
+          if (!saved && fresh >= room) return;
+          if (!saved) fresh++;
           seen.add(key); if (code) seen.add("c:" + code);
-          out.push({ id: "ca_" + (code || Date.now()) + "_" + out.length, nick: name, name: name, phone: String(c.phone || "").trim() || formatAuthPhone(d), addr: addr, memo: "", zip: "", clientCode: code, autoClient: true });
+          out.push({ id: "ca_" + (code || Date.now()) + "_" + out.length, nick: name, name: name, phone: String(c.phone || "").trim() || formatAuthPhone(d), addr: addr, memo: "", zip: "", clientCode: code, autoClient: true, _saved: saved });
         });
         return out;
       }
-      function drawPick(list, p, k) {
+      function drawPick(list, p, k, d0) {
         clearTimeout(idleT); step = "pick";
-        box.innerHTML = `<div class="eg-card"><h2>🏢 등록된 주소 ${list.length}곳</h2><p>주소록에 넣을 곳입니다. <b style="color:#dc2626;">아닌 곳은 눌러서 ✔ 체크를 지워 주세요.</b></p>
-          <div id="egList">${list.map(function (a, i) { return `<label class="eg-item on"><input type="checkbox" data-eg-i="${i}" checked /><span style="min-width:0;"><b style="color:#1e40af;">${escapeHtml(a.nick)}</b> · <span style="color:#475569;">${escapeHtml(a.phone)}</span><br/>${escapeHtml(a.addr)}</span></label>`; }).join("")}</div>
+        box.innerHTML = `<div class="eg-card"><h2>🏢 사업자 선택 (${list.length}곳)</h2><p>고른 곳은 배송지 주소록에 들어갑니다. <b style="color:#dc2626;">아닌 곳은 눌러서 ✔ 체크를 지워 주세요.</b></p>
+          <div id="egList">${list.map(function (a, i) { return `<label class="eg-item on"><input type="checkbox" data-eg-i="${i}" checked${a._saved ? " disabled" : ""} /><span style="min-width:0;"><b style="color:#1e40af;">${escapeHtml(a.nick)}</b>${a._saved ? ' <span style="color:#15803d;font-size:11px;font-weight:900;">이 기기에 있음</span>' : ""} · <span style="color:#475569;">${escapeHtml(a.phone)}</span><br/>${escapeHtml(a.addr)}</span></label>`; }).join("")}</div>
           <div class="eg-err" id="egErr" role="alert"></div>
           <button type="button" class="eg-main" id="egSave" style="width:100%;"></button></div>`;
         box.scrollTop = 0;
@@ -25830,26 +25859,54 @@
         upd();
         btn.onclick = async function () {
           if (busy) return; busy = true; btn.disabled = true;
-          const pick = list.filter(function (_, i) { return chks[i].checked; });
+          const chosen = list.filter(function (_, i) { return chks[i].checked; });
+          const pick = chosen.filter(function (a) { return !a._saved; }).map(function (a) { const c = Object.assign({}, a); delete c._saved; return c; });
           // 여기서 고른 뒤에는 '거래처 주소를 찾았어요' 창이 같은 주소를 다시 묻지 않게 합니다
           try { localStorage.setItem("ord_cand_ask_cnt_" + p, "5"); } catch (_) {}
           let msg = "";
-          if (pick.length) {
+          if (!chosen.length) { try { localStorage.setItem("ord_biz_asked_" + p, "1"); } catch (_) {} }   // 주소 없이 보기로 고르면 다시 묻지 않음
+          if (chosen.length) {
+            if (String(loadCustomerAuth().pin || "").length !== 4) saveCustomerAuth(formatAuthPhone(d0 || p), k);
             const before = loadAddrs();
-            saveAddrs(before.length ? mergeAddrs(before, pick) : pick);
+            if (pick.length) saveAddrs(before.length ? mergeAddrs(before, pick) : pick);
             if (!before.length) { try { setSelectedAddrId(pick[0].id); } catch (_) {} }
             try {
               // 저장 직전에 다시 확인: 그 사이 다른 기기에서 등록한 주소가 있으면 덮어쓰지 않고 그것을 불러옵니다
               const now = await FS.getAddresses(p, k);
-              if (now && now.ok === true && Array.isArray(now.addrs) && now.addrs.length) { loadIn(now.addrs); msg = "등록해 두신 주소록을 불러왔어요."; }
-              else if (now && now.ok === true) { const sv = await FS.saveAddresses(p, k, loadAddrs()); if (!sv || sv.ok !== true) throw new Error("save"); msg = "✔ 주소 " + pick.length + "곳을 주소록에 등록했어요."; }
+              if (now && now.ok === true && shipOf(now.addrs).length) { loadIn(now.addrs); msg = "등록해 두신 주소록을 불러왔어요."; }
+              else if (now && now.ok === true) { if (Array.isArray(now.addrs) && now.addrs.length) loadIn(now.addrs); const keep = (now.addrs || []).filter(function (a) { return a && a.isMetaBlocked; });   /* '끊은 사업자' 표시 유지 */ const sv = await FS.saveAddresses(p, k, loadAddrs().filter(function (a) { return !(a && a.isMetaBlocked); }).concat(keep)); if (!sv || sv.ok !== true) throw new Error("save"); msg = "✔ 주소 " + chosen.length + "곳을 주소록에 등록했어요."; }
               else throw new Error("auth");
             } catch (_) { msg = "이 기기에 저장했어요. 서버 저장은 주문할 때 다시 합니다."; }
           }
           busy = false; open(); if (msg) showToast(msg);
         };
       }
-      drawPhone();
+      // 🏢 전화번호만 있고 배송지가 없는 손님: 다음 접속 때 사업자 선택창을 띄웁니다
+      //  · PIN을 정해 둔 번호인데 이 기기에 PIN이 없으면(PIN 모름으로 들어온 손님) 주소를 열 수 없어 묻지 않습니다
+      async function askLater() {
+        try {
+          if (adminUnlocked || new URLSearchParams(location.search).get("r")) return;
+          const auth = loadCustomerAuth(), d = digits(auth.phone || localStorage.getItem("ord_gate_phone")), p = normPhone(d);
+          if (d.length < 9 || shipOf(loadAddrs()).length || localStorage.getItem("ord_biz_asked_" + p) === "1") return;
+          let k = String(auth.pin || "");
+          const r = await FS.getAddresses(p, k);
+          if (!r || r.ok !== true) return;
+          const mine = Array.isArray(r.addrs) ? r.addrs : [];
+          if (k.length !== 4) { if (r.found !== false) return; k = d.slice(-4); }
+          if (shipOf(mine).length) { loadIn(mine); try { render(); } catch (_) {} return; }
+          const list = await candidates(p, k, d, mine);
+          if (!list.length) return;
+          let left = 60;
+          const t = setInterval(function () {
+            if (--left < 0 || adminUnlocked || shipOf(loadAddrs()).length) { clearInterval(t); return; }
+            if (activeTab !== "order" || document.querySelector(".modal-bg.open")) return;   // 다른 창을 쓰는 중이면 닫힐 때까지 기다림
+            clearInterval(t);
+            cover(); drawPick(list, p, k, d);
+          }, 500);
+        } catch (_) {}
+      }
+      if (window.__gateNeed) { cover(); drawPhone(); }
+      else setTimeout(askLater, 800);
       window.__gateReady = true;
     })();
   </script>
@@ -31761,7 +31818,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-22";
+      const APP_BUILD_VER = "20261230-23";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
