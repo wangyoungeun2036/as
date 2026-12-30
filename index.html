@@ -389,6 +389,58 @@
       border-color: var(--accent);
     }
 
+    /* 대분류 바둑판: 폰 2칸, 넓은 화면 3칸 */
+    .cat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+    @media (min-width: 520px) {
+      .cat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    body.is-home .cat-grid > .row-with-edit {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: stretch;
+      align-content: flex-start;
+      gap: 4px;
+      min-width: 0;
+    }
+    body.is-home .cat-grid > .row-with-edit > .cat-box {
+      flex: 1 0 100%;
+      min-width: 0;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 6px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+    body.is-home .cat-grid > .row-with-edit > .cat-box + .mini-move-btn { margin-left: 0; }
+    .cat-grid .cat-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      min-width: 0;
+      flex: 1;
+    }
+    .cat-grid .cat-thumb { width: 84px; height: 84px; }
+    .cat-grid .cat-thumb-empty svg { width: 40%; height: 40%; }
+    body.is-home .cat-grid .cat-name {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 2.5em;
+      font-size: 16px;
+      line-height: 1.25;
+      white-space: normal;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+
     .cat-pastel-0 { background: #fff1f2; border-color: #fecdd3; color: #1f2937; }
     .cat-pastel-1 { background: #eff6ff; border-color: #bfdbfe; color: #1f2937; }
     .cat-pastel-2 { background: #ecfdf5; border-color: #a7f3d0; color: #1f2937; }
@@ -3793,6 +3845,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
               </div>
             `;
             const orderedCats = getOrderedCategories();
+            html += `<div class="cat-grid">`;
             orderedCats.forEach((cat, idx) => {
               const count = all.filter(it => it.category === cat).length;
               const catLabel = getCatName(cat);
@@ -3800,20 +3853,21 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
               html += `
                 <div class="row-with-edit">
                   <button type="button" class="cat-box cat-pastel-${idx % 6}" data-cat="${escapeHtml(cat)}">
-                    <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
+                    <div class="cat-tile">
                       ${catImg ? `<img class="cat-thumb" src="${catImg}" alt="" loading="lazy" decoding="async" />` : `<span class="cat-thumb cat-thumb-empty" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4.2 17.4 8.8 12.8a2 2 0 0 1 2.8 0l2.2 2.2"/><path d="M13.6 15.4l1.6-1.6a2 2 0 0 1 2.8 0l1.8 1.8"/></svg></span>`}
                       <span class="cat-name">${escapeHtml(catLabel)}</span>
                     </div>
                     <span class="cat-meta">${count}건 ›</span>
                   </button>
                   ${isAdmin ? `
-                    <button type="button" class="mini-move-btn move-cat-btn" data-cat="${escapeHtml(cat)}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>▲</button>
-                    <button type="button" class="mini-move-btn move-cat-btn" data-cat="${escapeHtml(cat)}" data-dir="1" ${idx === orderedCats.length - 1 ? "disabled" : ""}>▼</button>
+                    <button type="button" class="mini-move-btn move-cat-btn" data-cat="${escapeHtml(cat)}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>◀</button>
+                    <button type="button" class="mini-move-btn move-cat-btn" data-cat="${escapeHtml(cat)}" data-dir="1" ${idx === orderedCats.length - 1 ? "disabled" : ""}>▶</button>
                     <button type="button" class="mini-edit-btn edit-cat-btn" data-cat="${escapeHtml(cat)}">수정</button>
                   ` : ""}
                 </div>
               `;
             });
+            html += `</div>`;
           }
           html += `</div>`;
           box.innerHTML = html;
@@ -5248,7 +5302,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261230-1";
+      const AS_BUILD_VER = "20261230-2";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
