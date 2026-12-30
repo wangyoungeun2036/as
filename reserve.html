@@ -1854,6 +1854,7 @@
               var boxes = Number(x.boxes !== undefined ? x.boxes : (x.qty !== undefined ? x.qty : (x.boxCount !== undefined ? x.boxCount : 0)));
               if (!isFinite(boxes)) boxes = 0;
               return {
+                id: String(x.id === undefined || x.id === null ? "" : x.id).trim(),
                 title: String(x.reserveNote || x.title || x.name || "예약 상품"),
                 reserveNote: String(x.reserveNote || "").trim(),
                 boxes: Math.max(0, Math.round(boxes)),
@@ -1869,6 +1870,42 @@
         });
       }
 
+      // 📷 예약 상품 사진: 공개 목록(시장조사·입고예정) + 판매로 넘어간 상품
+      var picUrls = {}, pics = {};
+      function loadPicUrls(orders) {
+        var ids = {};
+        (orders || []).forEach(function (o) { o.items.forEach(function (x) { if (/^[\w-]+$/.test(x.id) && !picUrls[x.id]) ids[x.id] = 1; }); });
+        ids = Object.keys(ids).slice(0, 60);
+        if (!ids.length) return Promise.resolve();
+        var keys = [PUB_LIST_KEY];
+        ids.forEach(function (id) { keys.push("ord_cfg_" + id, "ord_cprod_" + id); });
+        return fetch(SB_URL + "/rest/v1/kv_store?ns=eq.ORDER_PROD&k=in.(" + encodeURIComponent(keys.join(",")) + ")&select=k,v", {
+          headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }
+        }).then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
+          var got = {};
+          rows.forEach(function (r) { var v = r.v; if (typeof v === "string") { try { v = JSON.parse(v); } catch (_) { v = null; } } got[r.k] = v || {}; });
+          var pub = got[PUB_LIST_KEY] || {};
+          ids.forEach(function (id) {
+            var cfg = got["ord_cfg_" + id] || {}, cp = got["ord_cprod_" + id] || {};
+            picUrls[id] = String((Array.isArray(cfg.imgs) && cfg.imgs.filter(Boolean)[0]) || cp.img || "");
+          });
+          [].concat(pub.items || [], pub.upcoming || []).forEach(function (x) { if (x && x.id && x.img && !picUrls[x.id]) picUrls[x.id] = String(x.img); });
+        }).catch(function () {});
+      }
+      function loadPics(order) {
+        return Promise.all(order.items.map(function (x) {
+          var u = picUrls[x.id];
+          if (!u || pics[u]) return null;
+          return new Promise(function (res) {
+            var im = new Image();
+            if (!/^data:/i.test(u)) im.crossOrigin = "anonymous";
+            im.onload = function () { if (im.naturalWidth) pics[u] = im; res(); };
+            im.onerror = function () { res(); };
+            setTimeout(res, 3000);
+            im.src = u;
+          });
+        }));
+      }
       function renderMyOrders() {
         var box = $("myResult");
         if (state.myOrders === null) return;
@@ -1884,7 +1921,10 @@
           var itemsHtml = o.items.length
             ? '<ul class="my-order-items">' + o.items.map(function (x) {
                 var extra = x.boxQty > 0 ? " <span style=\"font-size:10.5px;font-weight:700;color:#94a3b8;\">(1박스=" + x.boxQty + "개)</span>" : "";
-                return '<li><span class="nm">' + esc(x.title) + extra + '</span><span class="bs">' + x.boxes + "박스</span></li>";
+                var pic = picUrls[x.id]
+                  ? '<img src="' + esc(picUrls[x.id]) + '" alt="" loading="lazy" style="flex:0 0 36px;width:36px;height:36px;object-fit:cover;border-radius:7px;border:1px solid #cbd5e1;box-sizing:border-box;" />'
+                  : '<span style="flex:0 0 36px;height:36px;border-radius:7px;border:1px solid #cbd5e1;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:14px;box-sizing:border-box;">📦</span>';
+                return '<li style="align-items:center;">' + pic + '<span class="nm">' + esc(x.title) + extra + '</span><span class="bs">' + x.boxes + "박스</span></li>";
               }).join("") + "</ul>"
             : "";
           return '<div class="my-order" data-my-order-idx="' + oi + '">' +
@@ -1920,16 +1960,20 @@
           return out.length ? out : [""];
         }
         function won(n) { return Math.round(Number(n) || 0).toLocaleString("ko-KR") + "원"; }
+        var PIC = 72;
         var blocks = items.map(function (it) {
+          var pic = pics[picUrls[it && it.id]] || null;
+          var textX = pic ? pad + PIC + 12 : pad;
+          var textW = W - pad - textX;
           var boxes = Math.max(0, Math.round(Number(it && it.boxes) || 0));
           var boxQty = Math.max(0, Math.round(Number(it && it.boxQty) || 0));
           var estPrice = Number(it && it.estPrice) > 0 ? Math.round(Number(it.estPrice)) : 0;
           var nameTxt = String((it && (it.reserveNote || it.title)) || "").trim() || "예약 상품";
-          var nameLines = wrapLines(nameTxt, innerW, "bold 21px 'Pretendard', sans-serif");
+          var nameLines = wrapLines(nameTxt, textW, "bold 21px 'Pretendard', sans-serif");
           var specTxt = "1박스 " + (boxQty > 0 ? boxQty + "개" : "입수 미정") + " · 예약 " + boxes + "박스" + (estPrice > 0 ? " · 예상 단가 " + won(estPrice) : "");
-          var specLines = wrapLines(specTxt, innerW - 116, "17px 'Pretendard', sans-serif");
+          var specLines = wrapLines(specTxt, textW - 116, "17px 'Pretendard', sans-serif");
           var amtTxt = estPrice > 0 ? won(estPrice * (boxQty > 0 ? boxQty : 1) * boxes) : "가격 미정";
-          return { nameLines: nameLines, specLines: specLines, amtTxt: amtTxt, boxes: boxes, estPrice: estPrice };
+          return { pic: pic, textX: textX, picGap: pic ? Math.max(0, PIC + 4 - nameLines.length * 28 - specLines.length * 23) : 0, nameLines: nameLines, specLines: specLines, amtTxt: amtTxt, boxes: boxes, estPrice: estPrice };
         });
         var totalBoxes = 0;
         blocks.forEach(function (b) { totalBoxes += b.boxes; });
@@ -1981,16 +2025,22 @@
             y += 30;
           }
           blocks.forEach(function (b) {
+            if (b.pic) {
+              var side = Math.min(b.pic.naturalWidth, b.pic.naturalHeight);
+              ctx.drawImage(b.pic, (b.pic.naturalWidth - side) / 2, (b.pic.naturalHeight - side) / 2, side, side, pad, y, PIC, PIC);
+              ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1;
+              ctx.strokeRect(pad + 0.5, y + 0.5, PIC - 1, PIC - 1);
+            }
             ctx.textAlign = "left"; ctx.font = "bold 21px 'Pretendard', sans-serif"; ctx.fillStyle = "#111827";
-            b.nameLines.forEach(function (ln) { ctx.fillText(ln, pad, y); y += 28; });
+            b.nameLines.forEach(function (ln) { ctx.fillText(ln, b.textX, y); y += 28; });
             var amtY = y;
             ctx.font = "17px 'Pretendard', sans-serif"; ctx.fillStyle = "#475569";
-            b.specLines.forEach(function (ln) { ctx.fillText(ln, pad, y); y += 23; });
+            b.specLines.forEach(function (ln) { ctx.fillText(ln, b.textX, y); y += 23; });
             ctx.textAlign = "right"; ctx.font = "bold 20px 'Pretendard', sans-serif";
             ctx.fillStyle = b.estPrice > 0 ? "#111827" : "#94a3b8";
             ctx.fillText(b.amtTxt, W - pad, amtY);
             ctx.textAlign = "left"; ctx.fillStyle = "#111827";
-            y += 12;
+            y += 12 + b.picGap;
           });
           drawRule();
           ctx.textAlign = "left"; ctx.font = "bold 24px 'Pretendard', sans-serif"; ctx.fillStyle = "#111827";
@@ -2029,9 +2079,18 @@
         draw(cv.getContext("2d"), H);
         return cv.toDataURL("image/jpeg", 0.98);
       }
+      var receiptSeq = 0;
       function openMyReserveReceipt(idx) {
         var o = state.myOrders && state.myOrders[idx];
         if (!o) return;
+        var seq = ++receiptSeq;
+        drawMyReserveReceipt(o);
+        loadPicUrls([o]).then(function () { return loadPics(o); }).then(function () {
+          var m = $("rsvReceiptModal");
+          if (seq === receiptSeq && m && m.classList.contains("open")) drawMyReserveReceipt(o);
+        });
+      }
+      function drawMyReserveReceipt(o) {
         var modal = $("rsvReceiptModal");
         if (!modal) return;
         var url = "";
@@ -2077,6 +2136,7 @@
           }
           state.myOrders = normalizeOrders(r && r.json);
           renderMyOrders();
+          loadPicUrls(state.myOrders).then(function () { if (state.myPhone === phone) renderMyOrders(); });
         });
       }
 

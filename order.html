@@ -9425,12 +9425,38 @@
           ["i:" + p.id, "c:" + String(p.code || "").trim()].forEach(k => { if (k.length > 2 && !map.has(k)) map.set(k, src); });
         });
       } catch (_) {}
+      // 손님은 시장조사·입고예정 상품 자료를 받지 않으므로 공개 목록의 사진을 씁니다
+      try {
+        const pub = JSON.parse(localStorage.getItem("ord_rsv_pub_list") || "null") || {};
+        [].concat(pub.items || [], pub.upcoming || []).forEach(x => { if (x && x.id && x.img && !map.has("i:" + x.id)) map.set("i:" + x.id, String(x.img)); });
+      } catch (_) {}
       return map;
     }
     function ordItemImgOf(it, map) {
-      const code = String((it && (it.code || it.id)) || "").trim();
-      return map.get("i:" + ((it && it.id) || "")) || map.get("c:" + code) || "";
+      const id = String((it && (it.imgId || it.id)) || "").trim();
+      const code = String((it && it.code) || "").trim() || id;
+      return map.get("i:" + id) || map.get("c:" + code) || "";
     }
+    // 목록 화면용 작은 사진 (누르면 크게 · 없으면 📦)
+    function ordItemPicHtml(it, map, size) {
+      const src = ordItemImgOf(it, map);
+      const code = String((it && it.code) || "").trim();
+      const box = `flex:0 0 ${size}px;width:${size}px;height:${size}px;border-radius:7px;border:1px solid #cbd5e1;background:#f1f5f9;box-sizing:border-box;`;
+      return src
+        ? `<img data-ord-item-img="${escapeHtml(src)}" data-ord-item-code="${escapeHtml(code)}" src="${escapeHtml(src)}" alt="" title="누르면 크게 보기" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'" style="${box}object-fit:cover;cursor:zoom-in;" />`
+        : `<span title="사진 없음" style="${box}display:flex;align-items:center;justify-content:center;font-size:${Math.round(size * 0.4)}px;">📦</span>`;
+    }
+    function ordItemRowHtml(it, priceMap, imgMap) {
+      return `<div style="display:flex;align-items:center;gap:7px;margin-top:4px;line-height:1.4;">${ordItemPicHtml(it, imgMap, 40)}<span style="min-width:0;word-break:break-word;overflow-wrap:anywhere;">${escapeHtml(ordItemLine(it, priceMap))}</span></div>`;
+    }
+    document.addEventListener("click", (e) => {
+      const im = e.target && e.target.closest ? e.target.closest("[data-ord-item-img]") : null;
+      if (!im) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const code = im.getAttribute("data-ord-item-code") || "";
+      if (typeof window.openImgZoom === "function") window.openImgZoom([im.getAttribute("data-ord-item-img")], 0, code ? "[" + code + "]" : "");
+    }, true);
     // 📷 영수증에 넣을 사진 미리 받기 — 영수증은 받아 둔 사진만 그립니다 (못 받으면 사진 없이 그대로 나옴)
     const _receiptPics = new Map();     // 주소 → 다 받은 그림
     const _receiptPicFail = new Map();  // 주소 → 실패 시각 (1분 동안 다시 받지 않음)
@@ -17610,15 +17636,7 @@
       const cardPriceMap = ordPriceLookupMap();
       // 📷 접수 목록 품목 사진: 상품번호(id) → 상품코드 순으로 찾고, 목록에서 지운 상품도 사진이 남아 있으면 씁니다
       const cardImgMap = ordItemImgMap();
-      const cardItemHtml = (it) => {
-        const code = String((it && (it.code || it.id)) || "").trim();
-        const src = ordItemImgOf(it, cardImgMap);
-        const box = "flex:0 0 40px;width:40px;height:40px;border-radius:7px;border:1px solid #cbd5e1;background:#f1f5f9;";
-        const pic = src
-          ? `<img data-ord-item-img="${escapeHtml(src)}" data-ord-item-code="${escapeHtml(code)}" src="${escapeHtml(src)}" alt="" title="누르면 크게 보기" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'" style="${box}object-fit:cover;cursor:zoom-in;" />`
-          : `<span title="사진 없음" style="${box}display:flex;align-items:center;justify-content:center;font-size:16px;">📦</span>`;
-        return `<div style="display:flex;align-items:center;gap:7px;margin-top:4px;line-height:1.4;">${pic}<span style="min-width:0;word-break:break-word;overflow-wrap:anywhere;">${escapeHtml(ordItemLine(it, cardPriceMap))}</span></div>`;
-      };
+      const cardItemHtml = (it) => ordItemRowHtml(it, cardPriceMap, cardImgMap);
       if (!filteredOrders.length) {
         ordersHtml += `<div style="font-size:13px;color:#64748b;">표시할 주문이 없어요.</div>`;
       } else {
@@ -19554,13 +19572,6 @@
             render();
             refreshPendingBadge();
           }
-        };
-      });
-      document.querySelectorAll("[data-ord-item-img]").forEach(im => {
-        im.onclick = (e) => {
-          e.stopPropagation();
-          const code = im.getAttribute("data-ord-item-code") || "";
-          if (typeof window.openImgZoom === "function") window.openImgZoom([im.getAttribute("data-ord-item-img")], 0, code ? "[" + code + "]" : "");
         };
       });
       document.querySelectorAll("[data-toggle-shipped]").forEach(btn => {
@@ -24354,13 +24365,14 @@
         // 🎨 보기 버튼 색: 처리완료=초록(영수증) · 접수완료=파랑(주문서) · 주문취소=연한 빨강(주문서)
         const _viewBtnBase = "flex:1 1 100%;display:block;width:100%;padding:13px 16px;border-radius:11px;font-size:15.5px;font-weight:900;letter-spacing:-0.01em;text-align:center;cursor:pointer;";
         const myOrdPriceMap = ordPriceLookupMap();
+        const myOrdImgMap = ordItemImgMap();
         const myOrdBankInfo = (() => { try { return loadBank() || {}; } catch (_) { return {}; } })();
         const myOrdBankDigits = String(myOrdBankInfo.account || "").replace(/\D/g, "");
         myOrders.forEach((o, oidx) => {
           const total = myOrdTotal(o);
           // 🧾 손님 주문내역 카드: 관리자 접수 목록과 같게 "수량 × 단가"로 표시합니다
           //  · 📋 여러 품목은 쉼표로 붙이지 않고 **한 줄에 한 품목씩**(<br>) 보여 줍니다
-          const itemsTxt = (o.items || []).map(it => escapeHtml(ordItemLine(it, myOrdPriceMap))).join("<br>");
+          const itemsTxt = (o.items || []).map(it => ordItemRowHtml(it, myOrdPriceMap, myOrdImgMap)).join("");
           const sel = myOrdSel.has(String(o.id));
           const cardZip = confirmedZipOfOrder(o);
           const viewBtnStyle = o.canceled
@@ -29520,7 +29532,7 @@
           phone: phone,
           memo: String(m.memo || ""),
           status: "예약접수",
-          items: items.map(function (x) { return { title: x.title, reserveNote: x.reserveNote, boxes: x.boxes, boxQty: x.boxQty, estPrice: x.estPrice }; })
+          items: items.map(function (x) { return { imgId: x.id, title: x.title, reserveNote: x.reserveNote, boxes: x.boxes, boxQty: x.boxQty, estPrice: x.estPrice }; })
         };
         if (applyForm) applyForm.style.display = "none";
         if (applyDone) {
@@ -29545,8 +29557,9 @@
               `<button type="button" class="btn btn-accent" id="rsvDoneCloseBtn" style="flex:1;padding:12px 10px;font-size:14px;">닫기</button>` +
             `</div></div>`;
           const rc = document.getElementById("rsvDoneReceiptBtn");
-          if (rc) rc.onclick = function () {
+          if (rc) rc.onclick = async function () {
             let jpgUrl = "";
+            await loadReceiptPics([doneOrder]);
             try { jpgUrl = generateReserveReceiptJpg(doneOrder, { showChecks: false }); } catch (_) { try { showToast("예약 접수증을 만들지 못했어요"); } catch (_2) {} return; }
             try {
               const b64 = jpgUrl.split(",")[1];
@@ -29610,7 +29623,7 @@
           const j = r && r.json;
           if (r && r.ok && j && j.ok === true) {
             try { localStorage.setItem("rsv_guest_info", JSON.stringify({ phone: fmtPhone(phone), name: name })); } catch (_) {}
-            const doneItems = payloadItems.map(function (x) { return { title: x.title, reserveNote: x.reserveNote, boxes: x.boxes, boxQty: x.boxQty, estPrice: x.estPrice }; });
+            const doneItems = payloadItems.map(function (x) { return { id: x.id, title: x.title, reserveNote: x.reserveNote, boxes: x.boxes, boxQty: x.boxQty, estPrice: x.estPrice }; });
             // 예약 접수에 쓴 박스는 비움(일반 장바구니 cart 는 건드리지 않음)
             rsvCart = {};
             saveRsvCartToStorage();
@@ -29680,6 +29693,7 @@
             return;
           }
           if (myResult) {
+            const rsvImgMap = ordItemImgMap();
             myResult.style.color = "#334155";
             myResult.innerHTML = arr.map(function (o) {
               let items = o && (o.items_json !== undefined ? o.items_json : (o.items !== undefined ? o.items : o.p_items));
@@ -29689,7 +29703,7 @@
               const itemsHtml = items.map(function (x) {
                 const bx = Math.max(0, Math.round(Number(x.boxes !== undefined ? x.boxes : (x.qty || 0)) || 0));
                 total += bx;
-                return `<li style="display:flex;justify-content:space-between;gap:8px;padding:1px 0;"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc((x && x.id && typeof window.__rsvLabel === "function") ? window.__rsvLabel(x) : (x.reserveNote || x.title || "예약 상품"))}</span><span style="flex:0 0 auto;">${bx}박스</span></li>`;
+                return `<li style="display:flex;align-items:center;gap:8px;padding:2px 0;">${ordItemPicHtml(x, rsvImgMap, 36)}<span style="flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc((x && x.id && typeof window.__rsvLabel === "function") ? window.__rsvLabel(x) : (x.reserveNote || x.title || "예약 상품"))}</span><span style="flex:0 0 auto;">${bx}박스</span></li>`;
               }).join("");
               const st = String((o && (o.status || o.p_status)) || "예약접수");
               const when = fmtWhen(o && (o.created_at || o.createdAt));
@@ -29898,15 +29912,19 @@
         if (line) out.push(line);
         return out.length ? out : [""];
       };
+      const PIC = 72, picMap = ordItemImgMap();           // 📷 상품명 왼쪽 사진 (loadReceiptPics 로 받아 둔 것만)
       const itemBlocks = items.map(function (it) {
+        const pic = _receiptPics.get(ordItemImgOf(it, picMap)) || null;
+        const textX = pic ? pad + PIC + 12 : pad;
+        const textW = W - pad - textX;
         const boxes = Math.max(0, Math.round(Number(it && it.boxes) || 0));
         const boxQty = Math.max(0, Math.round(Number(it && it.boxQty) || 0));
         const estPrice = Number(it && it.estPrice) > 0 ? Math.round(Number(it.estPrice)) : 0;
-        const nameLines = wrapLines(String((it && it.id && typeof window.__rsvLabel === "function") ? window.__rsvLabel(it) : ((it && it.title) || "예약 상품")), innerW, "bold 21px 'Pretendard', sans-serif");
+        const nameLines = wrapLines(String((it && it.id && typeof window.__rsvLabel === "function") ? window.__rsvLabel(it) : ((it && it.title) || "예약 상품")), textW, "bold 21px 'Pretendard', sans-serif");
         const specTxt = "1박스 " + (boxQty > 0 ? boxQty + "개" : "입수 미정") + " · 예약 " + boxes + "박스" + (estPrice > 0 ? " · 예상 단가 " + estPrice.toLocaleString("ko-KR") + "원" : "");
-        const specLines = wrapLines(specTxt, innerW - 116, "17px 'Pretendard', sans-serif");
+        const specLines = wrapLines(specTxt, textW - 116, "17px 'Pretendard', sans-serif");
         const amtTxt = estPrice > 0 ? (estPrice * (boxQty > 0 ? boxQty : 1) * boxes).toLocaleString("ko-KR") + "원" : "가격 미정";
-        return { nameLines: nameLines, specLines: specLines, amtTxt: amtTxt, boxes: boxes, estPrice: estPrice };
+        return { pic: pic, textX: textX, picGap: pic ? Math.max(0, PIC + 4 - nameLines.length * 28 - specLines.length * 23) : 0, nameLines: nameLines, specLines: specLines, amtTxt: amtTxt, boxes: boxes, estPrice: estPrice };
       });
       let totalBoxes = 0;
       itemBlocks.forEach(function (b) { totalBoxes += b.boxes; });
@@ -29967,20 +29985,26 @@
         }
         itemBlocks.forEach(function (b) {
           ctx.textAlign = "left";
+          if (b.pic) {
+            const side = Math.min(b.pic.naturalWidth, b.pic.naturalHeight);
+            ctx.drawImage(b.pic, (b.pic.naturalWidth - side) / 2, (b.pic.naturalHeight - side) / 2, side, side, pad, y, PIC, PIC);
+            ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1;
+            ctx.strokeRect(pad + 0.5, y + 0.5, PIC - 1, PIC - 1);
+          }
           ctx.font = "bold 21px 'Pretendard', sans-serif";
           ctx.fillStyle = "#111827";
-          b.nameLines.forEach(function (ln) { ctx.fillText(ln, pad, y); y += 28; });
+          b.nameLines.forEach(function (ln) { ctx.fillText(ln, b.textX, y); y += 28; });
           const amtY = y;
           ctx.font = "17px 'Pretendard', sans-serif";
           ctx.fillStyle = "#475569";
-          b.specLines.forEach(function (ln) { ctx.fillText(ln, pad, y); y += 23; });
+          b.specLines.forEach(function (ln) { ctx.fillText(ln, b.textX, y); y += 23; });
           ctx.textAlign = "right";
           ctx.font = "bold 20px 'Pretendard', sans-serif";
           ctx.fillStyle = b.estPrice > 0 ? "#111827" : "#94a3b8";
           ctx.fillText(b.amtTxt, W - pad, amtY);
           ctx.textAlign = "left";
           ctx.fillStyle = "#111827";
-          y += 12;
+          y += 12 + b.picGap;
         });
         drawRule();
         ctx.textAlign = "left";
@@ -30031,14 +30055,14 @@
           ctx.restore();
           y = checkBoxY + CHECK_BOX + CHECK_BOTTOM_PAD;
         } else {
-          y += 22;
+          y += 24 + 22; // 감사문구 높이 포함 (글자 잘림 방지)
         }
         return y;
       }
 
       // 1차: 높이를 재고 / 2차: 정확한 높이의 캔버스에 다시 그려 한 픽셀도 잘리지 않게
       const probe = document.createElement("canvas");
-      probe.width = W; probe.height = 4000;
+      probe.width = W; probe.height = 10;
       const endY = draw(probe.getContext("2d"), 4000);
       const H = Math.max(120, Math.ceil(endY));
       const canvas = document.createElement("canvas");
@@ -30048,10 +30072,16 @@
     }
     window.generateReserveReceiptJpg = generateReserveReceiptJpg;
 
+    let _rsvReceiptSeq = 0, _rsvReceiptCur = null;
     function openReserveReceiptPreview(rsvOrder) {
       const modal = document.getElementById("rsvReceiptModal");
       if (!modal) return;
       const o = rsvOrder || {};
+      const seq = ++_rsvReceiptSeq;
+      _rsvReceiptCur = o;
+      if (receiptPicsMissing([o]).length) {
+        loadReceiptPics([o]).then(function () { if (seq === _rsvReceiptSeq && modal.classList.contains("open")) openReserveReceiptPreview(o); });
+      }
       let jpgUrl = "";
       try { jpgUrl = generateReserveReceiptJpg(o, { showChecks: true }); } catch (_) { showToast("예약 접수증을 만들지 못했어요"); return; }
       const img = document.getElementById("rsvReceiptImg");
@@ -30073,12 +30103,15 @@
       const printBtn = document.getElementById("rsvReceiptPrintBtn");
       if (closeBtn) closeBtn.onclick = function () { modal.classList.remove("open"); };
       modal.addEventListener("click", function (e) { if (e.target === modal) modal.classList.remove("open"); });
-      if (printBtn) printBtn.onclick = function () {
+      if (printBtn) printBtn.onclick = async function () {
         const img = document.getElementById("rsvReceiptImg");
-        const src = img ? img.src : "";
+        let src = img ? img.src : "";
         if (!src) return;
         let w = null;
         try { w = window.open("", "_blank", "width=480,height=720"); } catch (_) {}
+        if (_rsvReceiptCur && receiptPicsMissing([_rsvReceiptCur]).length) {
+          try { await loadReceiptPics([_rsvReceiptCur]); src = generateReserveReceiptJpg(_rsvReceiptCur, { showChecks: true }); } catch (_) {}
+        }
         if (w) {
           try {
             w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>예약주문서 접수증</title><style>${RECEIPT_PRINT_CSS}</style></head><body><img src="${src}" alt="예약주문서 접수증" onload="setTimeout(function(){window.focus();window.print();},150);" /></body></html>`);
@@ -31653,7 +31686,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-19";
+      const APP_BUILD_VER = "20261230-20";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
