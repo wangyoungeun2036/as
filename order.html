@@ -2723,6 +2723,14 @@
         }
         return { ok: true };
       }
+      // 약칭 한 칸만 저장 (다른 칸은 서버 값 그대로)
+      async function setClientAlias(code, alias) {
+        const pw = adminPw();
+        if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
+        const r = await rpc("admin_set_client_alias", { p_pw: pw, p_code: String(code || ""), p_alias: String(alias || "") });
+        if (!(r.json && r.json.ok)) throw rpcError(r, (r.json && r.json.error) || "약칭을 저장하지 못했어요");
+        return r.json;
+      }
       async function deleteClient(code) {
         const pw = adminPw();
         if (!pw) { const e = new Error("관리자 잠금을 먼저 풀어 주세요"); e.userMessage = e.message; throw e; }
@@ -2817,6 +2825,7 @@
         },
         setKV: setKV,
         getAddresses: getAddresses,
+        setClientAlias: setClientAlias,
         getClientAddrsByPin: getClientAddrsByPin,
         getClientLinks: getClientLinks,
         setClientLinkBlocked: setClientLinkBlocked,
@@ -15466,6 +15475,27 @@
     }
 
     // ── 📒 거래처 DB 관리 카드 (검색 · 신규 추가 · 수정) ──
+    // 🔗 손님 배송지에 자동으로 붙는 거래처인지 — 서버 _cli_by_phone 과 같은 기준 (약칭에 ~ ! @ # , " ' : 중 하나)
+    function clientLinkState(c) {
+      if (!/[~!@#,"':]/.test(String(c.l || ""))) return "⚪ 배송지 연결 안 됨 · 약칭에 기호 없음";
+      if (!String(c.a || "").trim()) return "🟠 배송지 연결 안 됨 · 주소 없음";
+      if (!clientPhones(c).some(p => String(p).replace(/\D/g, "").length >= 8)) return "🟠 배송지 연결 안 됨 · 전화번호 없음";
+      return "🟢 배송지 연결 가능";
+    }
+    async function saveClientAlias(code, input, btn) {
+      if (btn.disabled) return;
+      btn.disabled = true; btn.textContent = "저장 중";
+      try {
+        const r = await FS.setClientAlias(code, input.value);
+        const c = CLIENT_DB.byCode[code];
+        if (c) { c.l = r.l; c.d = r.d; }
+        renderClientDbResults();
+        showToast(c ? clientLinkState(c) : "약칭을 저장했어요");
+      } catch (e) {
+        btn.disabled = false; btn.textContent = "약칭 저장";
+        showToast((e && (e.userMessage || e.message)) || "약칭을 저장하지 못했어요");
+      }
+    }
     function clientDbRowHtml(c) {
       const phones = clientPhones(c);
       const disp = clientDisplay(c);
@@ -15475,6 +15505,11 @@
           <b>[${escapeHtml(c.c || "")}] ${escapeHtml(disp)}</b>${sub ? `<br><span style="color:#475569;font-size:11px;">${escapeHtml(sub)}</span>` : ""}
           ${c.a ? `<div style="color:#64748b;font-size:11px;">${c.z ? "(" + escapeHtml(c.z) + ") " : ""}${escapeHtml(c.a)}</div>` : ""}
           ${phones.length ? `<div style="color:#0e7490;font-size:11px;">${escapeHtml(phones.join(", "))}</div>` : ""}
+          <div style="display:flex;gap:5px;margin-top:5px;">
+            <input type="text" data-client-alias="${escapeHtml(c.c || "")}" value="${escapeHtml(c.l || "")}" placeholder="약칭 입력" maxlength="100" autocomplete="off" enterkeyhint="done" style="flex:1;min-width:0;height:36px;box-sizing:border-box;padding:0 8px;border:1px solid #fbbf24;background:#fffdf5;border-radius:7px;font-size:13px;" />
+            <button type="button" class="mini-btn" data-client-alias-save="${escapeHtml(c.c || "")}" style="flex:0 0 auto;height:36px;background:#92400e;color:#fff;border-color:#92400e;">약칭 저장</button>
+          </div>
+          <div style="font-size:11px;font-weight:800;color:#475569;margin-top:3px;">${clientLinkState(c)}</div>
         </div>
         <button type="button" class="mini-btn" data-client-edit="${escapeHtml(c.c || "")}" style="flex:0 0 auto;background:#fff;color:#92400e;border-color:#fcd34d;">✏️ 수정</button>
       </div>`;
@@ -15497,6 +15532,11 @@
         return;
       }
       box.innerHTML = `<div style="font-size:11.5px;color:#64748b;margin-bottom:4px;">${CLIENT_DB_Q ? "검색 결과" : "전체"} ${rows.length}건${rows.length >= 40 ? " (상위 40건)" : ""}</div>` + rows.map(clientDbRowHtml).join("");
+      Array.prototype.forEach.call(box.querySelectorAll("[data-client-alias-save]"), function (btn) {
+        const input = btn.parentNode.querySelector("input"), go = () => saveClientAlias(btn.getAttribute("data-client-alias-save"), input, btn);
+        btn.onclick = go;
+        input.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); go(); } };
+      });
       Array.prototype.forEach.call(box.querySelectorAll("[data-client-edit]"), function (btn) {
         btn.onclick = function () {
           const code = btn.getAttribute("data-client-edit");
@@ -18173,7 +18213,8 @@
             <input type="text" id="clientDbSearch" value="${escapeHtml(CLIENT_DB_Q)}" placeholder="상호 · 대표자 · 코드 · 전화번호 검색" style="flex:1;min-width:0;padding:7px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;" />
             <button type="button" class="mini-btn" id="clientDbReload" title="DB에서 다시 불러오기" style="flex:0 0 auto;background:#fff;color:#92400e;border-color:#fcd34d;">🔄</button>
           </div>
-          <div id="clientDbResults" style="margin-top:6px;max-height:320px;overflow:auto;"></div>
+          <div style="font-size:11.5px;color:#92400e;line-height:1.5;margin-top:5px;">약칭에 <b>~ ! @ # , " ' :</b> 중 하나가 있는 거래처만 손님 배송지에 자동으로 연결돼요.</div>
+          <div id="clientDbResults" style="margin-top:6px;max-height:420px;overflow:auto;"></div>
           <div id="clientDbFormBox" style="margin-top:10px;border-top:1px dashed #fcd34d;padding-top:9px;display:${(CLIENT_EDIT_CODE || CLIENT_FORM.c || CLIENT_FORM.n || CLIENT_FORM.r || CLIENT_FORM.b || CLIENT_FORM.a || CLIENT_FORM.p) ? "block" : "none"};">
             <div style="font-size:12.5px;font-weight:900;color:#92400e;margin-bottom:6px;">${CLIENT_EDIT_CODE ? "✏️ 거래처 수정 — [" + escapeHtml(CLIENT_EDIT_CODE) + "]" : "➕ 신규 거래처 추가"}</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;">
@@ -31876,7 +31917,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-28";
+      const APP_BUILD_VER = "20261230-29";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
