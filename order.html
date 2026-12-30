@@ -11752,11 +11752,7 @@
         });
       }, 4200);
 
-      document.querySelectorAll("[data-zoom-src]").forEach(img => {
-        let imgHoldTimer = null;
-        let didLongPress = false;
-        const triggerCopyNotice = () => {
-          const pid = img.getAttribute("data-prod-id");
+      const openCopyNotice = (pid) => {
           const p = getMergedProducts().find(x => x.id === pid);
           if (!p) return;
           const unitParts = [p.unit || ((p.stepQty || 1) + "개 단위")];
@@ -11915,7 +11911,48 @@
             }, 60);
           }
           showToast("안내 문구 준비 완료!");
+      };
+      // 📋 관리자: 바둑판 사진을 0.8초 꾹 누르면 상세 사진과 같은 복사 창 (짧게 누르기·3번 누르기는 그대로)
+      if (adminUnlocked) document.querySelectorAll("[data-grid-prod-id]").forEach(btn => {
+        const pid = btn.getAttribute("data-grid-prod-id");
+        const tapClick = btn.onclick;
+        let timer = null, held = false, sx = 0, sy = 0;
+        const stop = () => { clearTimeout(timer); timer = null; };
+        const start = (e) => {
+          held = false;
+          stop();
+          if (e.button) return;
+          const t = (e.touches && e.touches[0]) || e;
+          sx = t.clientX; sy = t.clientY;
+          timer = setTimeout(() => { timer = null; held = true; openCopyNotice(pid); }, 800);
         };
+        const move = (e) => {
+          const t = (e.touches && e.touches[0]) || e;
+          if (timer && (Math.abs(t.clientX - sx) > 15 || Math.abs(t.clientY - sy) > 15)) stop();
+        };
+        btn.style.webkitTouchCallout = "none";
+        btn.style.webkitUserSelect = "none";
+        btn.style.userSelect = "none";
+        btn.querySelectorAll("img").forEach(im => { im.draggable = false; im.style.webkitTouchCallout = "none"; });
+        btn.addEventListener("touchstart", start, { passive: true });
+        btn.addEventListener("touchmove", move, { passive: true });
+        btn.addEventListener("touchend", stop);
+        btn.addEventListener("touchcancel", stop);
+        btn.addEventListener("mousedown", start);
+        btn.addEventListener("mousemove", move);
+        btn.addEventListener("mouseup", stop);
+        btn.addEventListener("mouseleave", stop);
+        btn.addEventListener("contextmenu", (e) => e.preventDefault());
+        btn.onclick = (e) => {
+          if (held) { held = false; e.preventDefault(); e.stopPropagation(); return; }
+          if (tapClick) tapClick.call(btn, e);
+        };
+      });
+
+      document.querySelectorAll("[data-zoom-src]").forEach(img => {
+        let imgHoldTimer = null;
+        let didLongPress = false;
+        const triggerCopyNotice = () => openCopyNotice(img.getAttribute("data-prod-id"));
         img.setAttribute("draggable", "false");
         let holdStartX = 0, holdStartY = 0;
         const startImgHold = (e) => {
@@ -31520,7 +31557,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-12";
+      const APP_BUILD_VER = "20261230-13";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
