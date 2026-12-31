@@ -393,19 +393,21 @@
     .cat-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-auto-rows: 1fr;
       gap: 5px;
     }
     body.is-home .cat-grid > .row-with-edit {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      align-items: stretch;
-      align-content: flex-start;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: 1fr;
+      align-items: stretch !important;
       gap: 4px;
       min-width: 0;
     }
     body.is-home .cat-grid > .row-with-edit > .cat-box {
-      flex: 1 0 100%;
+      grid-column: 1 / -1;
+      align-self: stretch !important;
+      width: 100%;
       min-width: 0;
       flex-direction: column;
       justify-content: flex-start;
@@ -413,7 +415,7 @@
       padding: 10px 8px;
       text-align: center;
     }
-    body.is-home .cat-grid > .row-with-edit > .cat-box + .mini-move-btn { margin-left: 0; }
+    body.is-home .cat-grid > .row-with-edit > .mini-move-btn { margin: 0 !important; width: auto; }
     .cat-grid .cat-tile {
       display: flex;
       flex-direction: column;
@@ -423,8 +425,11 @@
       min-width: 0;
       flex: 1;
     }
-    .cat-grid .cat-thumb { width: 84px; height: 84px; }
-    .cat-grid .cat-thumb-empty svg { width: 40%; height: 40%; }
+    .cat-grid .cat-thumb { width: 60px; height: 60px; }
+    body.is-home .cat-grid .cat-tile { justify-content: center; }
+    body.is-home .cat-grid .cat-meta { padding: 0; background: none; }
+    body.is-home .cat-box.inq-home { min-height: 42px; padding: 5px 14px; border-radius: 12px; border-color: #93c5fd; background: #eff6ff; color: #1e3a8a; font-size: 14px; font-weight: 900; }
+    .inq-home-go { flex: 0 0 auto; color: #2563eb; font-size: 12.5px; font-weight: 800; }
     body.is-home .cat-grid .cat-name {
       display: flex;
       align-items: center;
@@ -439,8 +444,8 @@
     }
     @media (max-width: 519px) {
       body.is-home .cat-grid > .row-with-edit > .cat-box { padding: 8px 4px; }
-      .cat-grid .cat-thumb { width: 72px; height: 72px; }
-      body.is-home .cat-grid .cat-name { font-size: clamp(13.5px, 4vw, 16px); }
+      .cat-grid .cat-thumb { width: 52px; height: 52px; }
+      body.is-home .cat-grid .cat-name { font-size: clamp(13px, 3.8vw, 15px); }
       body.is-home .cat-grid > .row-with-edit { gap: 3px; }
       body.is-home .cat-grid > .row-with-edit > .mini-move-btn,
       body.is-home .cat-grid > .row-with-edit > .mini-edit-btn {
@@ -1302,13 +1307,13 @@
     .inq-public > summary { padding: 11px 14px; font-size: 13.5px; font-weight: 800; color: #0f172a; cursor: pointer; }
     .inq-public > summary b { color: #1d4ed8; }
     /* AS 보내실 주소: 제목은 진한 띠, 주소 칸은 번호·색으로 구분 */
-    .as-notice-box { background: #fffbeb; border: 1.5px solid #b45309; border-radius: 14px; margin-bottom: 6px; overflow: hidden; }
+    .as-notice-box { background: #fffbeb; border: 1.5px solid #b45309; border-radius: 12px; margin-bottom: 0; overflow: hidden; }
     #asNoticeToggleRow {
       display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-      min-height: 46px; padding: 6px 10px 6px 14px;
+      min-height: 39px; padding: 4px 8px 4px 13px;
       background: #92400e; cursor: pointer; user-select: none;
     }
-    .as-notice-title { font-size: 14.5px; font-weight: 900; color: #fff; }
+    .as-notice-title { font-size: 14px; font-weight: 900; color: #fff; }
     #asNoticeToggleLabel {
       padding: 5px 11px; border-radius: 999px; background: #fff; color: #92400e;
       font-size: 12px; font-weight: 900; white-space: nowrap;
@@ -3910,10 +3915,10 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
               });
             }
           } else {
-            html += `<div style="position:sticky;top:40px;z-index:44;background:#fffdf5;padding-top:6px;padding-bottom:4px;margin-bottom:4px;">`;
+            html += `<div style="position:sticky;top:40px;z-index:44;background:#fffdf5;padding-top:6px;padding-bottom:0;margin-bottom:0;">`;
             html += `
-              <a href="https://leadmall.kr" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;margin-bottom:6px;border-radius:14px;background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border:1.5px solid #93c5fd;text-decoration:none;color:#1e3a8a;box-shadow:0 2px 6px rgba(37,99,235,0.08);">
-                <span style="display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:900;">🛒 부품쇼핑몰 바로가기</span>
+              <a href="https://leadmall.kr" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px;box-sizing:border-box;padding:5px 14px;margin-bottom:5px;border-radius:12px;background:#eff6ff;border:1.5px solid #93c5fd;text-decoration:none;color:#1e3a8a;">
+                <span style="font-size:14px;font-weight:900;">🛒 부품쇼핑몰</span>
                 <span style="font-size:12.5px;font-weight:800;color:#2563eb;white-space:nowrap;">leadmall.kr ›</span>
               </a>
             `;
@@ -3924,7 +3929,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
               html += `
                 <div class="as-notice-box">
                   <div id="asNoticeToggleRow" onclick="if(event.target.closest('button'))return;window.__asNoticeExpanded=!window.__asNoticeExpanded;var b=document.getElementById('asNoticeBodyWrap');var t=document.getElementById('asNoticeToggleLabel');if(b)b.style.display=window.__asNoticeExpanded?'block':'none';if(t)t.textContent=window.__asNoticeExpanded?'▲ 접기':'▼ 펼치기';">
-                    <span class="as-notice-title">📦 AS 보내실 주소 안내</span>
+                    <span class="as-notice-title">📦 AS 보내실 주소</span>
                     <div style="display:flex;align-items:center;gap:6px;margin-left:auto;">
                       ${isAdmin ? `<button type="button" class="mini-edit-btn" id="editAsNoticeBtn">수정</button>` : ""}
                       ${asAddrOn ? "" : `<button type="button" class="pill-btn dark" id="copyAsNoticeBtn" style="padding:6px 12px;font-size:12px;">📋 복사하기</button>`}
@@ -3941,15 +3946,9 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
             }
             html += `
               <div class="row-with-edit">
-                <button type="button" class="cat-box" data-cat="${AS_INQUIRY_CAT}" style="background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border-color:#60a5fa;">
-                  <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
-                    <span class="cat-thumb cat-thumb-empty" style="background:#1d4ed8;color:#fff;font-size:24px;" aria-hidden="true">📹</span>
-                    <div style="min-width:0;text-align:left;">
-                      <div class="cat-name" style="color:#1e3a8a;">AS 증상 영상 · 사진 문의</div>
-                      <div style="font-size:11.5px;font-weight:700;color:#2563eb;margin-top:2px;">영상 최대 2개 · 사진 최대 5장 올리기</div>
-                    </div>
-                  </div>
-                  <span class="cat-meta" style="color:#1d4ed8;">문의하기 ›</span>
+                <button type="button" class="cat-box inq-home" data-cat="${AS_INQUIRY_CAT}">
+                  <span>📹 영상·사진으로 문의</span>
+                  <span class="inq-home-go">문의하기 ›</span>
                 </button>
               </div>
             `;
@@ -3963,7 +3962,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
                 <div class="row-with-edit">
                   <button type="button" class="cat-box cat-pastel-${idx % 6}" data-cat="${escapeHtml(cat)}">
                     <div class="cat-tile">
-                      ${catImg ? `<img class="cat-thumb" src="${catImg}" alt="" loading="lazy" decoding="async" />` : `<span class="cat-thumb cat-thumb-empty" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4.2 17.4 8.8 12.8a2 2 0 0 1 2.8 0l2.2 2.2"/><path d="M13.6 15.4l1.6-1.6a2 2 0 0 1 2.8 0l1.8 1.8"/></svg></span>`}
+                      ${catImg ? `<img class="cat-thumb" src="${catImg}" alt="" loading="lazy" decoding="async" />` : ""}
                       <span class="cat-name">${escapeHtml(catLabel)}</span>
                     </div>
                     <span class="cat-meta">${count}건 ›</span>
@@ -5437,7 +5436,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261231-2";
+      const AS_BUILD_VER = "20261231-3";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
