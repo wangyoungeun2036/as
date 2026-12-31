@@ -1279,6 +1279,20 @@
       flex: 1 1 auto;
       animation: aiFabGlow 1.8s ease-in-out infinite;
     }
+    /* AS 문의 화면 */
+    .inq-pick-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .inq-pick {
+      display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;
+      border: 1.5px dashed #64748b; border-radius: 10px; background: #f8fafc; color: #0f172a;
+      font-size: 14px; font-weight: 800; cursor: pointer;
+    }
+    .inq-pick b { color: #1d4ed8; }
+    .inq-pick-note { margin: 5px 0 10px; font-size: 11.5px; color: #64748b; text-align: center; }
+    .inq-status { font-size: 12px; font-weight: 700; color: #2563eb; }
+    .inq-status:not(:empty) { margin-bottom: 8px; }
+    .inq-public { border: 1.5px solid #cbd5e1; border-radius: 12px; background: #fff; }
+    .inq-public > summary { padding: 11px 14px; font-size: 13.5px; font-weight: 800; color: #0f172a; cursor: pointer; }
+    .inq-public > summary b { color: #1d4ed8; }
     /* AS 보내실 주소: 제목은 진한 띠, 주소 칸은 번호·색으로 구분 */
     .as-notice-box { background: #fffbeb; border: 1.5px solid #b45309; border-radius: 14px; margin-bottom: 6px; overflow: hidden; }
     #asNoticeToggleRow {
@@ -3524,7 +3538,6 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
         ` : ""}
 
         <div style="background:#fff;border:1.5px solid #cbd5e1;border-radius:16px;padding:14px;margin-bottom:14px;">
-          <div style="font-size:14.5px;font-weight:900;color:#0f172a;margin-bottom:10px;">✏️ 증상 영상·사진 올리기 (영상 2개 · 사진 5개)</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
             <input id="inqShopInp" type="text" value="${escapeHtml(savedShop)}" placeholder="상호 또는 성함" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
             <input id="inqPhoneInp" type="tel" value="${escapeHtml(savedPhone)}" placeholder="연락처 (010-...)" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
@@ -3534,43 +3547,30 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
               ${modelOpts.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("")}
             </select>
           </div>
-          <textarea id="inqSymptomTa" rows="3" placeholder="어떤 증상인지 간단히 적어주세요 (예: 코인 인식 안됨, 크레인 멈춤 등)" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;margin-bottom:10px;"></textarea>
+          <textarea id="inqSymptomTa" rows="3" placeholder="증상을 적어 주세요 (예: 코인 인식 안됨)" style="font-family:inherit;width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;margin-bottom:10px;"></textarea>
 
-          <div style="margin-bottom:10px;padding:10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-              <span style="font-size:12.5px;font-weight:900;color:#0f172a;">🎬 증상 영상 (${_asInqState.vids.length}/2개 · 각 50MB 이하)</span>
-              <label style="padding:5px 10px;border-radius:8px;background:#1e293b;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">
-                + 영상 선택
-                <input id="inqVidInp" type="file" accept="video/*" multiple style="display:none;" />
-              </label>
-            </div>
-            <div id="inqVidStatus" style="font-size:11.5px;color:#2563eb;font-weight:700;margin-bottom:4px;"></div>
-            <div style="display:flex;flex-direction:column;gap:6px;">${mHtml.vidHtml}</div>
+          <div class="inq-pick-row">
+            <label class="inq-pick">🎬 영상 <b>${_asInqState.vids.length}/2</b>
+              <input id="inqVidInp" type="file" accept="video/*" multiple style="display:none;" />
+            </label>
+            <label class="inq-pick">📷 사진 <b>${_asInqState.imgs.length}/5</b>
+              <input id="inqImgInp" type="file" accept="image/*" multiple style="display:none;" />
+            </label>
           </div>
+          <div class="inq-pick-note">영상은 1개당 50MB까지</div>
+          <div id="inqVidStatus" class="inq-status"></div>
+          <div id="inqImgStatus" class="inq-status"></div>
+          ${mHtml.vidHtml ? `<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;">${mHtml.vidHtml}</div>` : ""}
+          ${mHtml.imgHtml ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${mHtml.imgHtml}</div>` : ""}
 
-          <div style="margin-bottom:12px;padding:10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-              <span style="font-size:12.5px;font-weight:900;color:#0f172a;">📷 증상 사진 (${_asInqState.imgs.length}/5장)</span>
-              <label style="padding:5px 10px;border-radius:8px;background:#1e293b;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">
-                + 사진 선택
-                <input id="inqImgInp" type="file" accept="image/*" multiple style="display:none;" />
-              </label>
-            </div>
-            <div id="inqImgStatus" style="font-size:11.5px;color:#2563eb;font-weight:700;margin-bottom:4px;"></div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;">${mHtml.imgHtml}</div>
-          </div>
-
-          <button type="button" id="inqSubmitBtn" style="width:100%;padding:13px;border:0;border-radius:12px;background:#1d4ed8;color:#fff;font-size:15px;font-weight:900;cursor:pointer;">📤 AS 증상 문의 접수하기</button>
+          <button type="button" id="inqSubmitBtn" style="width:100%;padding:13px;border:0;border-radius:12px;background:#1d4ed8;color:#fff;font-size:15px;font-weight:900;cursor:pointer;">📤 접수하기</button>
         </div>
 
         ${!isAdmin ? `
-          <div style="background:#fff;border:1.5px solid #cbd5e1;border-radius:16px;padding:14px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-              <div style="font-size:14.5px;font-weight:900;color:#0f172a;">💬 공개 AS 문의 · 답변</div>
-              <button type="button" id="inqPubRefreshBtn" class="pill-btn dark" style="font-size:11.5px;padding:4px 10px;">↻ 새로고침</button>
-            </div>
-            <div id="inqPublicBox"><div style="font-size:12.5px;color:#64748b;">불러오는 중...</div></div>
-          </div>
+          <details class="inq-public"${_asInqState.pubOpen ? " open" : ""} ontoggle="_asInqState.pubOpen = this.open;">
+            <summary>💬 다른 손님 문의·답변 <b id="inqPubCount"></b></summary>
+            <div id="inqPublicBox" style="padding:0 12px 12px;"><div style="font-size:12.5px;color:#64748b;">불러오는 중...</div></div>
+          </details>
         ` : ""}
       `;
 
@@ -3683,7 +3683,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
           } catch (e) {
             alert("접수 중 오류가 발생했어요.\n(관리자 DB 설치 SQL이 적용됐는지 확인해 주세요)\n" + (e.message || e));
             subBtn.disabled = false;
-            subBtn.textContent = "📤 AS 증상 문의 접수하기";
+            subBtn.textContent = "📤 접수하기";
           }
         };
       }
@@ -3734,6 +3734,8 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
         try {
           const res = await _asInqRpc("get_public_as_inquiries", {});
           box.innerHTML = renderInqCards(res.items || [], false);
+          const cnt = document.getElementById("inqPubCount");
+          if (cnt) cnt.textContent = `${(res.items || []).length}건`;
         } catch (e) {
           box.innerHTML = `<div style="font-size:12px;color:#64748b;">목록을 불러올 수 없어요. (SQL 설치 필요)</div>`;
         }
@@ -5397,7 +5399,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261230-7";
+      const AS_BUILD_VER = "20261231-1";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
