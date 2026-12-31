@@ -9611,6 +9611,27 @@
         ? `<img data-ord-item-img="${escapeHtml(src)}" data-ord-item-code="${escapeHtml(code)}" src="${escapeHtml(src)}" alt="" title="누르면 크게 보기" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'" style="${box}object-fit:cover;cursor:zoom-in;" />`
         : `<span title="사진 없음" style="${box}display:flex;align-items:center;justify-content:center;font-size:${Math.round(size * 0.4)}px;">📦</span>`;
     }
+    // 📦 주문 수량을 박스로: 한 박스 이상일 때만 { boxes, rest, per }, 아니면 null
+    //  · 한 박스 개수: 주문할 때 저장한 값 → 주문에 적힌 규격 '완박(24)' → 지금 상품의 한박스 순
+    let _ordBoxSrc = null, _ordBoxMap = new Map();
+    function ordItemBox(it) {
+      const qty = Number((it && it.qty) || 0);
+      const wan = sp => Number((/완박\s*\(\s*(\d+)\s*\)/.exec(String(sp || "")) || [])[1] || 0);
+      let per = Number((it && it.boxQty) || 0) || wan(it && it.spec);
+      if (!(per > 1)) {
+        try {
+          const list = getMergedProducts();
+          if (list !== _ordBoxSrc) {
+            _ordBoxSrc = list; _ordBoxMap = new Map();
+            list.forEach(p => ["i:" + p.id, "c:" + String(p.code || "").trim()].forEach(k => { if (k.length > 2 && !_ordBoxMap.has(k)) _ordBoxMap.set(k, Number(p.boxQty) || wan(p.spec)); }));
+          }
+          per = _ordBoxMap.get("i:" + String((it && it.id) || "")) || _ordBoxMap.get("c:" + String((it && it.code) || "").trim()) || 0;
+        } catch (_) {}
+      }
+      if (!(per > 1) || !(qty >= per)) return null;
+      return { boxes: Math.floor(qty / per), rest: qty % per, per: per };
+    }
+    function boxTxtOf(b) { return b ? b.boxes.toLocaleString("ko-KR") + "박스" + (b.rest > 0 ? "+" + b.rest + "개" : "") : ""; }
     function ordItemRowHtml(it, priceMap, imgMap) {
       return `<div style="display:flex;align-items:center;gap:7px;margin-top:4px;line-height:1.4;">${ordItemPicHtml(it, imgMap, 40)}<span style="min-width:0;word-break:break-word;overflow-wrap:anywhere;">${escapeHtml(ordItemLine(it, priceMap))}</span></div>`;
     }
@@ -9743,9 +9764,10 @@
         }
         const nameLines = wrapLines(`[${it.code || it.id}] ${rawTitle}`, isAdminPrint ? textW : (textW - 10), itemNameFont);
         const specLines = specTxt ? wrapLines(specTxt, isAdminPrint ? textW : (textW - 10), itemSpecFont) : [];
-        const textH = nameLines.length * itemNameLineH + specLines.length * itemSpecLineH + itemPriceLineH;
+        const box = ordItemBox(it);
+        const textH = nameLines.length * itemNameLineH + specLines.length * itemSpecLineH + (box ? itemPriceLineH : 0) + itemPriceLineH;
         const picGap = pic ? Math.max(0, PIC + 6 - textH) : 0;  // 글이 사진보다 짧을 때만 아래를 띄움
-        return { it, pic, textX, textW, picGap, nameLines, specLines, barValue: barcodeValueOf(it.code || it.id) };
+        return { it, box, pic, textX, textW, picGap, nameLines, specLines, barValue: barcodeValueOf(it.code || it.id) };
       });
       // 🏷️ 상품코드 바코드: 영수증 안 모든 품목이 같은 굵기(모듈 폭)가 되도록 가장 긴 코드 기준으로 한 번만 계산합니다
       const BARCODE_H = 20;                       // 바 높이(px) — 가로 모듈 폭은 그대로 두고 높이만 절반으로
@@ -9767,7 +9789,7 @@
       H += addrLines.length * 32 + memoLines.length * 24 + taxLines.length * 23; // 주소 · 비고 · 세금계산서
       H += 10 + 16 + 30 + 16;                             // 여백 · 구분선 · 상품 헤더 · 구분선
       itemBlocks.forEach((b, bIdx) => {
-        H += b.nameLines.length * itemNameLineH + (b.specLines ? b.specLines.length * itemSpecLineH : 0) + itemPriceLineH + b.picGap;
+        H += b.nameLines.length * itemNameLineH + (b.specLines ? b.specLines.length * itemSpecLineH : 0) + (b.box ? itemPriceLineH : 0) + itemPriceLineH + b.picGap;
         if (b.barValue && barModW) H += BARCODE_BLOCK_H;  // 🏷️ 상품코드 바코드 자리도 높이에 더합니다
         if (isAdminPrint && bIdx < itemBlocks.length - 1) H += 14; // 관리자 영수증 상품별 얇은 구분선 여백
       });
@@ -9961,10 +9983,10 @@
       y += 30;
       drawRule();
 
-      let totalQty = 0;
+      let totalQty = 0, totalBoxes = 0, looseQty = 0;
       let totalAmt = 0;
       let hasUnpriced = false;
-      itemBlocks.forEach(({ it, pic, textX, textW, picGap, nameLines, specLines, barValue }, itemIdx) => {
+      itemBlocks.forEach(({ it, box, pic, textX, textW, picGap, nameLines, specLines, barValue }, itemIdx) => {
         if (pic) {
           const side = Math.min(pic.naturalWidth, pic.naturalHeight);
           ctx.drawImage(pic, (pic.naturalWidth - side) / 2, (pic.naturalHeight - side) / 2, side, side, pad, y, PIC, PIC);
@@ -9983,6 +10005,17 @@
         const q = Number(it.qty) || 0;
         const pr = Number(it.price) || 0;
         totalQty += q;
+        totalBoxes += box ? box.boxes : 0;
+        looseQty += box ? box.rest : q;
+        if (box) {
+          // 📦 박스로 주문한 품목: 금액 줄 바로 위에 '1박스 (24개입)'
+          ctx.font = `bold ${isAdminPrint ? 27 : 21}px 'Pretendard', sans-serif`;
+          ctx.fillStyle = "#111827";
+          ctx.textAlign = "right";
+          ctx.fillText(`${boxTxtOf(box)} (${box.per}개입)`, W - pad, y);
+          ctx.textAlign = "left";
+          y += itemPriceLineH;
+        }
         if (pr > 0) totalAmt += q * pr;
         else hasUnpriced = true;
         ctx.fillStyle = isAdminPrint ? "#111827" : "#334155";
@@ -10035,7 +10068,9 @@
       ctx.fillStyle = "#111827";
       ctx.fillText("총 수 량", pad, y);
       ctx.textAlign = "right";
-      ctx.fillText(totalQty.toLocaleString("ko-KR") + "개", W - pad, y);
+      ctx.fillText(totalBoxes > 0
+        ? `${boxTxtOf({ boxes: totalBoxes, rest: looseQty })} (총 ${totalQty.toLocaleString("ko-KR")}개)`
+        : totalQty.toLocaleString("ko-KR") + "개", W - pad, y);
       ctx.textAlign = "left";
       y += 34;
 
@@ -24445,7 +24480,7 @@
           const q = Number(cart[p.id] || 0);
           if (!(q > 0)) return null;
           const b = calcProdBonus(p, q);
-          const it = { id: p.id, code: p.code || p.id, title: p.title, spec: p.spec || "", unit: p.unit, qty: q, price: p.price };
+          const it = { id: p.id, code: p.code || p.id, title: p.title, spec: p.spec || "", unit: p.unit, boxQty: Number(p.boxQty) || 0, qty: q, price: p.price };
           if (b.bonus > 0) { it.bonusQty = b.bonus; it.totalQty = b.totalQty; it.effPrice = b.effPrice; }
           return it;
         }).filter(Boolean)
@@ -24575,9 +24610,10 @@
       const bonus = Math.max(0, Number((it && it.bonusQty) || 0));
       const qtyTxt = qty + "개";
       const bonusTxt = bonus > 0 ? ` + 증정 ${bonus}개 = 총 ${qty + bonus}개${unit > 0 ? " · 개당 " + Math.round((unit * qty) / (qty + bonus)).toLocaleString("ko-KR") + "원" : ""}` : "";
-      if (unit > 0) return head + " (" + qtyTxt + " × " + unit.toLocaleString("ko-KR") + "원" + bonusTxt + ")";
-      if (known) return head + " (" + qtyTxt + " × 가격문의" + bonusTxt + ")";
-      return head + " (" + qtyTxt + bonusTxt + ")";
+      const boxTxt = boxTxtOf(ordItemBox(it)), tail = ")" + (boxTxt ? " · 📦 " + boxTxt : "");
+      if (unit > 0) return head + " (" + qtyTxt + " × " + unit.toLocaleString("ko-KR") + "원" + bonusTxt + tail;
+      if (known) return head + " (" + qtyTxt + " × 가격문의" + bonusTxt + tail;
+      return head + " (" + qtyTxt + bonusTxt + tail;
     }
     // 체크한 주문 수를 화면(전체 선택 · N건 선택 · 삭제 버튼)에 다시 반영합니다
     function refreshMyOrdSelUI() {
@@ -32102,7 +32138,7 @@
 
     // 🔄 최신 디자인 자동 업데이트 (version.json 확인 · 장바구니 비어 있을 때만 안전 교체)
     (function initAutoVersionUpdate() {
-      const APP_BUILD_VER = "20261230-35";
+      const APP_BUILD_VER = "20261231-1";
       let lastChkAt = 0;
       async function checkLatestVersion() {
         const now = Date.now();
