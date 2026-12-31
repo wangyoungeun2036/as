@@ -426,13 +426,14 @@
       flex: 1;
     }
     .cat-grid .cat-thumb { width: 60px; height: 60px; }
-    body.is-home .cat-grid .cat-tile { justify-content: center; }
+    body.is-home .cat-grid .cat-tile { justify-content: flex-end; }
+    .row-ico { display: inline-block; width: 24px; text-align: left; }
     body.is-home .cat-grid .cat-meta { padding: 0; background: none; }
     body.is-home .cat-box.inq-home { min-height: 42px; padding: 5px 14px; border-radius: 12px; border-color: #93c5fd; background: #eff6ff; color: #1e3a8a; font-size: 14px; font-weight: 900; }
     .inq-home-go { flex: 0 0 auto; color: #2563eb; font-size: 12.5px; font-weight: 800; }
     body.is-home .cat-grid .cat-name {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: center;
       width: 100%;
       min-height: 2.5em;
@@ -1310,7 +1311,7 @@
     .as-notice-box { background: #fffbeb; border: 1.5px solid #b45309; border-radius: 12px; margin-bottom: 0; overflow: hidden; }
     #asNoticeToggleRow {
       display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-      min-height: 39px; padding: 4px 8px 4px 13px;
+      min-height: 39px; padding: 4px 8px 4px 14px;
       background: #92400e; cursor: pointer; user-select: none;
     }
     .as-notice-title { font-size: 14px; font-weight: 900; color: #fff; }
@@ -3918,7 +3919,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
             html += `<div style="position:sticky;top:40px;z-index:44;background:#fffdf5;padding-top:6px;padding-bottom:0;margin-bottom:0;">`;
             html += `
               <a href="https://leadmall.kr" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px;box-sizing:border-box;padding:5px 14px;margin-bottom:5px;border-radius:12px;background:#eff6ff;border:1.5px solid #93c5fd;text-decoration:none;color:#1e3a8a;">
-                <span style="font-size:14px;font-weight:900;">🛒 부품쇼핑몰</span>
+                <span style="font-size:14px;font-weight:900;"><span class="row-ico">🛒</span>부품쇼핑몰</span>
                 <span style="font-size:12.5px;font-weight:800;color:#2563eb;white-space:nowrap;">leadmall.kr ›</span>
               </a>
             `;
@@ -3929,7 +3930,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
               html += `
                 <div class="as-notice-box">
                   <div id="asNoticeToggleRow" onclick="if(event.target.closest('button'))return;window.__asNoticeExpanded=!window.__asNoticeExpanded;var b=document.getElementById('asNoticeBodyWrap');var t=document.getElementById('asNoticeToggleLabel');if(b)b.style.display=window.__asNoticeExpanded?'block':'none';if(t)t.textContent=window.__asNoticeExpanded?'▲ 접기':'▼ 펼치기';">
-                    <span class="as-notice-title">📦 AS 보내실 주소</span>
+                    <span class="as-notice-title"><span class="row-ico">📦</span>AS 보내실 주소</span>
                     <div style="display:flex;align-items:center;gap:6px;margin-left:auto;">
                       ${isAdmin ? `<button type="button" class="mini-edit-btn" id="editAsNoticeBtn">수정</button>` : ""}
                       ${asAddrOn ? "" : `<button type="button" class="pill-btn dark" id="copyAsNoticeBtn" style="padding:6px 12px;font-size:12px;">📋 복사하기</button>`}
@@ -3947,7 +3948,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
             html += `
               <div class="row-with-edit">
                 <button type="button" class="cat-box inq-home" data-cat="${AS_INQUIRY_CAT}">
-                  <span>📹 영상·사진으로 문의</span>
+                  <span><span class="row-ico">📹</span>영상·사진으로 문의</span>
                   <span class="inq-home-go">문의하기 ›</span>
                 </button>
               </div>
@@ -5436,7 +5437,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261231-3";
+      const AS_BUILD_VER = "20261231-4";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
