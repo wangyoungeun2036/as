@@ -1297,6 +1297,15 @@
     .unified-item-box .item-title.long { font-size: 12.5px; line-height: 1.25; -webkit-line-clamp: 3; }
     .unified-item-box .item-title.long + .item-short { margin-top: 1px; font-size: 11.5px; line-height: 1.3; }
     .unified-item-box .item-short { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* 해결방법 강조 */
+    #listContent .stack:has(.item-short.fix) { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; }
+    #listContent .stack:has(.item-short.fix) > .row-with-edit { align-content: center; }
+    .unified-item-box .item-short.fix, .unified-item-box .item-title.long + .item-short.fix {
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; word-break: keep-all; overflow-wrap: anywhere;
+      margin-top: 3px; font-size: 14px; font-weight: 800; line-height: 1.2; color: #dc2626;
+    }
+    .detail-short.fix { font-size: 16px; font-weight: 900; line-height: 1.35; color: #dc2626; }
+    .fix-tag { font-weight: 900; color: #1d4ed8; }
     /* 상세 화면 */
     .detail-title { word-break: keep-all; overflow-wrap: anywhere; }
     .detail-short { margin-top: 4px; font-size: 14px; font-weight: 700; color: #1d4ed8; overflow-wrap: anywhere; }
@@ -3929,7 +3938,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
                       <button type="button" class="item-card" data-id="${escapeHtml(item.id)}" data-cat="${escapeHtml(item.category)}">
                         <div class="item-info">
                           <div class="item-title${String(item.title || "").length > 16 ? " long" : ""}">${escapeHtml(item.title)}</div>
-                          <div class="item-short">${escapeHtml(getCatName(item.category))} · ${escapeHtml(item.short)}</div>
+                          <div class="item-short${itemIsFix(item) ? " fix" : ""}">${itemIsFix(item) ? "" : escapeHtml(getCatName(item.category)) + " · "}${shortHtml(item)}</div>
                         </div>
                       </button>
                     </div>
@@ -4206,7 +4215,7 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
                     <button type="button" class="item-card" data-id="${escapeHtml(item.id)}">
                       <div class="item-info">
                         <div class="item-title${String(item.title || "").length > 16 ? " long" : ""}">${escapeHtml(item.title)}</div>
-                        ${item.short ? `<div class="item-short">${escapeHtml(item.short)}</div>` : ""}
+                        ${item.short ? `<div class="item-short${itemIsFix(item) ? " fix" : ""}">${shortHtml(item)}</div>` : ""}
                         ${isAdmin && item.voiceKeywords ? `<div style="margin-top:4px;font-size:11px;font-weight:800;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:2px 6px;display:inline-block;">🎤 ${escapeHtml(item.voiceKeywords)}</div>` : ""}
                       </div>
                     </button>
@@ -4366,7 +4375,7 @@ const copyAsNoticeBtn = document.getElementById("copyAsNoticeBtn");
           <div class="detail-head">
             <div class="detail-title-wrap">
               <h2 class="detail-title">${escapeHtml(item.title)}</h2>
-              ${itemShortText(item) ? `<div class="detail-short">${escapeHtml(item.short)}</div>` : ""}
+              ${itemShortText(item) ? `<div class="detail-short${itemIsFix(item) ? " fix" : ""}">${shortHtml(item)}</div>` : ""}
             </div>
             ${isAdmin ? `<div class="detail-admin"><button type="button" class="btn" id="editItemBtn">수정</button><button type="button" class="btn btn-danger" id="deleteItemBtn">삭제</button></div>` : ""}
           </div>
@@ -4788,6 +4797,15 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
     function itemShortText(item) {
       const t = String(item.short || "").trim();
       return ["", "AS 안내", "직접 추가한 AS 안내", String(item.warning || "").trim(), String(item.title || "").trim()].includes(t) ? "" : t;
+    }
+    // 기기 증상 항목의 한 줄 요약은 "해결방법:"을 붙여 강조합니다 (영상 길이·촬영일만 적힌 요약, 부품·필증·메뉴얼은 제외)
+    function itemIsFix(item) {
+      const t = itemShortText(item) || (item.short === item.warning ? String(item.short || "").trim() : "");
+      if (!t || /\d+초 영상|촬영/.test(t)) return false;
+      return String(item.category).startsWith("토이즈팝") || (item.category === "카드기관련" && getCardSubCat(item) === "AS 방법");
+    }
+    function shortHtml(item) {
+      return itemIsFix(item) ? `<b class="fix-tag">해결방법:</b> ${escapeHtml(item.short)}` : escapeHtml(item.short);
     }
     function photoBlockHtml(item, src, kind) {
       const title = escapeHtml((item && item.title) || "사진");
@@ -5462,7 +5480,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261231-6";
+      const AS_BUILD_VER = "20261231-7";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
