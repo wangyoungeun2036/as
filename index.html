@@ -1287,6 +1287,14 @@
       font-size: 14px; font-weight: 800; cursor: pointer;
     }
     .inq-pick b { color: #1d4ed8; }
+    .add-clear { margin-top: 6px; padding: 5px 11px; border: 1px solid #fecaca; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .add-more { margin-bottom: 12px; border: 1.5px solid var(--line); border-radius: 10px; }
+    .add-more > summary { padding: 11px 12px; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+    .add-more > .field { margin-left: 12px; margin-right: 12px; }
+    .add-more textarea { min-height: 56px; }
+    #addMoreFilled:not(:empty) { display: block; margin-top: 3px; font-size: 12px; font-weight: 700; color: #1d4ed8; }
+    .add-actions { position: sticky; bottom: -18px; display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin: 0 -18px -18px; padding: 10px 18px 14px; background: var(--surface); border-top: 1px solid var(--line); }
+    .add-actions .btn { margin: 0; }
     .inq-pick-note { margin: 5px 0 10px; font-size: 11.5px; color: #64748b; text-align: center; }
     .inq-status { font-size: 12px; font-weight: 700; color: #2563eb; }
     .inq-status:not(:empty) { margin-bottom: 8px; }
@@ -1799,77 +1807,84 @@
         </select>
       </div>
       <div class="field">
-        <label for="addTitle">증상 제목</label>
+        <label for="addTitle">제목</label>
         <input type="text" id="addTitle" placeholder="예: 레버가 한쪽만 안 먹어요" />
       </div>
       <div class="field">
         <label for="addShort">한 줄 요약</label>
         <input type="text" id="addShort" placeholder="예: 조이스틱 스위치 점검" />
       </div>
-      <div class="field" style="border:1.5px solid #a7f3d0;background:#ecfdf5;border-radius:12px;padding:10px;">
-        <label for="addVoiceKeywords" style="color:#065f46;">🎤 음성검색 연결 키워드 (쉼표로 구분 · 선택)</label>
-        <input type="text" id="addVoiceKeywords" placeholder="예: 헤드교체방법, 헤드교체, 헤드" />
-        <div style="margin-top:5px;font-size:11.5px;line-height:1.45;color:#047857;">여기에 적은 단어가 음성·검색으로 들어오면 다른 잡다한 결과 없이 이 항목만 바로 띄워 드려요.</div>
+      <div class="inq-pick-row">
+        <label class="inq-pick">📷 사진 선택
+          <input type="file" id="addPhotoInput" accept="image/*" style="display:none;" />
+        </label>
+        <label class="inq-pick">🎬 영상 선택
+          <input type="file" id="addVideoInput" accept="video/*" style="display:none;" />
+        </label>
       </div>
-      <div class="field">
-        <label for="addWarn">주의 문구 (선택)</label>
-        <input type="text" id="addWarn" placeholder="예: 전원을 끄고 작업해 주세요" />
+      <div class="inq-pick-note">각 1개 · 영상은 50MB까지</div>
+      <input type="hidden" id="addPhotoData" value="" />
+      <div id="addPhotoPreviewWrap" style="display:none;margin-bottom:12px;">
+        <img id="addPhotoPreview" alt="등록할 사진" style="width:100%;max-height:200px;object-fit:contain;border-radius:10px;border:1px solid #cbd5e1;background:#fff;" />
+        <div id="addPhotoSize" style="margin-top:4px;font-size:12px;line-height:1.45;color:#475569;"></div>
+        <button type="button" class="add-clear" id="clearPhotoBtn">🗑 사진 삭제</button>
       </div>
-      <div class="field">
-        <label for="addMediaNote">영상·안내 메모 (선택)</label>
-        <textarea id="addMediaNote" placeholder="영상 링크나 참고 메모가 있으면 적어주세요."></textarea>
+      <div id="addVideoPreviewWrap" style="display:none;margin-bottom:12px;">
+        <video id="addVideoPreview" playsinline controls controlsList="nodownload noplaybackrate" disablePictureInPicture oncontextmenu="return false;" style="width:100%;max-height:200px;border-radius:10px;background:#000;"></video>
+        <div id="addVideoSize" style="margin-top:4px;font-size:12px;line-height:1.45;color:#475569;"></div>
+        <button type="button" class="add-clear" id="clearVideoBtn">🗑 영상 삭제</button>
       </div>
 
-      <div class="field" style="border:1.5px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:10px;">
-        <label for="addPhotoInput">📷 사진 1개 (선택 · 자동으로 줄여서 저장)</label>
-        <input type="file" id="addPhotoInput" accept="image/*" />
-        <input type="hidden" id="addPhotoData" value="" />
-        <div id="addPhotoPreviewWrap" style="display:none;margin-top:8px;">
-          <img id="addPhotoPreview" alt="등록할 사진" style="width:100%;max-height:230px;object-fit:contain;border-radius:10px;border:1px solid #cbd5e1;background:#fff;" />
-          <div id="addPhotoSize" style="margin-top:4px;font-size:12px;line-height:1.45;color:#475569;"></div>
+      <details class="add-more" id="addMore">
+        <summary>더 입력하기 (선택)<span id="addMoreFilled"></span></summary>
+        <div class="field">
+          <label for="addVoiceKeywords">🎤 음성검색 단어 (쉼표로 구분)</label>
+          <input type="text" id="addVoiceKeywords" data-more="음성검색" placeholder="예: 헤드교체방법, 헤드" />
         </div>
-        <button type="button" class="btn" id="clearPhotoBtn" style="margin-top:8px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">🗑 사진 삭제</button>
-      </div>
-      <div class="field" style="border:1.5px solid #ddd6fe;background:#f5f3ff;border-radius:12px;padding:10px;">
-        <label for="addVideoInput">🎬 영상 1개 (내 폰에서 선택 또는 주소 입력)</label>
-        <input type="file" id="addVideoInput" accept="video/*" style="margin-bottom:8px;" />
-        <input type="text" id="addVideoUrl" placeholder="또는 경로/주소 입력 (예: media/mini-4.mp4)" />
-        <div id="addVideoPreviewWrap" style="display:none;margin-top:8px;">
-          <video id="addVideoPreview" playsinline controls controlsList="nodownload noplaybackrate" disablePictureInPicture oncontextmenu="return false;" style="width:100%;max-height:220px;border-radius:10px;background:#000;"></video>
-          <div id="addVideoSize" style="margin-top:4px;font-size:12px;line-height:1.45;color:#475569;"></div>
+        <div class="field">
+          <label for="addWarn">⚠️ 주의 문구</label>
+          <input type="text" id="addWarn" data-more="주의" placeholder="예: 전원을 끄고 작업해 주세요" />
         </div>
-        <div style="margin-top:6px;font-size:12px;line-height:1.5;color:#6d28d9;">내 폰에서 고른 영상(최대 50MB)은 저장소에 바로 올라가며, 내려받기 메뉴가 없는 전용 플레이어로 재생됩니다.</div>
-        <button type="button" class="btn" id="clearVideoBtn" style="margin-top:8px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">🗑 영상 삭제</button>
-      </div>
+        <div class="field">
+          <label for="addMediaNote">영상·안내 메모</label>
+          <textarea id="addMediaNote" data-more="메모"></textarea>
+        </div>
+        <div class="field">
+          <label for="addMsg">비고</label>
+          <textarea id="addMsg" data-more="비고"></textarea>
+        </div>
+        <div class="field">
+          <label for="addRelItem">연결할 AS 항목</label>
+          <select id="addRelItem" data-more="연결 항목"></select>
+        </div>
+        <div class="field">
+          <label for="addRelLabel">연결 버튼 이름</label>
+          <input type="text" id="addRelLabel" placeholder="예: 🔧 관련부품" />
+        </div>
+        <div class="field">
+          <label for="addMallUrl">🛒 부품몰 링크 (비우면 끊김)</label>
+          <input type="text" id="addMallUrl" data-more="부품몰" placeholder="https://leadmall.kr/shop/item.php?it_id=..." />
+          <div id="mallUrlNote" style="display:none;margin-top:6px;font-size:12px;line-height:1.45;color:#b45309;"></div>
+          <button type="button" class="add-clear" id="clearMallUrlBtn">❌ 부품몰 링크 끊기</button>
+        </div>
+        <div class="field">
+          <label for="addVideoUrl">영상 주소 (직접 입력할 때만)</label>
+          <input type="text" id="addVideoUrl" data-more="영상 주소" placeholder="예: media/mini-4.mp4" />
+        </div>
+      </details>
       <div class="field" style="display:none;">
         <label for="addSteps">확인·조치 순서 (줄바꿈으로 구분)</label>
-        <textarea id="addSteps" placeholder="예:&#10;상판 뚜껑을 열고 조이스틱 커넥터를 확인합니다.&#10;안 되는 방향 스위치 딸깍 소리를 확인해 주세요."></textarea>
-      </div>
-      <div class="field">
-        <label for="addMsg">비고</label>
-        <textarea id="addMsg" placeholder="비고 내용이 있으면 적어주세요."></textarea>
-      </div>
-      <div class="field">
-        <label for="addRelLabel">관련 부품/영상 버튼 이름 (선택)</label>
-        <input type="text" id="addRelLabel" placeholder="예: 🔧 관련부품 또는 🎬 관련영상" />
-      </div>
-      <div class="field">
-        <label for="addRelItem">연결할 AS 항목 선택 (선택)</label>
-        <select id="addRelItem"></select>
+        <textarea id="addSteps"></textarea>
       </div>
       <div class="field" style="display:none;">
         <label for="addRelUrl">또는 외부 링크 주소 (선택)</label>
         <input type="text" id="addRelUrl" placeholder="https://..." />
       </div>
-      <div class="field">
-        <label for="addMallUrl">🛒 부품몰 링크 (비우고 저장하면 부품몰 링크가 사라집니다)</label>
-        <input type="text" id="addMallUrl" placeholder="https://leadmall.kr/shop/item.php?it_id=..." />
-        <div id="mallUrlNote" style="display:none;margin-top:6px;font-size:12px;line-height:1.45;color:#b45309;"></div>
-        <button type="button" class="btn" id="clearMallUrlBtn" style="margin-top:6px;border-color:#fecaca;background:#fef2f2;color:#b91c1c;font-weight:800;">❌ 부품몰 링크 끊기</button>
-      </div>
       <button type="button" class="btn btn-danger" id="deleteInModalBtn" style="display:none;margin-bottom:8px;">🗑 이 항목 삭제</button>
-      <button type="button" class="btn btn-primary" id="saveAddBtn">항목 저장</button>
-      <button type="button" class="btn" id="closeAddBtn">취소</button>
+      <div class="add-actions">
+        <button type="button" class="btn" id="closeAddBtn">취소</button>
+        <button type="button" class="btn btn-primary" id="saveAddBtn">저장</button>
+      </div>
     </div>
   </div>
 
@@ -3453,6 +3468,8 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
       const savedPin = localStorage.getItem("as_inq_pin") || "";
       const savedShop = localStorage.getItem("as_inq_shop") || "";
       const modelOpts = [...getOrderedCategories().map(c => getCatName(c)), "기타"];
+      // 쓰던 글: 사진·영상을 올려 화면을 다시 그려도 지워지지 않게 보관합니다
+      const draft = _asInqState.draft || (_asInqState.draft = {});
 
       const renderMediaListHtml = () => {
         const imgHtml = _asInqState.imgs.map((u, idx) => `
@@ -3539,15 +3556,15 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
 
         <div style="background:#fff;border:1.5px solid #cbd5e1;border-radius:16px;padding:14px;margin-bottom:14px;">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-            <input id="inqShopInp" type="text" value="${escapeHtml(savedShop)}" placeholder="상호 또는 성함" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
-            <input id="inqPhoneInp" type="tel" value="${escapeHtml(savedPhone)}" placeholder="연락처 (010-...)" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
+            <input id="inqShopInp" type="text" value="${escapeHtml(draft.inqShopInp ?? savedShop)}" placeholder="상호 또는 성함" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
+            <input id="inqPhoneInp" type="tel" value="${escapeHtml(draft.inqPhoneInp ?? savedPhone)}" placeholder="연락처 (010-...)" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;" />
           </div>
           <div style="margin-bottom:8px;">
             <select id="inqModelSel" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;background:#fff;">
-              ${modelOpts.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("")}
+              ${modelOpts.map(m => `<option value="${escapeHtml(m)}"${m === draft.inqModelSel ? " selected" : ""}>${escapeHtml(m)}</option>`).join("")}
             </select>
           </div>
-          <textarea id="inqSymptomTa" rows="3" placeholder="증상을 적어 주세요 (예: 코인 인식 안됨)" style="font-family:inherit;width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;margin-bottom:10px;"></textarea>
+          <textarea id="inqSymptomTa" rows="3" placeholder="증상을 적어 주세요 (예: 코인 인식 안됨)" style="font-family:inherit;width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;margin-bottom:10px;">${escapeHtml(draft.inqSymptomTa || "")}</textarea>
 
           <div class="inq-pick-row">
             <label class="inq-pick">🎬 영상 <b>${_asInqState.vids.length}/2</b>
@@ -3576,6 +3593,10 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
 
       const backBtn = document.getElementById("backHomeBtn");
       if (backBtn) backBtn.onclick = () => { currentView = "home"; currentCat = ""; saveNav(true); render(); };
+      ["inqShopInp", "inqPhoneInp", "inqModelSel", "inqSymptomTa"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.oninput = el.onchange = () => { draft[id] = el.value; };
+      });
       const copyBtn = document.getElementById("copyListLinkBtn");
       if (copyBtn) copyBtn.onclick = () => copyText(buildViewUrl("list", AS_INQUIRY_CAT, ""), "AS 증상 문의 링크를 복사했어요!");
 
@@ -3672,6 +3693,7 @@ const DEFAULT_AS_NOTICE_TEXT = `as주소
             localStorage.setItem("as_inq_shop", shop);
             _asInqState.imgs = [];
             _asInqState.vids = [];
+            _asInqState.draft = {};
             showToast("✅ AS 증상 문의가 접수되었습니다!");
             try {
               const myRes = await _asInqRpc("get_my_as_inquiries", { p_phone: phone, p_pin: pin });
@@ -5004,6 +5026,13 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       }
     })();
 
+    // [더 입력하기]는 접힌 채로 열고, 이미 적힌 칸 이름을 제목에 보여 줍니다
+    function resetAddMore() {
+      const names = [...document.querySelectorAll("#addMore [data-more]")].filter(el => String(el.value || "").trim()).map(el => el.dataset.more);
+      document.getElementById("addMoreFilled").textContent = names.length ? "입력됨: " + names.join(", ") : "";
+      document.getElementById("addMore").open = false;
+    }
+
     function openAddModal(cat) {
       editingItemId = null;
       document.getElementById("itemModalTitle").textContent = "새 AS 안내 항목 추가";
@@ -5029,7 +5058,12 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       document.getElementById("addRelLabel").value = "";
       populateRelSelect("", null);
       document.getElementById("addRelUrl").value = "";
+      // 앞서 수정하던 항목의 부품몰 링크가 새 항목에 남지 않게 비웁니다
+      document.getElementById("addMallUrl").value = "";
+      document.getElementById("mallUrlNote").style.display = "none";
+      resetAddMore();
       addModal.classList.add("open");
+      addModal.querySelector(".modal").scrollTop = 0;
     }
 
     function openVoiceKwQuickModal(id) {
@@ -5107,6 +5141,8 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           const legacy = String(item.photo || "") || (item.mediaType === "image" && item.mediaSrc ? String(item.mediaSrc) : "");
           window.__asShowPhotoPreview(legacy, legacy && !item.photo ? "지금 쓰는 사진이에요 · 새 사진을 고르면 바뀝니다" : "");
         }
+        const vi = document.getElementById("addVideoInput"); if (vi) vi.value = "";
+        if (pv && typeof window.__asShowVideoPreview === "function") window.__asShowVideoPreview(pv.value, "");
       }
       document.getElementById("addSteps").value = (item.steps || []).join("\n");
       document.getElementById("addMsg").value = item.sms || "";
@@ -5124,7 +5160,9 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
           mallNoteEl.textContent = "이 항목은 앱에서 열 부품몰 링크 자리를 미리 만들어 두지 않아, 새 주소를 넣어도 앱에서는 열리지 않아요. 새 링크가 필요하면 이실장에게 말씀해 주세요.";
         }
       }
+      resetAddMore();
       addModal.classList.add("open");
+      addModal.querySelector(".modal").scrollTop = 0;
     }
 
     document.getElementById("closeAddBtn").onclick = () => addModal.classList.remove("open");
@@ -5399,7 +5437,7 @@ const saveAsNoticeBtn = document.getElementById("saveAsNoticeBtn");
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     (function initAsAutoVersionUpdate() {
-      const AS_BUILD_VER = "20261231-1";
+      const AS_BUILD_VER = "20261231-2";
       try {
         const last = sessionStorage.getItem("as_auto_upd_v");
         const lastTs = Number(sessionStorage.getItem("as_auto_upd_ts") || "0");
